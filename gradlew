@@ -1,5 +1,11 @@
 #!/bin/sh
 
+# No Papers Needed: hold one of this machine's Gradle build slots (gradle/build-slot.sh).
+# The root build's `wrapper` task puts these lines back when it regenerates this script.
+if [ -z "${NPN_GRADLE_SLOT_HELD-}" ] && [ -f "$(dirname -- "$0")/gradle/build-slot.sh" ]; then
+    exec sh "$(dirname -- "$0")/gradle/build-slot.sh" "$0" "$@"
+fi
+
 #
 # Copyright © 2015 the original authors.
 #

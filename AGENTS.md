@@ -58,10 +58,13 @@ mise wraps Gradle (`mise tasks` lists all; see `mise.toml` + `.mise/tasks/`). Ke
 - Tests: `./gradlew :core:desktopTest` and `./gradlew :composeApp:desktopTest`
   (viewmodel tests). `mise test-fast` runs both; `mise test` runs only core. Tests already opt
   in to `ExperimentalCoroutinesApi`.
-- Memory: run one Gradle build at a time across local worktrees. Every `:core:desktopTest` run
-  forks up to half the cores' worth of test JVMs (at most eight, capped by `--max-workers`), each
-  with its own heap. Exit 137 is a SIGKILL: check memory pressure and the daemons
-  (`./gradlew --status`), then pass a lower `--max-workers`.
+- Memory: `./gradlew` queues for one of the machine's Gradle build slots (`gradle/build-slot.sh`,
+  one per 16 GiB; `NPN_GRADLE_SLOTS` overrides, `0` turns it off), so builds across worktrees and
+  agents wait their turn rather than run together. A waiting build prints which builds hold the
+  slots: let it wait or run it in the background, and never kill another worktree's build to get
+  a slot. Every `:core:desktopTest` run forks up to half the cores' worth of test JVMs (at most
+  eight, capped by `--max-workers`), each with its own heap. Exit 137 is a SIGKILL: check memory
+  pressure and the daemons (`./gradlew --status`), then pass a lower `--max-workers`.
 - For long builds, simulations and mutation runs, report the command and log path. Check the
   running process and log for progress before restarting. For work spanning sessions, keep
   a checkpoint under `docs/` with completed stages and the next step.

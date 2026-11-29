@@ -45,6 +45,8 @@ tasks.test {
     useJUnit()
     // JdkPinsTest holds the JDK named outside the catalog to the catalog's.
     inputs.files("../.java-version", "../gradle/gradle-daemon-jvm.properties")
+    // GradlewSlotHookTest checks the committed gradlew calls the build slot script.
+    inputs.files("../gradlew", "../gradle/build-slot.sh")
     systemProperty("npn.jdk", libs.versions.jdk.get())
 }
 

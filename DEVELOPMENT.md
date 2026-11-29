@@ -101,6 +101,19 @@ with new deprecations, pass `-Pnpn.werror=false` (or set it in `~/.gradle/gradle
 CI always builds with warnings as errors. Test source sets of the multiplatform modules opt in to
 `kotlinx.coroutines.ExperimentalCoroutinesApi`, so tests need no `@OptIn` for the test dispatchers.
 
+`./gradlew` queues every build for one of the machine's build slots before it starts: its first
+lines run `gradle/build-slot.sh`, which holds a `flock` on a slot file in
+`~/.cache/npn/gradle-slots` for as long as the build runs. One full build (a Gradle daemon, a
+Kotlin daemon and up to eight test JVMs) can take most of a 32 GiB machine, so builds started in
+several worktrees, or by several agents, at once would otherwise push it into swap or get killed.
+There is one slot per 16 GiB of memory by default; `NPN_GRADLE_SLOTS=<n>` sets the number and
+`NPN_GRADLE_SLOTS=0` turns the queue off. A waiting build prints which builds hold the slots.
+`--stop`, `--status`, `--version`, CI (`CI=true`) and builds that run until stopped (`run` tasks
+such as `mise desktop`, `hotRun` as in `mise hot`, `--continuous`) never wait or hold a slot, and a
+build that runs `gradlew` itself does not wait for its own slot. The `wrapper` task puts the lines
+back when it regenerates `gradlew` (`GradlewSlotHook` in `buildSrc`, whose test checks the
+committed script has them).
+
 ### Task runner (mise)
 
 Common build, run, test, and device-deploy commands are wrapped as
