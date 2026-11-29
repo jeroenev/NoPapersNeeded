@@ -91,10 +91,10 @@ mise wraps Gradle (`mise tasks` lists all; see `mise.toml` + `.mise/tasks/`). Ke
   `dev.npn.core.index` and `dev.npn.core.app` against core's desktop tests;
   `-Pnpn.mutation.packages=dev.npn.core.journal` picks others. Report in
   `core/build/reports/pitest/`; how to read a report in `docs/MUTATION_TESTING.md`.
-  `-Pnpn.mutation.since=origin/develop` mutates only the core classes a branch changed (minutes,
-  for feedback; not a measurement). `./gradlew :core:compareMutationScore
-  -Pnpn.mutation.baseline=<earlier mutations.xml>` fails when a package's score dropped between two
-  runs over the same packages. Never in `check` or `ci.yml`: `mutation.yml` runs it on demand.
+  `-Pnpn.mutation.since=origin/develop` mutates only the core classes a branch changed (feedback,
+  not a measurement), `-Pnpn.mutation.classes=<globs>` the classes named. `./gradlew
+  :core:compareMutationScore -Pnpn.mutation.baseline=<earlier mutations.xml>` fails when a package's
+  score dropped between two runs over the same packages or classes. Never in `check` or `ci.yml`: `mutation.yml` runs it on demand.
 - Formatting and lint: `./gradlew spotlessCheck detekt`, then `./gradlew detektTyped` (see
   Detekt below; it compiles first, so keep it a separate invocation from spotless). The pre-commit
   hook runs `spotlessCheck detekt checkLocalization checkFieldTypeBranches` (skipped when the commit

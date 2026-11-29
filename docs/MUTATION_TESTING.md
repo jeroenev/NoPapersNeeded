@@ -136,6 +136,19 @@ and nested classes included. That takes minutes rather than an hour, and shows t
 change left behind; `mutation.yml` takes the same as its `since` input. It is feedback, not the
 measurement: the score of the packages (AGENTS.md, "Done is measured") comes from a run over them.
 
+To measure a change to a few classes without a run over their packages, name the classes and run
+them before and after the change, then compare the two reports:
+
+```
+./gradlew :core:mutationTest -Pnpn.mutation.classes=dev.npn.core.index.MetadataAccumulator*,dev.npn.core.index.SourceSetValidator*
+cp core/build/reports/pitest/mutations.xml /tmp/before.xml
+# ... the change ...
+./gradlew :core:mutationTest -Pnpn.mutation.classes=dev.npn.core.index.MetadataAccumulator*,dev.npn.core.index.SourceSetValidator*
+./gradlew :core:compareMutationScore -Pnpn.mutation.baseline=/tmp/before.xml
+```
+
+`npn.mutation.classes` takes PIT class globs and wins over `since`.
+
 PIT's own incremental analysis (`--historyInputLocation`) is not available: the PIT version used
 here (1.30) leaves it to arcmutate's commercial history plugin, and without that plugin stops with
 "History has been enabled but no history plugin has been installed".

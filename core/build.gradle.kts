@@ -230,9 +230,14 @@ tasks.register<MutationTestTask>("mutationTest") {
     minionJvmArgs.set(listOf("-Xmx768m", "-Djava.awt.headless=true"))
     reportDirectory.set(layout.buildDirectory.dir("reports/pitest"))
     // -Pnpn.mutation.since=<git ref> mutates only the classes of core's main sources changed since
-    // that ref (from where the branch left it): minutes for a change rather than an hour for the
-    // packages. Not a measurement of the packages, so compareMutationScore is for full runs.
-    targetClassGlobs.set(
+    // that ref (from where the branch left it): a fraction of the hour the packages take. Not a
+    // measurement of the packages, so compareMutationScore is for full runs, or for two runs over the
+    // same classes: -Pnpn.mutation.classes=a.b.C*,a.b.D* names them, before and after a change.
+    val explicitClasses =
+        providers.gradleProperty("npn.mutation.classes").map { list ->
+            list.split(',').map { it.trim() }.filter { it.isNotEmpty() }
+        }
+    val changedClasses =
         providers.gradleProperty("npn.mutation.since").flatMap { ref ->
             providers
                 .exec {
@@ -244,8 +249,8 @@ tasks.register<MutationTestTask>("mutationTest") {
                         throw GradleException("No main Kotlin source in core changed since $ref: nothing to mutate.")
                     }
                 }
-        },
-    )
+        }
+    targetClassGlobs.set(explicitClasses.orElse(changedClasses))
 }
 
 // Compares the last mutationTest report with an earlier run's mutations.xml and fails when a
