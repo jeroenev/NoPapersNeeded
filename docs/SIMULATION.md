@@ -58,12 +58,14 @@ each test JVM there.
 jfr view hot-methods build/jfr/<the largest recording>.jfr
 ```
 
-The largest file is the shard that ran the seed. On 2026-11-29 (seed 7, 400 steps, about 13 s),
-most of the time was not the simulation's checks but the code under test: about 60% of the samples
-in `dev.npn` code were path classification (`NpnPaths`, `JournalPaths`, mostly regular
-expressions), called from `MetadataAccumulator.runReconcilePass` through `SourceSetValidator` and
-`ingestFiles` for every journal object on every reconcile pass. The steps that took over a second
-were the quiescent ones (every 40th), which reconcile every replica.
+The largest file is the shard that ran the seed. Mind what it shows: on 2026-11-29 (seed 7, 400
+steps) most of the time was not the simulation's checks but the code under test. About 60% of the
+samples in `dev.npn` code were path classification (`NpnPaths`, `JournalPaths`, mostly regular
+expressions), which `MetadataAccumulator.runReconcilePass` did four or five times per journal object
+on every reconcile pass; the quiescent steps (every 40th, which reconcile every replica) took over a
+second each. Classifying each listed path once and keeping the answer while it is listed
+(`JournalPathMemo`) took the seed from 641 CPU samples to 284 and its recording from 14 s to 10 s,
+with no step over a second; journal serialization and hashing lead the profile now.
 
 A seed decides everything the simulation chooses: the replicas and their storage, the sync tool's
 behaviour, every operation and its arguments, the latency of every filesystem call (which decides how

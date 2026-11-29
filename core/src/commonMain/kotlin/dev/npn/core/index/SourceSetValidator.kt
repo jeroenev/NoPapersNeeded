@@ -4,6 +4,7 @@ import dev.npn.core.db.MetadataProjectionDao
 import dev.npn.core.db.MetadataSourceEntity
 import dev.npn.core.fs.FileMeta
 import dev.npn.core.journal.JournalPath
+import dev.npn.core.journal.JournalPathInfo
 import dev.npn.core.journal.JournalPaths
 
 /**
@@ -39,26 +40,34 @@ internal class SourceSetValidator(
 ) {
     /**
      * A reason to reject the whole entry set because it holds an object store only a newer build
-     * writes, or null when every store is one this build reads.
+     * writes, or null when every store is one this build reads. [info] says what each entry's path
+     * is (a reconcile pass works it out once per path, [dev.npn.core.journal.JournalPathMemo]).
      */
-    fun newerStore(entries: List<FileMeta>): String? {
+    fun newerStore(
+        entries: List<FileMeta>,
+        info: (String) -> JournalPathInfo,
+    ): String? {
         val unsupported =
             entries
                 .asSequence()
-                .mapNotNull { JournalPaths.objectStoreVersion(it.relPath) }
+                .mapNotNull { info(it.relPath).storeVersion }
                 .firstOrNull { it !in SUPPORTED_STORE_VERSIONS }
         return unsupported?.let { "Unsupported metadata object store version $it" }
     }
 
     /**
      * A reason to reject the whole entry set because a store this build reads holds a file that is
-     * no object of it, or null when there is none.
+     * no object of it, or null when there is none. [info] as for [newerStore].
      */
-    fun invalidObjectPath(entries: List<FileMeta>): String? {
+    fun invalidObjectPath(
+        entries: List<FileMeta>,
+        info: (String) -> JournalPathInfo,
+    ): String? {
         val invalidObject =
             entries.firstOrNull { entry ->
-                !entry.isDirectory && JournalPaths.objectStoreVersion(entry.relPath) in SUPPORTED_STORE_VERSIONS &&
-                    JournalPaths.classify(entry.relPath) is JournalPath.Unknown
+                if (entry.isDirectory) return@firstOrNull false
+                val path = info(entry.relPath)
+                path.storeVersion in SUPPORTED_STORE_VERSIONS && path.path is JournalPath.Unknown
             }
         return invalidObject?.let { "Invalid metadata object path: ${it.relPath}" }
     }
