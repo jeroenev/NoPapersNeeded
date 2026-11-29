@@ -120,12 +120,9 @@ jobs:
         with:
           cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
 
-      # The simulation's CI-sized seeds (docs/SIMULATION.md); simulation.yml runs long ones. A test
-      # JVM per vCPU: each runs its seeds one after the other, and the runner does nothing else.
+      # The simulation's CI-sized seeds (docs/SIMULATION.md); simulation.yml runs long ones.
       - name: Simulate the CI seeds
-        run: >-
-          ./gradlew :core:desktopTest --tests 'dev.npn.core.sim.LibrarySimulationTest*'
-          -Pnpn.test.forks="$(nproc)"
+        run: ./gradlew :core:desktopTest --tests 'dev.npn.core.sim.LibrarySimulationTest*'
 
       - name: Upload test reports
         if: failure()

@@ -55,13 +55,13 @@ jobs:
       - name: Compile the simulation
         run: ./gradlew :core:compileTestKotlinDesktop
 
-      # Every failing seed is reported (up to all of them), each with the line that replays it. A
-      # test JVM per vCPU: each runs its seeds one after the other, and the runner does nothing else.
+      # Every failing seed is reported (up to all of them), each with the line that replays it. Two
+      # test JVMs, the default on a 4-vCPU runner: one per vCPU took 9.5 minutes for 60 seeds of 400
+      # steps where two took 5.2.
       - name: Simulate
         timeout-minutes: 30
         run: >-
           ./gradlew :core:desktopTest --tests 'dev.npn.core.sim.LibrarySimulationTest*'
-          -Pnpn.test.forks="$(nproc)"
           -Dnpn.sim.firstSeed=${{ steps.seeds.outputs.first }}
           -Dnpn.sim.seeds=${{ steps.seeds.outputs.seeds }}
           -Dnpn.sim.steps=${{ steps.seeds.outputs.steps }}
