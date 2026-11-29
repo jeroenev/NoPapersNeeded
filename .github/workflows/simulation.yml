@@ -39,6 +39,8 @@ jobs:
 
       - name: Set up the build
         uses: ./.github/actions/setup-build
+        with:
+          cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
 
       - name: Choose the seeds
         id: seeds
@@ -48,11 +50,18 @@ jobs:
           FIRST_SEED: ${{ inputs.first_seed }}
         run: bash .github/scripts/simulation-seeds.sh
 
-      # Every failing seed is reported (up to all of them), each with the line that replays it.
+      # Compiled before the timed step: a run on a branch other than develop starts without a Gradle
+      # cache (.github/actions/setup-build), and compiling core from scratch takes minutes.
+      - name: Compile the simulation
+        run: ./gradlew :core:compileTestKotlinDesktop
+
+      # Every failing seed is reported (up to all of them), each with the line that replays it. A
+      # test JVM per vCPU: each runs its seeds one after the other, and the runner does nothing else.
       - name: Simulate
         timeout-minutes: 30
         run: >-
           ./gradlew :core:desktopTest --tests 'dev.npn.core.sim.LibrarySimulationTest*'
+          -Pnpn.test.forks="$(nproc)"
           -Dnpn.sim.firstSeed=${{ steps.seeds.outputs.first }}
           -Dnpn.sim.seeds=${{ steps.seeds.outputs.seeds }}
           -Dnpn.sim.steps=${{ steps.seeds.outputs.steps }}

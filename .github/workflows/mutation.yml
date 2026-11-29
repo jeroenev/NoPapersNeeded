@@ -50,6 +50,8 @@ jobs:
 
       - name: Set up the build
         uses: ./.github/actions/setup-build
+        with:
+          cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
 
       # The hosted runner has two cores and about 7 GB: one test process per core, each with up to
       # 768 MB of heap beside Gradle's. Cut off before the job's limit, so the report still uploads.

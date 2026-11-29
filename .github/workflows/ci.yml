@@ -48,6 +48,8 @@ jobs:
 
       - name: Set up the build
         uses: ./.github/actions/setup-build
+        with:
+          cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
 
       - name: Formatting, localization and FieldType guards, and static analysis
         run: ./gradlew spotlessCheck checkLocalization checkFieldTypeBranches detekt
@@ -62,6 +64,8 @@ jobs:
 
       - name: Set up the build
         uses: ./.github/actions/setup-build
+        with:
+          cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
 
       # Both desktop suites, without the library simulation's seeds: the simulation job runs
       # those. Coverage only on pushes: instrumented tests run slower, and nothing on a pull request
@@ -113,10 +117,15 @@ jobs:
 
       - name: Set up the build
         uses: ./.github/actions/setup-build
+        with:
+          cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
 
-      # The simulation's CI-sized seeds (docs/SIMULATION.md); simulation.yml runs long ones.
+      # The simulation's CI-sized seeds (docs/SIMULATION.md); simulation.yml runs long ones. A test
+      # JVM per vCPU: each runs its seeds one after the other, and the runner does nothing else.
       - name: Simulate the CI seeds
-        run: ./gradlew :core:desktopTest --tests 'dev.npn.core.sim.LibrarySimulationTest*'
+        run: >-
+          ./gradlew :core:desktopTest --tests 'dev.npn.core.sim.LibrarySimulationTest*'
+          -Pnpn.test.forks="$(nproc)"
 
       - name: Upload test reports
         if: failure()
@@ -136,6 +145,8 @@ jobs:
 
       - name: Set up the build
         uses: ./.github/actions/setup-build
+        with:
+          cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
 
       # The APK bundles rclone, cross-compiled with Go and the NDK. Its task is cacheable, so the
       # Gradle cache usually holds the engine and neither runs; they do when its rclone, NDK, API
@@ -190,6 +201,8 @@ jobs:
 
       - name: Set up the build
         uses: ./.github/actions/setup-build
+        with:
+          cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
 
       - name: Android lint
         run: ./gradlew :androidApp:lintDebug
@@ -214,6 +227,8 @@ jobs:
 
       - name: Set up the build
         uses: ./.github/actions/setup-build
+        with:
+          cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
 
       - name: Typed static analysis
         run: ./gradlew detektTyped
@@ -228,6 +243,8 @@ jobs:
 
       - name: Set up the build
         uses: ./.github/actions/setup-build
+        with:
+          cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
 
       # packageAppImage builds the desktop jar on the way.
       - name: Package desktop app

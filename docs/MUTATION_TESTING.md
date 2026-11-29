@@ -122,7 +122,9 @@ nothing. That is why the workflow has no schedule: dispatch it, preferably over 
   that gained survivors, and fails when the score of a package both runs mutated, or of all of them
   together, dropped. Compare runs over the same packages: a package mutated only in part looks
   like a drop or a gain that is not there. `mutation.yml` compares a run over the default packages
-  with the last such run (whose report it keeps 30 days) and puts the table in the run's summary.
+  with the last such run on `develop`, else on `main` (whose report it keeps 30 days; a feature
+  branch's run measures that branch's code, so it is never the baseline), and puts the table in
+  the run's summary.
 
 ## A change's classes only
 

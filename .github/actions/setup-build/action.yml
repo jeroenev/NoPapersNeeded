@@ -1,7 +1,17 @@
 name: Set up the build
 description: >-
-  The JDK from .java-version and Gradle with its cache, for every ci.yml job that runs Gradle.
+  The JDK from .java-version and Gradle with its cache, for every workflow job that runs Gradle.
   Runs after the checkout, which brings this action along.
+
+inputs:
+  cache-encryption-key:
+    description: >-
+      The GRADLE_ENCRYPTION_KEY secret, passed in by the workflow (an action cannot read secrets).
+      With it, setup-gradle saves and restores Gradle's configuration cache too, so a job whose
+      build scripts did not change skips configuring the build; without it (a fork's pull request
+      gets no secrets) the job configures as usual.
+    required: false
+    default: ""
 
 runs:
   using: composite
@@ -14,12 +24,12 @@ runs:
 
     # The default (enhanced) cache provider keeps an entry per job, restores the newest one of the
     # same job (else of another job), and shares the downloaded dependencies between entries.
-    # Pull request runs only read: they restore the entries of their base branch and write none, so
-    # the 10 GiB of the repository's Actions cache holds the branches every run starts from rather
-    # than one copy per pull request. Pushes (to main or develop, the branch pull requests target),
-    # scheduled runs and manual runs write, so on-demand workflows such as simulation.yml start warm
-    # the next time; a manual run on another branch writes entries only that branch can read.
+    # Only runs on develop write: one branch's entries take about 5.2 GiB of the repository's
+    # 10 GiB, so a second writing branch would push the first one's out. Pull requests into develop
+    # read develop's entries; runs on main (releases, and pull requests into it) and manual runs on
+    # other branches can read only their own branch and main, so they start without a cache.
     - name: Set up Gradle
       uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
       with:
-        cache-read-only: ${{ github.event_name == 'pull_request' }}
+        cache-read-only: ${{ github.ref != 'refs/heads/develop' }}
+        cache-encryption-key: ${{ inputs.cache-encryption-key }}

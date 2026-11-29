@@ -103,11 +103,18 @@ CI always builds with warnings as errors. Test source sets of the multiplatform 
 
 `./gradlew` queues every build for one of the machine's build slots before it starts: its first
 lines run `gradle/build-slot.sh`, which holds a `flock` on a slot file in
-`~/.cache/npn/gradle-slots` for as long as the build runs. One full build (a Gradle daemon, a
-Kotlin daemon and up to eight test JVMs) can take most of a 32 GiB machine, so builds started in
-several worktrees, or by several agents, at once would otherwise push it into swap or get killed.
-There is one slot per 16 GiB of memory by default; `NPN_GRADLE_SLOTS=<n>` sets the number and
-`NPN_GRADLE_SLOTS=0` turns the queue off. A waiting build prints which builds hold the slots.
+`~/.cache/npn/gradle-slots` for as long as the build runs. Both desktop test suites, compiled
+from scratch, peak at about 9 GiB (a Gradle daemon, the Kotlin daemon at 3 GiB and four test
+JVMs); a second build at once shares the Kotlin daemon and adds about 6 GiB. Builds started in
+several worktrees, or by several agents, at once would otherwise push the machine into swap or get
+killed. There is one slot per 16 GiB of memory by default, a machine within 4 GiB of the next
+multiple counting as that multiple (a 32 GB machine reports about 30 GiB, and gets two);
+`NPN_GRADLE_SLOTS=<n>` sets the number and `NPN_GRADLE_SLOTS=0` turns the queue off. A light build,
+one that only runs `spotlessCheck`, `spotlessApply`, `detekt` (source-only), `checkLocalization`,
+`checkFieldTypeBranches`, a report such as `tasks` or `dependencies`, or `--dry-run`, compiles no
+module and runs no test: it takes a slot of a separate pool (`NPN_GRADLE_LIGHT_SLOTS`, default 2),
+so the pre-commit hook never waits behind a test or mutation run. A waiting build prints which
+builds hold the slots.
 `--stop`, `--status`, `--version`, CI (`CI=true`) and builds that run until stopped (`run` tasks
 such as `mise desktop`, `hotRun` as in `mise hot`, `--continuous`) never wait or hold a slot, and a
 build that runs `gradlew` itself does not wait for its own slot. The `wrapper` task puts the lines
@@ -494,9 +501,15 @@ The repo is public, so standard runners and artifact storage cost nothing.
   pull requests skip, since instrumented tests run slower.
 - Every workflow that runs Gradle sets it up through `.github/actions/setup-build`: the JDK, and
   setup-gradle's default cache provider (an entry per job, sharing downloaded dependencies). Each
-  job starts from the entry its job last wrote. Pull requests only read, the entries of their base
-  branch, so the repository's 10 GiB of Actions cache is not spent on a copy per pull request;
-  pushes (to `main` and `develop`), scheduled and manual runs write. The APK's rclone engine comes
+  job starts from the entry its job last wrote. Only runs on `develop` write: one branch's entries
+  take about 5.2 GiB of the repository's 10 GiB of Actions cache, so a second writing branch would
+  push the first one's out. Pull requests into `develop` read its entries; runs on `main` (the
+  release commits and pull requests into it) and manual runs on other branches can read only their
+  own branch and `main`, so they start without a cache, which costs a few minutes. With the
+  `GRADLE_ENCRYPTION_KEY` repository secret (any base64 AES key, `openssl rand -base64 16`), the
+  cache also holds Gradle's configuration cache, encrypted, and a job whose build scripts did not
+  change skips configuring the build; a fork's pull request gets no secrets and configures as
+  usual. The APK's rclone engine comes
   from that cache too (`buildRcloneAndroid` is cacheable), so Go and the NDK only build it again
   when its rclone, NDK, API level or Go version changes. CodeQL compiles with `--no-build-cache`,
   as it reads the code from the compiler; `release.yml` uses no cache at all.
