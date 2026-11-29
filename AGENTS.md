@@ -72,7 +72,7 @@ mise wraps Gradle (`mise tasks` lists all; see `mise.toml` + `.mise/tasks/`). Ke
   :composeApp:testAndroidHostTest`. Both are in `check`/`allTests`, so `mise test-all` and
   `mise check` cover them; `mise test-fast` deliberately does not.
 - Single test class: `./gradlew :core:desktopTest --tests 'dev.npn.core.journal.OrSetTest'`.
-- Library simulation (docs/SIMULATION.md): CI runs a few seeds as part of `:core:desktopTest`.
+- Library simulation (docs/SIMULATION.md): CI runs a few seeds in its own job.
   Run a long one with `./gradlew --max-workers=8 :core:desktopTest --tests
   'dev.npn.core.sim.LibrarySimulationTest*' -Dnpn.sim.seeds=500 -Dnpn.sim.steps=400` (the seeds are
   dealt over eight test classes, which run in up to that many test JVMs at once). Replay a failure
@@ -114,14 +114,19 @@ mise wraps Gradle (`mise tasks` lists all; see `mise.toml` + `.mise/tasks/`). Ke
   `mise rclone-android` builds just the engine; `-Pnpn.rclone.skip=true` skips it while
   iterating (never for a release). Desktop packaging downloads the pinned rclone release
   (`:desktopApp:downloadRclone`, hash-pinned) into the app image.
-- CI (`.github/workflows/ci.yml`) runs, with `+` joining one Gradle invocation's tasks:
-  shellcheck (hooks, mise tasks, `.github/scripts`) → actionlint → spotlessCheck + checkLocalization +
-  checkFieldTypeBranches + detekt → tests with coverage (kover drives both desktop test suites) +
-  Android-target host tests + buildSrc tests and detekt + desktopApp tests → `compileDeviceTests`
-  (the root task that builds every device test, and so all Android code, without a device; add a
-  new module's there) → `detektTyped` → `:androidApp:lintDebug` → committed Room schema exports →
-  assembleDebug + packageAppImage. Match that order when verifying larger changes. Keep `ci.yml`
-  free of a paths filter: its `build` job is the required check. Mutation testing (`mutation.yml`)
+- CI (`.github/workflows/ci.yml`) runs these jobs in parallel, `+` joining one Gradle
+  invocation's tasks: static (shellcheck of hooks, mise tasks, `.github/scripts` and
+  `gradle/build-slot.sh` → actionlint → spotlessCheck + checkLocalization + checkFieldTypeBranches +
+  detekt); desktop tests (both desktop suites with kover coverage, without the simulation's seeds +
+  buildSrc tests and detekt + desktopApp tests → committed Room schema exports); simulation (its CI
+  seeds); android (Android-target host tests + `compileDeviceTests`, the root task that builds every
+  device test, and so all Android code, without a device (add a new module's there) + assembleDebug
+  → Room schema exports); android lint (`:androidApp:lintDebug`); typed analysis (`detektTyped`);
+  desktop package (`packageAppImage`). Locally, verify a larger change with the same tasks, one
+  invocation at a time. The `build` job passes once every other job has: it is the required check,
+  so keep `ci.yml` free of a paths filter and keep that job's name. Each job restores the Gradle
+  cache its job last wrote on a push to main or develop (`.github/actions/setup-build`); pull
+  requests only read it. Mutation testing (`mutation.yml`)
   and the long simulation (`simulation.yml`) run on demand only: never schedule them or make a
   push or release wait on them. Start `gh workflow run simulation.yml` after a change to the
   session, index, journal, file system or sync code, and only then. The other workflows, the

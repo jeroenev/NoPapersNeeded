@@ -95,7 +95,8 @@ long local run (AGENTS.md, "Commands") is faster on a machine with more cores. T
 filter must name the shards, `dev.npn.core.sim.LibrarySimulationTest*`: the exact class name
 matches nothing since the seeds were dealt over eight classes, and Gradle fails a filter that
 matches no test. When a seed fails, the run uploads every seed's trace and the test report as an artifact
-kept 5 days. ci.yml keeps running only the CI-sized test above, as part of `:core:desktopTest`.
+kept 5 days. ci.yml keeps running only the CI-sized test above, in its own `simulation` job (its
+desktop tests job passes `-Dnpn.sim.seeds=0`, so the seeds do not run twice).
 
 ## How it works
 

@@ -3,6 +3,7 @@ import org.gradle.api.GradleException
 import org.gradle.api.file.DirectoryProperty
 import org.gradle.api.provider.ListProperty
 import org.gradle.api.provider.Property
+import org.gradle.api.tasks.CacheableTask
 import org.gradle.api.tasks.Input
 import org.gradle.api.tasks.Internal
 import org.gradle.api.tasks.OutputDirectory
@@ -55,6 +56,10 @@ val rcloneAbis: List<String> =
         .map { it.trim() }
         .filter { it.isNotEmpty() }
 
+// Cacheable: the inputs below pin the engine (`go get` resolves rclone's own module requirements, and
+// the build is trimmed and has no build id), so a build cache, CI's or one shared by local worktrees,
+// hands it over instead of compiling it again.
+@CacheableTask
 abstract class BuildRcloneAndroidTask
     @Inject
     constructor(
@@ -72,7 +77,8 @@ abstract class BuildRcloneAndroidTask
         @get:Input
         abstract val abis: ListProperty<String>
 
-        @get:Input
+        /** Where to find the NDK; [ndkVersion] is the input, so another SDK location reuses the engine. */
+        @get:Internal
         abstract val sdkDir: Property<String>
 
         /**

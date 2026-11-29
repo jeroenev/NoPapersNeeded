@@ -1,13 +1,18 @@
 name: CI
 
 # Checks, tests, compiles, and builds the debug APK and the AppImage, on pull requests and on pushes
-# to main alike; every run uploads both, so a pull request's build can be tried before it merges.
-# The main ruleset requires this job's check (`build`). Windows packaging lives in windows.yml.
-# No paths filter: the ruleset's required check has to report on every pull request, docs-only ones
-# included, and `mise release` needs a passing run on the main commit it bumps.
+# to main and develop alike; every run uploads both, so a pull request's build can be tried before
+# it merges. Windows packaging lives in windows.yml.
+#
+# The work is split over parallel jobs, so a run takes as long as its slowest job rather than the
+# sum of them; each starts from the Gradle cache its job last wrote on main or develop (see
+# .github/actions/setup-build). The `build` job waits for all of them and fails unless every one
+# passed: the main ruleset requires its check (`build`), so renaming it means updating the ruleset.
+# No paths filter: the required check has to report on every pull request, docs-only ones included,
+# and `mise release` needs a passing run on the main commit it bumps.
 on:
   push:
-    branches: [main]
+    branches: [main, develop]
   pull_request:
   workflow_dispatch:
 
@@ -19,48 +24,16 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  build:
+  static:
+    name: Static checks
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 20
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Set up JDK
-        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
-        with:
-          distribution: temurin
-          java-version-file: .java-version
-
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
-        with:
-          cache-provider: basic
-
-      # The bundled rclone is cross-compiled with Go and the NDK into the APK, which only the
-      # assembleDebug below merges (compileDeviceTests and lintDebug never package jniLibs). Caching
-      # Go's module and build caches keeps the build from downloading rclone's whole dependency tree
-      # on every run.
-      - name: Set up Go
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version: "1.26.x"
-          cache: false
-
-      - name: Cache Go build and module caches
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/.cache/go-build
-            ~/go/pkg/mod
-          key: rclone-${{ runner.os }}-${{ hashFiles('androidApp/build.gradle.kts') }}
-          restore-keys: rclone-${{ runner.os }}-
-
-      - name: Install Android NDK (for the bundled rclone)
-        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;29.0.14206865"
-
       - name: Shell scripts
-        run: shellcheck .githooks/* .mise/tasks/* .github/scripts/*
+        run: shellcheck .githooks/* .mise/tasks/* .github/scripts/* gradle/build-slot.sh
 
       # actionlint also shellchecks each workflow's run steps.
       - name: Workflows
@@ -73,84 +46,50 @@ jobs:
           tar --extract --gzip --file /tmp/actionlint.tar.gz --directory /tmp actionlint
           /tmp/actionlint -color
 
-      # Grouped into few Gradle invocations: each one pays configuration again.
+      - name: Set up the build
+        uses: ./.github/actions/setup-build
+
       - name: Formatting, localization and FieldType guards, and static analysis
         run: ./gradlew spotlessCheck checkLocalization checkFieldTypeBranches detekt
 
-      # Desktop suites with coverage, then the same commonTest suites against the Android target
-      # plus whatever only exists there (androidHostTest). Coverage stays on the desktop run.
-      # buildSrc's tests (the localization guard) and detekt, and desktopApp's tests (the
-      # single-instance lock), run only when named; nothing else in this workflow names them.
+  desktop-tests:
+    name: Desktop tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up the build
+        uses: ./.github/actions/setup-build
+
+      # Both desktop suites with coverage, but without the library simulation's seeds: the
+      # simulation job runs those. buildSrc's tests (the localization guard) and detekt, and
+      # desktopApp's tests (the single-instance lock), run only when named.
       - name: Tests and coverage
         run: >-
           ./gradlew
           :composeApp:koverHtmlReportDesktop
-          :core:testAndroidHostTest
-          :composeApp:testAndroidHostTest
           :buildSrc:test
           :buildSrc:detekt
           :desktopApp:test
+          -Dnpn.sim.seeds=0
 
-      # Builds every module's Android code on the way (desktop compiled for the tests above).
-      - name: Compile and device tests
-        run: ./gradlew compileDeviceTests
-
-      # detektTyped is detekt with type resolution over the compiled classpaths. Both it and Android
-      # lint need a large heap, so the Kotlin daemon left over from compiling is stopped first, and
-      # each gets its own invocation rather than sharing one.
-      - name: Typed static analysis
-        run: |
-          pkill -f KotlinCompileDaemon || true
-          ./gradlew detektTyped
-
-      # lintDebug lints core and composeApp's Android code too.
-      - name: Android lint
-        run: ./gradlew :androidApp:lintDebug
-
-      # KSP re-exports the Room schemas while compiling above. A difference means a schema change
-      # whose export was not committed: device.db's DeviceDatabaseSchemaTest only guards what is.
+      # KSP re-exports the Room schemas while compiling. A difference means a schema change whose
+      # export was not committed: device.db's DeviceDatabaseSchemaTest only guards what is.
       - name: Exported Room schemas are committed
-        run: |
-          changes="$(git status --porcelain -- core/schemas)"
-          if [ -n "$changes" ]; then
-            echo "::error::Room schema exports differ from the committed ones; commit core/schemas:"
-            echo "$changes"
-            git diff -- core/schemas
-            exit 1
-          fi
-
-      # packageAppImage builds the desktop jar on the way.
-      - name: Assemble APK and package desktop app
-        run: >-
-          ./gradlew
-          :androidApp:assembleDebug
-          :desktopApp:packageAppImage
-
-      - name: Upload debug APK
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: androidApp-debug
-          path: androidApp/build/outputs/apk/debug/androidApp-debug.apk
-          retention-days: 7
-
-      - name: Upload AppImage
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: no-papers-needed-appimage
-          path: desktopApp/build/appimage/*.AppImage
-          retention-days: 7
+        run: bash .github/scripts/check-room-schemas.sh
 
       - name: Upload test reports
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: test-reports
+          name: test-reports-desktop
           path: |
             core/build/reports/tests
             composeApp/build/reports/tests
             desktopApp/build/reports/tests
             buildSrc/build/reports/tests
-            androidApp/build/reports/lint-results-debug.html
           retention-days: 7
 
       - name: Upload coverage reports
@@ -160,3 +99,160 @@ jobs:
           name: kover-coverage-reports
           path: composeApp/build/reports/kover
           retention-days: 7
+
+  simulation:
+    name: Library simulation
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up the build
+        uses: ./.github/actions/setup-build
+
+      # The simulation's CI-sized seeds (docs/SIMULATION.md); simulation.yml runs long ones.
+      - name: Simulate the CI seeds
+        run: ./gradlew :core:desktopTest --tests 'dev.npn.core.sim.LibrarySimulationTest*'
+
+      - name: Upload test reports
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-reports-simulation
+          path: core/build/reports/tests
+          retention-days: 7
+
+  android:
+    name: Android build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up the build
+        uses: ./.github/actions/setup-build
+
+      # The APK bundles rclone, cross-compiled with Go and the NDK. Its task is cacheable, so the
+      # Gradle cache usually holds the engine and neither runs; they do when its rclone, NDK, API
+      # level or Go version changes.
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: "1.26.x"
+          cache: false
+
+      - name: Install Android NDK (for the bundled rclone)
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;29.0.14206865"
+
+      # The commonTest suites against the Android target plus androidHostTest, every module's device
+      # tests compiled (all of the Android code on the way), and the debug APK.
+      - name: Android tests, device tests compiled and debug APK
+        run: >-
+          ./gradlew
+          :core:testAndroidHostTest
+          :composeApp:testAndroidHostTest
+          compileDeviceTests
+          :androidApp:assembleDebug
+
+      - name: Exported Room schemas are committed
+        run: bash .github/scripts/check-room-schemas.sh
+
+      - name: Upload debug APK
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: androidApp-debug
+          path: androidApp/build/outputs/apk/debug/androidApp-debug.apk
+          retention-days: 7
+
+      - name: Upload test reports
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-reports-android
+          path: |
+            core/build/reports/tests
+            composeApp/build/reports/tests
+          retention-days: 7
+
+  # lintDebug lints core and composeApp's Android code too. Its own job, as lint needs a large heap.
+  android-lint:
+    name: Android lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up the build
+        uses: ./.github/actions/setup-build
+
+      - name: Android lint
+        run: ./gradlew :androidApp:lintDebug
+
+      - name: Upload lint report
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: lint-report
+          path: androidApp/build/reports/lint-results-debug.html
+          retention-days: 7
+
+  # detektTyped is detekt with type resolution over the compiled classpaths, so it compiles both
+  # targets on the way; its own job keeps its large heap apart from lint's.
+  typed-analysis:
+    name: Typed static analysis
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up the build
+        uses: ./.github/actions/setup-build
+
+      - name: Typed static analysis
+        run: ./gradlew detektTyped
+
+  desktop-package:
+    name: Desktop package
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up the build
+        uses: ./.github/actions/setup-build
+
+      # packageAppImage builds the desktop jar on the way.
+      - name: Package desktop app
+        run: ./gradlew :desktopApp:packageAppImage
+
+      - name: Upload AppImage
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: no-papers-needed-appimage
+          path: desktopApp/build/appimage/*.AppImage
+          retention-days: 7
+
+  # The check the main ruleset requires. It runs even when a job before it failed or was cancelled
+  # (a skipped required check would count as passed), and passes only when every one succeeded.
+  build:
+    name: build
+    if: ${{ always() }}
+    needs: [static, desktop-tests, simulation, android, android-lint, typed-analysis, desktop-package]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Every job passed
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          failed=$(jq -r 'to_entries[] | select(.value.result != "success") | "\(.key): \(.value.result)"' <<<"$RESULTS")
+          if [ -n "$failed" ]; then
+            echo "::error::Not every CI job passed:"
+            echo "$failed"
+            exit 1
+          fi

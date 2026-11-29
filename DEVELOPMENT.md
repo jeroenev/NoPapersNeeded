@@ -477,10 +477,19 @@ its token.
 
 The repo is public, so standard runners and artifact storage cost nothing.
 
-- `ci.yml` runs on every pull request and push, with no paths filter: its `build` job is the
-  check the `main` ruleset requires, so it must report on every pull request (renaming the job
-  means updating the ruleset). Every run uploads the debug APK, the AppImage and the coverage
-  report, kept a week.
+- `ci.yml` runs on every pull request and on pushes to `main` and `develop`, with no paths
+  filter: its `build` job is the check the `main` ruleset requires, so it must report on every
+  pull request (renaming the job means updating the ruleset). The work runs in parallel jobs
+  (static checks, desktop tests, the simulation's CI seeds, the Android build, Android lint, typed
+  detekt, the desktop package), and `build` only waits for them and fails unless all passed, so
+  a run takes as long as its slowest job. Every run uploads the debug APK, the AppImage and the
+  coverage report, kept a week.
+- Each job starts from the Gradle cache its job last wrote (`.github/actions/setup-build`, with
+  setup-gradle's default provider: an entry per job, sharing downloaded dependencies). Only pushes
+  to `main` and `develop` write entries; pull requests read those of their base branch, so the
+  repository's 10 GiB of Actions cache is not spent on a copy per pull request. The APK's rclone
+  engine comes from that cache too (`buildRcloneAndroid` is cacheable), so Go and the NDK only
+  build it again when its rclone, NDK, API level or Go version changes.
 - `windows.yml` (the Windows build) and `codeql.yml` run on pull requests, pushes to `main`, and
   weekly. `secrets.yml` scans for committed secrets.
 - `mutation.yml` (hours) and `simulation.yml` (up to half an hour) run on demand only.
