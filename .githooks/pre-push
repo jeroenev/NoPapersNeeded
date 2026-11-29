@@ -1,10 +1,65 @@
 #!/bin/sh
-# The desktop test suites, about two minutes after a change to core. The library simulation's seeds
-# are left out (CI runs its CI-sized seeds, and a long run is started by hand: docs/SIMULATION.md).
+# The desktop test suites of the modules the push changes, about two minutes after a change to
+# core; CI runs every suite anyway. A change to core (or core-testing) runs core's and composeApp's
+# suites, since composeApp builds on core; one to composeApp only its own; one to desktopApp its
+# shell tests; one to the build (buildSrc/, gradle/, a build script, gradle.properties) all three.
+# Docs, workflows, scripts and androidApp alone run nothing. The library simulation's seeds are
+# left out (CI runs its CI-sized seeds, and a long run is started by hand: docs/SIMULATION.md).
 # `git push --no-verify` skips the hook.
 set -eu
 
 root=$(git rev-parse --show-toplevel)
 cd "$root"
 
-./gradlew :core:desktopTest :composeApp:desktopTest -Dnpn.sim.seeds=0
+zero=0000000000000000000000000000000000000000
+changed=""
+everything=false
+# Git passes one line per ref pushed: <local ref> <local sha> <remote ref> <remote sha>.
+while read -r _local_ref local_sha _remote_ref remote_sha; do
+    [ "$local_sha" = "$zero" ] && continue # a deleted ref
+    if [ "$remote_sha" = "$zero" ]; then
+        # A new branch: what it adds to the branch it was cut from.
+        base=$(git merge-base "$local_sha" origin/develop 2>/dev/null ||
+            git merge-base "$local_sha" origin/main 2>/dev/null || true)
+    else
+        base=$remote_sha
+    fi
+    if [ -z "$base" ] || ! files=$(git diff --name-only "$base" "$local_sha" 2>/dev/null); then
+        everything=true # no base to compare with: run everything
+        continue
+    fi
+    changed="$changed
+$files"
+done
+
+tasks=""
+add() {
+    case " $tasks " in
+    *" $1 "*) ;;
+    *) tasks="$tasks $1" ;;
+    esac
+}
+if [ "$everything" = true ] ||
+    printf '%s\n' "$changed" | grep -Eq '^(buildSrc|gradle)/|^[^/]+\.gradle\.kts$|^gradle\.properties$'; then
+    add :core:desktopTest
+    add :composeApp:desktopTest
+    add :desktopApp:test
+fi
+if printf '%s\n' "$changed" | grep -Eq '^core(-testing)?/'; then
+    add :core:desktopTest
+    add :composeApp:desktopTest
+fi
+if printf '%s\n' "$changed" | grep -q '^composeApp/'; then
+    add :composeApp:desktopTest
+fi
+if printf '%s\n' "$changed" | grep -q '^desktopApp/'; then
+    add :desktopApp:test
+fi
+
+if [ -z "$tasks" ]; then
+    echo "pre-push: nothing the desktop suites cover changed; skipping them"
+    exit 0
+fi
+echo "pre-push: running$tasks"
+# shellcheck disable=SC2086 # $tasks is a list of task names, split on purpose.
+./gradlew $tasks -Dnpn.sim.seeds=0

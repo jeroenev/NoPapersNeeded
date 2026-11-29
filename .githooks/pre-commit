@@ -1,9 +1,18 @@
 #!/bin/sh
 # The fast checks, which take seconds once the Gradle daemon is warm. The tests run before a push
-# (pre-push), and everything else in CI.
+# (pre-push), and everything else in CI. A commit that stages nothing these checks read (docs,
+# workflows, scripts) skips Gradle altogether: Kotlin sources and build scripts (formatting,
+# detekt, the FieldType guard), string resources (the localization guard), and what configures
+# them (config/, .editorconfig, gradle/, buildSrc/).
 set -eu
 
 root=$(git rev-parse --show-toplevel)
 cd "$root"
+
+relevant='\.kts?$|/composeResources/|/res/|^config/|^\.editorconfig$|^gradle/|^buildSrc/'
+if ! git diff --cached --name-only --diff-filter=ACMR | grep -Eq "$relevant"; then
+    echo "pre-commit: no Kotlin, resources or build configuration staged; skipping the Gradle checks"
+    exit 0
+fi
 
 ./gradlew spotlessCheck detekt checkLocalization checkFieldTypeBranches

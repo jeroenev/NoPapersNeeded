@@ -124,6 +124,16 @@ dependencies {
     kover(project(":core"))
 }
 
+// Coverage only when asked for: `./gradlew :composeApp:koverHtmlReportDesktop -Pnpn.coverage=true`.
+// Without it Kover leaves the tests uninstrumented, here and in core, and the report is empty.
+kover {
+    currentProject {
+        instrumentation {
+            disabledForAll.set(providers.gradleProperty("npn.coverage").map { !it.toBoolean() }.orElse(true))
+        }
+    }
+}
+
 // Kotest's JVM engine pulls this agent in through the shared property tests. Android cannot run
 // its instrumentation API, and its desktop JNA jar conflicts with core's Android JNA AAR.
 // https://kotlinlang.org/api/kotlinx.coroutines/kotlinx-coroutines-debug/

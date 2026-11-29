@@ -63,17 +63,20 @@ jobs:
       - name: Set up the build
         uses: ./.github/actions/setup-build
 
-      # Both desktop suites with coverage, but without the library simulation's seeds: the
-      # simulation job runs those. buildSrc's tests (the localization guard) and detekt, and
-      # desktopApp's tests (the single-instance lock), run only when named.
-      - name: Tests and coverage
-        run: >-
-          ./gradlew
-          :composeApp:koverHtmlReportDesktop
-          :buildSrc:test
-          :buildSrc:detekt
-          :desktopApp:test
-          -Dnpn.sim.seeds=0
+      # Both desktop suites, without the library simulation's seeds: the simulation job runs
+      # those. Coverage only on pushes: instrumented tests run slower, and nothing on a pull request
+      # reads the report. buildSrc's tests (the localization guard) and detekt, and desktopApp's
+      # tests (the single-instance lock), run only when named.
+      - name: Tests
+        env:
+          COVERAGE: ${{ github.event_name == 'push' }}
+        run: |
+          if [ "$COVERAGE" = true ]; then
+            tests=(:composeApp:koverHtmlReportDesktop -Pnpn.coverage=true)
+          else
+            tests=(:core:desktopTest :composeApp:desktopTest)
+          fi
+          ./gradlew "${tests[@]}" :buildSrc:test :buildSrc:detekt :desktopApp:test -Dnpn.sim.seeds=0
 
       # KSP re-exports the Room schemas while compiling. A difference means a schema change whose
       # export was not committed: device.db's DeviceDatabaseSchemaTest only guards what is.
@@ -93,7 +96,7 @@ jobs:
           retention-days: 7
 
       - name: Upload coverage reports
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && github.event_name == 'push' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: kover-coverage-reports

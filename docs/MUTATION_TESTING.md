@@ -11,7 +11,7 @@ It runs over `core`'s `desktop` target, where the session, coordinator, indexer,
 lifecycle code lives and where most of the review rounds' bug fixes landed. It is slow, so it never
 runs in `check`, `allTests` or `ci.yml`: run it on demand, locally or through
 `.github/workflows/mutation.yml` (`workflow_dispatch` only), which uploads the HTML report as the
-`mutation-report` artifact for a week.
+`mutation-report` artifact for 30 days.
 
 ## Running it
 
@@ -116,6 +116,26 @@ nothing. That is why the workflow has no schedule: dispatch it, preferably over 
   go down?
 - Before trusting a refactor of a class whose survivors you know: the survivors are what the
   suite would let a refactor change.
-- To compare with an earlier run, keep a copy of its `mutations.xml` (or its report): nothing
-  compares runs automatically. PIT's numbers are per run, so compare counts per class, not just the
-  total.
+- To compare with an earlier run, keep a copy of its `mutations.xml` and run
+  `./gradlew :core:compareMutationScore -Pnpn.mutation.baseline=<that file>` (the path from the
+  repository's root) after the new run. It prints each package's score in both runs and the classes
+  that gained survivors, and fails when the score of a package both runs mutated, or of all of them
+  together, dropped. Compare runs over the same packages: a package mutated only in part looks
+  like a drop or a gain that is not there. `mutation.yml` compares a run over the default packages
+  with the last such run (whose report it keeps 30 days) and puts the table in the run's summary.
+
+## A change's classes only
+
+```
+./gradlew :core:mutationTest -Pnpn.mutation.since=origin/develop
+```
+
+mutates only the classes of core's main sources (`commonMain`, `jvmSharedMain`, `desktopMain`) that
+changed since the branch left that ref: a file `Indexer.kt` stands for `Indexer*`, its file class
+and nested classes included. That takes minutes rather than an hour, and shows the survivors a
+change left behind; `mutation.yml` takes the same as its `since` input. It is feedback, not the
+measurement: the score of the packages (AGENTS.md, "Done is measured") comes from a run over them.
+
+PIT's own incremental analysis (`--historyInputLocation`) is not available: the PIT version used
+here (1.30) leaves it to arcmutate's commercial history plugin, and without that plugin stops with
+"History has been enabled but no history plugin has been installed".

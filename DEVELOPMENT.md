@@ -157,9 +157,13 @@ fails on code that branches on a `FieldType` constant outside the few files allo
 form and the per-type UI controls, listed in `build.gradle.kts`).
 Run `mise hooks-install` once per clone to enable the hooks. The pre-commit hook checks
 formatting, source-only detekt, localization and FieldType branches, which takes seconds; it never
-formats or stages files. The pre-push hook runs the core and composeApp desktop tests without the
-library simulation's seeds (about two minutes after a change to core; `git push --no-verify` skips
-it). Commit messages are prefixed with the current branch name when needed.
+formats or stages files, and it skips Gradle when the commit stages no Kotlin, resources or build
+configuration. The pre-push hook runs the desktop tests of the modules the push changes, without
+the library simulation's seeds: core (or core-testing) runs core's and composeApp's, composeApp its
+own, desktopApp its shell tests, and the build (`buildSrc/`, `gradle/`, a build script) all of
+them; docs, workflows and androidApp run none (about two minutes after a change to core;
+`git push --no-verify` skips it). Commit messages are prefixed with the current branch name when
+needed.
 
 ### Tests
 
@@ -171,6 +175,9 @@ it). Commit messages are prefixed with the current branch name when needed.
 Android-target host tests. See [AGENTS.md](AGENTS.md) for the full list.
 `mise mutation` measures how much of `core`'s index and app code the tests would notice going wrong
 (PIT, on demand; see [docs/MUTATION_TESTING.md](docs/MUTATION_TESTING.md)).
+Line coverage is opt-in, since Kover's instrumentation slows every test run:
+`./gradlew :composeApp:koverHtmlReportDesktop -Pnpn.coverage=true` (composeApp's report takes in
+core's); CI collects it on pushes to `main` and `develop`.
 
 Regression coverage follows the failure modes from the code audit:
 
@@ -482,17 +489,21 @@ The repo is public, so standard runners and artifact storage cost nothing.
   pull request (renaming the job means updating the ruleset). The work runs in parallel jobs
   (static checks, desktop tests, the simulation's CI seeds, the Android build, Android lint, typed
   detekt, the desktop package), and `build` only waits for them and fails unless all passed, so
-  a run takes as long as its slowest job. Every run uploads the debug APK, the AppImage and the
-  coverage report, kept a week.
-- Each job starts from the Gradle cache its job last wrote (`.github/actions/setup-build`, with
-  setup-gradle's default provider: an entry per job, sharing downloaded dependencies). Only pushes
-  to `main` and `develop` write entries; pull requests read those of their base branch, so the
-  repository's 10 GiB of Actions cache is not spent on a copy per pull request. The APK's rclone
-  engine comes from that cache too (`buildRcloneAndroid` is cacheable), so Go and the NDK only
-  build it again when its rclone, NDK, API level or Go version changes.
-- `windows.yml` (the Windows build) and `codeql.yml` run on pull requests, pushes to `main`, and
-  weekly. `secrets.yml` scans for committed secrets.
-- `mutation.yml` (hours) and `simulation.yml` (up to half an hour) run on demand only.
+  a run takes as long as its slowest job. Every run uploads the debug APK and the AppImage, kept a
+  week; pushes also collect line coverage (`-Pnpn.coverage=true`) and upload its report, which
+  pull requests skip, since instrumented tests run slower.
+- Every workflow that runs Gradle sets it up through `.github/actions/setup-build`: the JDK, and
+  setup-gradle's default cache provider (an entry per job, sharing downloaded dependencies). Each
+  job starts from the entry its job last wrote. Pull requests only read, the entries of their base
+  branch, so the repository's 10 GiB of Actions cache is not spent on a copy per pull request;
+  pushes (to `main` and `develop`), scheduled and manual runs write. The APK's rclone engine comes
+  from that cache too (`buildRcloneAndroid` is cacheable), so Go and the NDK only build it again
+  when its rclone, NDK, API level or Go version changes. CodeQL compiles with `--no-build-cache`,
+  as it reads the code from the compiler; `release.yml` uses no cache at all.
+- `windows.yml` (the Windows build) and `codeql.yml` run on pull requests, pushes to `main` and
+  `develop`, and weekly. `secrets.yml` scans for committed secrets.
+- `mutation.yml` (hours over the default packages, minutes with `since`) and `simulation.yml` (up
+  to half an hour) run on demand only.
 - Pull requests from forks wait for a maintainer's approval before any workflow runs.
 - Only a `push` or `workflow_dispatch` run counts as CI on a commit
   (`.github/scripts/ci-status.sh`): a `pull_request` run tested the pull request merged into its

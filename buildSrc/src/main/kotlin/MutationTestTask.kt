@@ -68,6 +68,13 @@ abstract class MutationTestTask : JavaExec() {
     @get:OutputDirectory
     abstract val reportDirectory: DirectoryProperty
 
+    /**
+     * PIT globs over the classes to mutate instead of [targetPackages]' (`dev.npn.core.index.Indexer*`),
+     * for a run over just what a change touched. Empty, the packages decide.
+     */
+    @get:Input
+    abstract val targetClassGlobs: ListProperty<String>
+
     init {
         mainClass.set("org.pitest.mutationtest.commandline.MutationCoverageReport")
         excludedClasses.convention(KotlinDefaults.EXCLUDED_CLASSES)
@@ -76,6 +83,7 @@ abstract class MutationTestTask : JavaExec() {
         mutators.convention(listOf("DEFAULTS"))
         excludedTestClasses.convention(emptyList())
         minionJvmArgs.convention(emptyList())
+        targetClassGlobs.convention(emptyList())
     }
 
     @TaskAction
@@ -88,6 +96,7 @@ abstract class MutationTestTask : JavaExec() {
         setArgs(
             PitestArguments(
                 targetPackages = targetPackages.get(),
+                targetClassGlobs = targetClassGlobs.get(),
                 targetTests = targetTests.get(),
                 excludedTestClasses = excludedTestClasses.get(),
                 excludedClasses = excludedClasses.get(),
@@ -137,10 +146,29 @@ abstract class MutationTestTask : JavaExec() {
     }
 }
 
+/**
+ * The classes a change touched, as PIT globs: a Kotlin file `dev/npn/core/index/Indexer.kt` in one
+ * of core's source sets the desktop target compiles stands for `dev.npn.core.index.Indexer*`, which
+ * also takes in its file class (`IndexerKt`) and nested classes, and any class whose name starts
+ * the same way.
+ */
+object ChangedClassGlobs {
+    private val MAIN_SOURCE = Regex("""core/src/(commonMain|jvmSharedMain|desktopMain)/kotlin/(.+)\.kt""")
+
+    fun of(changedPaths: List<String>): List<String> =
+        changedPaths
+            .mapNotNull { MAIN_SOURCE.matchEntire(it.trim())?.groupValues?.get(2) }
+            .map { it.replace('/', '.') + "*" }
+            .distinct()
+            .sorted()
+}
+
 /** PIT's command line for one run, apart from the paths only known when the task runs. */
 data class PitestArguments(
     val targetPackages: List<String>,
     val targetTests: List<String>,
+    /** Class globs that replace [targetPackages]' when not empty: a run over a change's classes. */
+    val targetClassGlobs: List<String> = emptyList(),
     val excludedTestClasses: List<String>,
     val excludedClasses: List<String>,
     val excludedMethods: List<String>,
@@ -154,12 +182,15 @@ data class PitestArguments(
         targetPackages.forEach { name ->
             require(PACKAGE.matches(name)) { "Not a package name: '$name'" }
         }
+        targetClassGlobs.forEach { glob ->
+            require(CLASS_GLOB.matches(glob)) { "Not a class name glob: '$glob'" }
+        }
         require(targetTests.isNotEmpty()) { "No test class to run" }
         require(threads >= 1) { "PIT needs at least one thread, not $threads" }
     }
 
-    /** A package and its subpackages, as PIT globs over class names. */
-    val targetClasses: List<String> get() = targetPackages.map { "$it.*" }
+    /** The class globs when given, else each package with its subpackages, as PIT globs. */
+    val targetClasses: List<String> get() = targetClassGlobs.ifEmpty { targetPackages.map { "$it.*" } }
 
     fun toCommandLine(
         reportDir: File,
@@ -203,5 +234,8 @@ data class PitestArguments(
 
     private companion object {
         val PACKAGE = Regex("[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)*")
+
+        /** A qualified class name, at least a package and a class, with an optional trailing `*`. */
+        val CLASS_GLOB = Regex("[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)+\\*?")
     }
 }

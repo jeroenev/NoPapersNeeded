@@ -6,6 +6,17 @@ plugins {
     alias(libs.plugins.room3)
 }
 
+// Kover instruments the tests only when coverage is asked for, `-Pnpn.coverage=true` (CI's pushes,
+// for composeApp's report, which takes in core's): instrumented, every test run is slower, and only
+// the report reads what it records. Same switch in composeApp.
+kover {
+    currentProject {
+        instrumentation {
+            disabledForAll.set(providers.gradleProperty("npn.coverage").map { !it.toBoolean() }.orElse(true))
+        }
+    }
+}
+
 // The model prices AI spend estimates fall back on (ModelPrices in buildSrc): a committed snapshot
 // of models.dev's catalog, compiled into the app, so a build never fetches prices and every build of
 // a commit prices alike. `./gradlew :core:updateModelPrices` refreshes it; review its diff.
@@ -149,16 +160,33 @@ tasks.withType<Test>().configureEach {
 }
 
 // The simulation's seeds are dealt over eight test classes (LibrarySimulationTest1..8) so a long
-// run spreads over this many test JVMs, each running its seeds one after the other: seeds sharing
-// a JVM slow each other down far more than they share the machine (docs/SIMULATION.md). Gradle
-// also caps the forks at --max-workers.
+// run spreads over up to eight test JVMs, each running its seeds one after the other: seeds sharing
+// a JVM slow each other down far more than they share the machine (docs/SIMULATION.md). An ordinary
+// run takes at most four, so a build stays within its build slot's memory (gradle/build-slot.sh);
+// `-Pnpn.test.forks=8` is the long simulation's. Gradle also caps the forks at --max-workers. Each
+// test JVM gets Gradle's default heap, written out so the slot's budget does not move with Gradle.
+val testForks =
+    providers
+        .gradleProperty("npn.test.forks")
+        .map { it.toInt() }
+        .orElse((Runtime.getRuntime().availableProcessors() / 2).coerceIn(1, 4))
+// -Pnpn.test.jfr=<directory> (from the repository's root) records a Flight Recorder profile of each
+// test JVM there, such as a simulation seed's (docs/SIMULATION.md, "Profiling a seed"); `jfr view
+// hot-methods <file>` reads one.
+val testRecordings = providers.gradleProperty("npn.test.jfr").map { rootDir.resolve(it) }
 tasks.withType<Test>().matching { it.name == "desktopTest" }.configureEach {
-    maxParallelForks = (Runtime.getRuntime().availableProcessors() / 2).coerceIn(1, 8)
+    maxParallelForks = testForks.get().coerceIn(1, 8)
+    maxHeapSize = "512m"
+    testRecordings.orNull?.let { dir ->
+        dir.mkdirs()
+        jvmArgs("-XX:StartFlightRecording=settings=profile,filename=${dir.absolutePath}/")
+    }
 }
 
 // Mutation testing over the desktop target (docs/MUTATION_TESTING.md): on demand only, locally or
 // through mutation.yml, never in `check`. -Pnpn.mutation.packages=a.b,c.d picks other packages (each with
 // its subpackages), -Pnpn.mutation.threads the number of test processes.
+val repoRoot: Directory = rootProject.layout.projectDirectory
 val pitest =
     configurations.create("pitest") {
         isCanBeConsumed = false
@@ -201,6 +229,33 @@ tasks.register<MutationTestTask>("mutationTest") {
     )
     minionJvmArgs.set(listOf("-Xmx768m", "-Djava.awt.headless=true"))
     reportDirectory.set(layout.buildDirectory.dir("reports/pitest"))
+    // -Pnpn.mutation.since=<git ref> mutates only the classes of core's main sources changed since
+    // that ref (from where the branch left it): minutes for a change rather than an hour for the
+    // packages. Not a measurement of the packages, so compareMutationScore is for full runs.
+    targetClassGlobs.set(
+        providers.gradleProperty("npn.mutation.since").flatMap { ref ->
+            providers
+                .exec {
+                    commandLine("git", "diff", "--name-only", "--diff-filter=AMR", "$ref...HEAD", "--", "core/src")
+                    workingDir = repoRoot.asFile
+                }.standardOutput.asText
+                .map { changed ->
+                    ChangedClassGlobs.of(changed.lines()).ifEmpty {
+                        throw GradleException("No main Kotlin source in core changed since $ref: nothing to mutate.")
+                    }
+                }
+        },
+    )
+}
+
+// Compares the last mutationTest report with an earlier run's mutations.xml and fails when a
+// package's score dropped: ./gradlew :core:compareMutationScore -Pnpn.mutation.baseline=<file>,
+// the path relative to the repository's root. Compare runs over the same packages.
+tasks.register<MutationScoreComparisonTask>("compareMutationScore") {
+    group = "verification"
+    description = "Fails when the mutation score of a package dropped against an earlier run's report."
+    baseline.set(providers.gradleProperty("npn.mutation.baseline").map { repoRoot.file(it) })
+    current.set(layout.buildDirectory.file("reports/pitest/mutations.xml"))
 }
 
 // On a fresh Windows machine PDFBox's first font lookup scans every system font to build its

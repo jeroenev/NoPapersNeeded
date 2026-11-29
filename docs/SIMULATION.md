@@ -17,12 +17,12 @@ simulation explores those schedules on purpose instead of pinning one per exampl
 ## Running it
 
 ```
-# What CI runs (in :core:desktopTest): seeds 1..10, 250 steps each, about 35 s on a laptop.
+# What CI runs (its simulation job): seeds 1..10, 250 steps each, about 35 s on a laptop.
 ./gradlew :core:desktopTest --tests 'dev.npn.core.sim.LibrarySimulationTest*'
 
 # A long run: seeds 1..300, 400 steps each (or start elsewhere with -Dnpn.sim.firstSeed=), every
 # failing seed reported rather than the first three of each shard.
-./gradlew --max-workers=8 :core:desktopTest --tests 'dev.npn.core.sim.LibrarySimulationTest*' -Dnpn.sim.seeds=300 -Dnpn.sim.steps=400 -Dnpn.sim.maxReported=300
+./gradlew --max-workers=8 :core:desktopTest -Pnpn.test.forks=8 --tests 'dev.npn.core.sim.LibrarySimulationTest*' -Dnpn.sim.seeds=300 -Dnpn.sim.steps=400 -Dnpn.sim.maxReported=300
 
 # Replay one seed (a failure prints this line with its seed and step count).
 ./gradlew :core:desktopTest --tests 'dev.npn.core.sim.LibrarySimulationTest*' -Dnpn.sim.seed=1234 -Dnpn.sim.steps=400
@@ -30,8 +30,9 @@ simulation explores those schedules on purpose instead of pinning one per exampl
 
 The seeds are dealt round-robin over eight test classes, `LibrarySimulationTest1` to
 `LibrarySimulationTest8`, and `core/build.gradle.kts` lets `:core:desktopTest` run up to eight test
-JVMs at once (half the processors, within `--max-workers`), so a long run takes about an eighth of
-the time on a machine with the cores. Within a JVM the seeds run one after the other: a seed is one
+JVMs at once when asked (`-Pnpn.test.forks=8`, within `--max-workers`; an ordinary run takes half
+the processors, at most four), so a long run takes about an eighth of the time on a machine with
+the cores. Within a JVM the seeds run one after the other: a seed is one
 single-threaded run, and seeds sharing a JVM slow each other down far more than they share the
 machine (the JVM's own shared structures, from the coroutine library's debug ids to the stack walks
 Room does on every connection it hands out). A replay of one seed is a run of that one seed, so it
@@ -45,6 +46,24 @@ failure's `Replay:` line names both. A changed value reruns the test task
 instead of reusing its cached result. With `-Dnpn.sim.traceDir=<dir>`, every seed writes its whole
 trace to `<dir>/seed-<n>.txt`, whether it fails or not. Each shard prints its seeds' real time, and
 any step that took over a second.
+
+### Profiling a seed
+
+Before changing how often the simulation checks, or what a step does, to make it faster, profile
+a seed: `-Pnpn.test.jfr=<dir>` (from the repository's root) records a Flight Recorder profile of
+each test JVM there.
+
+```
+./gradlew :core:desktopTest --tests 'dev.npn.core.sim.LibrarySimulationTest*' -Dnpn.sim.seed=7 -Dnpn.sim.steps=400 -Pnpn.test.jfr=build/jfr
+jfr view hot-methods build/jfr/<the largest recording>.jfr
+```
+
+The largest file is the shard that ran the seed. On 2026-11-29 (seed 7, 400 steps, about 13 s),
+most of the time was not the simulation's checks but the code under test: about 60% of the samples
+in `dev.npn` code were path classification (`NpnPaths`, `JournalPaths`, mostly regular
+expressions), called from `MetadataAccumulator.runReconcilePass` through `SourceSetValidator` and
+`ingestFiles` for every journal object on every reconcile pass. The steps that took over a second
+were the quiescent ones (every 40th), which reconcile every replica.
 
 A seed decides everything the simulation chooses: the replicas and their storage, the sync tool's
 behaviour, every operation and its arguments, the latency of every filesystem call (which decides how

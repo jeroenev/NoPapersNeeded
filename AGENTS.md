@@ -63,8 +63,9 @@ mise wraps Gradle (`mise tasks` lists all; see `mise.toml` + `.mise/tasks/`). Ke
   agents wait their turn rather than run together. A waiting build prints which builds hold the
   slots: let it wait or run it in the background, and never kill another worktree's build to get
   a slot. Every `:core:desktopTest` run forks up to half the cores' worth of test JVMs (at most
-  eight, capped by `--max-workers`), each with its own heap. Exit 137 is a SIGKILL: check memory
-  pressure and the daemons (`./gradlew --status`), then pass a lower `--max-workers`.
+  four unless `-Pnpn.test.forks` says otherwise), each with a 512 MB heap. An idle Gradle daemon
+  stops after 15 minutes, its Kotlin daemon likewise. Exit 137 is a SIGKILL: check memory pressure
+  and the daemons (`./gradlew --status`), then pass a lower `--max-workers`.
 - For long builds, simulations and mutation runs, report the command and log path. Check the
   running process and log for progress before restarting. For work spanning sessions, keep
   a checkpoint under `docs/` with completed stages and the next step.
@@ -73,7 +74,7 @@ mise wraps Gradle (`mise tasks` lists all; see `mise.toml` + `.mise/tasks/`). Ke
   `mise check` cover them; `mise test-fast` deliberately does not.
 - Single test class: `./gradlew :core:desktopTest --tests 'dev.npn.core.journal.OrSetTest'`.
 - Library simulation (docs/SIMULATION.md): CI runs a few seeds in its own job.
-  Run a long one with `./gradlew --max-workers=8 :core:desktopTest --tests
+  Run a long one with `./gradlew --max-workers=8 :core:desktopTest -Pnpn.test.forks=8 --tests
   'dev.npn.core.sim.LibrarySimulationTest*' -Dnpn.sim.seeds=500 -Dnpn.sim.steps=400` (the seeds are
   dealt over eight test classes, which run in up to that many test JVMs at once). Replay a failure
   with `-Dnpn.sim.seed=<seed> -Dnpn.sim.steps=<steps>`, as its message prints.
@@ -89,12 +90,16 @@ mise wraps Gradle (`mise tasks` lists all; see `mise.toml` + `.mise/tasks/`). Ke
 - Mutation testing (PIT, slow): `./gradlew :core:mutationTest` (`mise mutation`) mutates
   `dev.npn.core.index` and `dev.npn.core.app` against core's desktop tests;
   `-Pnpn.mutation.packages=dev.npn.core.journal` picks others. Report in
-  `core/build/reports/pitest/`; how to read a report in `docs/MUTATION_TESTING.md`. Never in
-  `check` or `ci.yml`: `mutation.yml` runs it on demand.
+  `core/build/reports/pitest/`; how to read a report in `docs/MUTATION_TESTING.md`.
+  `-Pnpn.mutation.since=origin/develop` mutates only the core classes a branch changed (minutes,
+  for feedback; not a measurement). `./gradlew :core:compareMutationScore
+  -Pnpn.mutation.baseline=<earlier mutations.xml>` fails when a package's score dropped between two
+  runs over the same packages. Never in `check` or `ci.yml`: `mutation.yml` runs it on demand.
 - Formatting and lint: `./gradlew spotlessCheck detekt`, then `./gradlew detektTyped` (see
   Detekt below; it compiles first, so keep it a separate invocation from spotless). The pre-commit
-  hook runs `spotlessCheck detekt checkLocalization checkFieldTypeBranches`; run that set yourself
-  when the hook is not installed. A later "apply spotless" or "fix detekt" commit means the earlier
+  hook runs `spotlessCheck detekt checkLocalization checkFieldTypeBranches` (skipped when the commit
+  stages no Kotlin, resources or build configuration); run that set yourself when the hook is not
+  installed. The pre-push hook runs the desktop suites of the modules the push changes. A later "apply spotless" or "fix detekt" commit means the earlier
   commit was not ready.
 - Android lint: `./gradlew :androidApp:lintDebug` lints the app and, through `checkDependencies`,
   core's and composeApp's Android code. Errors fail it; there is no baseline, and
@@ -117,16 +122,15 @@ mise wraps Gradle (`mise tasks` lists all; see `mise.toml` + `.mise/tasks/`). Ke
 - CI (`.github/workflows/ci.yml`) runs these jobs in parallel, `+` joining one Gradle
   invocation's tasks: static (shellcheck of hooks, mise tasks, `.github/scripts` and
   `gradle/build-slot.sh` → actionlint → spotlessCheck + checkLocalization + checkFieldTypeBranches +
-  detekt); desktop tests (both desktop suites with kover coverage, without the simulation's seeds +
-  buildSrc tests and detekt + desktopApp tests → committed Room schema exports); simulation (its CI
-  seeds); android (Android-target host tests + `compileDeviceTests`, the root task that builds every
-  device test, and so all Android code, without a device (add a new module's there) + assembleDebug
-  → Room schema exports); android lint (`:androidApp:lintDebug`); typed analysis (`detektTyped`);
-  desktop package (`packageAppImage`). Locally, verify a larger change with the same tasks, one
-  invocation at a time. The `build` job passes once every other job has: it is the required check,
-  so keep `ci.yml` free of a paths filter and keep that job's name. Each job restores the Gradle
-  cache its job last wrote on a push to main or develop (`.github/actions/setup-build`); pull
-  requests only read it. Mutation testing (`mutation.yml`)
+  detekt); desktop tests (both desktop suites, without the simulation's seeds, with Kover coverage
+  on pushes only (`-Pnpn.coverage=true`) + buildSrc tests and detekt + desktopApp tests →
+  committed Room schema exports); simulation (its CI seeds); android (Android-target host tests +
+  `compileDeviceTests`, the root task that builds every device test, and so all Android code,
+  without a device (add a new module's there) + assembleDebug → Room schema exports); android lint
+  (`:androidApp:lintDebug`); typed analysis (`detektTyped`); desktop package (`packageAppImage`).
+  The `build` job passes once every other job has: it is the required check, so keep `ci.yml` free
+  of a paths filter and keep that job's name. Every workflow sets up Gradle through
+  `.github/actions/setup-build`, whose cache pull requests only read. Mutation testing (`mutation.yml`)
   and the long simulation (`simulation.yml`) run on demand only: never schedule them or make a
   push or release wait on them. Start `gh workflow run simulation.yml` after a change to the
   session, index, journal, file system or sync code, and only then. The other workflows, the
@@ -136,6 +140,12 @@ mise wraps Gradle (`mise tasks` lists all; see `mise.toml` + `.mise/tasks/`). Ke
   from it (`buildSrc` `NpnVersion`, generated `dev.npn.app.BuildInfo`). Never hardcode a version
   or bump it by hand: `mise release <version>` bumps, commits and tags together, and
   `release.yml` rejects a tag that does not match.
+- Verify locally with what the change touches, then let CI run the rest: the pre-commit set, and
+  `--tests` for the classes you changed and their neighbours (or one module's suite), one Gradle
+  invocation at a time. Don't run `check`, `allTests` or the whole CI task list locally as a matter
+  of course: CI runs it in parallel from a warm cache, faster than a local run that shares the
+  machine with other worktrees' builds. Run a wider set locally when CI cannot (a device test, the
+  long simulation) or when a CI job failed and you are reproducing it.
 - A push is not verified until the workflow run on that commit reports; local checks do not stand
   in for the required `build` job. Say which run is still going rather than calling the work done.
 
@@ -272,9 +282,9 @@ Repo skills live in `.agents/skills/` (`.claude/skills` links to it). Reach for:
   buy-in.
 - Done is measured, not reviewed: the long simulation run passes with `KnownIssues` empty, and the
   mutation score of `core.index`/`core.app`/`core.journal` (Commands, "Mutation testing") does not
-  drop, compared by hand against the last run's `mutations.xml`/report, as nothing compares runs
-  automatically. Another review round, of the diff or the whole codebase, is not a stopping
-  criterion.
+  drop against the last run's `mutations.xml` (`compareMutationScore`; `mutation.yml` compares with
+  its last successful run in the run's summary). Another review round, of the diff or the whole
+  codebase, is not a stopping criterion.
 
 ## Conventions
 

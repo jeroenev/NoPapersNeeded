@@ -18,7 +18,8 @@ Thanks for your interest in No Papers Needed. Bug reports, ideas and pull reques
   lint). They apply to every change, whether or not an AI agent wrote it.
 
 Install the repository's Git hooks once with `mise hooks-install`. The pre-commit hook checks
-formatting, lint and localization in seconds; the pre-push hook runs the desktop tests.
+formatting, lint and localization in seconds; the pre-push hook runs the desktop tests of the
+modules the push changes.
 
 ## Pull requests
 
