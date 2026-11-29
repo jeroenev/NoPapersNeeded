@@ -64,9 +64,13 @@ mise wraps Gradle (`mise tasks` lists all; see `mise.toml` + `.mise/tasks/`). Ke
   the two guards, `tasks`, `--dry-run`) queue in a separate pool of two, so the pre-commit checks
   never wait behind a test run. A waiting build prints which builds hold the slots: let it wait or
   run it in the background, and never kill another worktree's build to get a slot. Every `:core:desktopTest` run forks up to half the cores' worth of test JVMs (at most
-  four unless `-Pnpn.test.forks` says otherwise), each with a 512 MB heap. An idle Gradle daemon
-  stops after 15 minutes, its Kotlin daemon likewise. Exit 137 is a SIGKILL: check memory pressure
-  and the daemons (`./gradlew --status`), then pass a lower `--max-workers`.
+  four unless `-Pnpn.test.forks` says otherwise), each with a 512 MB heap. A build has four
+  workers (`org.gradle.workers.max`), the Gradle daemon a 3 GB heap, the Kotlin daemon 2 GB
+  (`buildSrc/gradle.properties` repeats its line), and typed detekt runs two tasks at a time
+  (`-Pnpn.detekt.typedParallel`); `:buildSrc:test` fails when the two Kotlin daemon lines differ.
+  Measurements and the machine-side settings: `docs/DEV_MEMORY.md`. An idle Gradle daemon stops
+  after 15 minutes, its Kotlin daemon likewise. Exit 137 is a SIGKILL: check memory pressure and
+  the daemons (`./gradlew --status`), then pass a lower `--max-workers`.
 - For long builds, simulations and mutation runs, report the command and log path. Check the
   running process and log for progress before restarting. For work spanning sessions, keep
   a checkpoint under `docs/` with completed stages and the next step.

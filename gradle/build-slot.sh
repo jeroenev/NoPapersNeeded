@@ -15,12 +15,38 @@
 #                           multiple counts as that multiple, as a 32 GB machine reports about 30 GiB.
 #   NPN_GRADLE_LIGHT_SLOTS  how many light builds may run at once besides those (default 2).
 #   NPN_GRADLE_SLOT_DIR     where the slots' lock files live (default ~/.cache/npn/gradle-slots).
+#   NPN_GRADLE_SLICE        a systemd user slice (`npn-gradle.slice`) to run the build in; unset by
+#                           default. Each build gets a transient scope under it, and the Gradle
+#                           daemon, the Kotlin daemon and the test JVMs it starts are forked into
+#                           that scope, so the slice's MemoryHigh and MemoryMax bound them all
+#                           together, apart from the agent or terminal that ran gradlew
+#                           (docs/DEV_MEMORY.md). A daemon started outside the slice (before it was
+#                           set, or by a checkout whose gradlew predates it) stays where it is, and
+#                           keeps serving builds, until it stops.
 #
 # The kernel releases a slot when the process holding it exits, however it ends, so no slot outlives
 # its build. Each slot's file names the build that last held it.
 #
 # Usage: gradle/build-slot.sh <path to gradlew> [gradle arguments...]
 set -eu
+
+# With NPN_GRADLE_SLICE set, this script runs again inside a transient scope of that slice before it
+# does anything else, so every gradlew it starts runs there: those that skip the queue too (`run`,
+# `hotRun`, `--continuous`), whose daemons later builds would otherwise reuse outside the slice.
+# An OOM kill inside the scope takes one process, not the whole scope with the daemons other builds
+# use. A slice the user manager does not know (a typo, or no user bus as over ssh) would bound
+# nothing or fail the build, so the build then runs where it was started, with a warning.
+if [ -n "${NPN_GRADLE_SLICE-}" ] && [ -z "${NPN_GRADLE_IN_SLICE-}" ]; then
+    if command -v systemd-run >/dev/null 2>&1 &&
+        systemctl --user cat -- "$NPN_GRADLE_SLICE" >/dev/null 2>&1; then
+        NPN_GRADLE_IN_SLICE=1
+        export NPN_GRADLE_IN_SLICE
+        exec systemd-run --user --scope --quiet --collect --property=OOMPolicy=continue \
+            --slice="$NPN_GRADLE_SLICE" sh "$0" "$@"
+    fi
+    echo "gradlew: no systemd user slice '$NPN_GRADLE_SLICE' (NPN_GRADLE_SLICE);" \
+        "building outside it" >&2
+fi
 
 gradlew=$1
 shift

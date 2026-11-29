@@ -103,11 +103,13 @@ CI always builds with warnings as errors. Test source sets of the multiplatform 
 
 `./gradlew` queues every build for one of the machine's build slots before it starts: its first
 lines run `gradle/build-slot.sh`, which holds a `flock` on a slot file in
-`~/.cache/npn/gradle-slots` for as long as the build runs. Both desktop test suites, compiled
-from scratch, peak at about 9 GiB (a Gradle daemon, the Kotlin daemon at 3 GiB and four test
-JVMs); a second build at once shares the Kotlin daemon and adds about 6 GiB. Builds started in
-several worktrees, or by several agents, at once would otherwise push the machine into swap or get
-killed. There is one slot per 16 GiB of memory by default, a machine within 4 GiB of the next
+`~/.cache/npn/gradle-slots` for as long as the build runs. A build from scratch peaks at about
+7 GB in its daemons (a Gradle daemon of up to 4 GB resident and the Kotlin daemon of up to 3 GB),
+plus up to 3.5 GB for four test JVMs of 0.65 to 0.9 GB each; a second build at once may share the
+Kotlin daemon. The daemons keep most of that for up to 15 minutes after the build has freed its
+slot. `docs/DEV_MEMORY.md` has the measurements, and the settings on the machine's side (a memory
+budget for builds through `NPN_GRADLE_SLICE`, swap, the OOM killer). Builds started in several
+worktrees, or by several agents, at once would otherwise push the machine into swap or get killed. There is one slot per 16 GiB of memory by default, a machine within 4 GiB of the next
 multiple counting as that multiple (a 32 GB machine reports about 30 GiB, and gets two);
 `NPN_GRADLE_SLOTS=<n>` sets the number and `NPN_GRADLE_SLOTS=0` turns the queue off. A light build,
 one that only runs `spotlessCheck`, `spotlessApply`, `detekt` (source-only), `checkLocalization`,

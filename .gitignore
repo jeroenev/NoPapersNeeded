@@ -12,6 +12,7 @@ docs/*
 !docs/SIMULATION.md
 !docs/MUTATION_TESTING.md
 !docs/SYNC_QUALIFICATION.md
+!docs/DEV_MEMORY.md
 !docs/agents/
 .opencode/
 .codex/
