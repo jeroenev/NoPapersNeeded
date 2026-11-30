@@ -43,7 +43,7 @@
     <string name="common_settings_reminders_fields_help">Choisissez les champs de date à surveiller.</string>
     <string name="common_settings_reminders_no_date_fields">Ajoutez un champ DATE pour utiliser les rappels.</string>
     <string name="common_settings_reminders_lead_days">Prévenir jours à l’avance</string>
-    <string name="common_settings_reminders_lead_days_help">Les dates en retard sont toujours incluses.</string>
+    <string name="common_settings_reminders_lead_days_help">Les dates passées depuis au plus ce nombre de jours sont encore notifiées. À venir affiche les dates en retard pendant %1$d jours, ou ce nombre de jours s’il est plus long.</string>
     <string name="common_settings_reminders_notify_here">Notifier sur cet appareil</string>
     <string name="common_settings_reminders_notify_here_help">Les rappels arrivent chaque matin. Les autres appareils gardent leur propre choix.</string>
     <string name="common_settings_reminders_no_fields_selected">Choisissez un champ de date pour recevoir des rappels.</string>

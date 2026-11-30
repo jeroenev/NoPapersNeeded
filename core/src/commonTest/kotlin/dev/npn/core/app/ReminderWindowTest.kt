@@ -87,4 +87,15 @@ class ReminderWindowTest {
         ReminderWindow.windowEnd(today, 3) shouldBe today.plusDays(3)
         ReminderWindow.windowEnd(today, 10_000) shouldBe today.plusDays(ReminderSettings.LEAD_DAY_RANGE.last)
     }
+
+    /**
+     * What the lead time's help text promises: a date that passed at most the lead time ago still
+     * notifies, an older one only shows under Overdue for [ReminderWindow.OVERDUE_DAYS].
+     */
+    @Test
+    fun leadDaysAlsoBoundHowFarBackADateStillNotifies() {
+        ReminderWindow.windowStart(today, 0) shouldBe today
+        ReminderWindow.windowStart(today, 3) shouldBe today.minusDays(3)
+        ReminderWindow.overdueStart(today, 3) shouldBe today.minusDays(ReminderWindow.OVERDUE_DAYS)
+    }
 }

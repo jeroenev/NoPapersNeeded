@@ -18,6 +18,7 @@ import dev.npn.app.ui.common.SettingsSection
 import dev.npn.app.ui.common.SwitchRow
 import dev.npn.app.ui.reminders.ReminderPermissionWarning
 import dev.npn.core.app.ReminderSettings
+import dev.npn.core.app.ReminderWindow
 import dev.npn.core.app.TrashSettings
 import dev.npn.core.model.ReviewMode
 import no_papers_needed.composeapp.generated.resources.Res
@@ -146,7 +147,11 @@ private fun RemindersSection(
                 onValueChange = { actions.setReminderLeadDays(it) },
                 range = ReminderSettings.LEAD_DAY_RANGE,
                 label = stringResource(Res.string.common_settings_reminders_lead_days),
-                supportingText = stringResource(Res.string.common_settings_reminders_lead_days_help),
+                supportingText =
+                    stringResource(
+                        Res.string.common_settings_reminders_lead_days_help,
+                        ReminderWindow.OVERDUE_DAYS,
+                    ),
                 onInvalid = { actions.setReminderLeadDays(null) },
                 onDone = actions::doneTypingReminderLead,
             )

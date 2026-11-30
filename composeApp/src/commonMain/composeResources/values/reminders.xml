@@ -43,7 +43,7 @@
     <string name="common_settings_reminders_fields_help">Choose the date fields to watch.</string>
     <string name="common_settings_reminders_no_date_fields">Add a DATE field to use reminders.</string>
     <string name="common_settings_reminders_lead_days">Notify days before</string>
-    <string name="common_settings_reminders_lead_days_help">Overdue dates are always included.</string>
+    <string name="common_settings_reminders_lead_days_help">Dates that passed at most this many days ago still send a notification. Upcoming lists overdue dates for %1$d days, or for this many days when that is longer.</string>
     <string name="common_settings_reminders_notify_here">Notify on this device</string>
     <string name="common_settings_reminders_notify_here_help">Reminders arrive each morning. Other devices keep their own choice.</string>
     <string name="common_settings_reminders_no_fields_selected">Choose a date field to start receiving reminders.</string>
