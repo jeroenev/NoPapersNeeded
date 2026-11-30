@@ -4,11 +4,14 @@ import dev.npn.core.db.searchDocIds
 import dev.npn.core.mail.MailImportResult
 import dev.npn.core.model.FieldKeys
 import dev.npn.core.pdf.PdfFixtures
+import dev.npn.core.xmp.PdfBoxXmpIO
+import dev.npn.core.xmp.XmpParser
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldNotContain
 import io.kotest.matchers.maps.shouldNotContainKey
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.string.shouldNotContain
 import io.kotest.matchers.types.shouldBeInstanceOf
 import kotlinx.coroutines.flow.first
 import kotlin.test.Test
@@ -73,5 +76,26 @@ class EmailMessageIdTest {
                 .ftsDao()
                 .searchDocIds("4711")
                 .shouldBeEmpty()
+        }
+
+    /** A bake writes what the user sees on the document into its PDF, never the app's own bookkeeping. */
+    @Test
+    fun aBakeOfAnEmailPdfCarriesNoMessageId() =
+        appSessionTest { rig ->
+            val imported =
+                rig.session.mailSink
+                    .importEmailPdf(PdfFixtures.embeddedTextPdf("alpha"), "email-1 Invoice.pdf", messageId)
+                    .shouldBeInstanceOf<MailImportResult.Imported>()
+            rig.session.meta.addTag(listOf(imported.docId), "receipt")
+
+            val baked =
+                rig.session.content
+                    .bakedCopyBytes(imported.docId)
+                    .shouldNotBeNull()
+            val xmp = PdfBoxXmpIO().readXmp(baked).shouldNotBeNull()
+
+            XmpParser.parse(xmp).tags shouldBe listOf("receipt")
+            xmp shouldNotContain FieldKeys.EMAIL_MESSAGE_ID
+            xmp shouldNotContain "invoice-4711"
         }
 }

@@ -8,6 +8,7 @@ import dev.npn.core.fs.Sha256Digest
 import dev.npn.core.fs.readDocument
 import dev.npn.core.fs.toHexLower
 import dev.npn.core.index.JournalCoordinator
+import dev.npn.core.model.FieldKeys
 import dev.npn.core.pdf.PdfEngine
 import dev.npn.core.pdf.RenderGate
 import dev.npn.core.pdf.ThumbnailService
@@ -143,12 +144,16 @@ internal class DocContentFacadeImpl(
         }
     }
 
-    /** Assemble the XMP payload from the document's row, its tags and its field rows. */
+    /**
+     * Assemble the XMP payload from the document's row, its tags and its field rows. The app's own
+     * fields ([FieldKeys.HIDDEN]) stay out, as from everything that shows a document: they are
+     * bookkeeping, not the user's metadata, and nothing reads them back from a PDF.
+     */
     private suspend fun buildXmpData(doc: DocumentEntity): NpnXmpData =
         NpnXmpData(
             documentId = doc.docId,
             tags = db.tagDao().tagsForDocument(doc.docId),
             reviewed = if (doc.reviewed) "true" else "false",
-            fields = db.documentFieldDao().valuesOf(doc.docId),
+            fields = db.documentFieldDao().valuesOf(doc.docId) - FieldKeys.HIDDEN,
         )
 }
