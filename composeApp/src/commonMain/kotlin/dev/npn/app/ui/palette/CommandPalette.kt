@@ -1,7 +1,6 @@
 package dev.npn.app.ui.palette
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -11,10 +10,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -65,7 +66,9 @@ import dev.npn.app.platform.LocalDocumentScanner
 import dev.npn.app.platform.ScanResult
 import dev.npn.app.platform.platformFileToExternalSource
 import dev.npn.app.ui.common.FocusOnEntry
+import dev.npn.app.ui.common.moveTo
 import dev.npn.app.ui.common.previewKeyShortcuts
+import dev.npn.app.ui.common.reducedMotion
 import dev.npn.app.ui.settings.settingsCategoryLabels
 import dev.npn.core.app.LibrarySession
 import dev.npn.core.fs.ExternalSource
@@ -313,6 +316,9 @@ private fun paletteKey(
 
 private val SCRIM = Color.Black.copy(alpha = 0.32f)
 
+/** A result row's least height: Material's minimum touch target. */
+private val MIN_ROW_HEIGHT = 48.dp
+
 private sealed interface PaletteRow {
     data class Header(
         val kind: PaletteGroupKind,
@@ -336,7 +342,7 @@ private fun rowsOf(state: PaletteState): List<PaletteRow> {
 }
 
 @Composable
-private fun PaletteResults(
+internal fun PaletteResults(
     state: PaletteState,
     actions: CommandPaletteActions,
     modifier: Modifier = Modifier,
@@ -370,10 +376,11 @@ private fun PaletteResults(
     val listState = rememberLazyListState()
     val rows = rowsOf(state)
     val selectedRow = rows.indexOfFirst { it is PaletteRow.Entry && it.index == state.selected }
+    val reduced = reducedMotion
     LaunchedEffect(selectedRow) {
         if (selectedRow < 0) return@LaunchedEffect
         val visible = listState.layoutInfo.visibleItemsInfo.any { it.index == selectedRow }
-        if (!visible) listState.animateScrollToItem(selectedRow)
+        if (!visible) listState.moveTo(selectedRow, reduced)
     }
     LazyColumn(state = listState, modifier = modifier.fillMaxWidth()) {
         rows.forEach { row ->
@@ -417,8 +424,11 @@ private fun ResultRow(
     Row(
         Modifier
             .fillMaxWidth()
+            // A full touch target even without a subtitle, which the padding alone leaves short.
+            .heightIn(min = MIN_ROW_HEIGHT)
             .background(if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
-            .clickable(onClick = onClick)
+            // The highlighted result is the one Enter runs: say so, as the colour shows it.
+            .selectable(selected = selected, onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),

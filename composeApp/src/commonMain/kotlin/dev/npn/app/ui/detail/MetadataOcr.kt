@@ -56,6 +56,7 @@ import dev.npn.app.ui.common.TooltipIconButton
 import dev.npn.app.ui.common.UiText
 import dev.npn.app.ui.common.focusRing
 import dev.npn.app.ui.common.formatEpochDate
+import dev.npn.app.ui.common.moveTo
 import dev.npn.app.ui.common.parseQueryHighlight
 import dev.npn.app.ui.common.reducedMotion
 import dev.npn.app.ui.common.resolve
@@ -159,7 +160,7 @@ internal fun OcrTextTab(
         if (result == null || matches.isEmpty()) return@LaunchedEffect
         val line = result.getLineForOffset(matches[effectiveCurrent])
         val offset = (result.getLineTop(line) + textPadding).toInt().coerceAtLeast(0)
-        if (reduceMotion) scrollState.scrollTo(offset) else scrollState.animateScrollTo(offset)
+        scrollState.moveTo(offset, reduceMotion)
     }
 
     Column(modifier) {

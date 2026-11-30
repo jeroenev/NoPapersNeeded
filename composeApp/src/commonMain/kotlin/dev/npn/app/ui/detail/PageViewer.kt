@@ -46,6 +46,7 @@ import dev.npn.app.ui.common.PositionStepper
 import dev.npn.app.ui.common.TooltipIconButton
 import dev.npn.app.ui.common.detectDragWhenZoomed
 import dev.npn.app.ui.common.detectPinchTransform
+import dev.npn.app.ui.common.moveTo
 import dev.npn.app.ui.common.reducedMotion
 import dev.npn.app.ui.common.viewerScroll
 import dev.npn.core.util.runCatchingCancellable
@@ -135,7 +136,7 @@ fun PageViewer(
         // A page slide is a transition to watch when the user asked for one, and a step to take at
         // once when motion is reduced.
         scope.launch {
-            if (reduceMotion.value) pagerState.scrollToPage(page) else pagerState.animateScrollToPage(page)
+            pagerState.moveTo(page, reduceMotion.value)
         }
     }
 

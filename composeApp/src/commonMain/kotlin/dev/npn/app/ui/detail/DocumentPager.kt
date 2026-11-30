@@ -3,7 +3,6 @@ package dev.npn.app.ui.detail
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -17,6 +16,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import dev.npn.app.ui.common.moveTo
 import dev.npn.app.ui.common.reducedMotion
 import kotlinx.coroutines.launch
 
@@ -76,13 +76,6 @@ internal fun DocumentPager(
             ),
         )
     }
-}
-
-private suspend fun PagerState.moveTo(
-    pageIndex: Int,
-    reduced: Boolean,
-) {
-    if (reduced) scrollToPage(pageIndex) else animateScrollToPage(pageIndex)
 }
 
 /**

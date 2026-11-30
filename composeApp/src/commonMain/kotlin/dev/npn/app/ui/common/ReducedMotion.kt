@@ -1,5 +1,8 @@
 package dev.npn.app.ui.common
 
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.pager.PagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ReadOnlyComposable
@@ -54,4 +57,28 @@ fun ProvideReducedMotion(
         LocalReducedMotion provides reducesMotion(preference, animationsEnabled),
         content = content,
     )
+}
+
+// Scrolling something into view: a glide to watch when the user wants motion, a jump to the
+// destination at once when [reduced] (read [reducedMotion] in composition and pass it in, as these
+// run in a coroutine).
+
+/** Bring [page] into view: a slide, or at once when motion is [reduced]. */
+suspend fun PagerState.moveTo(
+    page: Int,
+    reduced: Boolean,
+) = if (reduced) scrollToPage(page) else animateScrollToPage(page)
+
+/** Bring the item at [index] into view: a glide, or at once when motion is [reduced]. */
+suspend fun LazyListState.moveTo(
+    index: Int,
+    reduced: Boolean,
+) = if (reduced) scrollToItem(index) else animateScrollToItem(index)
+
+/** Scroll to [offset]: a glide, or at once when motion is [reduced]. */
+suspend fun ScrollState.moveTo(
+    offset: Int,
+    reduced: Boolean,
+) {
+    if (reduced) scrollTo(offset) else animateScrollTo(offset)
 }
