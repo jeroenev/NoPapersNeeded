@@ -215,7 +215,8 @@ desktop tests job passes `-Dnpn.sim.seeds=0`, so the seeds do not run twice).
   through the facets (a user's change to a seeded field among them: relabelled or removed), rescans,
   OCR completions, bake in place (also one whose move of the original aside lands but reports a
   failure while the app rescans back to back, so a rescan can list the original under its recovery
-  name while the bake puts it back, and one whose moves into place and back are both refused),
+  name while the bake puts it back, one whose moves into place and back are both refused, and one
+  that cannot read the hash of a temporary file an earlier bake left at its path),
   multi-page imports and split (also one whose trash of the
   original fails while the sync tool scans the replica part-way, so a part it takes back may be on
   the other devices already), the relink of a missing document to other bytes, auto-match rule saves, deletes and toggles (whose

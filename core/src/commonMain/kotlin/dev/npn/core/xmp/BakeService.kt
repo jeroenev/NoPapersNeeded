@@ -165,7 +165,8 @@ internal class BakeService(
             }
 
         val tmpPath = NpnPaths.Temp.bakePath(norm)
-        // Clear any stale temp from a prior interrupted bake so writeBytesOnce does not fail.
+        // Clear any stale temp from a prior interrupted bake so writeBytesOnce does not fail; one
+        // that cannot be read stays, and this bake fails with that.
         if (fs.exists(tmpPath)) setAsideLeftover(norm, tmpPath)
         fs.writeBytesOnce(tmpPath, bakedBytes)
 
@@ -253,14 +254,17 @@ internal class BakeService(
      * same bytes and relink them (seed 5200390). Such a file goes aside under a recovery name beside
      * [norm], an ordinary one the next rescan indexes as that document's file. Any other is a spare (a
      * failed bake's output that no relink names, or bytes the document's own file holds) and is
-     * deleted, so nothing the library does not show turns up as a document.
+     * deleted, so nothing the library does not show turns up as a document. One whose hash cannot be
+     * read is neither: it stays, and the failure to read it is this call's, so a bake that needs the
+     * path fails and a later one, or [dev.npn.core.fs.TempFileSweep], which keeps such a file too,
+     * decides once it can be read.
      */
     private suspend fun setAsideLeftover(
         norm: String,
         tmpPath: String,
     ) {
-        val held = runCatchingCancellable { fs.sha256(tmpPath) }.getOrNull()
-        if (held == null || !shownWithoutItsFile(held)) {
+        val held = fs.sha256(tmpPath)
+        if (!shownWithoutItsFile(held)) {
             fs.delete(tmpPath)
             return
         }
@@ -391,6 +395,9 @@ internal class BakeService(
             // baked bytes something else's last copy (a relink of them that landed before the failure).
             log.runLogged("Removing the baked bytes of ${sensitive(norm, DOCUMENT)} after its bake was undone") {
                 if (fs.exists(tmpPath) && normHolds()) setAsideLeftover(norm, tmpPath)
+            }
+            // Apart: baked bytes that cannot be read just now stay, and leave this copy no less extra.
+            log.runLogged("Removing the original of ${sensitive(norm, DOCUMENT)} left aside by its undone bake") {
                 // The original is back at its name: the one left aside is an extra copy of it.
                 gate.reap(aside, oldSha, DeleteAuthority.ExtraCopy(norm))
             }

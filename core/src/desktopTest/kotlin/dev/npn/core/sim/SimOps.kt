@@ -65,6 +65,7 @@ enum class OpKind(
     BAKE(4),
     BAKE_RESCANNED(1),
     BAKE_RESTORE_REFUSED(1),
+    BAKE_LEFTOVER_UNREADABLE(1),
     IMPORT_MULTIPAGE(3),
     SPLIT(4),
     SPLIT_SEEN_FAILING(1),
@@ -250,6 +251,7 @@ internal class SimGenerator(
             OpKind.BAKE -> s.live.pickOrNull()?.let(::bake)
             OpKind.BAKE_RESCANNED -> s.live.pickOrNull()?.let { bakeRescanned(sim, it, bake(it)) }
             OpKind.BAKE_RESTORE_REFUSED -> s.live.pickOrNull()?.let { bakeRestoreRefused(sim, it, bake(it)) }
+            OpKind.BAKE_LEFTOVER_UNREADABLE -> s.live.pickOrNull()?.let { bakeLeftoverUnreadable(sim, it, bake(it)) }
             OpKind.IMPORT_MULTIPAGE -> importMultipage()
             OpKind.SPLIT -> splitAny(s)
             OpKind.SPLIT_SEEN_FAILING -> splitAny(s)?.let { splitSeenFailing(random, sim, syncScan, it) }
@@ -991,6 +993,25 @@ private fun bakeRestoreRefused(
 ): Planned.Group {
     // Both moves land at the document's path; the move aside, to a recovery name, does not.
     val rule = SimFaults.Rule(FsMethod.MOVE, doc.relPath, SimFaults.Point.BEFORE, times = 2)
+    val fault =
+        Planned.Control("arm fault $rule", instant = true) {
+            sim.fs.faults.arm(rule)
+            "armed"
+        }
+    return Planned.Group(listOf(bake), listOf(0L to fault))
+}
+
+/**
+ * [bake] of [doc] while a bake's temporary file left at its path, if any, cannot be read once: it
+ * may be the only copy of a document the library shows (a bake undone after its relink landed parks
+ * the baked bytes there), so the bake keeps it rather than delete what it cannot tell apart.
+ */
+private fun bakeLeftoverUnreadable(
+    sim: Simulation,
+    doc: SimDoc,
+    bake: Planned.Act,
+): Planned.Group {
+    val rule = SimFaults.Rule(FsMethod.SHA256, NpnPaths.Temp.bakePath(doc.relPath), SimFaults.Point.BEFORE, times = 1)
     val fault =
         Planned.Control("arm fault $rule", instant = true) {
             sim.fs.faults.arm(rule)

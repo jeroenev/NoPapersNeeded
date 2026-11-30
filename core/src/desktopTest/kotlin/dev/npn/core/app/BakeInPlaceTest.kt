@@ -312,6 +312,49 @@ class BakeInPlaceTest {
                 ?.let { it.isLive && it.relPath == aside.single() } shouldBe true
         }
 
+    /**
+     * The same leftover whose hash cannot be read just now says nothing of what it holds: it may be
+     * that document's only copy, so the bake keeps it and fails, as the sweep keeps a bake's temporary
+     * file it cannot read. The next bake, which can read it, sets it aside.
+     */
+    @Test
+    fun aLeftoverTempThatCannotBeReadIsKept() {
+        val tmp = NpnPaths.Temp.bakePath("a.pdf")
+        val unreadable = AtomicInteger(0)
+        return appSessionTest(
+            files = { fs ->
+                object : LibraryFileSystem by fs {
+                    override suspend fun sha256(relPath: String): String {
+                        if (relPath == tmp && unreadable.getAndUpdate { (it - 1).coerceAtLeast(0) } > 0) {
+                            throw java.io.IOException("Injected read failure at $relPath")
+                        }
+                        return fs.sha256(relPath)
+                    }
+                }
+            },
+        ) { rig ->
+            val only = PdfFixtures.embeddedTextPdf("only copy in an unreadable leftover temp")
+            rig.writePdf("only.pdf", only)
+            rig.writePdf("a.pdf", PdfFixtures.embeddedTextPdf("alpha"))
+            rig.session.rescan()
+            val onlyId = rig.docId("only.pdf")
+            val id = rig.docId("a.pdf")
+            rig.writePdf(tmp, only)
+            rig.fs.delete("only.pdf")
+            rig.session.rescan()
+            unreadable.set(1)
+
+            rig.session.content.bakeInPlace(id) shouldBe BakeOutcome.Failed(BakeFailure.NOT_SAVED)
+
+            rig.fs.readBytes(tmp) shouldBe only
+            rig.session.content.bakeInPlace(id) shouldBe BakeOutcome.Baked
+            rig.fs
+                .libraryPdfs()
+                .filter { NpnPaths.Temp.isRecovery(it) }
+                .map { rig.fs.sha256(it) } shouldContainExactly listOf(onlyId)
+        }
+    }
+
     /** A leftover temp holding no document the library shows is a spare, and goes as before. */
     @Test
     fun aLeftoverTempOfAFailedBakeIsDeleted() =
