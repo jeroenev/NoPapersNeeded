@@ -847,24 +847,25 @@ internal class SimGenerator(
 
     private fun pickName(): String = if (random.chance(60)) random.pick(NAMES) else "doc-${random.nextInt(NAMED)}.pdf"
 
-    private fun pathIn(
-        dir: String,
-        name: String,
-    ) = if (dir.isEmpty()) name else "$dir/$name"
-
     private fun <T> List<T>.pickOrNull(): T? = if (isEmpty()) null else this[random.nextInt(size)]
-
-    private fun hash(bytes: ByteArray) = sha256Bytes(bytes).take(ID)
-
-    private fun SimDoc.short() = "${docId.take(ID)}@'$relPath'"
-
-    private fun ImportOutcome.describe(): String =
-        when (this) {
-            is ImportOutcome.Imported -> "imported ${docId.take(ID)} at '$relPath'"
-            is ImportOutcome.Duplicate -> "duplicate of ${existingDocId.take(ID)} at '$existingPath'"
-            is ImportOutcome.Failed -> "failed: $reason"
-        }
 }
+
+// [SimGenerator]'s helpers that need none of its state.
+private fun pathIn(
+    dir: String,
+    name: String,
+) = if (dir.isEmpty()) name else "$dir/$name"
+
+private fun hash(bytes: ByteArray) = sha256Bytes(bytes).take(ID)
+
+private fun SimDoc.short() = "${docId.take(ID)}@'$relPath'"
+
+private fun ImportOutcome.describe(): String =
+    when (this) {
+        is ImportOutcome.Imported -> "imported ${docId.take(ID)} at '$relPath'"
+        is ImportOutcome.Duplicate -> "duplicate of ${existingDocId.take(ID)} at '$existingPath'"
+        is ImportOutcome.Failed -> "failed: $reason"
+    }
 
 // [SimGenerator]'s limits, and the names, words and kinds it draws from.
 private const val ATTEMPTS = 20
