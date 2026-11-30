@@ -688,7 +688,8 @@ class InMemoryLibraryFileSystem(
         val hash = node?.let { sha256Bytes(it.bytes) }
         if (node != null && hash != null) publications.saw(norm, hash, node.bytes.size.toLong(), node.mtime)
         val content = hash?.take(HISTORY_ID) ?: if (dirs.containsKey(norm)) "dir" else "gone"
-        entries.addLast("t=${now()} ${actor?.name?.lowercase() ?: "external"} -> $content")
+        val by = actor?.name?.lowercase() ?: if (syncCalls > 0) "sync" else "external"
+        entries.addLast("t=${now()} $by -> $content")
         if (entries.size > HISTORY_LENGTH) entries.removeFirst()
         if (!options.watch) return
         val roll = watchRandom.nextDouble()
@@ -850,6 +851,12 @@ class InMemoryLibraryFileSystem(
 
     fun historyOf(relPath: String): List<String> = history[relPath].orEmpty().toList()
 
+    /**
+     * Whether another process made the last change at [relPath] here, neither the app nor the sync
+     * tool (a user saving over a document, or deleting it): no journal object tells another device of it.
+     */
+    fun lastChangedOutside(relPath: String): Boolean = history[relPath]?.lastOrNull()?.contains(" external -> ") == true
+
     private companion object {
         const val HISTORY_LENGTH = 12
         const val HISTORY_ID = 8
@@ -861,8 +868,9 @@ class InMemoryLibraryFileSystem(
 /** What a sync tool is carrying to one folder, as far as the copies of a document's bytes there go. */
 interface SyncPending {
     /**
-     * Whether the tool is carrying a change that takes the file at [path] away (another device's
-     * deletion of it, or other bytes): a copy it has yet to take away keeps nothing.
+     * Whether the tool is carrying a change another device's app made that takes the file at [path]
+     * away (its deletion of it, or other bytes): a copy it has yet to take away keeps nothing. Another
+     * process's change there is not one ([FolderSyncTool.removing]).
      */
     fun removing(path: String): Boolean
 

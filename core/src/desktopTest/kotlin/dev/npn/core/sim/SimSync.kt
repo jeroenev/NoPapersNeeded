@@ -61,7 +61,10 @@ internal interface FolderSyncTool {
     /**
      * Whether the tool is carrying to [to] a change of [path] that takes the bytes there now away
      * (another device's deletion of it, or other bytes), which [to] has not changed since: the file
-     * there is a copy the tool has yet to take away.
+     * there is a copy the tool has yet to take away. Only a change another device's app made counts,
+     * which that device's journal tells of (a trash's move, a rename); one another process made
+     * there (a user saving over the file, or deleting it) is nothing the app here can know of, and
+     * its file still counts as the copy it holds.
      */
     fun removing(
         to: Int,
@@ -133,6 +136,11 @@ internal class SyncVersion(
     val vector: Map<Int, Long>,
     /** The device that made it. */
     val origin: Int,
+    /**
+     * Whether another process on [origin] made it, neither the app nor the sync tool there: no
+     * journal object tells another device of it ([InMemoryLibraryFileSystem.lastChangedOutside]).
+     */
+    val outside: Boolean = false,
 ) {
     /** The hash of [bytes], null for a deletion. */
     val hash: String? by lazy { bytes?.let(::sha256Bytes) }
@@ -243,12 +251,15 @@ internal class SimSync(
                         fs.mtimeAt(path) ?: world.clock.nowMillis(),
                         bump(recorded?.vector, peer),
                         peer,
+                        fs.lastChangedOutside(path),
                     )
             }
         }
         index.forEach { (path, recorded) ->
             if (recorded.bytes != null && path !in files) {
-                changes += path to SyncVersion(null, world.clock.nowMillis(), bump(recorded.vector, peer), peer)
+                val outside = fs.lastChangedOutside(path)
+                val deletion = SyncVersion(null, world.clock.nowMillis(), bump(recorded.vector, peer), peer, outside)
+                changes += path to deletion
             }
         }
         changes.sortBy { it.first }
@@ -391,13 +402,19 @@ internal class SimSync(
         val joined = join(localVector, version.vector)
         when {
             same(current, version.bytes) -> {
-                known[to][path] = SyncVersion(current?.copyOf(), version.mtime, joined, version.origin)
+                known[to][path] = SyncVersion(current?.copyOf(), version.mtime, joined, version.origin, version.outside)
             }
 
             version.bytes == null -> {
                 // A modification beats a deletion: the file stays, and goes back to the others.
                 known[to][path] =
-                    SyncVersion(current!!.copyOf(), fs.mtimeAt(path) ?: version.mtime, bump(joined, to), to)
+                    SyncVersion(
+                        current!!.copyOf(),
+                        fs.mtimeAt(path) ?: version.mtime,
+                        bump(joined, to),
+                        to,
+                        fs.lastChangedOutside(path),
+                    )
                 send(to, path, known[to].getValue(path), immediate)
             }
 
@@ -406,7 +423,8 @@ internal class SimSync(
                 // and a device holding the recorded version meets this one as a conflict of its own.
                 put(fs, path, version, temp)
                 // A version of its own, so no other content ever has its vector.
-                known[to][path] = SyncVersion(version.bytes.copyOf(), version.mtime, bump(joined, to), to)
+                known[to][path] =
+                    SyncVersion(version.bytes.copyOf(), version.mtime, bump(joined, to), to, version.outside)
             }
 
             else -> {
@@ -454,7 +472,7 @@ internal class SimSync(
         if (remoteWins) {
             fs.bySyncTool { fs.externalMove(path, copy) }
             put(fs, path, version, temp)
-            known[to][path] = SyncVersion(version.bytes.copyOf(), version.mtime, bump(joined, to), to)
+            known[to][path] = SyncVersion(version.bytes.copyOf(), version.mtime, bump(joined, to), to, version.outside)
         } else {
             if (temp !=
                 null
@@ -463,7 +481,8 @@ internal class SimSync(
             } else {
                 fs.bySyncTool { fs.externalWriteAtomic(copy, version.bytes, version.mtime) }
             }
-            known[to][path] = SyncVersion(current.copyOf(), localMtime, bump(joined, to), to)
+            known[to][path] =
+                SyncVersion(current.copyOf(), localMtime, bump(joined, to), to, fs.lastChangedOutside(path))
         }
         conflicts += "step ${world.step}: '$path' on ${peers[to].name}, ${loser.name}'s copy kept as '$copy'"
         trace += "   sync: conflict on '$path' at ${peers[to].name}; ${loser.name}'s version kept as '$copy'"
@@ -480,7 +499,9 @@ internal class SimSync(
         bytes: ByteArray,
     ): Boolean {
         val made = " -> ${sha256Bytes(bytes).take(ID)}"
-        return fs.historyOf(path).any { it.endsWith(made) && !it.endsWith(" external$made") }
+        return fs.historyOf(path).any {
+            it.endsWith(made) && !it.endsWith(" external$made") && !it.endsWith(" sync$made")
+        }
     }
 
     /** Put [version]'s bytes (or its deletion) at [path], from [temp] when they were transferred there. */
@@ -533,7 +554,7 @@ internal class SimSync(
         path: String,
     ): Boolean {
         val current = peers[to].fs.bytesAt(path) ?: return false
-        return incoming(to, path).any { !same(it.bytes, current) }
+        return incoming(to, path).any { !it.outside && !same(it.bytes, current) }
     }
 
     override fun bringing(
@@ -571,7 +592,8 @@ internal class SimSync(
                     )
             if (version.bytes == null) continue
             trace += "   sync: sending ${version.describe()} '$path' to ${peers[peer].name}, which joined"
-            schedule(peer, path, SyncVersion(version.bytes, version.mtime, version.vector, from), duplicate = false)
+            val sent = SyncVersion(version.bytes, version.mtime, version.vector, from, version.outside)
+            schedule(peer, path, sent, duplicate = false)
         }
     }
 

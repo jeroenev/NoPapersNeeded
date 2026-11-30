@@ -253,11 +253,13 @@ After every step, on every replica:
 - A delete has a fact behind it: when the app takes a folder's last copy of a document's bytes (in
   the library's folders or its trash), that folder's journal has the document deleted for good, in
   the trash, or superseded by a relink (`SimDeleteAuthority`). A delete that leaves another copy in
-  the folder is an extra copy's; a copy the sync tool is carrying another device's deletion (or
-  other bytes) of to the folder is no copy, and one it is carrying there is. An in-place restore that
-  removed the trash's copy while the file it kept was another device's trash still on its way failed
-  here (`InPlaceRestoreSimulationTest`). The harness tests of the last-copy check across replicas,
-  which delete as the app with no fact on purpose, turn this one off.
+  the folder is an extra copy's; a copy the sync tool is carrying another device's app's deletion
+  (or other bytes) of to the folder is no copy, and one it is carrying there is. Another process's
+  change on another device (a user saving over the file there) is nothing the app here can know of,
+  so the file it is about to replace still counts. An in-place restore, or an import that brought a
+  trashed document back, that removed the trash's copy while the file it kept was another device's
+  trash still on its way failed here (`InPlaceRestoreSimulationTest`). The harness tests of the
+  last-copy check across replicas, which delete as the app with no fact on purpose, turn this one off.
 - Acknowledgment records keep their rules: each one a replica publishes links to its previous
   record's hash, vouches only for journal objects that replica published from a transaction of its
   own, and claims another device's chain only through records whose objects are all in its folder
