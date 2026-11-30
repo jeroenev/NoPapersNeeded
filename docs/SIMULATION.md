@@ -110,7 +110,7 @@ default, which measured faster there than four. With them the default 60 seeds o
 the test task 5m12s in one run and 9m35s in another with the same seeds and code, so runners
 differ by almost a factor of two; the step's timeout is 30 minutes and the job's 40. The seed
 script refuses a run of more than 48000 seed-steps (120 seeds of 400, about 20 minutes at the
-slower rate) before building anything, rather than let the timeout cut it off with no result; a
+slower rate; one such run took 11m50s) before building anything, rather than let the timeout cut it off with no result; a
 longer run is several runs with their own `first_seed`. A
 long local run (AGENTS.md, "Commands") is faster on a machine with more cores. The workflow's `--tests`
 filter must name the shards, `dev.npn.core.sim.LibrarySimulationTest*`: the exact class name
