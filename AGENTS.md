@@ -134,8 +134,9 @@ mise wraps Gradle (`mise tasks` lists all; see `mise.toml` + `.mise/tasks/`). Ke
   without a device (add a new module's there) + assembleDebug → Room schema exports); android lint
   (`:androidApp:lintDebug`); typed analysis (`detektTyped`); desktop package (`packageAppImage`).
   The `build` job passes once every other job has: it is the required check, so keep `ci.yml` free
-  of a paths filter and keep that job's name. Every workflow sets up Gradle through
-  `.github/actions/setup-build`, whose cache only runs on `develop` write. Mutation testing (`mutation.yml`)
+  of a paths filter and keep that job's name. Every workflow that runs Gradle sets it up
+  through `.github/actions/setup-build`, whose cache only runs on `develop` write, except
+  `release.yml`, which builds without any cache (DEVELOPMENT.md, "Continuous integration"). Mutation testing (`mutation.yml`)
   and the long simulation (`simulation.yml`) run on demand only: never schedule them or make a
   push or release wait on them. Start `gh workflow run simulation.yml` after a change to the
   session, index, journal, file system or sync code, and only then. The other workflows, the
@@ -288,7 +289,7 @@ Repo skills live in `.agents/skills/` (`.claude/skills` links to it). Reach for:
 - Done is measured, not reviewed: the long simulation run passes with `KnownIssues` empty, and the
   mutation score of `core.index`/`core.app`/`core.journal` (Commands, "Mutation testing") does not
   drop against the last run's `mutations.xml` (`compareMutationScore`; `mutation.yml` compares with
-  the last successful full run on `develop` in the run's summary). Another review round, of the diff or the whole
+  the last successful full run on `develop`, else on `main`, in the run's summary). Another review round, of the diff or the whole
   codebase, is not a stopping criterion.
 
 ## Conventions

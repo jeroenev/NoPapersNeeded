@@ -53,8 +53,10 @@ jobs:
         with:
           cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
 
-      # The hosted runner has two cores and about 7 GB: one test process per core, each with up to
-      # 768 MB of heap beside Gradle's. Cut off before the job's limit, so the report still uploads.
+      # The hosted runner (a public repository's ubuntu-latest) has 4 vCPUs and 16 GB. Two test
+      # processes, each with up to 768 MB of heap beside Gradle's: memory would allow four, but the
+      # simulation's test JVMs ran no faster four to a runner than two (simulation.yml); measure
+      # before raising it. Cut off before the job's limit, so the report still uploads.
       - name: Mutation tests
         timeout-minutes: 165
         run: >-

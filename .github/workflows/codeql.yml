@@ -50,7 +50,7 @@ jobs:
       - name: Compile Android and desktop code
         run: ./gradlew --no-build-cache :androidApp:compileDebugKotlin :desktopApp:compileKotlin
 
-      # Leftover Gradle and Kotlin daemons (4 GB + 3 GB heaps) would hold memory CodeQL's analysis
+      # Leftover Gradle and Kotlin daemons (3 GB + 2 GB heaps, gradle.properties) would hold memory CodeQL's analysis
       # wants, which sizes its RAM budget from the runner's total.
       - name: Stop build daemons
         run: |

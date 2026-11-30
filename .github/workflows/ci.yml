@@ -5,8 +5,8 @@ name: CI
 # it merges. Windows packaging lives in windows.yml.
 #
 # The work is split over parallel jobs, so a run takes as long as its slowest job rather than the
-# sum of them; each starts from the Gradle cache its job last wrote on main or develop (see
-# .github/actions/setup-build). The `build` job waits for all of them and fails unless every one
+# sum of them; each starts from the Gradle cache its job last wrote on develop, the only branch
+# that writes it (see .github/actions/setup-build). The `build` job waits for all of them and fails unless every one
 # passed: the main ruleset requires its check (`build`), so renaming it means updating the ruleset.
 # No paths filter: the required check has to report on every pull request, docs-only ones included,
 # and `mise release` needs a passing run on the main commit it bumps.
