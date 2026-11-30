@@ -99,6 +99,28 @@ class MimeParserTest {
         body,
     )
 
+    /** The email PDF shows the date at the sender's offset, which only the Date header knows. */
+    @Test
+    fun theDateKeepsTheOffsetItsHeaderGave() {
+        val raw = raw().replace("22:13:20 +0000", "23:13:20 +0100 (CET)")
+        val message = MimeMessage(Session.getInstance(Properties()), ByteArrayInputStream(raw.toByteArray()))
+        val read = MimeParser.read(1, message)
+        assertEquals(1_700_000_000_000, read.dateMillis)
+        assertEquals(3600, read.dateOffsetSeconds)
+    }
+
+    @Test
+    fun aDateHeadersZoneIsReadAsAnOffsetWhenItNamesOne() {
+        assertEquals(-(5 * 3600 + 30 * 60), MimeParser.dateOffsetSeconds("Tue, 14 Nov 2023 16:43:20 -0530"))
+        assertEquals(0, MimeParser.dateOffsetSeconds("14 Nov 2023 22:13:20 GMT"))
+        assertEquals(-5 * 3600, MimeParser.dateOffsetSeconds("Tue, 14 Nov 2023 17:13:20 est (Eastern)"))
+        // No zone, an unknown name, or one no clock has: the PDF shows UTC instead.
+        assertEquals(null, MimeParser.dateOffsetSeconds("Tue, 14 Nov 2023 22:13:20"))
+        assertEquals(null, MimeParser.dateOffsetSeconds("Tue, 14 Nov 2023 22:13:20 CET"))
+        assertEquals(null, MimeParser.dateOffsetSeconds("Tue, 14 Nov 2023 22:13:20 +9900"))
+        assertEquals(null, MimeParser.dateOffsetSeconds(null))
+    }
+
     @Test
     fun anAttachmentOverTheCapIsLeftOutAndTheRestOfTheMessageIsRead() {
         val message =

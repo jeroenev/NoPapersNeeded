@@ -36,6 +36,7 @@ import java.net.SocketException
 import java.net.SocketTimeoutException
 import java.security.cert.CertificateException
 import java.util.Date
+import java.util.Locale
 import java.util.Properties
 import javax.imageio.ImageIO
 import javax.net.ssl.SSLException
@@ -544,6 +545,31 @@ internal object MimeParser {
 
     /** RFC 5322's line limit: an id longer than this is no id another client would have written. */
     private const val MAX_MESSAGE_ID_CHARS = 998
+
+    private val HEADER_COMMENT = Regex("""\([^()]*\)""")
+    private val NUMERIC_ZONE = Regex("""([+-])(\d{2})(\d{2})""")
+
+    /** The zone names RFC 5322 section 4.3 lets an older Date header carry, by their hours from UTC. */
+    private val NAMED_ZONE_HOURS =
+        mapOf(
+            "UT" to 0,
+            "GMT" to 0,
+            "Z" to 0,
+            "EST" to -5,
+            "EDT" to -4,
+            "CST" to -6,
+            "CDT" to -5,
+            "MST" to -7,
+            "MDT" to -6,
+            "PST" to -8,
+            "PDT" to -7,
+        )
+    private const val SECONDS_PER_MINUTE = 60
+    private const val MINUTES_PER_HOUR = 60
+    private const val SECONDS_PER_HOUR = 3600
+
+    /** The furthest from UTC a `java.time` offset reaches. */
+    private const val MAX_OFFSET_SECONDS = 18 * SECONDS_PER_HOUR
     private const val MAX_ATTACHMENT_BYTES = 25 * 1024 * 1024
     private const val MAX_PART_DEPTH = 10
     private const val UTF8_MAX_BYTES = 4
@@ -671,7 +697,31 @@ internal object MimeParser {
             attachments = attachments,
             droppedParts = dropped,
             messageId = messageId(message),
+            // Only the email PDF shows it, and only a date the Date header gave has its offset.
+            dateOffsetSeconds = if (withBody && message.sentDate != null) sentOffsetSeconds(message) else null,
         )
+    }
+
+    private fun sentOffsetSeconds(message: Message): Int? = dateOffsetSeconds(message.getHeader("Date")?.firstOrNull())
+
+    /**
+     * The offset from UTC that a Date header gives, in seconds: its numeric zone (`+0100`), or one of
+     * the zone names RFC 5322 still reads (`GMT`, `EST`, ...), after any comment such as `(CET)`.
+     * Null when it gives none this reads, or one no clock has.
+     */
+    fun dateOffsetSeconds(dateHeader: String?): Int? {
+        val zone =
+            dateHeader
+                ?.replace(HEADER_COMMENT, " ")
+                ?.trim()
+                ?.substringAfterLast(' ')
+                ?.uppercase(Locale.ROOT)
+                ?: return null
+        val numeric = NUMERIC_ZONE.matchEntire(zone) ?: return NAMED_ZONE_HOURS[zone]?.let { it * SECONDS_PER_HOUR }
+        val (sign, hours, minutes) = numeric.destructured
+        val seconds = hours.toInt() * SECONDS_PER_HOUR + minutes.toInt() * SECONDS_PER_MINUTE
+        if (minutes.toInt() >= MINUTES_PER_HOUR || seconds > MAX_OFFSET_SECONDS) return null
+        return if (sign == "-") -seconds else seconds
     }
 
     /**

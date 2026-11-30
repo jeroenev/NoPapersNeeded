@@ -87,6 +87,12 @@ data class MailMessage(
      * renderer makes other bytes of the same email.
      */
     val messageId: String? = null,
+    /**
+     * The offset from UTC, in seconds, that the Date header gave [dateMillis] in; null when the
+     * date came from elsewhere or the header named no zone this reads. The email PDF shows the date
+     * at this offset, the sender's, so it reads the same on every device.
+     */
+    val dateOffsetSeconds: Int? = null,
 )
 
 /** Why one attachment of an otherwise readable message was left out. */

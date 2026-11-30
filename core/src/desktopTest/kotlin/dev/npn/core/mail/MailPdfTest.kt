@@ -3,7 +3,8 @@ package dev.npn.core.mail
 import kotlinx.coroutines.test.runTest
 import org.apache.pdfbox.Loader
 import org.apache.pdfbox.text.PDFTextStripper
-import java.time.ZoneId
+import java.util.Locale
+import java.util.TimeZone
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertFalse
@@ -39,22 +40,59 @@ class MailPdfTest {
     @Test
     fun theSameMessageAlwaysMakesTheSameBytes() =
         runTest {
-            val renderer = PdfBoxMailPdfRenderer(zone = { ZoneId.of("Europe/Brussels") })
+            val renderer = PdfBoxMailPdfRenderer()
             assertContentEquals(assertNotNull(renderer.render(message)), assertNotNull(renderer.render(message)))
         }
 
-    /** The date is this device's local time, with its offset, not a UTC time that reads as local. */
+    /**
+     * The same email read on devices in other time zones, or with other languages, is the same
+     * document: a message without a Message-ID is known again only by its bytes.
+     */
     @Test
-    fun theDateIsInTheLocalZoneWithItsOffset() =
+    fun theBytesDoNotDependOnTheDevicesZoneOrLocale() =
         runTest {
-            val brussels = PdfBoxMailPdfRenderer(zone = { ZoneId.of("Europe/Brussels") })
-            val honolulu = PdfBoxMailPdfRenderer(zone = { ZoneId.of("Pacific/Honolulu") })
-            // 1_700_000_000_000 is 2023-11-14 22:13 UTC.
-            val inBrussels = text(assertNotNull(brussels.render(message)))
-            val inHonolulu = text(assertNotNull(honolulu.render(message)))
-            assertTrue(inBrussels.contains("Date: 2023-11-14 23:13 UTC+01:00"), inBrussels)
-            assertTrue(inHonolulu.contains("Date: 2023-11-14 12:13 UTC-10:00"), inHonolulu)
+            val renderer = PdfBoxMailPdfRenderer()
+            val inBrussels = underDefaults("Europe/Brussels", Locale.GERMANY) { renderer.render(message) }
+            val inHonolulu = underDefaults("Pacific/Honolulu", Locale.US) { renderer.render(message) }
+            assertContentEquals(assertNotNull(inBrussels), assertNotNull(inHonolulu))
         }
+
+    /** The date is the sender's, with the offset its Date header gave, whatever this device's zone. */
+    @Test
+    fun theDateIsTheSendersWithItsOffset() =
+        runTest {
+            // 1_700_000_000_000 is 2023-11-14 22:13 UTC.
+            val sentFromBrussels = message.copy(dateOffsetSeconds = 3600)
+            val sentFromHonolulu = message.copy(dateOffsetSeconds = -10 * 3600)
+            val text =
+                underDefaults("Asia/Tokyo", Locale.JAPAN) {
+                    text(assertNotNull(PdfBoxMailPdfRenderer().render(sentFromBrussels))) +
+                        text(assertNotNull(PdfBoxMailPdfRenderer().render(sentFromHonolulu))) +
+                        text(assertNotNull(PdfBoxMailPdfRenderer().render(message)))
+                }
+            assertTrue(text.contains("Date: 2023-11-14 23:13 UTC+01:00"), text)
+            assertTrue(text.contains("Date: 2023-11-14 12:13 UTC-10:00"), text)
+            // No offset known (no Date header, or one without a zone): UTC, said so.
+            assertTrue(text.contains("Date: 2023-11-14 22:13 UTC+00:00"), text)
+        }
+
+    /** [block] with the JVM's default zone and locale set as another device's would be. */
+    private suspend fun <T> underDefaults(
+        zone: String,
+        locale: Locale,
+        block: suspend () -> T,
+    ): T {
+        val zoneBefore = TimeZone.getDefault()
+        val localeBefore = Locale.getDefault()
+        try {
+            TimeZone.setDefault(TimeZone.getTimeZone(zone))
+            Locale.setDefault(locale)
+            return block()
+        } finally {
+            TimeZone.setDefault(zoneBefore)
+            Locale.setDefault(localeBefore)
+        }
+    }
 
     /** No font draws a tab or a control character: they printed as `?`. */
     @Test
