@@ -408,7 +408,12 @@ reports missing/unreadable/size/hash problems, a document the library already li
 its own kind (`DOCUMENT_KNOWN_MISSING`: a loss, so the report is not clean, named by its library
 path, never its internal sentinel), a misnamed file in one of this build's object buckets as
 orphaned, and an applied object that is gone with an event no other object holds as missing (as
-reconcile judges it; a newer build's store is no damage). The walk holds no lock and takes minutes,
+reconcile judges it; a newer build's store is no damage). It then checks the keep store, which a
+restore reads (each entry's bytes against the hash its name carries, `KEEP_HASH_MISMATCH`; a staging
+copy older than the temp sweep's cutoff, `KEEP_STAGING_LEFTOVER`; a PDF in it named as no entry,
+`KEEP_ORPHANED`; an entry the purge took during the walk is no finding), and the acknowledgment
+records (each `<device>/<n>.json` must read, decode and be the record its name says, else
+`ACK_INVALID`, as `AckRecords` would pass it over). The walk holds no lock and takes minutes,
 so a document problem is reported only once it holds against a fresh read of the document and a
 fresh listing. It never writes, repairs or deletes, never puts document bytes in its report, skips
 symlinks with the library walk, and is cancellable with progress (between files, not within one).

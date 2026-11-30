@@ -4,6 +4,30 @@ package dev.npn.core.app
 enum class VerificationPhase {
     DOCUMENTS,
     OBJECTS,
+
+    /** The keep store's entries, `.npn/keep/`. */
+    KEEP,
+
+    /** The devices' acknowledgment records, `.npn/acks/`. */
+    ACKS,
+}
+
+/** Which part of the library a [VerificationProblemKind] is about, so a report groups its findings by it. */
+enum class VerificationArea {
+    /** The documents' own files. */
+    DOCUMENTS,
+
+    /** The journal object store. */
+    JOURNAL,
+
+    /** The keep store, the copies of documents the app took from their path, which a restore reads. */
+    KEEP,
+
+    /** The devices' write-once acknowledgment records. */
+    ACKS,
+
+    /** A folder or store that could not be listed at all. */
+    STORE,
 }
 
 /** How far a [MaintenanceFacade.verifyLibrary] run has got: [done] of [total] items of [phase]. */
@@ -60,12 +84,36 @@ enum class VerificationProblemKind {
     /** A file in one of this build's object buckets that is named as no journal object. */
     OBJECT_ORPHANED,
 
-    /** The library folder or its object store could not be listed at all. */
+    /** A keep store entry's bytes could not be read. */
+    KEEP_UNREADABLE,
+
+    /** A keep store entry's bytes do not hash to the hash its name carries, so no restore takes it. */
+    KEEP_HASH_MISMATCH,
+
+    /**
+     * A copy into the keep store that never got published, older than any copy under way: the
+     * temporary-file sweep removes such a file, so one still here is one it could not remove.
+     */
+    KEEP_STAGING_LEFTOVER,
+
+    /** A file in one of the keep store's folders that is named as no entry, so no restore finds it. */
+    KEEP_ORPHANED,
+
+    /** A device's acknowledgment record could not be read. */
+    ACK_UNREADABLE,
+
+    /**
+     * A device's acknowledgment record that does not decode, or whose content is not the record its
+     * name says it is: no device takes it into account.
+     */
+    ACK_INVALID,
+
+    /** The library folder, or one of the stores under `.npn/` it checks, could not be listed at all. */
     STORE_UNREADABLE,
     ;
 
-    /** Whether this is a problem with a document's own file, rather than with the journal. */
-    val isDocument: Boolean
+    /** Which part of the library this is about. */
+    val area: VerificationArea
         get() =
             when (this) {
                 DOCUMENT_MISSING,
@@ -74,15 +122,29 @@ enum class VerificationProblemKind {
                 DOCUMENT_NOT_A_FILE,
                 DOCUMENT_SIZE_MISMATCH,
                 DOCUMENT_HASH_MISMATCH,
-                -> true
+                -> VerificationArea.DOCUMENTS
 
                 OBJECT_MISSING,
                 OBJECT_UNREADABLE,
                 OBJECT_HASH_MISMATCH,
                 OBJECT_ORPHANED,
-                STORE_UNREADABLE,
-                -> false
+                -> VerificationArea.JOURNAL
+
+                KEEP_UNREADABLE,
+                KEEP_HASH_MISMATCH,
+                KEEP_STAGING_LEFTOVER,
+                KEEP_ORPHANED,
+                -> VerificationArea.KEEP
+
+                ACK_UNREADABLE,
+                ACK_INVALID,
+                -> VerificationArea.ACKS
+
+                STORE_UNREADABLE -> VerificationArea.STORE
             }
+
+    /** Whether this is a problem with a document's own file. */
+    val isDocument: Boolean get() = area == VerificationArea.DOCUMENTS
 }
 
 /**
@@ -99,7 +161,8 @@ data class LibraryVerificationProblem(
     val fileName: String? = null,
     /**
      * Where in the library folder the file is (or should be): never an internal name under `.npn/`
-     * but for the journal kinds. Null for a document no row and no storage path place anywhere.
+     * but for the journal, keep store and acknowledgment kinds. Null for a document no row and no
+     * storage path place anywhere.
      */
     val relPath: String?,
     /** Whether the library has the document to open, so the report can offer to. */
@@ -111,9 +174,10 @@ data class LibraryVerificationProblem(
 )
 
 /**
- * What [MaintenanceFacade.verifyLibrary] checked and found. [documentsChecked] and [objectsChecked] are
- * how many items were looked at, not how many passed; [problems] is empty when the library is intact,
- * and only then: a document already known to be missing is a problem too.
+ * What [MaintenanceFacade.verifyLibrary] checked and found. [documentsChecked], [objectsChecked],
+ * [keptChecked] and [acksChecked] are how many items were looked at, not how many passed; [problems]
+ * is empty when the library is intact, and only then: a document already known to be missing is a
+ * problem too.
  */
 data class LibraryVerificationReport(
     val startedAt: Long,
@@ -121,6 +185,10 @@ data class LibraryVerificationReport(
     val documentsChecked: Int,
     val objectsChecked: Int,
     val problems: List<LibraryVerificationProblem> = emptyList(),
+    /** Keep store entries whose bytes were hashed. */
+    val keptChecked: Int = 0,
+    /** Acknowledgment records that were read. */
+    val acksChecked: Int = 0,
 ) {
     val ok: Boolean get() = problems.isEmpty()
 
@@ -133,9 +201,17 @@ data class LibraryVerificationReport(
         get() = problems.filter { it.kind.isDocument && it.kind != VerificationProblemKind.DOCUMENT_KNOWN_MISSING }
 
     val objectProblems: List<LibraryVerificationProblem>
-        get() = problems.filter { !it.kind.isDocument && it.kind != VerificationProblemKind.STORE_UNREADABLE }
+        get() = problems.filter { it.kind.area == VerificationArea.JOURNAL }
+
+    /** What the check found wrong in the keep store, the copies a restore reads. */
+    val keepProblems: List<LibraryVerificationProblem>
+        get() = problems.filter { it.kind.area == VerificationArea.KEEP }
+
+    /** What the check found wrong with the devices' acknowledgment records. */
+    val ackProblems: List<LibraryVerificationProblem>
+        get() = problems.filter { it.kind.area == VerificationArea.ACKS }
 
     /** A folder or object store that could not be listed; it belongs to neither group below. */
     val storeProblems: List<LibraryVerificationProblem>
-        get() = problems.filter { it.kind == VerificationProblemKind.STORE_UNREADABLE }
+        get() = problems.filter { it.kind.area == VerificationArea.STORE }
 }

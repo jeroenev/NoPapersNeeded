@@ -54,21 +54,30 @@ import no_papers_needed.composeapp.generated.resources.common_settings_storage_s
 import no_papers_needed.composeapp.generated.resources.common_settings_storage_variables
 import no_papers_needed.composeapp.generated.resources.common_settings_syncs_across_devices
 import no_papers_needed.composeapp.generated.resources.common_settings_thumbnail_cache_help
+import no_papers_needed.composeapp.generated.resources.common_settings_verify_ack_invalid
 import no_papers_needed.composeapp.generated.resources.common_settings_verify_cancel
+import no_papers_needed.composeapp.generated.resources.common_settings_verify_checking_acks
 import no_papers_needed.composeapp.generated.resources.common_settings_verify_checking_documents
 import no_papers_needed.composeapp.generated.resources.common_settings_verify_checking_journal
+import no_papers_needed.composeapp.generated.resources.common_settings_verify_checking_keep
 import no_papers_needed.composeapp.generated.resources.common_settings_verify_clean
 import no_papers_needed.composeapp.generated.resources.common_settings_verify_close
 import no_papers_needed.composeapp.generated.resources.common_settings_verify_copied
 import no_papers_needed.composeapp.generated.resources.common_settings_verify_copy
+import no_papers_needed.composeapp.generated.resources.common_settings_verify_count_acks
 import no_papers_needed.composeapp.generated.resources.common_settings_verify_count_documents
 import no_papers_needed.composeapp.generated.resources.common_settings_verify_count_journal
+import no_papers_needed.composeapp.generated.resources.common_settings_verify_count_keep
 import no_papers_needed.composeapp.generated.resources.common_settings_verify_count_problems
+import no_papers_needed.composeapp.generated.resources.common_settings_verify_group_acks
 import no_papers_needed.composeapp.generated.resources.common_settings_verify_group_documents
 import no_papers_needed.composeapp.generated.resources.common_settings_verify_group_journal
+import no_papers_needed.composeapp.generated.resources.common_settings_verify_group_keep
 import no_papers_needed.composeapp.generated.resources.common_settings_verify_group_missing
 import no_papers_needed.composeapp.generated.resources.common_settings_verify_hash
 import no_papers_needed.composeapp.generated.resources.common_settings_verify_help
+import no_papers_needed.composeapp.generated.resources.common_settings_verify_keep_leftover
+import no_papers_needed.composeapp.generated.resources.common_settings_verify_keep_orphaned
 import no_papers_needed.composeapp.generated.resources.common_settings_verify_known_missing
 import no_papers_needed.composeapp.generated.resources.common_settings_verify_library
 import no_papers_needed.composeapp.generated.resources.common_settings_verify_missing
@@ -310,17 +319,18 @@ private fun VerifyLibraryReportDialog(
                     problems = report.knownMissing,
                     onOpenDocument = onOpenDocument,
                 )
-                val objects = report.objectProblems
-                if (objects.isNotEmpty()) {
-                    Text(
-                        text = stringResource(Res.string.common_settings_verify_group_journal),
-                        style = MaterialTheme.typography.titleSmall,
-                    )
-                    for (problem in objects.take(VERIFY_LISTED_PROBLEMS)) {
-                        Text(text = verificationProblemLine(problem), style = MaterialTheme.typography.bodySmall)
-                    }
-                    VerificationMoreLine(objects.size)
-                }
+                VerificationFileGroup(
+                    title = stringResource(Res.string.common_settings_verify_group_journal),
+                    problems = report.objectProblems,
+                )
+                VerificationFileGroup(
+                    title = stringResource(Res.string.common_settings_verify_group_keep),
+                    problems = report.keepProblems,
+                )
+                VerificationFileGroup(
+                    title = stringResource(Res.string.common_settings_verify_group_acks),
+                    problems = report.ackProblems,
+                )
                 if (copied) {
                     HelpText(stringResource(Res.string.common_settings_verify_copied))
                 }
@@ -362,7 +372,27 @@ private fun VerificationDocumentGroup(
     }
 }
 
-/** The counts, each a plural of its own so a one-item library reads correctly in every language. */
+/** One group of findings about the library's own files under `.npn/`, named by their path. */
+@Composable
+private fun VerificationFileGroup(
+    title: String,
+    problems: List<LibraryVerificationProblem>,
+) {
+    if (problems.isEmpty()) return
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(text = title, style = MaterialTheme.typography.titleSmall)
+        for (problem in problems.take(VERIFY_LISTED_PROBLEMS)) {
+            Text(text = verificationProblemLine(problem), style = MaterialTheme.typography.bodySmall)
+        }
+        VerificationMoreLine(problems.size)
+    }
+}
+
+/**
+ * The counts, each a plural of its own so a one-item library reads correctly in every language. The
+ * keep store and the device records only once there are any: a library without them is not short of
+ * anything.
+ */
 @Composable
 private fun verificationSummaryLines(report: LibraryVerificationReport): List<String> =
     buildList {
@@ -380,6 +410,24 @@ private fun verificationSummaryLines(report: LibraryVerificationReport): List<St
                 report.objectsChecked,
             ),
         )
+        if (report.keptChecked > 0) {
+            add(
+                pluralStringResource(
+                    Res.plurals.common_settings_verify_count_keep,
+                    report.keptChecked,
+                    report.keptChecked,
+                ),
+            )
+        }
+        if (report.acksChecked > 0) {
+            add(
+                pluralStringResource(
+                    Res.plurals.common_settings_verify_count_acks,
+                    report.acksChecked,
+                    report.acksChecked,
+                ),
+            )
+        }
         if (report.ok) {
             add(stringResource(Res.string.common_settings_verify_clean))
         } else {
@@ -408,6 +456,22 @@ private fun verificationProgressText(progress: LibraryVerificationProgress): Str
         VerificationPhase.OBJECTS -> {
             stringResource(
                 Res.string.common_settings_verify_checking_journal,
+                progress.done,
+                progress.total,
+            )
+        }
+
+        VerificationPhase.KEEP -> {
+            stringResource(
+                Res.string.common_settings_verify_checking_keep,
+                progress.done,
+                progress.total,
+            )
+        }
+
+        VerificationPhase.ACKS -> {
+            stringResource(
+                Res.string.common_settings_verify_checking_acks,
                 progress.done,
                 progress.total,
             )
@@ -441,6 +505,8 @@ private fun verificationProblemText(problem: LibraryVerificationProblem): String
 
         VerificationProblemKind.DOCUMENT_UNREADABLE,
         VerificationProblemKind.OBJECT_UNREADABLE,
+        VerificationProblemKind.KEEP_UNREADABLE,
+        VerificationProblemKind.ACK_UNREADABLE,
         -> {
             stringResource(Res.string.common_settings_verify_unreadable)
         }
@@ -459,12 +525,25 @@ private fun verificationProblemText(problem: LibraryVerificationProblem): String
 
         VerificationProblemKind.DOCUMENT_HASH_MISMATCH,
         VerificationProblemKind.OBJECT_HASH_MISMATCH,
+        VerificationProblemKind.KEEP_HASH_MISMATCH,
         -> {
             stringResource(Res.string.common_settings_verify_hash)
         }
 
         VerificationProblemKind.OBJECT_ORPHANED -> {
             stringResource(Res.string.common_settings_verify_orphaned)
+        }
+
+        VerificationProblemKind.KEEP_STAGING_LEFTOVER -> {
+            stringResource(Res.string.common_settings_verify_keep_leftover)
+        }
+
+        VerificationProblemKind.KEEP_ORPHANED -> {
+            stringResource(Res.string.common_settings_verify_keep_orphaned)
+        }
+
+        VerificationProblemKind.ACK_INVALID -> {
+            stringResource(Res.string.common_settings_verify_ack_invalid)
         }
 
         VerificationProblemKind.STORE_UNREADABLE -> {
@@ -494,7 +573,12 @@ private fun verificationReportText(report: LibraryVerificationReport): String {
     val stores = report.storeProblems.map { verificationProblemText(it) }
     val documents = report.documentProblems.map { " - " + verificationProblemLine(it) }
     val missing = report.knownMissing.map { " - " + verificationProblemLine(it) }
-    val objects = report.objectProblems.map { " - " + verificationProblemLine(it) }
+    val groups =
+        listOf(
+            stringResource(Res.string.common_settings_verify_group_journal) to report.objectProblems,
+            stringResource(Res.string.common_settings_verify_group_keep) to report.keepProblems,
+            stringResource(Res.string.common_settings_verify_group_acks) to report.ackProblems,
+        ).map { (group, problems) -> group to problems.map { " - " + verificationProblemLine(it) } }
     return buildString {
         appendLine(title)
         summary.forEach(::appendLine)
@@ -507,9 +591,10 @@ private fun verificationReportText(report: LibraryVerificationReport): String {
             appendLine(stringResource(Res.string.common_settings_verify_group_missing))
             missing.forEach(::appendLine)
         }
-        if (objects.isNotEmpty()) {
-            appendLine(stringResource(Res.string.common_settings_verify_group_journal))
-            objects.forEach(::appendLine)
+        for ((group, lines) in groups) {
+            if (lines.isEmpty()) continue
+            appendLine(group)
+            lines.forEach(::appendLine)
         }
     }.trimEnd()
 }

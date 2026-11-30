@@ -24,9 +24,11 @@
 
     <!-- Library settings: the read-only check of every document and journal file. -->
     <string name="common_settings_verify_library">Bibliotheek controleren</string>
-    <string name="common_settings_verify_help">Controleert of elk document en elk journaalbestand nog de verwachte bytes bevat. Er wordt niets gewijzigd.</string>
+    <string name="common_settings_verify_help">Controleert of elk document, elk journaalbestand en elke bewaarde kopie nog de verwachte bytes bevat, en of elk apparaatrecord leesbaar is. Er wordt niets gewijzigd.</string>
     <string name="common_settings_verify_checking_documents">Documenten controleren: %1$d van %2$d…</string>
     <string name="common_settings_verify_checking_journal">Journaalbestanden controleren: %1$d van %2$d…</string>
+    <string name="common_settings_verify_checking_keep">Bewaarde kopieën controleren: %1$d van %2$d…</string>
+    <string name="common_settings_verify_checking_acks">Apparaatrecords controleren: %1$d van %2$d…</string>
     <string name="common_settings_verify_cancel">Annuleren</string>
     <string name="common_settings_verify_cancelled">Controle van de bibliotheek geannuleerd.</string>
     <string name="common_settings_verify_failed">De bibliotheek kon niet worden gecontroleerd: %1$s</string>
@@ -39,6 +41,14 @@
         <item quantity="one">%1$d journaalbestand gecontroleerd.</item>
         <item quantity="other">%1$d journaalbestanden gecontroleerd.</item>
     </plurals>
+    <plurals name="common_settings_verify_count_keep">
+        <item quantity="one">%1$d bewaarde kopie gecontroleerd.</item>
+        <item quantity="other">%1$d bewaarde kopieën gecontroleerd.</item>
+    </plurals>
+    <plurals name="common_settings_verify_count_acks">
+        <item quantity="one">%1$d apparaatrecord gecontroleerd.</item>
+        <item quantity="other">%1$d apparaatrecords gecontroleerd.</item>
+    </plurals>
     <string name="common_settings_verify_clean">Geen problemen gevonden.</string>
     <plurals name="common_settings_verify_count_problems">
         <item quantity="one">%1$d probleem gevonden.</item>
@@ -47,6 +57,8 @@
     <string name="common_settings_verify_group_documents">Documenten</string>
     <string name="common_settings_verify_group_journal">Journaalbestanden</string>
     <string name="common_settings_verify_group_missing">Ontbrekende documenten</string>
+    <string name="common_settings_verify_group_keep">Kopieën bewaard om te herstellen</string>
+    <string name="common_settings_verify_group_acks">Apparaatrecords</string>
     <string name="common_settings_verify_missing">Het bestand ontbreekt.</string>
     <string name="common_settings_verify_known_missing">De bibliotheek toont het al als ontbrekend.</string>
     <string name="common_settings_verify_unreadable">Het bestand kon niet worden gelezen.</string>
@@ -55,6 +67,9 @@
     <string name="common_settings_verify_hash">De inhoud komt niet meer overeen.</string>
     <string name="common_settings_verify_orphaned">Dit is geen journaalbestand dat deze app kan lezen.</string>
     <string name="common_settings_verify_store_unreadable">Dit deel van de bibliotheek kon niet worden gelezen.</string>
+    <string name="common_settings_verify_keep_leftover">Hier is een onafgemaakte kopie achtergebleven.</string>
+    <string name="common_settings_verify_keep_orphaned">Dit is geen bewaarde kopie die deze app kan lezen.</string>
+    <string name="common_settings_verify_ack_invalid">Dit is geen apparaatrecord dat deze app kan lezen.</string>
     <string name="common_settings_verify_copy">Rapport kopiëren</string>
     <string name="common_settings_verify_close">Sluiten</string>
     <string name="common_settings_verify_copied">Rapport gekopieerd.</string>

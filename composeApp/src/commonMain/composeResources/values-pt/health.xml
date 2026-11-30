@@ -24,9 +24,11 @@
 
     <!-- Library settings: the read-only check of every document and journal file. -->
     <string name="common_settings_verify_library">Verificar biblioteca</string>
-    <string name="common_settings_verify_help">Verifica se cada documento e cada arquivo do diário ainda contém os bytes esperados. Nada é alterado.</string>
+    <string name="common_settings_verify_help">Verifica se cada documento, cada arquivo do diário e cada cópia guardada ainda contém os bytes esperados, e se cada registro de dispositivo pode ser lido. Nada é alterado.</string>
     <string name="common_settings_verify_checking_documents">Verificando documentos: %1$d de %2$d…</string>
     <string name="common_settings_verify_checking_journal">Verificando arquivos do diário: %1$d de %2$d…</string>
+    <string name="common_settings_verify_checking_keep">Verificando cópias guardadas: %1$d de %2$d…</string>
+    <string name="common_settings_verify_checking_acks">Verificando registros de dispositivos: %1$d de %2$d…</string>
     <string name="common_settings_verify_cancel">Cancelar</string>
     <string name="common_settings_verify_cancelled">Verificação da biblioteca cancelada.</string>
     <string name="common_settings_verify_failed">Não foi possível verificar a biblioteca: %1$s</string>
@@ -39,6 +41,14 @@
         <item quantity="one">%1$d arquivo do diário verificado.</item>
         <item quantity="other">%1$d arquivos do diário verificados.</item>
     </plurals>
+    <plurals name="common_settings_verify_count_keep">
+        <item quantity="one">%1$d cópia guardada verificada.</item>
+        <item quantity="other">%1$d cópias guardadas verificadas.</item>
+    </plurals>
+    <plurals name="common_settings_verify_count_acks">
+        <item quantity="one">%1$d registro de dispositivo verificado.</item>
+        <item quantity="other">%1$d registros de dispositivos verificados.</item>
+    </plurals>
     <string name="common_settings_verify_clean">Nenhum problema encontrado.</string>
     <plurals name="common_settings_verify_count_problems">
         <item quantity="one">%1$d problema encontrado.</item>
@@ -47,6 +57,8 @@
     <string name="common_settings_verify_group_documents">Documentos</string>
     <string name="common_settings_verify_group_journal">Arquivos do diário</string>
     <string name="common_settings_verify_group_missing">Documentos ausentes</string>
+    <string name="common_settings_verify_group_keep">Cópias guardadas para restauração</string>
+    <string name="common_settings_verify_group_acks">Registros de dispositivos</string>
     <string name="common_settings_verify_missing">O arquivo está ausente.</string>
     <string name="common_settings_verify_known_missing">A biblioteca já o mostra como ausente.</string>
     <string name="common_settings_verify_unreadable">Não foi possível ler o arquivo.</string>
@@ -55,6 +67,9 @@
     <string name="common_settings_verify_hash">O conteúdo não corresponde mais.</string>
     <string name="common_settings_verify_orphaned">Este não é um arquivo do diário que este aplicativo consiga ler.</string>
     <string name="common_settings_verify_store_unreadable">Não foi possível ler esta parte da biblioteca.</string>
+    <string name="common_settings_verify_keep_leftover">Uma cópia inacabada ficou aqui.</string>
+    <string name="common_settings_verify_keep_orphaned">Esta não é uma cópia guardada que este aplicativo consiga ler.</string>
+    <string name="common_settings_verify_ack_invalid">Este não é um registro de dispositivo que este aplicativo consiga ler.</string>
     <string name="common_settings_verify_copy">Copiar relatório</string>
     <string name="common_settings_verify_close">Fechar</string>
     <string name="common_settings_verify_copied">Relatório copiado.</string>

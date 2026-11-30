@@ -2,19 +2,25 @@ package dev.npn.core.app
 
 import dev.npn.core.db.DocumentEntity
 import dev.npn.core.db.missingSentinel
+import dev.npn.core.fs.LibraryFileSystem
 import dev.npn.core.fs.NpnPaths
+import dev.npn.core.fs.TempFileSweep
 import dev.npn.core.fs.sha256Bytes
+import dev.npn.core.index.AckRecord
+import dev.npn.core.index.AckRecords
 import dev.npn.core.journal.JournalPaths
 import dev.npn.core.sim.FsMethod
 import dev.npn.core.sim.InMemoryLibraryFileSystem
 import dev.npn.core.sim.SimFaults
 import dev.npn.core.sync.JournalDocView
 import dev.npn.core.util.EpochClock
+import dev.npn.core.util.NpnJson
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.test.runTest
+import java.io.IOException
 import kotlin.test.Test
 import kotlin.test.assertFailsWith
 
@@ -22,16 +28,17 @@ import kotlin.test.assertFailsWith
 class LibraryVerifierTest {
     private class Fixture(
         val fs: InMemoryLibraryFileSystem,
+        over: LibraryFileSystem = fs,
     ) {
         val verifier =
             LibraryVerifier(
-                fs,
-                EpochClock { 1_700_000_000_000L },
+                over,
+                EpochClock { NOW },
             )
     }
 
     private fun fixture(faults: SimFaults = SimFaults()): Fixture =
-        Fixture(InMemoryLibraryFileSystem(now = { 1_700_000_000_000L }, faults = faults))
+        Fixture(InMemoryLibraryFileSystem(now = { NOW }, faults = faults))
 
     private fun row(
         bytes: ByteArray,
@@ -506,4 +513,169 @@ class LibraryVerifierTest {
                 listOf(VerificationProblemKind.STORE_UNREADABLE)
             report.objectsChecked shouldBe 1
         }
+
+    // ---- the keep store and the acknowledgment records ---------------------------------------------
+
+    private fun keepPath(
+        bytes: ByteArray,
+        episode: Long = 1L,
+    ) = NpnPaths.Keep.path(sha256Bytes(bytes), episode)
+
+    private fun ackBytes(
+        device: String,
+        n: Long,
+    ): ByteArray =
+        NpnJson.Persisted
+            .encodeToString(AckRecord.serializer(), AckRecord(device = device, n = n, atMillis = NOW))
+            .encodeToByteArray()
+
+    /** Every file the fixture's folder holds, so a test can show a check took nothing. */
+    private suspend fun Fixture.everyFile(): Set<String> =
+        fs.listAllUnder("").filter { !it.isDirectory }.mapTo(HashSet()) { it.relPath }
+
+    @Test
+    fun aKeepStoreEntryIsCheckedAgainstTheHashInItsName() =
+        runTest {
+            val f = fixture()
+            val kept = "a trashed document".encodeToByteArray()
+            f.fs.writeBytesOnce(keepPath(kept), kept)
+            // Bytes other than its name's: no restore may take them for the document.
+            val damaged = keepPath("the bytes its name claims".encodeToByteArray(), episode = 2L)
+            f.fs.writeBytesOnce(damaged, "other bytes".encodeToByteArray())
+
+            val progress = mutableListOf<LibraryVerificationProgress>()
+            val report = f.verifier.run(rows = emptyList(), onProgress = progress::add)
+
+            report.keptChecked shouldBe 2
+            report.keepProblems.map { it.kind to it.relPath } shouldContainExactly
+                listOf(VerificationProblemKind.KEEP_HASH_MISMATCH to damaged)
+            report.keepProblems.single().actualHash shouldBe sha256Bytes("other bytes".encodeToByteArray())
+            report.objectProblems.shouldBeEmpty()
+            progress.last { it.phase == VerificationPhase.KEEP } shouldBe
+                LibraryVerificationProgress(VerificationPhase.KEEP, 2, 2)
+        }
+
+    /**
+     * A copy into the keep store that never got published is reported once the sweep would have
+     * removed it, not while a copy may be under way; a PDF named as no entry is reported, and what
+     * another tool or the system puts there is not. Nothing is removed.
+     */
+    @Test
+    fun keepStoreLeftoversAreReportedAndKept() =
+        runTest {
+            val f = fixture()
+            val sha = sha256Bytes("kept".encodeToByteArray())
+            val bucket = NpnPaths.Keep.dir(sha)
+            val stale = "$bucket/${NpnPaths.Temp.journalStagingName(sha, "installation", "old")}"
+            f.fs.externalWriteAtomic(
+                stale,
+                "half a copy".encodeToByteArray(),
+                mtime =
+                    NOW - TempFileSweep.STALE_AFTER_MS - 1,
+            )
+            f.fs.writeBytesOnce(
+                "$bucket/${NpnPaths.Temp.journalStagingName(sha, "installation", "new")}",
+                "copying".encodeToByteArray(),
+            )
+            val misnamed = "$bucket/renamed.pdf"
+            f.fs.writeBytesOnce(misnamed, "kept".encodeToByteArray())
+            f.fs.writeBytesOnce("$bucket/.DS_Store", "view".encodeToByteArray())
+            f.fs.writeBytesOnce("$bucket/.syncthing.$sha-1.pdf.tmp", "arriving".encodeToByteArray())
+            val before = f.everyFile()
+
+            val report = f.verifier.run(rows = emptyList())
+
+            report.keepProblems.map { it.kind to it.relPath } shouldContainExactly
+                listOf(
+                    VerificationProblemKind.KEEP_STAGING_LEFTOVER to stale,
+                    VerificationProblemKind.KEEP_ORPHANED to misnamed,
+                ).sortedBy { it.second }
+            report.keptChecked shouldBe 0
+            f.everyFile() shouldBe before
+        }
+
+    @Test
+    fun anUnreadableKeepEntryIsReportedButOneTakenDuringTheWalkIsNot() =
+        runTest {
+            val faults = SimFaults()
+            val fs = InMemoryLibraryFileSystem(now = { NOW }, faults = faults)
+            val unreadable = keepPath("unreadable".encodeToByteArray())
+            val purged = keepPath("purged".encodeToByteArray())
+            fs.writeBytesOnce(unreadable, "unreadable".encodeToByteArray())
+            fs.writeBytesOnce(purged, "purged".encodeToByteArray())
+            faults.arm(SimFaults.Rule(FsMethod.SHA256, unreadable, SimFaults.Point.BEFORE, 1))
+            // The purge takes this entry between the listing and its hash.
+            val purging =
+                object : LibraryFileSystem by fs {
+                    override suspend fun sha256(relPath: String): String {
+                        if (relPath == purged) {
+                            fs.delete(relPath)
+                            throw IOException("gone")
+                        }
+                        return fs.sha256(relPath)
+                    }
+                }
+
+            val report = Fixture(fs, purging).verifier.run(rows = emptyList())
+
+            report.keepProblems.map { it.kind to it.relPath } shouldContainExactly
+                listOf(VerificationProblemKind.KEEP_UNREADABLE to unreadable)
+        }
+
+    @Test
+    fun anAckRecordThatDoesNotDecodeOrIsNotTheRecordItsNameSaysIsReported() =
+        runTest {
+            val f = fixture()
+            f.fs.writeBytesOnce(AckRecords.path("device-a", 1), ackBytes("device-a", 1))
+            val garbled = AckRecords.path("device-a", 2)
+            f.fs.writeBytesOnce(garbled, "{\"device\": ".encodeToByteArray())
+            // Record 3's bytes under record 4's name: no device would take it for either.
+            val misplaced = AckRecords.path("device-a", 4)
+            f.fs.writeBytesOnce(misplaced, ackBytes("device-a", 3))
+            val unreadable = AckRecords.path("device-b", 1)
+            f.fs.writeBytesOnce(unreadable, ackBytes("device-b", 1))
+            f.fs.faults.arm(SimFaults.Rule(FsMethod.READ, unreadable, SimFaults.Point.BEFORE, 1))
+            // A record still being published, and a file beside the records that names none.
+            f.fs.writeBytesOnce(
+                "${NpnPaths.ACKS_DIR}/device-a/${NpnPaths.Temp.markerStagingName("installation", "n")}",
+                "{".encodeToByteArray(),
+            )
+            f.fs.writeBytesOnce("${NpnPaths.ACKS_DIR}/README.txt", "notes".encodeToByteArray())
+            val before = f.everyFile()
+
+            val progress = mutableListOf<LibraryVerificationProgress>()
+            val report = f.verifier.run(rows = emptyList(), onProgress = progress::add)
+
+            report.acksChecked shouldBe 4
+            report.ackProblems.map { it.kind to it.relPath } shouldContainExactly
+                listOf(
+                    VerificationProblemKind.ACK_INVALID to garbled,
+                    VerificationProblemKind.ACK_INVALID to misplaced,
+                    VerificationProblemKind.ACK_UNREADABLE to unreadable,
+                )
+            report.ackProblems.all { it.kind.area == VerificationArea.ACKS } shouldBe true
+            progress.last() shouldBe LibraryVerificationProgress(VerificationPhase.ACKS, 4, 4)
+            f.everyFile() shouldBe before
+        }
+
+    @Test
+    fun aKeepStoreThatCannotBeListedIsReportedOnceAndTheRecordsAreStillChecked() =
+        runTest {
+            val f = fixture()
+            f.fs.writeBytesOnce(keepPath("kept".encodeToByteArray()), "kept".encodeToByteArray())
+            f.fs.writeBytesOnce(AckRecords.path("device-a", 1), ackBytes("device-a", 1))
+            f.fs.faults.arm(SimFaults.Rule(FsMethod.LIST_UNDER, NpnPaths.KEEP_DIR, SimFaults.Point.BEFORE, 1))
+
+            val report = f.verifier.run(rows = emptyList())
+
+            report.storeProblems.map { it.relPath } shouldContainExactly listOf(NpnPaths.KEEP_DIR)
+            report.keepProblems.shouldBeEmpty()
+            report.keptChecked shouldBe 0
+            report.acksChecked shouldBe 1
+            report.ok shouldBe false
+        }
+
+    private companion object {
+        const val NOW = 1_700_000_000_000L
+    }
 }

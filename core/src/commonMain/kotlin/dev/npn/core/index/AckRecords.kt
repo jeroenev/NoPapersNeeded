@@ -248,13 +248,7 @@ internal class AckRecords(
     /** The record at [path] with the hash of its bytes, or null for one that cannot be read or parsed (yet). */
     private suspend fun parse(path: String): Pair<AckRecord, String>? {
         val bytes = runCatchingCancellable { fs.readBytes(path) }.getOrNull() ?: return null
-        return try {
-            NpnJson.Persisted.decodeFromString(AckRecord.serializer(), bytes.decodeToString()) to sha256Bytes(bytes)
-        } catch (_: SerializationException) {
-            null
-        } catch (_: IllegalArgumentException) {
-            null
-        }
+        return decode(bytes)?.let { it to sha256Bytes(bytes) }
     }
 
     companion object {
@@ -277,6 +271,22 @@ internal class AckRecords(
 
         /** The most time between two records of one device, whatever changed. */
         const val HEARTBEAT_MILLIS = 7 * MIN_INTERVAL_MILLIS
+
+        /** The record [bytes] hold, or null for bytes that do not decode as one. */
+        fun decode(bytes: ByteArray): AckRecord? =
+            try {
+                NpnJson.Persisted.decodeFromString(AckRecord.serializer(), bytes.decodeToString())
+            } catch (_: SerializationException) {
+                null
+            } catch (_: IllegalArgumentException) {
+                null
+            }
+
+        /** Whether [relPath] is named as a record is, `<device>/<n>.json` under [NpnPaths.ACKS_DIR]. */
+        fun isRecordName(relPath: String): Boolean {
+            val parts = relPath.removePrefix("${NpnPaths.ACKS_DIR}/").split('/')
+            return relPath.startsWith("${NpnPaths.ACKS_DIR}/") && parts.size == 2 && parts[1].endsWith(JSON)
+        }
 
         /** Where [device]'s record [n] is. */
         fun path(

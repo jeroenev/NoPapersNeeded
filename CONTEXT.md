@@ -140,8 +140,9 @@ the domain vocabulary.
 
 - **Verify library** — the read-only check behind Library settings' action of that name:
   `MaintenanceFacade.verifyLibrary` walks every document the journal shows (file present, readable,
-  stored size, SHA-256 equal to its id) and every journal object (bytes against the hash in its
-  name). It reports problems, a document the library already lists as missing among them, and
+  stored size, SHA-256 equal to its id), every journal object and keep store entry (bytes against
+  the hash in its name), and every acknowledgment record (it decodes as the record its name says).
+  It reports problems, a document the library already lists as missing among them, and
   changes nothing. It runs as the session's work, so it outlives the settings screen.
 - **Sync health** — how cloud sync is doing without a live remote reading: the last success and its
   date, the consecutive-failure streak, the typed last failure, and the pending uploads/downloads the

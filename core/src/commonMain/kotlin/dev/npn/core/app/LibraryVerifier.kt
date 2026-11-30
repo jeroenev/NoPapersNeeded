@@ -4,6 +4,8 @@ import dev.npn.core.db.DocumentEntity
 import dev.npn.core.fs.FileMeta
 import dev.npn.core.fs.LibraryFileSystem
 import dev.npn.core.fs.NpnPaths
+import dev.npn.core.fs.TempFileSweep
+import dev.npn.core.index.AckRecords
 import dev.npn.core.journal.JournalPath
 import dev.npn.core.journal.JournalPaths
 import dev.npn.core.sync.JournalDocView
@@ -88,9 +90,10 @@ internal interface VerificationSource {
 }
 
 /**
- * Reads a library and says whether its own files and its journal object store still hold the bytes
- * their names claim. Read-only by construction: it lists, stats and hashes, and never writes,
- * repairs, deletes or reads a document's content into a report.
+ * Reads a library and says whether its own files, its journal object store and its keep store still
+ * hold the bytes their names claim, and whether the devices' acknowledgment records still read as
+ * the records their names say. Read-only by construction: it lists, stats, hashes and decodes, and
+ * never writes, repairs, deletes or reads a document's content into a report.
  *
  * Which documents should have a file is the journal's to say ([VerificationSource]), the index's
  * rows only placing them. A document is checked against its id, the SHA-256 of its bytes, and against
@@ -152,14 +155,154 @@ internal class LibraryVerifier(
             onProgress(LibraryVerificationProgress(VerificationPhase.OBJECTS, ++done, objectTotal))
         }
 
+        val keptChecked = verifyKeepStore(problems, onProgress)
+        val acksChecked = verifyAcks(problems, onProgress)
+
         return LibraryVerificationReport(
             startedAt = startedAt,
             durationMillis = clock.nowMillis() - startedAt,
             documentsChecked = documentsChecked,
             objectsChecked = objectsChecked,
             problems = problems,
+            keptChecked = keptChecked,
+            acksChecked = acksChecked,
         )
     }
+
+    /**
+     * Check the keep store, the copies a restore reads: each entry's bytes against the hash its name
+     * carries, as the store published them. A copy into it older than any copy under way, which the
+     * temporary-file sweep would have removed, and a PDF in it named as no entry are reported too;
+     * an entry the purge or a delete for good took during the walk is not. Returns how many entries
+     * were hashed.
+     */
+    private suspend fun verifyKeepStore(
+        problems: MutableList<LibraryVerificationProblem>,
+        onProgress: (LibraryVerificationProgress) -> Unit,
+    ): Int {
+        val files = listStore(NpnPaths.KEEP_DIR, problems) ?: return 0
+        val staleBefore = clock.nowMillis() - TempFileSweep.STALE_AFTER_MS
+        val entries = ArrayList<Pair<FileMeta, String>>()
+        for (meta in files) {
+            val entry = NpnPaths.Keep.parse(meta.relPath)
+            val kind =
+                when {
+                    entry != null -> {
+                        entries += meta to entry.first
+                        null
+                    }
+
+                    NpnPaths.Temp.kindOf(meta.relPath) == NpnPaths.Temp.Kind.KEEP_STAGING -> {
+                        VerificationProblemKind.KEEP_STAGING_LEFTOVER.takeIf { meta.mtimeMillis < staleBefore }
+                    }
+
+                    // Another tool's in-flight transfer or conflict copy, a temporary file of the
+                    // app's own, or a file such as a folder view's settings is no entry gone wrong.
+                    isForeign(meta) -> {
+                        null
+                    }
+
+                    else -> {
+                        VerificationProblemKind.KEEP_ORPHANED.takeIf { NpnPaths.isPdf(meta.name) }
+                    }
+                }
+            if (kind != null) problems += LibraryVerificationProblem(kind = kind, relPath = meta.relPath)
+        }
+        onProgress(LibraryVerificationProgress(VerificationPhase.KEEP, 0, entries.size))
+        entries.forEachIndexed { index, (meta, sha) ->
+            currentCoroutineContext().ensureActive()
+            verifyKept(meta.relPath, sha)?.let(problems::add)
+            onProgress(LibraryVerificationProgress(VerificationPhase.KEEP, index + 1, entries.size))
+        }
+        return entries.size
+    }
+
+    /**
+     * What is wrong with the keep store entry at [relPath], named for [sha]; null when it holds those
+     * bytes or is gone.
+     */
+    private suspend fun verifyKept(
+        relPath: String,
+        sha: String,
+    ): LibraryVerificationProblem? {
+        val actual = runCatchingCancellable { fs.sha256(relPath) }.getOrNull()
+        return when {
+            actual == sha -> {
+                null
+            }
+
+            actual != null -> {
+                LibraryVerificationProblem(
+                    kind = VerificationProblemKind.KEEP_HASH_MISMATCH,
+                    relPath = relPath,
+                    expectedHash = sha,
+                    actualHash = actual,
+                )
+            }
+
+            // The purge or a delete for good took it since the listing: no damage. A failure to ask
+            // is not evidence that it went.
+            runCatchingCancellable { fs.exists(relPath) }.getOrDefault(true) -> {
+                LibraryVerificationProblem(
+                    kind = VerificationProblemKind.KEEP_UNREADABLE,
+                    relPath = relPath,
+                    expectedHash = sha,
+                )
+            }
+
+            else -> {
+                null
+            }
+        }
+    }
+
+    /**
+     * Check the devices' acknowledgment records: each file named as a record must read, decode, and
+     * be the record its name says, or no device takes it into account (the trash purge waits on
+     * them). Returns how many records were read.
+     */
+    private suspend fun verifyAcks(
+        problems: MutableList<LibraryVerificationProblem>,
+        onProgress: (LibraryVerificationProgress) -> Unit,
+    ): Int {
+        val records =
+            listStore(NpnPaths.ACKS_DIR, problems)
+                ?.filter { AckRecords.isRecordName(it.relPath) && !isForeign(it) }
+                ?: return 0
+        onProgress(LibraryVerificationProgress(VerificationPhase.ACKS, 0, records.size))
+        records.forEachIndexed { index, meta ->
+            currentCoroutineContext().ensureActive()
+            val bytes = runCatchingCancellable { fs.readBytes(meta.relPath) }.getOrNull()
+            val kind =
+                when {
+                    bytes == null -> {
+                        VerificationProblemKind.ACK_UNREADABLE
+                    }
+
+                    AckRecords.decode(bytes)?.let { AckRecords.path(it.device, it.n) } != meta.relPath -> {
+                        VerificationProblemKind.ACK_INVALID
+                    }
+
+                    else -> {
+                        null
+                    }
+                }
+            if (kind != null) problems += LibraryVerificationProblem(kind = kind, relPath = meta.relPath)
+            onProgress(LibraryVerificationProgress(VerificationPhase.ACKS, index + 1, records.size))
+        }
+        return records.size
+    }
+
+    /**
+     * Whether [meta] is none of the app's own published files in a store under `.npn/`: another
+     * tool's in-flight transfer or conflict copy, a temporary file of the app's (the sweep's), or a
+     * hidden file such as a folder view's settings.
+     */
+    private fun isForeign(meta: FileMeta): Boolean =
+        meta.name.startsWith('.') ||
+            NpnPaths.isSyncTemp(meta.name) ||
+            NpnPaths.isSyncConflict(meta.name) ||
+            NpnPaths.Temp.kindOf(meta.relPath) != null
 
     /**
      * The problems among [suspects] that still hold against a fresh read of each document and a
@@ -196,10 +339,17 @@ internal class LibraryVerifier(
 
     /** The object store's files, or null when it could not be listed (reported once). */
     private suspend fun listJournal(problems: MutableList<LibraryVerificationProblem>): List<FileMeta>? =
-        runCatchingCancellable { fs.listAllUnder(NpnPaths.JOURNAL_DIR) }
+        listStore(NpnPaths.JOURNAL_DIR, problems)
+
+    /** The files under [dir], a store under `.npn/`, or null when it could not be listed (reported once). */
+    private suspend fun listStore(
+        dir: String,
+        problems: MutableList<LibraryVerificationProblem>,
+    ): List<FileMeta>? =
+        runCatchingCancellable { fs.listAllUnder(dir) }
             .onFailure {
-                log.warn("Listing the journal object store for verification failed", it)
-                problems += storeUnreadable(NpnPaths.JOURNAL_DIR)
+                log.warn("Listing $dir for verification failed", it)
+                problems += storeUnreadable(dir)
             }.getOrNull()
             ?.filter { !it.isDirectory }
             ?.sortedBy { it.relPath }

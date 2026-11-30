@@ -24,9 +24,11 @@
 
     <!-- Library settings: the read-only check of every document and journal file. -->
     <string name="common_settings_verify_library">Vérifier la bibliothèque</string>
-    <string name="common_settings_verify_help">Vérifie que chaque document et chaque fichier du journal contient toujours les octets attendus. Rien n'est modifié.</string>
+    <string name="common_settings_verify_help">Vérifie que chaque document, chaque fichier du journal et chaque copie conservée contient toujours les octets attendus, et que chaque registre d'appareil peut être lu. Rien n'est modifié.</string>
     <string name="common_settings_verify_checking_documents">Vérification des documents : %1$d sur %2$d…</string>
     <string name="common_settings_verify_checking_journal">Vérification des fichiers du journal : %1$d sur %2$d…</string>
+    <string name="common_settings_verify_checking_keep">Vérification des copies conservées : %1$d sur %2$d…</string>
+    <string name="common_settings_verify_checking_acks">Vérification des registres d'appareils : %1$d sur %2$d…</string>
     <string name="common_settings_verify_cancel">Annuler</string>
     <string name="common_settings_verify_cancelled">Vérification de la bibliothèque annulée.</string>
     <string name="common_settings_verify_failed">Impossible de vérifier la bibliothèque : %1$s</string>
@@ -39,6 +41,14 @@
         <item quantity="one">%1$d fichier du journal vérifié.</item>
         <item quantity="other">%1$d fichiers du journal vérifiés.</item>
     </plurals>
+    <plurals name="common_settings_verify_count_keep">
+        <item quantity="one">%1$d copie conservée vérifiée.</item>
+        <item quantity="other">%1$d copies conservées vérifiées.</item>
+    </plurals>
+    <plurals name="common_settings_verify_count_acks">
+        <item quantity="one">%1$d registre d'appareil vérifié.</item>
+        <item quantity="other">%1$d registres d'appareils vérifiés.</item>
+    </plurals>
     <string name="common_settings_verify_clean">Aucun problème détecté.</string>
     <plurals name="common_settings_verify_count_problems">
         <item quantity="one">%1$d problème détecté.</item>
@@ -47,6 +57,8 @@
     <string name="common_settings_verify_group_documents">Documents</string>
     <string name="common_settings_verify_group_journal">Fichiers du journal</string>
     <string name="common_settings_verify_group_missing">Documents manquants</string>
+    <string name="common_settings_verify_group_keep">Copies conservées pour la restauration</string>
+    <string name="common_settings_verify_group_acks">Registres d'appareils</string>
     <string name="common_settings_verify_missing">Le fichier est absent.</string>
     <string name="common_settings_verify_known_missing">La bibliothèque l’indique déjà comme manquant.</string>
     <string name="common_settings_verify_unreadable">Le fichier n'a pas pu être lu.</string>
@@ -55,6 +67,9 @@
     <string name="common_settings_verify_hash">Le contenu ne correspond plus.</string>
     <string name="common_settings_verify_orphaned">Ce n'est pas un fichier du journal que cette application peut lire.</string>
     <string name="common_settings_verify_store_unreadable">Cette partie de la bibliothèque n'a pas pu être lue.</string>
+    <string name="common_settings_verify_keep_leftover">Une copie inachevée est restée ici.</string>
+    <string name="common_settings_verify_keep_orphaned">Ce n'est pas une copie conservée que cette application peut lire.</string>
+    <string name="common_settings_verify_ack_invalid">Ce n'est pas un registre d'appareil que cette application peut lire.</string>
     <string name="common_settings_verify_copy">Copier le rapport</string>
     <string name="common_settings_verify_close">Fermer</string>
     <string name="common_settings_verify_copied">Rapport copié.</string>
