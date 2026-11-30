@@ -42,8 +42,21 @@ data class SyncConfig(
      * left the whole folder to bisync.
      */
     val bisync: BisyncOptions? = null,
+    /**
+     * Whether a device on a build from before acknowledgment records shares the library: its
+     * installation marker is in the folder from the start ([OLDER_BUILD_MARKER]), and it never writes
+     * a record, so every replica's keep gate stays shut for the whole run and every trash keeps its
+     * file in `.npn/trash/`, as in a library one device of which still runs 0.1.0.
+     */
+    val olderBuild: Boolean = false,
 ) {
     companion object {
+        /** The installation marker of a device on a build from before acknowledgment records. */
+        const val OLDER_BUILD_DEVICE = "older-build-device"
+        val OLDER_BUILD_MARKER = "${NpnPaths.DEVICES_DIR}/$OLDER_BUILD_DEVICE/older-build-installation.json"
+        val OLDER_BUILD_MARKER_BYTES =
+            """{"v":1,"device":"$OLDER_BUILD_DEVICE","installation":"older-build-installation"}""".encodeToByteArray()
+
         fun forSeed(config: SimConfig): SyncConfig {
             val random = Random(config.seed xor SYNC_SALT)
             val count = MIN_REPLICAS + random.nextInt(MAX_REPLICAS - MIN_REPLICAS + 1)
@@ -93,6 +106,8 @@ data class SyncConfig(
                 } else {
                     null
                 }
+            // Drawn last, so every draw above stays what it was for a seed.
+            val olderBuild = random.chance(OLDER_BUILD_PERCENT)
             return SyncConfig(
                 replicas = count,
                 profiles = profiles,
@@ -102,6 +117,7 @@ data class SyncConfig(
                 joinsAt = joinsAt,
                 cloud = cloud,
                 bisync = bisync,
+                olderBuild = olderBuild,
             )
         }
 
@@ -115,6 +131,7 @@ data class SyncConfig(
         private const val CLOUD_FAIL_PERCENT = 3
         private const val BISYNC_PROPERTY = "npn.sim.bisync"
         private const val BISYNC_INTERRUPT_PERCENT = 15
+        private const val OLDER_BUILD_PERCENT = 25
     }
 }
 
@@ -267,6 +284,10 @@ internal class SyncSimulation(
                 members.any { it !== this && it.fs.holdsCopy(hash, except = path) } || remote?.holds(hash) == true ||
                     tool.holds(hash)
             }
+            // A copy the sync tool is taking away keeps nothing, and one it is bringing keeps the bytes:
+            // a file another device moved into its trash is here until the tool carries the move, a
+            // copy that keeps no document from then on.
+            fs.syncPending = ToolPending(index) { tool }
         }
 
         private fun salted(n: Int) = config.seed * SALT + index * REPLICA_SALT + n
@@ -349,6 +370,7 @@ internal class SyncSimulation(
         try {
             trace += "config: $config"
             trace += "replicas: $sync"
+            if (sync.olderBuild) plantOlderBuild(members.filter { it.joinsAt == 0 }.map { it.fs }, trace)
             members.filter { it.joinsAt == 0 }.forEach { open(it) }
             for (step in 1..config.steps) {
                 world.step = step
@@ -410,10 +432,14 @@ internal class SyncSimulation(
         val roll = random.nextInt(100)
         val text =
             when {
-                roll < 65 -> {
+                roll < 55 -> {
                     val member = random.pick(present)
                     val changed = tool.scan(member.index)
                     "sync: scan ${member.name}, $changed path(s) changed"
+                }
+
+                roll < 65 -> {
+                    scanDeletionsLast(tool, random.pick(present).let { it.index to it.name }, random)
                 }
 
                 roll < 80 -> {
@@ -690,7 +716,7 @@ internal class SyncSimulation(
         present.forEach(::checkOwnNames)
         checkLastCopies()
         if (full) {
-            keepGatesWaitingOnRecords(world, members.map { it.fs }, present.map { it.name to it.replica })
+            keepGatesWaitingOnRecords(world, members.map { it.fs }, present.map { it.name to it.replica }, sync)
                 ?.let { (name, why) -> fail(present.first { it.name == name }, why) }
             checkConvergence(views)
             verifiedMissingButHeld(present.map { it.name to it.sim }, present.map { it.fs })?.let { (name, why) ->

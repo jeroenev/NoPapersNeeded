@@ -158,10 +158,12 @@ internal fun <M> afterFullSync(
 
 /**
  * After a full sync: the first of [members] whose index has a live document missing while the
- * trash of some member's folder holds its bytes, and why, or null. Such a document's bytes are only
- * in the trash, which a device that has not seen the document come back purges by the retention,
- * taking the last copy: a restore that kept a file a sync tool was still to take away as the other
- * half of another device's trash, or a trash whose file stayed in the trash with no event.
+ * trash or the keep store of some member's folder holds its bytes, and why, or null. Such a
+ * document's bytes are only there, which a device that has not seen the document come back purges
+ * by the retention, taking the last copy: a restore that kept a file a sync tool was still to take
+ * away as the other half of another device's trash, or a trash whose file stayed in the trash with
+ * no event. A live document's keep-store copy is one of a trash since restored, which the rescan
+ * brings back as it does a trash entry ([dev.npn.core.index.StrandedTrashCopies]).
  */
 internal fun <M> strandedInTrash(
     world: SimWorld,
@@ -174,7 +176,7 @@ internal fun <M> strandedInTrash(
             replica(member)
                 .fs
                 .allFiles()
-                .filterKeys { it.startsWith(NpnPaths.TRASH_DIR + "/") }
+                .filterKeys(Losses::isKept)
                 .values
                 .map(::sha256Bytes)
         }
@@ -189,7 +191,7 @@ internal fun <M> strandedInTrash(
                 .filter { it in inTrash }
         if (stranded.isNotEmpty()) {
             val docs = stranded.joinToString { it.take(10) }
-            return member to "${name(member)} shows $docs live and missing while a trash holds its bytes"
+            return member to "${name(member)} shows $docs live and missing while a trash or keep store holds its bytes"
         }
     }
     return null

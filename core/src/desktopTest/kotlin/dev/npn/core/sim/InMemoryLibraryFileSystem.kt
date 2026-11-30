@@ -806,11 +806,7 @@ class InMemoryLibraryFileSystem(
             }
         if (isNoCopy(norm, node.bytes)) return
         val hash = sha256Bytes(node.bytes)
-        val kept =
-            files.any { (path, other) ->
-                path != norm && !(inPlace && other === node) && !isNoCopy(path, other.bytes) &&
-                    sha256Bytes(other.bytes) == hash
-            }
+        val kept = holdsCopy(hash, except = norm, skip = node.takeIf { inPlace })
         val lastAnywhere = !kept && !heldElsewhere(hash, norm)
         losses.record(hash, LossAt(now(), cause, norm, lastHere = !kept, lastAnywhere = lastAnywhere))
         if (byApp && !kept) deleteAuthority.tookLastCopy(norm, hash, now()) { historyOf(norm) }
@@ -824,14 +820,24 @@ class InMemoryLibraryFileSystem(
      */
     var heldElsewhere: (hash: String, path: String) -> Boolean = { _, _ -> false }
 
-    /** Whether one of the library's copies here ([isNoCopy]), not at [except], holds [hash]'s bytes. */
+    /** What the sync tool is carrying to this folder; the [SyncSimulation] holding it sets it. */
+    var syncPending: SyncPending = SyncPending.None
+
+    /**
+     * Whether one of the library's copies here ([isNoCopy]), not at [except] nor the file [skip],
+     * holds [hash]'s bytes, or will once the sync tool has delivered what it is carrying here: a copy
+     * it is taking away does not count, and one it is bringing does ([syncPending]).
+     */
     fun holdsCopy(
         hash: String,
         except: String,
+        skip: Node? = null,
     ): Boolean =
         files.any { (path, node) ->
-            path != except && !isNoCopy(path, node.bytes) && sha256Bytes(node.bytes) == hash
-        }
+            path != except && node !== skip && !isNoCopy(path, node.bytes) && sha256Bytes(node.bytes) == hash &&
+                !syncPending.removing(path)
+        } ||
+            syncPending.bringing(hash, except)
 
     /** Each path the bytes hashing to [hash] were taken from, with that path's history: what a failure shows. */
     fun lossesAt(hash: String): List<String> =
@@ -849,6 +855,31 @@ class InMemoryLibraryFileSystem(
         const val HISTORY_ID = 8
         const val WATCH_BUFFER = 100_000
         const val NPN_PREFIX = "${NpnPaths.NPN_DIR}/"
+    }
+}
+
+/** What a sync tool is carrying to one folder, as far as the copies of a document's bytes there go. */
+interface SyncPending {
+    /**
+     * Whether the tool is carrying a change that takes the file at [path] away (another device's
+     * deletion of it, or other bytes): a copy it has yet to take away keeps nothing.
+     */
+    fun removing(path: String): Boolean
+
+    /** Whether the tool is carrying a file of the bytes hashing to [hash], at another path than [except]. */
+    fun bringing(
+        hash: String,
+        except: String,
+    ): Boolean
+
+    /** No sync tool: nothing on its way. */
+    object None : SyncPending {
+        override fun removing(path: String) = false
+
+        override fun bringing(
+            hash: String,
+            except: String,
+        ) = false
     }
 }
 

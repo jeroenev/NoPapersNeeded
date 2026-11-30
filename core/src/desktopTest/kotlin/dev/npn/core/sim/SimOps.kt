@@ -38,6 +38,11 @@ enum class OpKind(
     IMPORT_HIDDEN(3),
     TRASH(6),
     RESTORE(2),
+
+    // A restore of a trashed document whose file is still at its path here: one put back, or the
+    // copy the sync tool has yet to take away, another device's trash having landed as its trash
+    // entry and journal object first (a scan whose deletions land last).
+    RESTORE_IN_PLACE(2),
     UNDO_TRASH(2),
     DELETE_FOR_GOOD(2),
     EMPTY_TRASH(1),
@@ -227,6 +232,7 @@ internal class SimGenerator(
             OpKind.IMPORT_HIDDEN -> (s.trashed + s.deleted).pickOrNull()?.let { doc -> importBytes("hidden", doc) }
             OpKind.TRASH -> s.live.pickOrNull()?.let(::trash)
             OpKind.RESTORE -> s.trashed.pickOrNull()?.let(::restore)
+            OpKind.RESTORE_IN_PLACE -> trashedInPlace(sim.fs, s).pickOrNull()?.let(::restore)
             OpKind.UNDO_TRASH -> undoTrash()
             OpKind.DELETE_FOR_GOOD -> s.trashed.pickOrNull()?.let(::deleteForGood)
             OpKind.EMPTY_TRASH -> s.trashed.takeIf { it.isNotEmpty() }?.let(::emptyTrash)
@@ -939,6 +945,13 @@ private val DURING_KINDS =
         OpKind.FAULT,
         OpKind.OCR_COMPLETE,
     )
+
+/** The trashed documents of [s] whose bytes are at their path in [fs]. */
+private fun trashedInPlace(
+    fs: InMemoryLibraryFileSystem,
+    s: Snapshot,
+): List<SimDoc> = s.trashed.filter { fs.bytesAt(it.relPath)?.let(::sha256Bytes) == it.docId }
+
 private val CONCURRENT_KINDS =
     listOf(
         OpKind.IMPORT_NEW,
@@ -946,6 +959,7 @@ private val CONCURRENT_KINDS =
         OpKind.IMPORT_HIDDEN,
         OpKind.TRASH,
         OpKind.RESTORE,
+        OpKind.RESTORE_IN_PLACE,
         OpKind.UNDO_TRASH,
         OpKind.DELETE_FOR_GOOD,
         OpKind.EMPTY_TRASH,

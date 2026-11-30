@@ -47,6 +47,34 @@ internal interface FolderSyncTool {
         immediate: Boolean = false,
     ): Int
 
+    /**
+     * [scan], but the deletions it finds reach the others [holdMillis] after everything else, as
+     * Syncthing applies a pull's deletions last: another device's file move lands as its new file
+     * first, and its old file goes later. A tool that cannot hold them back scans as [scan] does.
+     */
+    fun scanDeletionsLast(
+        peer: Int,
+        holdMillis: Long,
+        immediate: Boolean = false,
+    ): Int = scan(peer, immediate)
+
+    /**
+     * Whether the tool is carrying to [to] a change of [path] that takes the bytes there now away
+     * (another device's deletion of it, or other bytes), which [to] has not changed since: the file
+     * there is a copy the tool has yet to take away.
+     */
+    fun removing(
+        to: Int,
+        path: String,
+    ): Boolean = false
+
+    /** Whether the tool is carrying to [to] a file of the bytes hashing to [hash], at another path than [except]. */
+    fun bringing(
+        to: Int,
+        hash: String,
+        except: String,
+    ): Boolean = false
+
     /** Share the folder with [peer], which had none, from now on. */
     fun join(peer: Int)
 
@@ -63,6 +91,41 @@ internal interface FolderSyncTool {
     fun holds(hash: String): Boolean = false
 }
 
+/**
+ * What the folder sync tool [tool] (read at each call, as the simulation makes it after the folders)
+ * is carrying to device [to], for that device's folder to count its copies by.
+ */
+internal class ToolPending(
+    private val to: Int,
+    private val tool: () -> FolderSyncTool,
+) : SyncPending {
+    override fun removing(path: String) = tool().removing(to, path)
+
+    override fun bringing(
+        hash: String,
+        except: String,
+    ) = tool().bringing(to, hash, except)
+}
+
+/**
+ * A sync step: scan [peer] (its index and name) with its deletions held back a seeded while behind
+ * the rest, as Syncthing applies a pull's deletions last: another device's trash lands as its trash
+ * entry and journal object first, the file at the document's path still there, a copy the tool has
+ * yet to take away. Returns the step's trace text.
+ */
+internal fun scanDeletionsLast(
+    tool: FolderSyncTool,
+    peer: Pair<Int, String>,
+    random: Random,
+): String {
+    val hold = random.nextLong(HOLD_MIN_MILLIS, HOLD_MAX_MILLIS)
+    val changed = tool.scanDeletionsLast(peer.first, hold)
+    return "sync: scan ${peer.second}, $changed path(s) changed, deletions delivered ${hold}ms after the rest"
+}
+
+private const val HOLD_MIN_MILLIS = 30_000L
+private const val HOLD_MAX_MILLIS = 15L * 60_000
+
 /** One version of one path, as the tool's index holds it: its bytes (null for a deletion), mtime and version vector. */
 internal class SyncVersion(
     val bytes: ByteArray?,
@@ -71,6 +134,9 @@ internal class SyncVersion(
     /** The device that made it. */
     val origin: Int,
 ) {
+    /** The hash of [bytes], null for a deletion. */
+    val hash: String? by lazy { bytes?.let(::sha256Bytes) }
+
     fun dominates(other: Map<Int, Long>): Boolean = other.all { (peer, n) -> (vector[peer] ?: 0) >= n }
 }
 
@@ -145,6 +211,22 @@ internal class SimSync(
     override fun scan(
         peer: Int,
         immediate: Boolean,
+    ): Int = scan(peer, immediate, holdDeletions = 0)
+
+    override fun scanDeletionsLast(
+        peer: Int,
+        holdMillis: Long,
+        immediate: Boolean,
+    ): Int = scan(peer, immediate, holdDeletions = holdMillis)
+
+    /**
+     * [scan], each deletion found delivered [holdDeletions] later than it would be, and over virtual
+     * time even when [immediate]: the pull of a tool that applies deletions last.
+     */
+    private fun scan(
+        peer: Int,
+        immediate: Boolean,
+        holdDeletions: Long,
     ): Int {
         if (!present[peer]) return 0
         val fs = peers[peer].fs
@@ -172,24 +254,25 @@ internal class SimSync(
         changes.sortBy { it.first }
         changes.forEach { (path, version) ->
             index[path] = version
-            send(peer, path, version, immediate)
+            send(peer, path, version, immediate, hold = if (version.bytes == null) holdDeletions else 0)
         }
         return changes.size
     }
 
-    /** Send [version] of [path], as [from] holds it, to every other device. */
+    /** Send [version] of [path], as [from] holds it, to every other device, [hold] later than its delay. */
     private fun send(
         from: Int,
         path: String,
         version: SyncVersion,
         immediate: Boolean,
+        hold: Long = 0,
     ) {
         sharing.filter { it != from }.forEach { to ->
-            if (immediate) {
+            if (immediate && hold == 0L) {
                 apply(to, path, version, immediate = true)
             } else {
-                schedule(to, path, version, duplicate = false)
-                if (random.chance(options.duplicatePercent)) schedule(to, path, version, duplicate = true)
+                schedule(to, path, version, duplicate = false, hold = hold)
+                if (random.chance(options.duplicatePercent)) schedule(to, path, version, duplicate = true, hold = hold)
             }
         }
     }
@@ -199,14 +282,16 @@ internal class SimSync(
         path: String,
         version: SyncVersion,
         duplicate: Boolean,
+        hold: Long = 0,
     ) {
         val roll = random.nextInt(100)
         val wait =
-            when {
-                roll < 70 -> random.nextLong(100, 3_000)
-                roll < 95 -> random.nextLong(3_000, 60_000)
-                else -> random.nextLong(60_000, 10L * 60_000)
-            }
+            hold +
+                when {
+                    roll < 70 -> random.nextLong(100, 3_000)
+                    roll < 95 -> random.nextLong(3_000, 60_000)
+                    else -> random.nextLong(60_000, 10L * 60_000)
+                }
         val transferMillis = random.nextLong(0, TRANSFER_MILLIS)
         val what = "${if (duplicate) "again " else ""}${version.describe()} '$path' to ${peers[to].name}"
         inFlight +=
@@ -417,6 +502,49 @@ internal class SimSync(
 
             else -> {
                 fs.bySyncTool { fs.externalWriteAtomic(path, bytes, version.mtime) }
+            }
+        }
+    }
+
+    // ---- what is under way -----------------------------------------------------------------------
+
+    /**
+     * The versions of [path] other devices hold that [to] has not got and will be given as they are:
+     * each descends from what [to] recorded there, while [to]'s file is unchanged since (a change of
+     * its own would make it a conflict, which keeps both).
+     */
+    private fun incoming(
+        to: Int,
+        path: String,
+    ): List<SyncVersion> {
+        if (!present[to]) return emptyList()
+        val recorded = known[to][path]
+        val current = peers[to].fs.bytesAt(path)
+        if (current != null && !same(current, recorded?.bytes)) return emptyList()
+        return sharing.filter { it != to }.mapNotNull { from ->
+            known[from][path]?.takeIf { theirs ->
+                recorded?.dominates(theirs.vector) != true && (recorded == null || theirs.dominates(recorded.vector))
+            }
+        }
+    }
+
+    override fun removing(
+        to: Int,
+        path: String,
+    ): Boolean {
+        val current = peers[to].fs.bytesAt(path) ?: return false
+        return incoming(to, path).any { !same(it.bytes, current) }
+    }
+
+    override fun bringing(
+        to: Int,
+        hash: String,
+        except: String,
+    ): Boolean {
+        if (!present[to]) return false
+        return sharing.filter { it != to }.any { from ->
+            known[from].any { (path, theirs) ->
+                path != except && theirs.hash == hash && theirs in incoming(to, path)
             }
         }
     }

@@ -131,6 +131,9 @@ desktop tests job passes `-Dnpn.sim.seeds=0`, so the seeds do not run twice).
   what changed in its folder since its last scan (a new file, other bytes, a deletion) as a version
   with a version vector, and sends it to every other device. A delivery lands after a seeded delay
   (mostly seconds, sometimes minutes), so deliveries arrive out of order; one in ten comes twice.
+  Some scans hold their deletions back a few minutes behind the rest (`scanDeletionsLast`), as
+  Syncthing applies a pull's deletions last: another device's trash lands as its trash entry and
+  journal object while the file at the document's path is still there.
   It is written under the tool's temporary name (`NpnPaths.isSyncTemp`: Syncthing, Nextcloud or
   Resilio, per seed) and renamed into place, so it lands whole: no tool of this kind (Syncthing,
   Nextcloud, Dropbox, Resilio) writes a file in place at its final name. A file written in place
@@ -145,6 +148,10 @@ desktop tests job passes `-Dnpn.sim.seeds=0`, so the seeds do not run twice).
   a quarter of the replicas after the first, at a step in the first half of the run) starts with an
   empty folder, which the tool fills with the latest version of every path over the same delays,
   while the app opens on it at once, as a second device set up later is.
+- About a quarter of the seeds share the library with a device on a build from before acknowledgment
+  records (`SyncConfig.olderBuild`): its installation marker is in every starting folder, and it
+  never writes a record, so every keep gate stays shut for the whole run and every trash keeps its
+  file in `.npn/trash/`, as in a library one device of which still runs 0.1.0.
 - A seed may sync its replicas through a cloud remote instead (`SyncConfig.cloud`, about three
   seeds in ten): one in-memory remote (`SimRemote`) behind each session's own cloud sync, the
   app's real `SyncEngine` and `SyncService`, as rclone is in production, and no sync tool. The seed
@@ -225,8 +232,9 @@ desktop tests job passes `-Dnpn.sim.seeds=0`, so the seeds do not run twice).
   beside the importer each session runs with delete-after-import on or off), several operations at
   once (with external events landing while they run), an operation left running in the background,
   time steps, every external event, faults, crashes (a hard one included), close and reopen, and
-  dropping the index. Another device's journal objects and OCR sidecars are the sync tool's to
-  deliver.
+  dropping the index, and a restore of a trashed document whose file is still at its path
+  (`RESTORE_IN_PLACE`: one put back, or the copy the sync tool has yet to take away). Another
+  device's journal objects and OCR sidecars are the sync tool's to deliver.
 
 ## Invariants
 
@@ -245,8 +253,11 @@ After every step, on every replica:
 - A delete has a fact behind it: when the app takes a folder's last copy of a document's bytes (in
   the library's folders or its trash), that folder's journal has the document deleted for good, in
   the trash, or superseded by a relink (`SimDeleteAuthority`). A delete that leaves another copy in
-  the folder is an extra copy's. The harness tests of the last-copy check across replicas, which
-  delete as the app with no fact on purpose, turn this one off.
+  the folder is an extra copy's; a copy the sync tool is carrying another device's deletion (or
+  other bytes) of to the folder is no copy, and one it is carrying there is. An in-place restore that
+  removed the trash's copy while the file it kept was another device's trash still on its way failed
+  here (`InPlaceRestoreSimulationTest`). The harness tests of the last-copy check across replicas,
+  which delete as the app with no fact on purpose, turn this one off.
 - Acknowledgment records keep their rules: each one a replica publishes links to its previous
   record's hash, vouches only for journal objects that replica published from a transaction of its
   own, and claims another device's chain only through records whose objects are all in its folder
@@ -328,7 +339,8 @@ cloud, eight) do not converge, which fails the run. Then:
   Every keep store entry (`.npn/keep/`) holds the bytes its name is the hash of. The replicas run
   one build, so each one's records list `keep-v1` and the keep store is written once they have seen
   each other's (`KeepGate`): a run trashes into `.npn/trash/` first and into the keep store later,
-  both kinds of entry side by side.
+  both kinds of entry side by side; with an older build's marker in the folder, into `.npn/trash/`
+  only.
 - No bake's original lingers: no file under a recovery name holds bytes a relink superseded while
   the live document they became has its own bytes at its path. The bake deletes its original once
   its relink stands, and the rescan one a crash (the simulation's hard crash stops a bake at any
@@ -375,8 +387,8 @@ cloud, eight) do not converge, which fails the run. Then:
   index and in a rebuild alike, so the rebuild oracle cannot see it.
 - After a full sync, **convergence**: every replica shows the library the first one shows, by the
   same comparison, a row only one of them remembers for a document neither shows excepted.
-- After a full sync, no replica shows a live document as missing while a folder's trash holds its
-  bytes. A restore, an Undo or an import of the same bytes on a device that had another device's
+- After a full sync, no replica shows a live document as missing while a folder's trash or keep
+  store holds its bytes. A restore, an Undo or an import of the same bytes on a device that had another device's
   trash event but not yet its file move claims the file still at the document's path, which the
   move then takes away into the trash; so does a trash whose commit failed and whose file could not
   be put back. The rescan brings such a copy back (`StrandedTrashCopies`; the second kind after the
@@ -385,7 +397,8 @@ cloud, eight) do not converge, which fails the run. Then:
 - After a full sync, every replica's keep gate waits only for a device that published no
   acknowledgment record anywhere (a session cut short before its first, known by its marker alone):
   every replica runs this build, and the sync carries every device's records. Cloud sync once
-  uploaded none, and the gate never opened in a cloud-synced library.
+  uploaded none, and the gate never opened in a cloud-synced library. With an older build's marker
+  in the folder, every gate waits for that device.
 - After a full sync, no seeded field a user relabelled or removed shows its seed's label again on
   any replica (no step writes a seed's label, so one back took a seed over the user's change).
 - Last, the log and the scope handlers once more: the rebuild oracles log into the same world, and
