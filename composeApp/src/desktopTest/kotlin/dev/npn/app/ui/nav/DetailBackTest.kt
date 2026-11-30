@@ -24,13 +24,17 @@ import dev.npn.app.ui.contentDescription
 import dev.npn.app.ui.detail.DocumentDraftHost
 import dev.npn.app.ui.has
 import dev.npn.app.ui.hostedScene
+import dev.npn.app.ui.lock.LocalAppLock
 import dev.npn.app.ui.nodes
 import dev.npn.app.ui.onUiThread
 import dev.npn.app.ui.pressConsumed
 import dev.npn.app.ui.texts
 import dev.npn.app.ui.theme.NpnTheme
+import dev.npn.core.security.AppLock
+import dev.npn.core.security.AppLockSettings
 import dev.npn.core.testing.doc
 import dev.npn.core.testing.listItem
+import dev.npn.core.util.MonotonicClock
 import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -146,7 +150,13 @@ class DetailBackTest : EnglishLocaleTest() {
             }
 
         val scene: ImageComposeScene =
-            hostedScene(WIDTH, HEIGHT, LocalNavigationEventDispatcherOwner provides backOwner) {
+            hostedScene(
+                WIDTH,
+                HEIGHT,
+                LocalNavigationEventDispatcherOwner provides backOwner,
+                // The app root provides the lock around the shell, which binds Ctrl+Shift+L to it.
+                LocalAppLock provides AppLock(AppLockSettings(), MonotonicClock { 0L }),
+            ) {
                 LocalizedApp(null, session, scope) { library ->
                     shown = library
                     if (library != null) {

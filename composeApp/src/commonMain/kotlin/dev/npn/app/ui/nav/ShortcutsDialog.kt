@@ -22,8 +22,11 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.isAltPressed
 import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.isMetaPressed
+import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -162,9 +165,11 @@ private val TIPS =
     )
 
 /**
- * Opens the shortcut list on `?` (typed, so not while a text field takes it) or Ctrl+/, and the
- * command palette on Ctrl/Cmd+K even while a text field has focus. Bound once around the whole
- * shell, so the keys reach it from anywhere a screen leaves them alone.
+ * Opens the shortcut list on `?` (typed, so not while a text field takes it) or Ctrl+/, the
+ * command palette on Ctrl/Cmd+K, and locks the app on Ctrl+Shift+L ([onLockNow], null while the
+ * lock is off), these two even while a text field has focus. Bound once around the whole shell, so
+ * the keys reach it from anywhere a screen leaves them alone: on Android with a hardware keyboard
+ * too, where the desktop window's own key dispatcher does not run.
  *
  * Keys only travel up from what holds focus, and many screens focus nothing of their own (Activity,
  * Tags, a screen whose focused element was just left), so while nothing inside the shell holds focus
@@ -180,16 +185,25 @@ internal fun Modifier.shellShortcutKeys(
     onFocusHeld: (Boolean) -> Unit,
     onOpenShortcuts: (() -> Unit)?,
     onPalette: () -> Unit,
+    onLockNow: (() -> Unit)? = null,
 ): Modifier =
     onFocusChanged { onFocusHeld(it.hasFocus) }
         .previewKeyShortcuts { event ->
-            if (event.key == Key.K && (event.isCtrlPressed || event.isMetaPressed)) onPalette else null
+            when {
+                event.key == Key.K && (event.isCtrlPressed || event.isMetaPressed) -> onPalette
+                event.isLockNowKey() -> onLockNow
+                else -> null
+            }
         }.keyShortcuts { event ->
             when (event.key) {
                 Key.Slash -> if (event.isCtrlPressed) onOpenShortcuts else null
                 else -> null
             }
         }.typedKeyShortcuts { char -> onOpenShortcuts.takeIf { char == '?' } }
+
+/** Ctrl+Shift+L with no other modifier, the "lock now" key. */
+private fun KeyEvent.isLockNowKey(): Boolean =
+    key == Key.L && isCtrlPressed && isShiftPressed && !isAltPressed && !isMetaPressed
 
 /**
  * Where keyboard focus rests while no screen holds it: an empty focusable inside the shell beside

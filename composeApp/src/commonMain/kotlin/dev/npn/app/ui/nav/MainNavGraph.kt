@@ -129,6 +129,10 @@ internal fun MainNav(
     var shortcutsOpen by rememberSaveable { mutableStateOf(false) }
     val openShortcuts: (() -> Unit)? = if (offersKeyboardShortcutList()) ({ shortcutsOpen = true }) else null
     val shellFocus = remember { FocusRequester() }
+    // Ctrl+Shift+L, bound here as well as by the desktop window, so a hardware keyboard on Android has it.
+    val appLock = LocalAppLock.current
+    val lockState by appLock.state.collectAsStateWithLifecycle()
+    val lockNow: (() -> Unit)? = if (lockState.enabled) appLock::lockNow else null
     var shellFocusHeld by remember { mutableStateOf(false) }
     WithUpdateBanner(settings, snackbar) {
         WithWriteBlockBanner(writeBlock, writeBlockActions) {
@@ -164,6 +168,7 @@ internal fun MainNav(
                                         { shellFocusHeld = it },
                                         openShortcuts,
                                         palette::toggle,
+                                        lockNow,
                                     ),
                             ) {
                                 ShellFocusAnchor(shellFocus)
