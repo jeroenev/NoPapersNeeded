@@ -118,12 +118,49 @@ class TriageReviewTest : MainDispatcherTest() {
             writer.reviewedSets shouldContainExactly listOf(listOf("one") to true, listOf("one") to false)
         }
 
+    /** An Undo that put the marker back says so, for the triage mode to count the document again. */
+    @Test
+    fun undoingAReviewAnnouncesTheDocumentUnreviewed() =
+        runTest(dispatcher) {
+            val writer = FakeMetadataWriter()
+            val drafts = DocumentDrafts(writer, this)
+            val undone = collecting(drafts.reviewUndone)
+            drafts.registerEditing("one")
+
+            drafts.commitTriageReview("one", stored, "Old", wasReviewed = false) {}
+            runCurrent()
+            undone.shouldBeEmpty()
+            drafts.undo("one")
+            runCurrent()
+
+            undone shouldContainExactly listOf("one")
+        }
+
+    /** An Undo whose marker write fails leaves the document reviewed, so it announces nothing. */
+    @Test
+    fun aFailedUndoOfAReviewAnnouncesNothing() =
+        runTest(dispatcher) {
+            val writer = FakeMetadataWriter()
+            val drafts = DocumentDrafts(writer, this)
+            val undone = collecting(drafts.reviewUndone)
+            drafts.registerEditing("one")
+
+            drafts.commitTriageReview("one", stored, "Old", wasReviewed = false) {}
+            runCurrent()
+            writer.failBatchOps = { error("write failed") }
+            drafts.undo("one")
+            runCurrent()
+
+            undone.shouldBeEmpty()
+        }
+
     /** Marking an already reviewed document writes no marker change, so there is nothing to unmark. */
     @Test
     fun undoLeavesAMarkerThatWasAlreadySetAlone() =
         runTest(dispatcher) {
             val writer = FakeMetadataWriter()
             val drafts = DocumentDrafts(writer, this)
+            val undone = collecting(drafts.reviewUndone)
             drafts.registerEditing("one")
             drafts.field("one", FieldKeys.TITLE, "New", persisted = "Old")
 
@@ -134,6 +171,7 @@ class TriageReviewTest : MainDispatcherTest() {
 
             writer.batchedEdits.last().fields shouldBe mapOf(FieldKeys.TITLE to "Old")
             writer.reviewedSets shouldContainExactly listOf(listOf("one") to true)
+            undone.shouldBeEmpty()
         }
 
     /** Tags change at once, not through the draft, yet the same Undo takes them back with the rest. */

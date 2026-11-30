@@ -403,6 +403,12 @@ class LibraryViewModel(
         _triage.value = counted.nextUnreviewed?.let { counted.copy(currentId = it) }
     }
 
+    override fun triageReviewUndone(docId: String) {
+        val state = _triage.value ?: return
+        if (docId !in state.order) return
+        _triage.value = state.copy(unreviewed = state.unreviewed + docId, reviewed = state.reviewed - docId)
+    }
+
     init {
         viewModelScope.launch {
             queryInput.flow

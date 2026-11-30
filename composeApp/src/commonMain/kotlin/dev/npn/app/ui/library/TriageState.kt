@@ -19,7 +19,7 @@ data class TriageState(
     val order: List<String>,
     /** The documents' rows when the mode opened, seeding a document that leaves the live results. */
     val known: Map<String, DocListItem>,
-    /** The documents that were unreviewed when the mode opened. */
+    /** The documents that were unreviewed when the mode opened, and those an Undo has unmarked since. */
     val unreviewed: Set<String>,
     /** The documents marked reviewed in this mode, subtracted from [unreviewed] for the progress line. */
     val reviewed: Set<String> = emptySet(),
@@ -75,4 +75,11 @@ interface TriageActions {
         sessionId: Any,
         docId: String,
     )
+
+    /**
+     * An Undo put [docId]'s reviewed marker back: when the session's result set holds it, it counts
+     * unreviewed again, so "Mark reviewed & next" offers it once more and the mode does not finish
+     * before it is reviewed.
+     */
+    fun triageReviewUndone(docId: String)
 }

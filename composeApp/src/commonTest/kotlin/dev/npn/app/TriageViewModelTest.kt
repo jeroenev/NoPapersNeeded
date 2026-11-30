@@ -114,6 +114,59 @@ class TriageViewModelTest : MainDispatcherTest() {
             model.triage.value?.unreviewedRemaining shouldBe 2
         }
 
+    /**
+     * Undo after "Mark reviewed & next" puts the reviewed marker back, so the document counts as
+     * unreviewed again and the mode does not finish before it is reviewed once more.
+     */
+    @Test
+    fun undoingAReviewCountsTheDocumentUnreviewedAgain() =
+        runTest(dispatcher) {
+            val model = vm()
+            advanceUntilIdle()
+            model.startTriage()
+            model.triageReviewedAndAdvance(model.triage.value!!.sessionId, "d1")
+
+            model.triageReviewUndone("d1")
+
+            model.triage.value?.currentId shouldBe "d2"
+            model.triage.value?.unreviewedRemaining shouldBe 3
+            model.triageReviewedAndAdvance(model.triage.value!!.sessionId, "d2")
+            model.triage.value?.currentId shouldBe "d3"
+            model.triageReviewedAndAdvance(model.triage.value!!.sessionId, "d3")
+            model.triage.value?.currentId shouldBe "d1"
+        }
+
+    /**
+     * A document already reviewed when the mode opened, whose marker an Undo then takes back (a
+     * review made just before), needs reviewing like the rest.
+     */
+    @Test
+    fun undoingAReviewMadeBeforeTheModeOpenedAddsTheDocument() =
+        runTest(dispatcher) {
+            val model = vm(items = listOf(listItem("d1"), listItem(doc("d2", reviewed = true))))
+            advanceUntilIdle()
+            model.startTriage()
+
+            model.triageReviewUndone("d2")
+
+            model.triage.value?.unreviewedRemaining shouldBe 2
+            model.triage.value?.nextUnreviewed shouldBe "d2"
+        }
+
+    /** An Undo for a document outside the session's result set leaves the session alone. */
+    @Test
+    fun undoingAReviewOutsideTheResultSetChangesNothing() =
+        runTest(dispatcher) {
+            val model = vm()
+            advanceUntilIdle()
+            model.startTriage()
+            val before = model.triage.value
+
+            model.triageReviewUndone("elsewhere")
+
+            model.triage.value shouldBe before
+        }
+
     /** A save that lands after the user moved on counts its document but must not advance the next. */
     @Test
     fun aReviewSaveLandingAfterAMoveDoesNotAdvanceTheNextDocument() =

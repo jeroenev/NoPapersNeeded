@@ -17,6 +17,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
@@ -32,6 +35,9 @@ internal val SavedNoticeDuration = 3.seconds
 
 /** How long the editor offers to undo a save: as long as an Undo snackbar stays up (Material's Long). */
 internal val UndoNoticeDuration = 10.seconds
+
+/** Undos announced to [DocumentDrafts.reviewUndone] while no collector has taken them yet. */
+private const val UNDONE_BUFFER = 16
 
 /**
  * True when [value], read in canonical form, can be written to a field of [type]. Blank counts: it
@@ -153,6 +159,14 @@ internal class DocumentDrafts(
 ) {
     /** What the document screens say that outlives them: a save that landed once its document was left. */
     val notices = DocumentNotices(scope)
+
+    private val _reviewUndone = MutableSharedFlow<String>(extraBufferCapacity = UNDONE_BUFFER)
+
+    /**
+     * The documents whose reviewed marker an Undo put back to unreviewed, once that write landed: the
+     * triage mode counts each one unreviewed again, so it is offered once more before the mode ends.
+     */
+    val reviewUndone: SharedFlow<String> = _reviewUndone.asSharedFlow()
 
     private val drafts =
         mutableStateOf(
@@ -564,6 +578,7 @@ internal class DocumentDrafts(
         for (tag in changes.added) writer.removeTag(ids, tag)
         for (tag in changes.removed) writer.addTag(ids, tag)
         changes.priorReviewed?.let { writer.setReviewed(ids, it) }
+        if (changes.priorReviewed == false) _reviewUndone.emit(docId)
     }
 
     private fun dropUndo(docId: String) =
