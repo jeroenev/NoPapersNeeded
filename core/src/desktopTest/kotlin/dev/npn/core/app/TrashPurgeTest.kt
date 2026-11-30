@@ -14,6 +14,7 @@ import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
 import kotlinx.coroutines.test.runTest
 import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.nio.file.attribute.FileTime
 import kotlin.test.Test
 
@@ -232,6 +233,77 @@ class TrashPurgeTest {
             rig.session.trashPurge.purge(olderThanDays = 30)
             kept().shouldBeEmpty()
             rig.exists("restored.pdf").shouldBeTrue()
+        }
+
+    /**
+     * A restore that takes the document's file where it was (put back with its trash's stat) leaves the
+     * trash's copy, as it cannot tell that file from one a sync tool is about to take away. The purge
+     * takes the copy once the restore is past the retention, the file still at its path; an entry of
+     * a later episode than the restore stays, another device's trash whose event has not arrived.
+     */
+    @Test
+    fun aRestoredDocumentsTrashCopyGoesOnceTheRestoreIsPastTheRetention() =
+        appSessionTest { rig ->
+            val now = 400 * DAY
+            rig.clock.now = now
+            rig.writePdf("a.pdf", PdfFixtures.embeddedTextPdf("restored in place"))
+            rig.session.rescan()
+            val id = rig.docId("a.pdf")
+            rig.session.docLifecycle.trashDoc(id)
+            val entry =
+                rig.fs
+                    .trashEntries()
+                    .single()
+                    .relPath
+            Files.copy(rig.libRoot.resolve(entry), rig.libRoot.resolve("a.pdf"), StandardCopyOption.COPY_ATTRIBUTES)
+            rig.clock.now = now + DAY
+            rig.session.docLifecycle.restoreDoc(id)
+            rig.exists(entry).shouldBeTrue()
+            val later = NpnPaths.trashPath("a.pdf", id, now + 2 * DAY)
+            Files.copy(rig.libRoot.resolve(entry), rig.libRoot.resolve(later), StandardCopyOption.COPY_ATTRIBUTES)
+
+            rig.clock.now = now + 30 * DAY
+            rig.session.trashPurge.purge(olderThanDays = 30)
+            rig.fs
+                .trashEntries()
+                .map { it.relPath }
+                .toSet() shouldBe setOf(entry, later)
+
+            rig.clock.now = now + 32 * DAY
+            rig.session.trashPurge.purge(olderThanDays = 30)
+            rig.fs.trashEntries().map { it.relPath } shouldBe listOf(later)
+            rig.fs.sha256("a.pdf") shouldBe id
+        }
+
+    /**
+     * A restored document whose file is gone keeps its trash copy, however old the restore: the rescan
+     * brings it back.
+     */
+    @Test
+    fun aRestoredDocumentsTrashCopyStaysWhileItsFileIsGone() =
+        appSessionTest { rig ->
+            val now = 400 * DAY
+            rig.clock.now = now
+            rig.writePdf("a.pdf", PdfFixtures.embeddedTextPdf("restored, then its file went"))
+            rig.session.rescan()
+            val id = rig.docId("a.pdf")
+            rig.session.docLifecycle.trashDoc(id)
+            val entry =
+                rig.fs
+                    .trashEntries()
+                    .single()
+                    .relPath
+            Files.copy(rig.libRoot.resolve(entry), rig.libRoot.resolve("a.pdf"), StandardCopyOption.COPY_ATTRIBUTES)
+            rig.session.docLifecycle.restoreDoc(id)
+            // The copy a sync tool had yet to take away, which it now does.
+            Files.delete(rig.libRoot.resolve("a.pdf"))
+
+            rig.clock.now = now + 32 * DAY
+            rig.session.trashPurge.purge(olderThanDays = 30)
+            rig.fs.sha256(entry) shouldBe id
+
+            rig.session.rescan()
+            rig.fs.sha256("a.pdf") shouldBe id
         }
 
     private companion object {

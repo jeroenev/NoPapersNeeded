@@ -155,4 +155,43 @@ internal class TrashOps(
             if (allOld) owners.any { (doc, _) -> gate.reap(meta.relPath, doc, DeleteAuthority.Trash(facts)) }
         }
     }
+
+    /**
+     * A document the library shows again, restored at [atMillis], with [file] its file at its path by
+     * the stat its row stored: what [purgeRestored] keeps instead of its trash entries.
+     */
+    data class Restored(
+        val atMillis: Long,
+        val file: FileMeta,
+    )
+
+    /**
+     * Permanently delete the trash entries, of [listing] (from [listTrash]) or else as listed now,
+     * left behind by a document [restored] names, now an extra copy of its file: a restore that took
+     * the file where it was leaves them, as it cannot tell a file put back from the copy a sync tool
+     * has yet to take away, whose trash entry is then the library's last. For a caller under the
+     * writer lock that has passed only restores older than the retention, which every active device
+     * has acknowledged past it: by then a deletion of that file the tool was carrying has landed.
+     *
+     * An entry goes only when its name carries an episode no later than the restore (a later one is
+     * another trash's, whose event this device may not have yet, its file still at the path for the
+     * same reason) and its bytes hash to the document while its file still holds them
+     * ([DeleteAuthority.ExtraCopy]). An entry without an episode (an older build's name) says nothing
+     * of when it was made, and stays.
+     */
+    suspend fun purgeRestored(
+        restored: Map<String, Restored>,
+        listing: List<FileMeta>? = null,
+    ) {
+        if (restored.isEmpty()) return
+        val byPrefix = restored.entries.groupBy { it.key.take(NpnPaths.TRASH_HASH_PREFIX_LENGTH) }
+        for (meta in listing ?: listTrash()) {
+            val episode = NpnPaths.trashEpisodeMillis(meta.name) ?: continue
+            val owners = NpnPaths.trashHashPrefix(meta.name)?.let(byPrefix::get).orEmpty()
+            owners.any { (doc, shown) ->
+                episode <= shown.atMillis &&
+                    gate.reap(meta.relPath, doc, DeleteAuthority.ExtraCopy(shown.file.relPath, shown.file))
+            }
+        }
+    }
 }

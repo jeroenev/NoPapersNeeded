@@ -493,8 +493,8 @@ Kept by `ImportService`:
   `DeleteAuthority` it checks when it acts: the journal has the document deleted for good
   (`Tombstone`: a delete for good, an import taken back, cloud sync's copy of one), in the trash
   (`Trash`: the purge), or superseded by a relink (`Superseded`: a bake's original); or another
-  file, verified, holds the same bytes (`ExtraCopy`: a duplicate's removal, a returned document's
-  trash copies). The facts come from `LockedJournal` under the writer lock, or a fold the caller
+  file, verified, holds the same bytes (`ExtraCopy`: a duplicate's removal, the trash copies a
+  restore in place left, once the purge's retention has passed). The facts come from `LockedJournal` under the writer lock, or a fold the caller
   holds (`FoldedState.facts`). A sync tool carries a delete to every device, so a delete a device
   inferred from its own view alone is how a library loses its last copy; the simulation fails any
   delete of a folder's last copy of a document that its journal gives no fact for. Temporary files
@@ -546,6 +546,16 @@ Kept by `DocLifecycleImpl` (its plans in `LifecyclePlan`), `TrashOps`, `JournalC
 - Restore records its final destination: the path the document was trashed from (or the inbox under
   its file name when that is no document path), or a `(restored, 7f3a)` name beside it when a file is
   there now or another live row names it.
+- A restore that finds the document's bytes at its path already takes that file where it is, and
+  leaves the trash's copies: the file may be one put back with the stat its trash recorded, or the
+  copy a sync tool has yet to take away as it carries another device's trash (Syncthing applies a
+  pull's deletions last, after the trash entry and the journal object), and nothing tells the two
+  apart. In the second case the tool deletes the file next, and the trash's copy is the library's
+  last, which the rescan brings back (below). The purge takes such copies once the restore is older
+  than the retention, acknowledged as below, while the file still holds the bytes at its path by its
+  row's stat (`TrashOps.purgeRestored`, `DeleteAuthority.ExtraCopy`): only an entry whose episode is
+  no later than the restore, as a later one is a trash whose event has not arrived; an entry with
+  no episode stays.
 - A restore on a device that had another device's trash event but not yet its file move finds no
   copy in the trash and keeps the file still at the document's path; the move then lands, taking
   that file away and leaving the bytes in the trash. So does an Undo, or an import of the same bytes.
@@ -564,7 +574,8 @@ Kept by `DocLifecycleImpl` (its plans in `LifecyclePlan`), `TrashOps`, `JournalC
   lock and deletes an entry under it, in batches, once every document its name's hash prefix ties it
   to was trashed or deleted longer ago than the retention, by the journal and the rows as they
   stand there. The retention is the library's (`TrashRetentionFacade`, a synced setting); one this
-  build cannot read purges nothing. An entry it cannot tie to such a document stays, however old.
+  build cannot read purges nothing. An entry it cannot tie to such a document, or to one restored
+  in place (above), stays, however old.
 - And only once every active device has acknowledged past the retention (`CausalPurge`): a device
   writes acknowledgment records (`AckRecords`, `.npn/acks/<deviceId>/<n>.json`, a write-once chain,
   each linking to the hash of the one before) that vouch for exactly the journal objects it

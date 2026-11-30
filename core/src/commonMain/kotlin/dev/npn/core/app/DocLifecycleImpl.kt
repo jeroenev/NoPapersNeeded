@@ -171,10 +171,12 @@ internal class DocLifecycleImpl(
             val target = LifecyclePlan.restorePath(doc)
             // Its bytes back where it was (a put-back that kept the mtime, or the copy a sync tool has
             // yet to take away: either stays in the trash until restored) are taken where they are.
+            // The trash's copies stay: nothing here tells the first kind from the second, whose file
+            // the tool is about to delete as it carries the trash, and whose trash copy is then the
+            // library's last; the rescan brings that one back (`StrandedTrashCopies`). The purge
+            // takes them once the restore is past the retention and the file still holds the bytes.
             heldInPlace(listOf(target, doc.relPath), doc)?.let { file ->
-                return@changeLifecycle LifecyclePlan.restore(doc, file.relPath, entry = null, entryStat = file) {
-                    discardTrashCopies(docId, hashed, file)
-                }
+                return@changeLifecycle LifecyclePlan.restore(doc, file.relPath, entry = null, entryStat = file)
             }
             // The file lives in trash under a hash-suffixed name; the entry that holds its bytes goes
             // back to the target, or beside it when the target is taken. Another document may hold the
@@ -199,21 +201,6 @@ internal class DocLifecycleImpl(
                 LifecyclePlan.restore(doc, finalPath, entry, entryStat)
             }
         }
-    }
-
-    /**
-     * Remove [docId]'s copies in the trash, as [hashed] (before the lock) confirmed them, once a
-     * restore took its file [kept] where it is: nothing else would, as the purge takes only a hidden
-     * document's. Each goes through the gate while [kept] still holds the bytes. Under the lock.
-     */
-    private suspend fun discardTrashCopies(
-        docId: String,
-        hashed: Map<FileMeta, Boolean>,
-        kept: FileMeta,
-    ) {
-        val proved = hashed.filterValues { it }.keys.associateBy { it.relPath }
-        val authority = DeleteAuthority.ExtraCopy(kept.relPath, kept)
-        for (path in trashOps.confirmedCopiesOf(docId, hashed)) gate.reap(path, docId, authority, proved[path])
     }
 
     /**

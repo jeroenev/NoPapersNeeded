@@ -1,5 +1,6 @@
 package dev.npn.core.app
 
+import dev.npn.core.db.DocumentEntity
 import dev.npn.core.db.NpnDatabase
 import dev.npn.core.db.isLive
 import dev.npn.core.fs.DeleteAuthority
@@ -22,6 +23,10 @@ import dev.npn.core.util.warn
  * the rows decide together ([keptLonger]): the journal covers documents with no row, which is every
  * trashed or deleted one on a device whose index was just built (their PDFs keep an old mtime too),
  * and a row can show a document the journal hides, its file found back in place by a rescan.
+ *
+ * A document restored with its file taken where it was leaves its entries behind
+ * ([TrashOps.purgeRestored]): they go by the same retention, counted from the restore, once its file
+ * is still there.
  *
  * The trash is listed before the writer lock; its entries are checked against the rows and the
  * journal and deleted under it. An entry's name carries the trash episode it belongs to
@@ -62,11 +67,43 @@ internal class TrashPurge(
         for (batch in trash.listTrash().chunked(PURGE_BATCH)) {
             coordinator.serialized(current = true) { journal ->
                 val rows = db.documentDao().trashTimes().associate { it.docId to it.trashedAt }
-                val times = acknowledged.filter(keptLonger(journal.trashTimes(), rows), retentionMillis)
-                trash.purgeOlderThan(cutoff, times, journal, batch)
+                val held = keptLonger(journal.trashTimes(), rows)
+                trash.purgeOlderThan(cutoff, acknowledged.filter(held, retentionMillis), journal, batch)
+                val shown = held.filterValues { it == null }.keys
+                trash.purgeRestored(restored(batch, shown, journal, cutoff, retentionMillis, acknowledged), batch)
             }
         }
         keep?.let { purgeKept(it, cutoff, retentionMillis, acknowledged) }
+    }
+
+    /**
+     * Of the documents in neither the trash nor deleted ([shown]) whose trash entries may be in
+     * [batch], each the library shows that was last restored before [cutoff], acknowledged by every
+     * active device past the retention, with its file at its path by its row's stat: its entries
+     * are extra copies of that file ([TrashOps.purgeRestored]). One whose file is gone keeps them:
+     * the rescan brings one back ([dev.npn.core.index.StrandedTrashCopies]).
+     */
+    private suspend fun restored(
+        batch: List<FileMeta>,
+        shown: Set<String>,
+        journal: LockedJournal,
+        cutoff: Long,
+        retentionMillis: Long,
+        acknowledged: CausalPurge.Acknowledged,
+    ): Map<String, TrashOps.Restored> {
+        val prefixes = batch.mapNotNullTo(HashSet()) { NpnPaths.trashHashPrefix(it.name) }
+        val candidates = shown.filterTo(HashSet()) { it.take(NpnPaths.TRASH_HASH_PREFIX_LENGTH) in prefixes }
+        if (candidates.isEmpty()) return emptyMap()
+        val times = acknowledged.filter(journal.keepTimes(candidates), retentionMillis)
+        val dao = db.documentDao()
+        return times.entries
+            .mapNotNull { (doc, restoredAt) ->
+                if (restoredAt == null || restoredAt >= cutoff || !journal.isCurrent(doc)) return@mapNotNull null
+                val row =
+                    dao.getByDocId(doc)?.takeIf { it.isLive && !it.missing && NpnPaths.isDocumentPath(it.relPath) }
+                        ?: return@mapNotNull null
+                doc to TrashOps.Restored(restoredAt, row.fileMeta())
+            }.toMap()
     }
 
     /**
@@ -118,14 +155,12 @@ internal class TrashPurge(
                     .documentDao()
                     .getByDocId(sha)
                     ?.takeIf { it.isLive && !it.missing && NpnPaths.isDocumentPath(it.relPath) }
-                    ?.let { row ->
-                        DeleteAuthority.ExtraCopy(
-                            row.relPath,
-                            FileMeta(row.relPath, row.fileName, row.size, row.mtime, isDirectory = false),
-                        )
-                    }
+                    ?.let { row -> DeleteAuthority.ExtraCopy(row.relPath, row.fileMeta()) }
             }
         }
+
+    /** The file this row names, by the stat it stored. */
+    private fun DocumentEntity.fileMeta(): FileMeta = FileMeta(relPath, fileName, size, mtime, isDirectory = false)
 
     /**
      * When each document the journal or the index knows left the library for the trash or for good,
