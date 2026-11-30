@@ -1,7 +1,8 @@
 package dev.npn.core.ai
 
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 
 /**
  * What an AI request was for. Stored verbatim in the spend ledger (`device.db`), so the spelling of
@@ -213,39 +214,62 @@ object AiRunCap {
 
 /**
  * One run's shared request counter. Every path that spends on a run's behalf takes a slot before
- * asking the endpoint, so concurrent suggestion calls cannot jointly overshoot the cap, and gives it
- * back ([release]) when the call failed before any answer came: the cap counts paid calls, so a
- * 429 or a dropped connection does not cost the run a document.
+ * asking the endpoint, so concurrent suggestion calls cannot jointly overshoot the cap, and settles
+ * it once the call is over ([settle]): the cap counts paid calls, so a slot whose call failed before
+ * any answer came (a 429, a dropped connection) or sent no request at all goes back, and a document
+ * does not cost the run one. While calls still hold slots they may give back, a call that finds the
+ * cap taken waits for them rather than giving up, so it is refused only once the cap is spent.
  *
- * The counter lives only as long as one batch or one queued chunk. A queued run that outlives the
- * process keeps its count in its own row (`AiEditJobEntity.requestsUsed`), reserved before the
- * chunk is sent so a crash mid-call cannot replenish it, and gives back only the slots of calls
- * that failed unanswered.
+ * The counter lives only as long as one interactive run or one queued chunk. A queued run that
+ * outlives the process keeps its count in its own row (`AiEditJobEntity.requestsUsed`), reserved
+ * before the chunk is sent so a crash mid-call cannot replenish it, and gives back only the slots
+ * of calls that were not paid.
  */
 class AiRunBudget(
     val cap: Int,
     initiallyUsed: Int = 0,
 ) {
-    private val mutex = Mutex()
-    private var used = initiallyUsed.coerceAtLeast(0)
+    /** Slots of paid calls, and of calls still out, whose cost is not known yet. */
+    private data class Slots(
+        val paid: Int,
+        val pending: Int,
+    ) {
+        val taken: Int get() = paid + pending
+    }
 
-    /** Requests taken so far and not given back. */
-    suspend fun usedRequests(): Int = mutex.withLock { used }
+    private val slots = MutableStateFlow(Slots(paid = initiallyUsed.coerceAtLeast(0), pending = 0))
 
-    /** Take one request slot, or false when the run has reached its cap. */
-    suspend fun tryAcquire(): Boolean =
-        mutex.withLock {
-            if (used >= cap) {
-                false
-            } else {
-                used++
-                true
+    /** Requests taken so far and not given back, the calls still out included. */
+    fun usedRequests(): Int = slots.value.taken
+
+    /**
+     * Take one request slot, or false once the run has spent its cap. While other calls hold
+     * slots they may still give back, waits for them to [settle] instead of refusing.
+     */
+    suspend fun tryAcquire(): Boolean {
+        while (true) {
+            val now = slots.value
+            when {
+                now.taken < cap -> if (slots.compareAndSet(now, now.copy(pending = now.pending + 1))) return true
+
+                now.pending == 0 -> return false
+
+                // Every pending slot is settled in the end, so this always sees another state.
+                else -> slots.first { it != now }
             }
         }
+    }
 
-    /** Give back a slot [tryAcquire] took for a call that failed before any answer arrived. */
-    suspend fun release() {
-        mutex.withLock { if (used > 0) used-- }
+    /**
+     * Settle a slot [tryAcquire] took: [paid] keeps it, otherwise it goes back, for a call that failed
+     * before any answer arrived or sent no request. Every slot taken must be settled, the slot of a
+     * cancelled call too, or a call waiting in [tryAcquire] waits for it forever.
+     */
+    fun settle(paid: Boolean) {
+        slots.update {
+            check(it.pending > 0) { "no slot to settle" }
+            if (paid) it.copy(paid = it.paid + 1, pending = it.pending - 1) else it.copy(pending = it.pending - 1)
+        }
     }
 }
 

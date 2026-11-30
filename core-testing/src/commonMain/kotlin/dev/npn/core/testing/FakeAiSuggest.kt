@@ -1,5 +1,6 @@
 package dev.npn.core.testing
 
+import dev.npn.core.ai.AiEditAnswer
 import dev.npn.core.ai.AiEditRequest
 import dev.npn.core.ai.AiEditSuggestion
 import dev.npn.core.ai.AiSuggest
@@ -33,6 +34,12 @@ class FakeAiSuggest : AiSuggest {
 
     val suggestEditsKinds = mutableListOf<dev.npn.core.ai.AiUsageKind>()
 
+    /**
+     * Documents answered without a request to the endpoint, as the facade answers a field run over a
+     * document with no text yet: [AiEditAnswer.NOT_REQUESTED].
+     */
+    var notRequested: Set<String> = emptySet()
+
     /** Called with the docId; throw to simulate an endpoint or model failure for that document. */
     var failWith: ((String) -> Unit)? = null
 
@@ -53,7 +60,7 @@ class FakeAiSuggest : AiSuggest {
         request: AiEditRequest,
         runId: String?,
         kind: dev.npn.core.ai.AiUsageKind,
-    ): AiEditSuggestion {
+    ): AiEditAnswer {
         suggestEditsCalls += docId
         suggestEditsRequests += request
         suggestEditsRunIds += runId
@@ -62,7 +69,8 @@ class FakeAiSuggest : AiSuggest {
         if (delayMillis > 0) delay(delayMillis)
         gate?.await()
         failWith?.invoke(docId)
-        return editByDoc[docId] ?: edit
+        if (docId in notRequested) return AiEditAnswer.NOT_REQUESTED
+        return AiEditAnswer(editByDoc[docId] ?: edit, requested = true)
     }
 }
 

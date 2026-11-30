@@ -5,6 +5,10 @@ import dev.npn.core.ai.AiRunBudget
 import dev.npn.core.testing.FakeAiSuggest
 import dev.npn.core.testing.edit
 import io.kotest.matchers.shouldBe
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 
@@ -96,5 +100,52 @@ class SuggestionRunnerCapTest {
             ai.suggestEditsCalls.size shouldBe 2
             outcomes.capReached shouldBe true
             budget.usedRequests() shouldBe 2
+        }
+
+    @Test
+    fun aDocumentAnsweredWithoutARequestGivesItsSlotBack() =
+        runTest {
+            val ai =
+                FakeAiSuggest().apply {
+                    edit = edit()
+                    notRequested = setOf("d0")
+                }
+            val budget = AiRunBudget(cap = 1)
+            val outcomes =
+                SuggestionRunner(ai).suggest(
+                    docIds = List(2) { "d$it" },
+                    request = AiEditRequest(tags = true),
+                    budget = budget,
+                ) { _, suggestion -> suggestion }
+
+            // Nothing was sent for d0, so the one paid request is still d1's.
+            outcomes.outcomes.map { it.index } shouldBe listOf(0, 1)
+            outcomes.capReached shouldBe false
+            budget.usedRequests() shouldBe 1
+        }
+
+    @Test
+    fun aCancelledCallKeepsItsSlotSoTheNextBatchIsRefusedRatherThanLeftWaiting() =
+        runTest {
+            val ai =
+                FakeAiSuggest().apply {
+                    edit = edit()
+                    gate = CompletableDeferred()
+                }
+            val budget = AiRunBudget(cap = 1)
+            val batch =
+                launch {
+                    SuggestionRunner(ai).suggest(
+                        docIds = listOf("d0"),
+                        request = AiEditRequest(tags = true),
+                        budget = budget,
+                    ) { _, suggestion -> suggestion }
+                }
+            runCurrent()
+            batch.cancelAndJoin()
+
+            // The cancelled call may have been paid: its slot stays spent, and settled.
+            budget.usedRequests() shouldBe 1
+            budget.tryAcquire() shouldBe false
         }
 }

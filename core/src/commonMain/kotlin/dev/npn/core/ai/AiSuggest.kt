@@ -122,6 +122,22 @@ data class AiEditSuggestion(
 }
 
 /**
+ * What one [AiSuggest.suggestEdits] call came back with. [requested] says whether a request was
+ * sent to the endpoint, and so paid for: a run's request cap counts those only. When the document
+ * gave nothing to ask about (it is gone, or a field run finds no text yet) nothing is sent and
+ * [suggestion] is empty.
+ */
+data class AiEditAnswer(
+    val suggestion: AiEditSuggestion,
+    val requested: Boolean,
+) {
+    companion object {
+        /** Nothing was sent: the document gave the endpoint nothing to answer. */
+        val NOT_REQUESTED = AiEditAnswer(AiEditSuggestion.EMPTY, requested = false)
+    }
+}
+
+/**
  * AI proposals for one document's metadata. Suggestions only: accepting one goes through the
  * normal MetadataWriter/journal path, so nothing here writes. Callers surface failures as UI
  * messages ([suggestEdits] throws on network/endpoint errors).
@@ -143,9 +159,10 @@ interface AiSuggest {
      * `yyyy-MM-dd`), dropped when off-type or equal to the document's current value, and honour
      * each field's [AiFieldMode]. A requested key the registry does not know is treated as text.
      *
-     * When the doc has no indexed text yet the result is empty for runs that requested any field
-     * ([AiEditRequest.fields] non-empty); tag-only runs can still work off the tag list even
-     * without OCR text.
+     * When the doc has no indexed text yet the result is [AiEditAnswer.NOT_REQUESTED] for runs
+     * that requested any field ([AiEditRequest.fields] non-empty); tag-only runs can still work off
+     * the tag list even without OCR text. A document that no longer exists is not asked about
+     * either.
      */
     suspend fun suggestEdits(
         docId: String,
@@ -154,5 +171,5 @@ interface AiSuggest {
         runId: String? = null,
         /** What kind of work this request is, for the ledger's per-kind rows. */
         kind: AiUsageKind = AiUsageKind.SUGGEST,
-    ): AiEditSuggestion
+    ): AiEditAnswer
 }

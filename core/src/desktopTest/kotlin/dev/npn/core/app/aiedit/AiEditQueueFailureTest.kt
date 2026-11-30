@@ -43,6 +43,23 @@ class AiEditQueueFailureTest {
         }
 
     @Test
+    fun aDocumentAnsweredWithoutARequestDoesNotCountAgainstTheCap() =
+        runTest {
+            withQueue { rig ->
+                // A field run over a document with no text yet sends nothing; the cap stays b's.
+                rig.config = rig.config.copy(maxRunRequests = 1)
+                rig.ai.edit = suggestion()
+                rig.ai.notRequested = setOf("a")
+                val jobId = rig.enqueue("a", "b", "c")
+
+                rig.drainUntilSettled()
+
+                rig.ai.suggestEditsCalls shouldContainExactly listOf("a", "b")
+                rig.job(jobId).shouldNotBeNull().requestsUsed shouldBe 1
+            }
+        }
+
+    @Test
     fun requestsAreReservedBeforeDispatchSoACrashMidCallCannotReplenishTheBudget() =
         runTest {
             withQueue { rig ->

@@ -1,5 +1,6 @@
 package dev.npn.core.app.aiedit
 
+import dev.npn.core.ai.AiEditAnswer
 import dev.npn.core.ai.AiEditRequest
 import dev.npn.core.ai.AiEditSuggestion
 import dev.npn.core.ai.AiFacadeImpl
@@ -43,9 +44,11 @@ data class SuggestionOutcomes<R>(
  * [CONCURRENCY] documents, so on its path the slots never make a call wait.
  *
  * [budget] is the run's per-run request cap. A slot is taken before each call, so concurrent calls
- * cannot overshoot it, and given back when the endpoint failed the call without an answer, so the
- * cap counts paid calls only; the documents it leaves unasked are reported through
- * [SuggestionOutcomes.capReached] rather than as failures.
+ * cannot overshoot it, and given back when the endpoint failed the call without an answer or no
+ * request was sent at all ([AiEditAnswer.requested]), so the cap counts paid calls only. A call
+ * that finds the cap taken by calls still out waits for them ([AiRunBudget.tryAcquire]); the
+ * documents a spent cap leaves unasked are reported through [SuggestionOutcomes.capReached] rather
+ * than as failures.
  */
 internal class SuggestionRunner(
     private val ai: AiSuggest,
@@ -78,13 +81,21 @@ internal class SuggestionRunner(
                                     return@withPermit null
                                 }
                                 // A failed call is one the endpoint never answered (AiSuggest throws
-                                // on endpoint and network errors only), so its slot goes back; a
-                                // failure in [then] comes after a paid answer and keeps it.
-                                val answer = runCatchingCancellable { ai.suggestEdits(docId, request, runId) }
-                                if (answer.isFailure) budget?.release()
+                                // on endpoint and network errors only), and an answer the facade gave
+                                // without sending a request cost nothing, so either slot goes back; a
+                                // failure in [then] comes after a paid answer and keeps it, and so
+                                // does a cancelled call, which may have been paid.
+                                var paid = true
+                                val answer =
+                                    try {
+                                        runCatchingCancellable { ai.suggestEdits(docId, request, runId) }
+                                            .also { paid = it.getOrNull()?.requested == true }
+                                    } finally {
+                                        budget?.settle(paid)
+                                    }
                                 val outcome =
                                     answer.fold(
-                                        onSuccess = { runCatchingCancellable { then(index, it) } },
+                                        onSuccess = { runCatchingCancellable { then(index, it.suggestion) } },
                                         onFailure = { Result.failure(it) },
                                     )
                                 finishing.withLock { onEach(index, outcome) }

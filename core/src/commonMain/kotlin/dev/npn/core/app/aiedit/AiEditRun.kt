@@ -316,7 +316,7 @@ internal class AiEditRunImpl(
         budget ?: AiRunBudget(readConfig().maxRunRequests).also { budget = it }
 
     /** Whether this run has already used every request its cap allows. */
-    private suspend fun budgetExhausted(): Boolean = budget?.let { it.usedRequests() >= it.cap } == true
+    private fun budgetExhausted(): Boolean = budget?.let { it.usedRequests() >= it.cap } == true
 
     private fun enterReview(
         results: List<ReviewDoc>,

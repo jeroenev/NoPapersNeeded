@@ -157,12 +157,13 @@ internal class AiAutoEnricher(
     ): Boolean {
         val suggestion =
             runCatchingCancellable {
-                ai.suggestEdits(
-                    entry.docId,
-                    request,
-                    runId = "enrich:${entry.docId}",
-                    kind = dev.npn.core.ai.AiUsageKind.ENRICHMENT,
-                )
+                ai
+                    .suggestEdits(
+                        entry.docId,
+                        request,
+                        runId = "enrich:${entry.docId}",
+                        kind = dev.npn.core.ai.AiUsageKind.ENRICHMENT,
+                    ).suggestion
             }.getOrElse { cause ->
                 reschedule(entry, cause)
                 health.failed(clock.nowMillis())

@@ -115,12 +115,12 @@ internal class AiFacadeImpl(
         request: AiEditRequest,
         runId: String?,
         kind: AiUsageKind,
-    ): AiEditSuggestion {
-        val doc = db.documentDao().getByDocId(docId) ?: return AiEditSuggestion.EMPTY
+    ): AiEditAnswer {
+        val doc = db.documentDao().getByDocId(docId) ?: return AiEditAnswer.NOT_REQUESTED
         val text = db.ftsDao().textOf(docId)
         // No OCR text yet: field extraction is impossible, but a tag-only run can still work off
         // the current tag list and vocabulary. This is the single decided rule for every flow.
-        if (text == null && request.fields.isNotEmpty()) return AiEditSuggestion.EMPTY
+        if (text == null && request.fields.isNotEmpty()) return AiEditAnswer.NOT_REQUESTED
         val config = configProvider()
         val runtime = runtimes.runtimeFor(config)
         val currentTags = db.tagDao().tagsForDocument(docId)
@@ -151,15 +151,17 @@ internal class AiFacadeImpl(
             estimatedInput = promptChars(thePrompt) / CHARS_PER_TOKEN.toLong(),
             estimatedOutput = response.textContent().length / CHARS_PER_TOKEN.toLong(),
         )
-        return AiText.parseEditSuggestion(
-            response.textContent(),
-            request = request,
-            caps = caps,
-            currentFields = currentFields,
-            fields = fields,
-            currentTags = currentTags,
-            vocabulary = vocabulary,
-        )
+        val suggestion =
+            AiText.parseEditSuggestion(
+                response.textContent(),
+                request = request,
+                caps = caps,
+                currentFields = currentFields,
+                fields = fields,
+                currentTags = currentTags,
+                vocabulary = vocabulary,
+            )
+        return AiEditAnswer(suggestion, requested = true)
     }
 
     /**

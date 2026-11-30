@@ -1,6 +1,8 @@
 package dev.npn.core.ai
 
 import io.kotest.matchers.shouldBe
+import kotlinx.coroutines.async
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 
@@ -107,8 +109,28 @@ class AiSpendTest {
 
             budget.tryAcquire() shouldBe true
             budget.tryAcquire() shouldBe true
+            budget.usedRequests() shouldBe 3
+            budget.settle(paid = true)
+            budget.settle(paid = true)
             budget.tryAcquire() shouldBe false
             budget.usedRequests() shouldBe 3
+        }
+
+    @Test
+    fun aFullBudgetWaitsForASlotStillOutAndTakesItWhenItGoesBack() =
+        runTest {
+            val budget = AiRunBudget(cap = 1)
+            budget.tryAcquire() shouldBe true
+
+            val waiting = async { budget.tryAcquire() }
+            runCurrent()
+            waiting.isCompleted shouldBe false
+
+            budget.settle(paid = false)
+            waiting.await() shouldBe true
+            budget.settle(paid = true)
+            budget.tryAcquire() shouldBe false
+            budget.usedRequests() shouldBe 1
         }
 
     @Test
