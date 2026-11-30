@@ -105,13 +105,13 @@ index, journal, file system or sync code. With `first_seed` empty it takes the d
 from 1000 on, keyed on the date, so it never repeats CI's seeds 1..10 and a run on a later day
 covers fresh ones. `.github/scripts/simulation-seeds.sh` picks the seeds.
 A seed of 400 steps costs about 9.6 s on a laptop core, and the eight shards run on eight cores at
-that speed each (400 seeds took 9 minutes). A two-core hosted runner gets one test JVM, so at an
-assumed 1.5 times the laptop's cost per seed, about 15 s, the default 60 seeds of 400 steps take
-about fifteen minutes of simulation, under a 30-minute step timeout and a 40-minute job timeout.
-Measured, a hosted runner took 18 to 22 minutes for 100 seeds of 400 steps, so the seed script
-refuses a run of more than 32000 seed-steps (80 seeds of 400) before building anything, rather than
-let the timeout cut it off with no result; a longer run is several runs with their own
-`first_seed`. A
+that speed each (400 seeds took 9 minutes). The hosted runner (4 vCPUs) runs two test JVMs, the
+default, which measured faster there than four. With them the default 60 seeds of 400 steps took
+the test task 5m12s in one run and 9m35s in another with the same seeds and code, so runners
+differ by almost a factor of two; the step's timeout is 30 minutes and the job's 40. The seed
+script refuses a run of more than 48000 seed-steps (120 seeds of 400, about 20 minutes at the
+slower rate) before building anything, rather than let the timeout cut it off with no result; a
+longer run is several runs with their own `first_seed`. A
 long local run (AGENTS.md, "Commands") is faster on a machine with more cores. The workflow's `--tests`
 filter must name the shards, `dev.npn.core.sim.LibrarySimulationTest*`: the exact class name
 matches nothing since the seeds were dealt over eight classes, and Gradle fails a filter that
