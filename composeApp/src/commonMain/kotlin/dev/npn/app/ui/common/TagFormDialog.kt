@@ -43,6 +43,7 @@ import no_papers_needed.composeapp.generated.resources.Res
 import no_papers_needed.composeapp.generated.resources.common_cancel
 import no_papers_needed.composeapp.generated.resources.common_color
 import no_papers_needed.composeapp.generated.resources.common_tags_color_value
+import no_papers_needed.composeapp.generated.resources.common_tags_create_exists
 import no_papers_needed.composeapp.generated.resources.common_tags_name_hierarchy
 import no_papers_needed.composeapp.generated.resources.common_tags_no_color
 import no_papers_needed.composeapp.generated.resources.common_tags_no_color_marker
@@ -78,8 +79,11 @@ fun TagFormDialog(
     nameEditable: Boolean = true,
     /** Hidden for bulk styling, where a single dialog applies one color to many tags. */
     showNameField: Boolean = true,
+    /** Names the dialog refuses, saying so: the tags that exist, for a new one. */
+    takenNames: Set<String> = emptySet(),
 ) {
     var name by rememberSaveable { mutableStateOf(initialName) }
+    val taken = showNameField && nameEditable && name.trim() in takenNames
     var color by rememberSaveable { mutableStateOf(initialColor) }
     // Typing a name is the first thing this dialog is for; give its field the keyboard on entry.
     val nameFocus = remember { FocusRequester() }
@@ -98,6 +102,13 @@ fun TagFormDialog(
                         label = { Text(stringResource(Res.string.common_tags_name_hierarchy)) },
                         singleLine = true,
                         enabled = nameEditable,
+                        isError = taken,
+                        supportingText =
+                            if (taken) {
+                                { Text(stringResource(Res.string.common_tags_create_exists, name.trim())) }
+                            } else {
+                                null
+                            },
                         modifier = Modifier.fillMaxWidth().focusRequester(nameFocus),
                     )
                 }
@@ -124,7 +135,7 @@ fun TagFormDialog(
         },
         confirmButton = {
             TextButton(
-                enabled = !showNameField || name.isNotBlank(),
+                enabled = !showNameField || (name.isNotBlank() && !taken),
                 onClick = { onConfirm(name.trim(), color) },
             ) { Text(confirmLabel) }
         },

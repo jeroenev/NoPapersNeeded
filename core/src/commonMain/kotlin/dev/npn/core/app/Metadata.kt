@@ -81,12 +81,16 @@ interface TagAdmin {
      * Bring [name] into the vocabulary with no document carrying it: the Tags screen's "new tag".
      * A per-tag marker keeps it in the tag list at zero documents until deleted; a rename carries
      * the marker along. [color] and [icon] are optional: the marker keeps the tag, not a style.
+     *
+     * A name that is already a tag (a document carries it, or it was created) is refused with
+     * nothing written: neither restyled nor made a tag that outlives its documents. [name] must not
+     * be blank.
      */
     suspend fun createTag(
         name: String,
         color: String? = null,
         icon: String? = null,
-    )
+    ): TagCreateOutcome
 
     suspend fun renameTag(
         from: String,
@@ -105,6 +109,22 @@ interface TagAdmin {
         color: String?,
         icon: String?,
     )
+}
+
+/** What [TagAdmin.createTag] did. */
+sealed interface TagCreateOutcome {
+    /** The tag is in the vocabulary, kept until deleted. */
+    data object Created : TagCreateOutcome
+
+    data class Failed(
+        val reason: TagCreateFailure,
+    ) : TagCreateOutcome
+}
+
+/** Why [TagAdmin.createTag] wrote nothing. */
+enum class TagCreateFailure {
+    /** The name is already a tag: a document that is not deleted carries it, or it was created. */
+    ALREADY_EXISTS,
 }
 
 /** A document's existence and location: trash lifecycle plus file rename/move. */

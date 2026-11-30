@@ -234,8 +234,8 @@ internal class SimGenerator(
             OpKind.SET_FIELD -> s.live.pickOrNull()?.let { setField(it, s.fields) }
             OpKind.ADD_TAG -> s.live.pickOrNull()?.let(::addTag)
             OpKind.REMOVE_TAG -> s.live.pickOrNull()?.let { removeTag(it, s.tags) }
-            OpKind.CREATE_EMPTY_TAG -> emptyTag(random, create = true)
-            OpKind.DELETE_EMPTY_TAG -> emptyTag(random, create = false)
+            OpKind.CREATE_EMPTY_TAG -> emptyTag(random, sim, s, create = true)
+            OpKind.DELETE_EMPTY_TAG -> emptyTag(random, sim, s, create = false)
             OpKind.RENAME_TAG -> retag(random, sim, s, merge = false)
             OpKind.MERGE_TAG -> retag(random, sim, s, merge = true)
             OpKind.LEGACY_UNUSED_STYLE -> legacyUnusedStyle(random)
@@ -1065,35 +1065,71 @@ private fun splitSeenFailing(
     return Planned.Group(listOf(split), listOf(0L to fault) + scans)
 }
 
+/**
+ * Create or delete a tag no document needs to carry. A create sometimes names a tag documents
+ * carry, which it must refuse, writing nothing: the tag stays one only while they carry it. That is
+ * checked as [retag] does, when a live document carried the tag and still does after the write, and
+ * the tag had no marker of its own.
+ */
 private fun emptyTag(
     random: Random,
+    sim: Simulation,
+    s: Snapshot,
     create: Boolean,
 ): Planned.Act {
-    val tag = random.pick(EMPTY_TAGS)
+    val tag = if (create && s.tags.isNotEmpty() && random.chance(25)) random.pick(s.tags) else random.pick(EMPTY_TAGS)
     // A created tag needs no style: its marker keeps it.
     val color = "#123456".takeIf { random.nextBoolean() }
     return Planned.Act(
         "${if (create) "create" else "delete"} empty tag $tag${color?.let { " ($it)" }.orEmpty()}",
     ) { session ->
-        if (create) session.tagAdmin.createTag(tag, color = color) else session.tagAdmin.deleteTag(tag)
-        "updated $tag"
+        if (create) {
+            val keptBefore = session.keptTag(tag)
+            val carriersBefore = liveCarriers(sim, tag)
+            val outcome = session.tagAdmin.createTag(tag, color = color)
+            val stillCarried = carriersBefore.intersect(liveCarriers(sim, tag)).isNotEmpty()
+            check(keptBefore || !stillCarried || !session.keptTag(tag)) {
+                "creating $tag, which documents carry, made it a kept tag"
+            }
+            "$outcome"
+        } else {
+            session.tagAdmin.deleteTag(tag)
+            "deleted $tag"
+        }
     }
 }
 
 /**
  * A released build (0.1.0) renaming a created tag: it writes the rename alone, leaving the marker
- * and the style under the old name. The old name must not come back as an empty tag.
+ * and the style under the old name. The old name must not come back as an empty tag. Half the
+ * time this device then deletes the renamed tag, which must take it out of the list: the marker
+ * that keeps it is still the old name's.
  */
 private fun legacyRenameTag(random: Random): Planned.Act {
     val n = random.nextInt(3)
     val from = "legacy-created-$n"
     val to = "legacy-renamed-$n"
-    return Planned.Act("legacy rename of created tag $from -> $to") { session ->
+    val delete = random.nextBoolean()
+    return Planned.Act(
+        "legacy rename of created tag $from -> $to${if (delete) ", then delete $to" else ""}",
+    ) { session ->
+        suspend fun listed(tag: String) =
+            session.tags
+                .observeTags()
+                .first()
+                .any { it.name == tag }
+        // A rename this op made earlier left its marker under $from: creating $from must not take it.
+        val listedBefore = listed(to)
         session.tagAdmin.createTag(from, color = "#654321")
+        check(!listedBefore || listed(to)) { "creating $from again took the marker that kept $to" }
         session.coordinator.commitAndApply(listOf(PendingOp.tagRename(from, to)))
         val tags = session.tags.observeTags().first()
         check(tags.none { it.name == from && it.count == 0 }) { "legacy rename left $from behind as an empty tag" }
         check(tags.any { it.name == to }) { "legacy rename lost the created tag $to" }
+        if (delete) {
+            session.tagAdmin.deleteTag(to)
+            check(!listed(to)) { "deleting $to, which a legacy rename made, left it in the tag list" }
+        }
         "renamed $from"
     }
 }

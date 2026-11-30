@@ -292,13 +292,21 @@ internal class MetadataWriterImpl(
         name: String,
         color: String?,
         icon: String?,
-    ) = owned {
-        val t = name.trim()
-        if (t.isEmpty()) return@owned
-        // The marker keeps the tag; a style is optional.
-        val style = if (color != null || icon != null) listOf(PendingOp.tagStyle(t, color, icon)) else emptyList()
-        coordinator.commitAndApply(style + PendingOp.settingSet(TagRetention.key(t), "1"))
-    }
+    ): TagCreateOutcome =
+        owned {
+            val t = name.trim()
+            require(t.isNotEmpty()) { "A tag name must not be blank" }
+            val created =
+                coordinator.commitBuilt { state ->
+                    // A name in use is left alone: no restyle, and no marker to outlive its documents.
+                    if (state.isCarried(t) || state.retentionKeysOf(t).isNotEmpty()) return@commitBuilt emptyList()
+                    // The marker keeps the tag; a style is optional.
+                    val style =
+                        listOfNotNull(PendingOp.tagStyle(t, color, icon).takeIf { color != null || icon != null })
+                    style + state.keepKeys(t).map { PendingOp.settingSet(it, "1") }
+                }
+            if (created) TagCreateOutcome.Created else TagCreateOutcome.Failed(TagCreateFailure.ALREADY_EXISTS)
+        }
 
     override suspend fun renameTag(
         from: String,
@@ -334,9 +342,11 @@ internal class MetadataWriterImpl(
             val target = state.tagStyle(t)
             buildList {
                 add(op(f, t))
-                if (state.effectiveSetting(TagRetention.key(f)) == "1") {
-                    add(PendingOp.settingSet(TagRetention.key(f), null))
-                    if (!state.isCarried(t)) add(PendingOp.settingSet(TagRetention.key(t), "1"))
+                val markers = state.retentionKeysOf(f)
+                if (markers.isNotEmpty()) {
+                    val keep = if (state.isCarried(t)) emptyList() else state.keepKeys(t, renamed = f)
+                    (markers - keep.toSet()).forEach { add(PendingOp.settingSet(it, null)) }
+                    keep.forEach { add(PendingOp.settingSet(it, "1")) }
                 }
                 if (source != null && (source.color != null || source.icon != null)) {
                     add(PendingOp.tagStyle(f, null, null))
@@ -361,13 +371,8 @@ internal class MetadataWriterImpl(
                 val styled = state.tagStyle(t)?.let { it.color != null || it.icon != null } == true
                 state.tagRemovalOps(state.taggedDocs(), t) +
                     (if (styled) listOf(PendingOp.tagStyle(t, null, null)) else emptyList()) +
-                    (
-                        if (state.effectiveSetting(TagRetention.key(t)) == "1") {
-                            listOf(PendingOp.settingSet(TagRetention.key(t), null))
-                        } else {
-                            emptyList()
-                        }
-                    )
+                    // Every marker keeping it: one a 0.1.0 rename left under an older name too.
+                    state.retentionKeysOf(t).map { PendingOp.settingSet(it, null) }
             }
             followUp(affected)
         }
@@ -380,6 +385,21 @@ internal class MetadataWriterImpl(
         val t = tag.trim()
         if (t.isEmpty()) return@owned
         coordinator.commitAndApply(listOf(PendingOp.tagStyle(t, color, icon)))
+    }
+
+    /**
+     * The marker keys ([TagRetention]) to set so [tag] is kept: its own. That key may hold the
+     * marker a 0.1.0 rename carried from [tag] to another name ([FoldedState.retainedName]); setting
+     * it anew would let that name go, so the marker is set under that name's own key too, unless that
+     * name is the one [renamed] onto [tag] in the same write.
+     */
+    private fun FoldedState.keepKeys(
+        tag: String,
+        renamed: String? = null,
+    ): List<String> {
+        val key = TagRetention.key(tag)
+        val carriedTo = retainedName(key)?.takeIf { it != tag && it != renamed }
+        return listOfNotNull(carriedTo?.let(TagRetention::key), key)
     }
 
     /** Trim a system-property input, coercing null/blank to null (clears the property). */

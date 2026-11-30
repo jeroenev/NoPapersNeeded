@@ -4,9 +4,13 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import dev.npn.app.ui.common.BulkFailure
 import dev.npn.app.ui.common.MessagesViewModel
+import dev.npn.app.ui.common.UiText
 import dev.npn.app.ui.common.WhileSubscribedTimeout
 import dev.npn.app.ui.common.uiState
+import dev.npn.app.ui.common.uiText
 import dev.npn.core.app.LibrarySession
+import dev.npn.core.app.TagCreateFailure
+import dev.npn.core.app.TagCreateOutcome
 import dev.npn.core.app.TagInfo
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
@@ -16,6 +20,7 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import no_papers_needed.composeapp.generated.resources.Res
 import no_papers_needed.composeapp.generated.resources.common_tags_color_some_failed
+import no_papers_needed.composeapp.generated.resources.common_tags_create_exists
 import no_papers_needed.composeapp.generated.resources.common_tags_create_failed
 import no_papers_needed.composeapp.generated.resources.common_tags_delete_failed
 import no_papers_needed.composeapp.generated.resources.common_tags_delete_some_failed
@@ -213,7 +218,12 @@ class TagManagementViewModel(
     override fun create(
         name: String,
         color: String?,
-    ) = launchReporting(Res.string.common_tags_create_failed) { tagAdmin.createTag(name, color) }
+    ) = launchReporting(Res.string.common_tags_create_failed) {
+        when (val outcome = tagAdmin.createTag(name, color)) {
+            TagCreateOutcome.Created -> Unit
+            is TagCreateOutcome.Failed -> message(outcome.reason.text(name))
+        }
+    }
 
     override fun rename(
         from: String,
@@ -259,3 +269,9 @@ class TagManagementViewModel(
         const val DIALOG_KEY = "tags.dialog"
     }
 }
+
+/** Why the tag [name] was not created, as the user is told. */
+private fun TagCreateFailure.text(name: String): UiText =
+    when (this) {
+        TagCreateFailure.ALREADY_EXISTS -> uiText(Res.string.common_tags_create_exists, name)
+    }

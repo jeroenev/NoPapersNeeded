@@ -481,7 +481,7 @@ why next to it. Fail through `fail(...)`, which attaches the seed and the trace.
   op or a field type this build refuses), are not modelled: every replica runs this build. Two of
   0.1.0's tag writes are, as operations of their own: a style left on a name nothing carries
   (`LEGACY_UNUSED_STYLE`) and a rename of a created tag that leaves its marker behind
-  (`LEGACY_RENAME_TAG`).
+  (`LEGACY_RENAME_TAG`), which half the time this build then deletes.
 - **mtime-preserving overwrites** of the same size: every generated PDF has a size of its own, and
   an overwrite in place gives the file a new mtime. No two files of one size are given one mtime, in
   any replica's folder (`SimMtimes`): two of them with one stat, one renamed over the other, would be

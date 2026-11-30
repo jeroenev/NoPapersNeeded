@@ -298,6 +298,7 @@ private fun TagDialogHost(
                     onDone()
                 },
                 onDismiss = onClose,
+                takenNames = remember(tags) { tags.mapTo(HashSet()) { it.name } },
             )
         }
 

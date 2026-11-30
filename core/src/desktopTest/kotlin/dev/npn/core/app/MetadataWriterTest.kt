@@ -3,6 +3,7 @@ package dev.npn.core.app
 import dev.npn.core.fs.LibraryFileSystem
 import dev.npn.core.index.requireByDocId
 import dev.npn.core.index.requireDoc
+import dev.npn.core.journal.PendingOp
 import dev.npn.core.model.FieldKeys
 import dev.npn.core.model.SystemProperty
 import dev.npn.core.ocr.OcrEngineId
@@ -152,6 +153,87 @@ class MetadataWriterTest {
                 .observeTags()
                 .first()
                 .map { it.name } shouldNotContain "unused"
+        }
+
+    /**
+     * A tag a 0.1.0 build renamed keeps its marker under the old name, which the fold carries along
+     * the rename: deleting the renamed tag must clear that marker too, or it stays listed for good.
+     */
+    @Test
+    fun aTagRenamedByAnOlderBuildCanBeDeleted() =
+        appSessionTest { rig ->
+            rig.session.tagAdmin.createTag("a")
+            // What 0.1.0 wrote for a rename: the rename alone, the marker left under "a".
+            rig.session.coordinator.commitAndApply(listOf(PendingOp.tagRename("a", "b")))
+            rig.session.tags
+                .observeTags()
+                .first()
+                .map { it.name } shouldContain "b"
+
+            rig.session.tagAdmin.deleteTag("b")
+            rig.session.tags
+                .observeTags()
+                .first()
+                .map { it.name } shouldNotContain "b"
+        }
+
+    /**
+     * After a 0.1.0 rename, the old name's key holds the renamed tag's marker: creating the old name
+     * again must not take it, or the renamed tag drops out of the list.
+     */
+    @Test
+    fun creatingTheOldNameOfATagAnOlderBuildRenamedKeepsBoth() =
+        appSessionTest { rig ->
+            rig.session.tagAdmin.createTag("a")
+            rig.session.coordinator.commitAndApply(listOf(PendingOp.tagRename("a", "b")))
+
+            rig.session.tagAdmin.createTag("a") shouldBe TagCreateOutcome.Created
+            rig.session.tags
+                .observeTags()
+                .first()
+                .map { it.name } shouldContainExactlyInAnyOrder listOf("a", "b")
+        }
+
+    /**
+     * "New tag" on a name in use is refused, writing nothing: no restyle, and no marker that would
+     * keep the tag listed after its last document lets go of it.
+     */
+    @Test
+    fun creatingATagThatExistsIsRefused() =
+        appSessionTest { rig ->
+            rig.writePdf("a.pdf", PdfFixtures.embeddedTextPdf("alpha"))
+            rig.session.rescan()
+            val id = rig.docId("a.pdf")
+            rig.session.meta.addTag(listOf(id), "Invoices")
+            rig.session.tagAdmin.setTagStyle("Invoices", "#C62828", null)
+
+            rig.session.tagAdmin.createTag("Invoices", "#4C5CC7") shouldBe
+                TagCreateOutcome.Failed(TagCreateFailure.ALREADY_EXISTS)
+            rig.session.tags
+                .observeTags()
+                .first()
+                .first { it.name == "Invoices" }
+                .color shouldBe "#C62828"
+
+            rig.session.meta.removeTag(listOf(id), "Invoices")
+            rig.session.tags
+                .observeTags()
+                .first()
+                .map { it.name } shouldNotContain "Invoices"
+        }
+
+    /** A created tag is one too: creating it again changes nothing. */
+    @Test
+    fun creatingACreatedTagAgainIsRefused() =
+        appSessionTest { rig ->
+            rig.session.tagAdmin.createTag("kept", "#2E7D32") shouldBe TagCreateOutcome.Created
+            rig.session.tagAdmin.createTag("kept", "#4C5CC7") shouldBe
+                TagCreateOutcome.Failed(TagCreateFailure.ALREADY_EXISTS)
+            rig.session.tags
+                .observeTags()
+                .first()
+                .first { it.name == "kept" }
+                .color shouldBe "#2E7D32"
         }
 
     @Test

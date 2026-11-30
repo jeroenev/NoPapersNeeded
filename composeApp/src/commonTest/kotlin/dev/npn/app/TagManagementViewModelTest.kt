@@ -14,6 +14,7 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import no_papers_needed.composeapp.generated.resources.Res
 import no_papers_needed.composeapp.generated.resources.common_tags_color_some_failed
+import no_papers_needed.composeapp.generated.resources.common_tags_create_exists
 import no_papers_needed.composeapp.generated.resources.common_tags_delete_failed
 import no_papers_needed.composeapp.generated.resources.common_tags_delete_some_failed
 import no_papers_needed.composeapp.generated.resources.common_tags_merge_failed
@@ -250,5 +251,19 @@ class TagManagementViewModelTest : MainDispatcherTest() {
                     failure(Res.string.common_tags_delete_failed, "segment write failed"),
                     failure(Res.string.common_tags_rename_failed, "segment write failed"),
                 )
+        }
+
+    @Test
+    fun creatingATagThatExistsSaysSo() =
+        runTest(dispatcher) {
+            val session = FakeLibrarySession().apply { tagAdmin.existingTags = setOf("Invoices") }
+            val model = vm(session)
+            val messages = collecting(model.messages.map { it.text })
+            advanceUntilIdle()
+            model.create("Invoices", "#4C5CC7")
+            model.create("Receipts", null)
+            advanceUntilIdle()
+            session.tagAdmin.createdTags shouldContainExactly listOf(Triple("Receipts", null, null))
+            messages shouldContainExactly listOf(uiText(Res.string.common_tags_create_exists, "Invoices"))
         }
 }

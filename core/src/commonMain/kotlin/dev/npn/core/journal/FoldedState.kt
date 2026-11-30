@@ -510,9 +510,30 @@ internal class FoldedState {
      */
     internal fun retainedTags(): Set<String> {
         val sortedRenames = sortedRenames
-        return settings.mapNotNullTo(HashSet()) { (key, value) ->
-            TagRetention.tag(key)?.takeIf { value.value == "1" }?.let { retainedName(it, value.hlc, sortedRenames) }
-        }
+        return settings.keys.mapNotNullTo(HashSet()) { retainedName(it, sortedRenames) }
+    }
+
+    /**
+     * The markers that keep [tag] ([retainedTags]): its own, and any a 0.1.0 rename left under an
+     * older name. A delete clears every one, or the tag stays listed; a rename moves them all.
+     */
+    internal fun retentionKeysOf(tag: String): List<String> {
+        val sortedRenames = sortedRenames
+        return settings.keys.filter { retainedName(it, sortedRenames) == tag }
+    }
+
+    /**
+     * The tag the marker under [key] keeps, or null when [key] is no set marker or a merge dropped
+     * it: its own name, unless a 0.1.0 rename carried it to another ([retainedTags]).
+     */
+    internal fun retainedName(key: String): String? = retainedName(key, sortedRenames)
+
+    private fun retainedName(
+        key: String,
+        sortedRenames: List<RenameOp>,
+    ): String? {
+        val value = settings[key]?.takeIf { it.value == "1" } ?: return null
+        return TagRetention.tag(key)?.let { retainedName(it, value.hlc, sortedRenames) }
     }
 
     private fun retainedName(

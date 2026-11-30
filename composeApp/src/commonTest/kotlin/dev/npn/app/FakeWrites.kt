@@ -5,6 +5,8 @@ import dev.npn.core.app.PermanentDeleteOutcome
 import dev.npn.core.app.PermanentDeleteTally
 import dev.npn.core.app.RelocationOutcome
 import dev.npn.core.app.TagAdmin
+import dev.npn.core.app.TagCreateFailure
+import dev.npn.core.app.TagCreateOutcome
 import dev.npn.core.app.TrashReceipt
 import dev.npn.core.util.runCatchingCancellable
 import kotlinx.coroutines.CompletableDeferred
@@ -32,13 +34,18 @@ class FakeTagAdmin : TagAdmin {
         if (tag in failTags) error("cannot write tag $tag")
     }
 
+    /** Names [createTag] refuses as already tags. */
+    var existingTags: Set<String> = emptySet()
+
     override suspend fun createTag(
         name: String,
         color: String?,
         icon: String?,
-    ) {
+    ): TagCreateOutcome {
         failFor(name)
+        if (name in existingTags) return TagCreateOutcome.Failed(TagCreateFailure.ALREADY_EXISTS)
         createdTags += Triple(name, color, icon)
+        return TagCreateOutcome.Created
     }
 
     override suspend fun renameTag(

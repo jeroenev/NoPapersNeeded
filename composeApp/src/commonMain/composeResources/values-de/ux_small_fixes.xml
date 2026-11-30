@@ -2,6 +2,7 @@
 <resources>
     <!-- A tag the user creates on the Tags screen, which no document carries yet. -->
     <string name="common_tags_create_failed">Der Tag konnte nicht angelegt werden: %1$s</string>
+    <string name="common_tags_create_exists">Ein Tag namens „%1$s“ existiert bereits.</string>
 
     <!-- Who made a change in a document's history. -->
     <string name="detail_history_this_device">Dieses Gerät</string>

@@ -2,6 +2,7 @@
 <resources>
     <!-- A tag the user creates on the Tags screen, which no document carries yet. -->
     <string name="common_tags_create_failed">Não foi possível criar a etiqueta: %1$s</string>
+    <string name="common_tags_create_exists">Já existe uma etiqueta chamada &quot;%1$s&quot;.</string>
 
     <!-- Who made a change in a document's history. -->
     <string name="detail_history_this_device">Este dispositivo</string>
