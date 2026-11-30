@@ -105,7 +105,9 @@ class HiddenDocumentImportTest {
 
     /**
      * A trashed document's bytes take it out of the trash: the journal records the restore, so no
-     * later fold hides it again, and the copy in the trash goes, so there is one copy, not two.
+     * later fold hides it again. The copy in the trash stays, as after a restore in place: the file
+     * at the document's path may be one a sync tool is about to take away, and the purge takes the
+     * copy once the return is past the retention (`TrashPurgeTest`).
      */
     @Test
     fun importingTheBytesOfATrashedDocumentBringsItBackOutOfTheTrash() =
@@ -119,7 +121,7 @@ class HiddenDocumentImportTest {
             imported.docId shouldBe id
             assertLive(id)
             rig.fs.journalObjectTexts().filter { it.contains(JournalOp.DocRestore.WIRE) } shouldHaveSize 1
-            rig.fs.trashEntries().shouldBeEmpty()
+            rig.fs.trashEntries().map { rig.fs.sha256(it.relPath) } shouldBe listOf(id)
             rig.fs.libraryPdfs() shouldBe listOf(imported.relPath)
             // Its text is indexed already, so OCR has nothing to redo.
             rig.deviceDb
@@ -131,29 +133,6 @@ class HiddenDocumentImportTest {
             assertLive(id)
             row(id).title shouldBe "Kept"
         }
-
-    /**
-     * The document is trashed again after its import brought it back, before the import cleared the
-     * trash of its old copy. The trash then holds the document's file too, which that cleanup leaves
-     * alone: a trashed document keeps a copy of its bytes.
-     */
-    @Test
-    fun aDocumentTrashedAgainBeforeItsImportClearedTheTrashKeepsItsCopy() {
-        val trashing = BeforeTrashListing()
-        withDocument(files = trashing::over) { id, bytes ->
-            rig.session.work.drainOcr()
-            rig.session.docLifecycle.trashDoc(id)
-            trashing.next = { rig.session.docLifecycle.trashDoc(id) }
-
-            importAgain(bytes).shouldBeInstanceOf<ImportOutcome.Imported>()
-
-            row(id).trashed.shouldBeTrue()
-            rig.fs.trashEntries().map { rig.fs.sha256(it.relPath) } shouldContain id
-            rig.session.docLifecycle.restoreDoc(id)
-            assertLive(id)
-            rig.fs.sha256(row(id).relPath) shouldBe id
-        }
-    }
 
     /**
      * The document is trashed while its import brings it back, between its row turning live and the

@@ -105,9 +105,11 @@ internal class RemovedImportException :
  * in that same step, deleted ones only once this build writes `doc-undelete`; without that record,
  * the next fold would hide the document again. One step,
  * so no trash, rescan or other lifecycle change lands between the row turning live and the journal
- * saying so, and a record that fails takes the import back before the lock is let go. Once a
- * document is back, whatever the trash still holds of it is deleted: the trash keeps an entry for
- * as long as its document is live, so it would be a second copy for good.
+ * saying so, and a record that fails takes the import back before the lock is let go. What the
+ * trash still holds of a document brought back stays, as after a restore in place: the file the
+ * import found back at the document's path may be the copy a sync tool has yet to take away as it
+ * carries another device's trash, whose trash entry is then the library's last. The trash purge
+ * takes such entries once the return is past the retention ([dev.npn.core.app.TrashPurge]).
  */
 internal class ImportService(
     private val fs: LibraryFileSystem,
@@ -116,7 +118,7 @@ internal class ImportService(
     private val clock: EpochClock = SystemEpochClock,
     private val ruleProvider: suspend () -> StoragePathRule? = { null },
     private val serialize: suspend (suspend (LockedJournal) -> Unit) -> Unit,
-    /** Where clearing a returned document's trashed copy, best effort, reports a failure. */
+    /** Where taking back an import, best effort, reports a failure. */
     private val log: NpnLog = NpnLog.None,
     private val ids: IdSource = IdSource.Random,
     /** The keep store, which holds an import taken back for the trash's retention while [keepOn]. */
@@ -126,7 +128,7 @@ internal class ImportService(
     private val documentDao get() = db.documentDao()
     private val trash = TrashOps(fs)
 
-    /** The one way an import's take-back or a returned document's trash copies leave the library. */
+    /** The one way an import's take-back leaves the library. */
     private val gate = DeleteGate(fs)
 
     suspend fun importPdf(
@@ -197,9 +199,7 @@ internal class ImportService(
                 }
                 outcome = recordReturn(place(tmpPath, hash, staged, suggestedName, toDir, journal), journal, tmpPath)
             }
-            val result = checkNotNull(outcome)
-            if (result is ImportResult.Imported && result.broughtBack) discardTrashCopies(result.docId)
-            result
+            checkNotNull(outcome)
         }
     }
 
@@ -237,9 +237,9 @@ internal class ImportService(
      * have moved it (a storage-path rule), and another file can have taken the name it left. Only
      * the document's own bytes are deleted, and a document since trashed or deleted is left alone.
      * So is a document the import brought back ([ImportResult.Imported.broughtBack]): it was the
-     * user's before the import, and with its trashed copy gone its file may be the only one. A
-     * document whose bytes are no longer at its path has no file to delete and gets no tombstone:
-     * its rows go, and a rescan indexes its bytes wherever another process put them.
+     * user's before the import, and its file may be the only one. A document whose bytes are no
+     * longer at its path has no file to delete and gets no tombstone: its rows go, and a rescan
+     * indexes its bytes wherever another process put them.
      */
     suspend fun undoImport(imported: ImportResult.Imported) {
         if (imported.broughtBack) return
@@ -448,28 +448,6 @@ internal class ImportService(
     private suspend fun DocumentEntity.onFreePath(): DocumentEntity {
         val holder = documentDao.getByRelPath(relPath)?.docId
         return if (holder == null || holder == docId) this else copy(relPath = missingSentinel(docId))
-    }
-
-    /**
-     * Delete, best effort, what the trash holds of [docId], now that the document is back. Decided
-     * under the lock, and only while the document is live with its file holding its bytes: a trash
-     * of it since moved that file into the trash, as one more entry with its bytes. The entries are
-     * hashed before the lock; under it, only one that changed since, or appeared, is hashed.
-     */
-    private suspend fun discardTrashCopies(docId: String) {
-        log.runLogged("Removing the trashed copy of $docId") {
-            val hashed = trash.hashCandidates(docId)
-            serialize { _ ->
-                val row = documentDao.getByDocId(docId)
-                if (row == null || !row.isLive || !fs.holdsDocument(row)) return@serialize
-                // The document's own file, proved by the stat its row stored, keeps the bytes.
-                val ownStat =
-                    FileMeta(row.relPath, row.fileName, size = row.size, mtimeMillis = row.mtime, isDirectory = false)
-                val kept = DeleteAuthority.ExtraCopy(row.relPath, ownStat)
-                val proved = hashed.filterValues { it }.keys.associateBy { it.relPath }
-                for (path in trash.copiesOf(docId, hashed)) gate.reap(path, docId, kept, proved[path])
-            }
-        }
     }
 
     /**

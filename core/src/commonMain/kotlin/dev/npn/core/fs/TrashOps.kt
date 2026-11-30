@@ -168,10 +168,11 @@ internal class TrashOps(
     /**
      * Permanently delete the trash entries, of [listing] (from [listTrash]) or else as listed now,
      * left behind by a document [restored] names, now an extra copy of its file: a restore that took
-     * the file where it was leaves them, as it cannot tell a file put back from the copy a sync tool
-     * has yet to take away, whose trash entry is then the library's last. For a caller under the
-     * writer lock that has passed only restores older than the retention, which every active device
-     * has acknowledged past it: by then a deletion of that file the tool was carrying has landed.
+     * the file where it was leaves them, and so does an import that brought the document back, as
+     * neither can tell a file put back from the copy a sync tool has yet to take away, whose trash
+     * entry is then the library's last. For a caller under the writer lock that has passed only
+     * restores older than the retention, which every active device has acknowledged past it: by then
+     * a deletion of that file the tool was carrying has landed.
      *
      * An entry goes only when its name carries an episode no later than the restore (a later one is
      * another trash's, whose event this device may not have yet, its file still at the path for the

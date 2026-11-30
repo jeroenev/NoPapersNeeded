@@ -276,6 +276,39 @@ class TrashPurgeTest {
         }
 
     /**
+     * An import of a trashed document's bytes brings it back and leaves the trash's copy, as a
+     * restore in place does; the purge takes that copy once the return is past the retention.
+     */
+    @Test
+    fun aTrashCopyAnImportsReturnLeftGoesOnceTheReturnIsPastTheRetention() =
+        appSessionTest { rig ->
+            val now = 400 * DAY
+            rig.clock.now = now
+            val bytes = PdfFixtures.embeddedTextPdf("brought back by an import")
+            rig.writePdf("a.pdf", bytes)
+            rig.session.rescan()
+            val id = rig.docId("a.pdf")
+            rig.session.docLifecycle.trashDoc(id)
+            val entry =
+                rig.fs
+                    .trashEntries()
+                    .single()
+                    .relPath
+            rig.clock.now = now + DAY
+            val imported = rig.session.importPdfBytes(bytes, "a.pdf") as ImportOutcome.Imported
+            rig.exists(entry).shouldBeTrue()
+
+            rig.clock.now = now + 30 * DAY
+            rig.session.trashPurge.purge(olderThanDays = 30)
+            rig.exists(entry).shouldBeTrue()
+
+            rig.clock.now = now + 32 * DAY
+            rig.session.trashPurge.purge(olderThanDays = 30)
+            rig.fs.trashEntries().shouldBeEmpty()
+            rig.fs.sha256(imported.relPath) shouldBe id
+        }
+
+    /**
      * A restored document whose file is gone keeps its trash copy, however old the restore: the rescan
      * brings it back.
      */

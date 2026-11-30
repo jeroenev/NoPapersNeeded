@@ -494,7 +494,7 @@ Kept by `ImportService`:
   (`Tombstone`: a delete for good, an import taken back, cloud sync's copy of one), in the trash
   (`Trash`: the purge), or superseded by a relink (`Superseded`: a bake's original); or another
   file, verified, holds the same bytes (`ExtraCopy`: a duplicate's removal, the trash copies a
-  restore in place left, once the purge's retention has passed). The facts come from `LockedJournal` under the writer lock, or a fold the caller
+  restore in place or an import's return left, once the purge's retention has passed). The facts come from `LockedJournal` under the writer lock, or a fold the caller
   holds (`FoldedState.facts`). A sync tool carries a delete to every device, so a delete a device
   inferred from its own view alone is how a library loses its last copy; the simulation fails any
   delete of a folder's last copy of a document that its journal gives no fact for. Temporary files
@@ -555,7 +555,9 @@ Kept by `DocLifecycleImpl` (its plans in `LifecyclePlan`), `TrashOps`, `JournalC
   than the retention, acknowledged as below, while the file still holds the bytes at its path by its
   row's stat (`TrashOps.purgeRestored`, `DeleteAuthority.ExtraCopy`): only an entry whose episode is
   no later than the restore, as a later one is a trash whose event has not arrived; an entry with
-  no episode stays.
+  no episode stays. An import of a trashed document's bytes brings it back the same way
+  (`ImportService`): it finds the file at its path, or places its own, and leaves the trash's copies
+  to the purge.
 - A restore on a device that had another device's trash event but not yet its file move finds no
   copy in the trash and keeps the file still at the document's path; the move then lands, taking
   that file away and leaving the bytes in the trash. So does an Undo, or an import of the same bytes.

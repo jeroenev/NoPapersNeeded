@@ -24,9 +24,9 @@ import dev.npn.core.util.warn
  * trashed or deleted one on a device whose index was just built (their PDFs keep an old mtime too),
  * and a row can show a document the journal hides, its file found back in place by a rescan.
  *
- * A document restored with its file taken where it was leaves its entries behind
- * ([TrashOps.purgeRestored]): they go by the same retention, counted from the restore, once its file
- * is still there.
+ * A document restored with its file taken where it was, or brought back by an import of its bytes,
+ * leaves its entries behind ([TrashOps.purgeRestored]): they go by the same retention, counted from
+ * the restore (an import records its return as one), once its file is still there.
  *
  * The trash is listed before the writer lock; its entries are checked against the rows and the
  * journal and deleted under it. An entry's name carries the trash episode it belongs to
