@@ -137,6 +137,7 @@ class QueueViewModelTest : MainDispatcherTest() {
             session.mail.state.value =
                 MailState(
                     account = MailAccount(host = "mail.example.com", username = "someone"),
+                    enabledHere = true,
                     lastCheckedAtMillis = 5L,
                     lastReport = MailCheckReport(imported = 3),
                 )
@@ -192,6 +193,12 @@ class QueueViewModelTest : MainDispatcherTest() {
             val account = MailAccount(host = "mail.example.com", username = "someone")
 
             session.mail.state.value = MailState(account = account, enabledHere = false)
+            advanceUntilIdle()
+            vm.mail.value shouldBe null
+
+            // A device that checked once and was then switched off keeps the time of its last check,
+            // which is no reason to show the row.
+            session.mail.state.value = MailState(account = account, enabledHere = false, lastCheckedAtMillis = 1)
             advanceUntilIdle()
             vm.mail.value shouldBe null
 

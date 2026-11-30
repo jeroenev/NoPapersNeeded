@@ -124,8 +124,9 @@ class QueueViewModel(
         mailImport.state
             .map { state ->
                 // A device that leaves email to another one shows nothing, not "never checked" or a
-                // missing password it was never meant to have.
-                val involved = state.enabledHere || state.lastCheckedAtMillis != null || state.checking
+                // missing password it was never meant to have. The time of its last check stays in
+                // device.db once checking is switched off here, so it is no sign of taking part.
+                val involved = state.enabledHere || state.checking
                 if (state.transportAvailable && state.account.isConfigured && involved) {
                     ActivityMail(
                         checking = state.checking,

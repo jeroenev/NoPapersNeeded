@@ -101,6 +101,7 @@ class QueueScreenTest : EnglishLocaleTest() {
                 withMail(
                     MailState(
                         account = configured,
+                        enabledHere = true,
                         lastCheckedAtMillis = 1L,
                         lastError = MailFailureReason.NO_PASSWORD,
                     ),
@@ -146,6 +147,7 @@ class QueueScreenTest : EnglishLocaleTest() {
                 withMail(
                     MailState(
                         account = configured,
+                        enabledHere = true,
                         lastCheckedAtMillis = 1L,
                         lastReport = MailCheckReport(imported = 2),
                         passedOver = 2,
