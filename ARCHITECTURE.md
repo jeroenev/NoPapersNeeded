@@ -604,8 +604,10 @@ Kept by `DocLifecycleImpl` (its plans in `LifecyclePlan`), `TrashOps`, `JournalC
   - a trash publishes its event first, with the stat of the file it proved the document's, and only
     then copies that file into the store and deletes it (`LifecycleChange.afterPublish`). Cut short
     in between, the file stays at its path with the recorded stat: in the trash, its file back;
-  - a restore with no trash entry here copies the document back out of the store once its events
-    stand; a rescan brings back a restored document whose file is gone (`StrandedTrashCopies`, its
+  - a restore with no trash entry here copies the document out of the store, verified, and moves
+    that copy into place before its events stand, as it would a trash entry: another device's purge
+    that has not seen the restore may take the store's copy, and a sync tool carry that delete here
+    the moment the events are out; a rescan brings back a restored document whose file is gone (`StrandedTrashCopies`, its
     first source), as the journal shows it and the store holds it; never one not restored, so a
     file the user deleted outside the app stays deleted;
   - a delete for good takes the store's copy with the rest; a bake's original and an import taken
