@@ -159,6 +159,12 @@ expect suspend fun copyToClipboard(text: String)
 expect fun appLockRecoveryFile(): String?
 
 /**
+ * How the user starts this install's command line (`flatpak run …`, the AppImage's path, the
+ * launcher), or null where the platform has no command line to offer (Android).
+ */
+expect fun commandLineInvocation(): String?
+
+/**
  * Whether text is typed on an on-screen keyboard (a phone) rather than a physical one (desktop).
  * The app lock's secret field takes focus on entry only without one (on a phone the device prompt
  * comes first, and a focused field would raise the keyboard behind it), and only with one does the

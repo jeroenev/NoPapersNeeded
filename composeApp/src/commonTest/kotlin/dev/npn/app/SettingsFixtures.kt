@@ -25,6 +25,7 @@ import dev.npn.core.security.AppLock
 import dev.npn.core.security.LockCredential
 import dev.npn.core.security.LockCrypto
 import dev.npn.core.security.LockTimeout
+import dev.npn.core.settings.CliAccess
 import dev.npn.core.settings.SettingsSnapshot
 import dev.npn.core.sync.RcloneProvider
 import dev.npn.core.util.MonotonicClock
@@ -93,6 +94,8 @@ internal open class NoSettingsPaneActions : SettingsPaneActions {
     override fun confirmAppLockChangeWithDevice() = Unit
 
     override fun lockAppNow() = Unit
+
+    override fun setCliAccess(access: CliAccess) = Unit
 
     override fun setStoragePathTemplate(template: String) = Unit
 

@@ -41,6 +41,7 @@ import dev.npn.core.security.LockCredential
 import dev.npn.core.security.LockCrypto
 import dev.npn.core.security.LockTimeout
 import dev.npn.core.security.UnlockResult
+import dev.npn.core.settings.CliAccess
 import dev.npn.core.settings.SettingsRepository
 import dev.npn.core.settings.SettingsSnapshot
 import dev.npn.core.settings.toAiConfig
@@ -682,6 +683,17 @@ class SettingsViewModel(
 
     override fun lockAppNow() = lock.lockNow()
 
+    override fun setCliAccess(access: CliAccess) {
+        if (access.ordinal > settings.settings.value.cliAccess.ordinal) {
+            requestLockChange(LockChange.CommandLine(access))
+        } else {
+            saveCliAccess(access)
+        }
+    }
+
+    private fun saveCliAccess(access: CliAccess) =
+        launchReporting(Res.string.common_save_setting_failed) { settings.edit { it.copy(cliAccess = access) } }
+
     /** Ask for the current secret before [change]; a lock that is off has none to ask for. */
     private fun requestLockChange(change: LockChange) {
         if (settings.settings.value.appLock.enabled) {
@@ -710,6 +722,11 @@ class SettingsViewModel(
                 launchReporting(Res.string.common_save_setting_failed) {
                     settings.edit { it.copy(appLock = it.appLock.copy(timeout = change.timeout)) }
                 }
+            }
+
+            is LockChange.CommandLine -> {
+                openSecurityDialog(null)
+                saveCliAccess(change.access)
             }
         }
     }

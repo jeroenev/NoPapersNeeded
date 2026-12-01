@@ -16,6 +16,7 @@ import dev.npn.core.mail.MailAccount
 import dev.npn.core.mail.MailDeviceChoices
 import dev.npn.core.model.FieldDef
 import dev.npn.core.security.LockTimeout
+import dev.npn.core.settings.CliAccess
 import dev.npn.core.settings.SettingsSnapshot
 import dev.npn.core.settings.toAiConfig
 import dev.npn.core.sync.CloudSyncConfig
@@ -179,6 +180,12 @@ interface SettingsActions : ProblemReportActions {
 
     /** Lock the app now; it asks for the PIN to come back. */
     fun lockAppNow()
+
+    /**
+     * What the command line may do on this device. More access than now asks for the current PIN
+     * first while the app lock is on, as changing the lock does; less never asks.
+     */
+    fun setCliAccess(access: CliAccess)
 
     /**
      * Edit the library's storage-path template. Each saved value is a journal event every replica

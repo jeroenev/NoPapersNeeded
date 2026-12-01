@@ -20,6 +20,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import dev.npn.app.platform.LocalAppLockAuthenticator
 import dev.npn.app.platform.appLockRecoveryFile
+import dev.npn.app.platform.commandLineInvocation
 import dev.npn.app.platform.usesOnScreenKeyboard
 import dev.npn.app.ui.common.ConfirmDialog
 import dev.npn.app.ui.common.Dropdown
@@ -31,12 +32,22 @@ import dev.npn.app.ui.lock.ErrorText
 import dev.npn.app.ui.lock.secretKeyboard
 import dev.npn.core.security.LockTimeout
 import dev.npn.core.security.UnlockResult
+import dev.npn.core.settings.CliAccess
 import no_papers_needed.composeapp.generated.resources.Res
 import no_papers_needed.composeapp.generated.resources.common_confirm
 import no_papers_needed.composeapp.generated.resources.common_save
 import no_papers_needed.composeapp.generated.resources.security_app_lock
 import no_papers_needed.composeapp.generated.resources.security_app_lock_help
 import no_papers_needed.composeapp.generated.resources.security_change_pin
+import no_papers_needed.composeapp.generated.resources.security_cli_access
+import no_papers_needed.composeapp.generated.resources.security_cli_access_help
+import no_papers_needed.composeapp.generated.resources.security_cli_confirm_help
+import no_papers_needed.composeapp.generated.resources.security_cli_lock_note
+import no_papers_needed.composeapp.generated.resources.security_cli_title
+import no_papers_needed.composeapp.generated.resources.security_cli_write
+import no_papers_needed.composeapp.generated.resources.security_cli_write_confirm
+import no_papers_needed.composeapp.generated.resources.security_cli_write_confirm_title
+import no_papers_needed.composeapp.generated.resources.security_cli_write_help
 import no_papers_needed.composeapp.generated.resources.security_confirm_current_help
 import no_papers_needed.composeapp.generated.resources.security_confirm_current_title
 import no_papers_needed.composeapp.generated.resources.security_confirm_device
@@ -117,6 +128,14 @@ internal fun SecuritySettingsPane(
         HelpText(stringResource(Res.string.security_not_encrypted))
     }
 
+    commandLineInvocation()?.let { invocation ->
+        CommandLineSection(
+            access = state.settings.snapshot.cliAccess,
+            invocation = invocation,
+            onAccess = actions::setCliAccess,
+        )
+    }
+
     SettingsSection(title = stringResource(Res.string.security_recovery_title)) {
         HelpText(
             if (recoveryFile != null) {
@@ -132,6 +151,14 @@ internal fun SecuritySettingsPane(
 
         is SecurityDialog.ConfirmCurrent -> {
             CurrentSecretDialog(
+                help =
+                    stringResource(
+                        if (dialog.change is LockChange.CommandLine) {
+                            Res.string.security_cli_confirm_help
+                        } else {
+                            Res.string.security_confirm_current_help
+                        },
+                    ),
                 numeric = lock.numeric,
                 check = state.securityCheck,
                 deviceAuthAvailable = deviceAuthAvailable,
@@ -161,6 +188,7 @@ internal fun SecuritySettingsPane(
  */
 @Composable
 internal fun CurrentSecretDialog(
+    help: String,
     numeric: Boolean,
     check: SecurityCheck,
     deviceAuthAvailable: Boolean,
@@ -200,7 +228,7 @@ internal fun CurrentSecretDialog(
         confirmEnabled = secret.isNotEmpty() && !check.checking,
     ) {
         Column {
-            HelpText(stringResource(Res.string.security_confirm_current_help))
+            HelpText(help)
             OutlinedTextField(
                 value = secret,
                 onValueChange = { secret = it },
@@ -221,6 +249,48 @@ internal fun CurrentSecretDialog(
                 }
             }
         }
+    }
+}
+
+/**
+ * What the command line may do here: read, and on a second, confirmed switch, change. Only a desktop
+ * has one; the line it is started with is this install's own.
+ */
+@Composable
+private fun CommandLineSection(
+    access: CliAccess,
+    invocation: String,
+    onAccess: (CliAccess) -> Unit,
+) {
+    var confirmWrite by remember { mutableStateOf(false) }
+    SettingsSection(title = stringResource(Res.string.security_cli_title)) {
+        SwitchRow(
+            label = stringResource(Res.string.security_cli_access),
+            help = stringResource(Res.string.security_cli_access_help, invocation),
+            checked = access.enabled,
+            onCheckedChange = { on -> onAccess(if (on) CliAccess.READ_ONLY else CliAccess.OFF) },
+        )
+        if (access.enabled) {
+            SwitchRow(
+                label = stringResource(Res.string.security_cli_write),
+                help = stringResource(Res.string.security_cli_write_help),
+                checked = access.writes,
+                onCheckedChange = { on -> if (on) confirmWrite = true else onAccess(CliAccess.READ_ONLY) },
+            )
+            HelpText(stringResource(Res.string.security_cli_lock_note))
+        }
+    }
+    if (confirmWrite) {
+        ConfirmDialog(
+            title = stringResource(Res.string.security_cli_write_confirm_title),
+            message = stringResource(Res.string.security_cli_write_confirm),
+            onConfirm = {
+                confirmWrite = false
+                onAccess(CliAccess.READ_WRITE)
+            },
+            onDismiss = { confirmWrite = false },
+            confirmLabel = stringResource(Res.string.common_confirm),
+        )
     }
 }
 

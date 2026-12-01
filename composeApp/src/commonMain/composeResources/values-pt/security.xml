@@ -32,4 +32,13 @@
     <string name="security_lock_now">Bloquear agora</string>
     <string name="security_pin_use_letters">Usar também letras</string>
     <string name="security_pin_use_number_pad">Usar o teclado numérico</string>
+    <string name="security_cli_title">Linha de comandos</string>
+    <string name="security_cli_access">Permitir o acesso pela linha de comandos</string>
+    <string name="security_cli_access_help">Os scripts e agentes de IA neste computador poderão então pesquisar e ler os teus documentos com %1$s. «%1$s skill» mostra um guia escrito para um agente de IA.</string>
+    <string name="security_cli_write">Permitir alterações pela linha de comandos</string>
+    <string name="security_cli_write_help">Permite-lhe importar, etiquetar, preencher, mudar o nome, mover e pôr no lixo documentos. Nada do que faz apaga um documento para sempre.</string>
+    <string name="security_cli_write_confirm_title">Permitir alterações pela linha de comandos?</string>
+    <string name="security_cli_write_confirm">Qualquer programa que executes neste computador poderá então alterar a tua biblioteca sem abrir a aplicação, e as alterações sincronizam-se com os teus outros dispositivos como se fossem tuas. Ativa isto apenas para scripts e agentes em que confias.</string>
+    <string name="security_cli_lock_note">O bloqueio da aplicação não cobre a linha de comandos: enquanto o acesso estiver ativado, um programa que executes pode ler a biblioteca mesmo com a aplicação bloqueada.</string>
+    <string name="security_cli_confirm_help">Para dar mais acesso à linha de comandos, é preciso primeiro o PIN atual.</string>
 </resources>

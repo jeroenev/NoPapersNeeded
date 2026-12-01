@@ -2,6 +2,7 @@ package dev.npn.app.ui.settings
 
 import dev.npn.core.security.LockTimeout
 import dev.npn.core.security.UnlockResult
+import dev.npn.core.settings.CliAccess
 import kotlinx.serialization.Serializable
 
 /**
@@ -40,6 +41,12 @@ internal sealed interface LockChange {
     @Serializable
     data class Timeout(
         val timeout: LockTimeout,
+    ) : LockChange
+
+    /** More access for the command line, which reads the library whether or not the app is locked. */
+    @Serializable
+    data class CommandLine(
+        val access: CliAccess,
     ) : LockChange
 }
 

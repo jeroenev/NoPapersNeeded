@@ -88,6 +88,7 @@ class SecurityDialogTest : EnglishLocaleTest() {
             val tried = mutableListOf<String>()
             themedScene(800, 600) {
                 CurrentSecretDialog(
+                    help = "Enter the PIN",
                     numeric = true,
                     check = SecurityCheck(outcome = UnlockResult.WrongSecret),
                     deviceAuthAvailable = false,

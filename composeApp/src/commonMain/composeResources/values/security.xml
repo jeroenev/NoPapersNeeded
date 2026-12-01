@@ -32,4 +32,13 @@
     <string name="security_lock_now">Lock now</string>
     <string name="security_pin_use_letters">Use letters as well</string>
     <string name="security_pin_use_number_pad">Use the number pad</string>
+    <string name="security_cli_title">Command line</string>
+    <string name="security_cli_access">Allow command-line access</string>
+    <string name="security_cli_access_help">Scripts and AI agents on this computer can then search and read your documents with %1$s. “%1$s skill” prints a guide written for an AI agent.</string>
+    <string name="security_cli_write">Allow changes from the command line</string>
+    <string name="security_cli_write_help">Lets it import, tag, fill in, rename, move and trash documents. Nothing it does deletes a document for good.</string>
+    <string name="security_cli_write_confirm_title">Allow changes from the command line?</string>
+    <string name="security_cli_write_confirm">Any program you run on this computer can then change your library without opening the app, and the changes sync to your other devices as your own. Turn this on only for scripts and agents you trust.</string>
+    <string name="security_cli_lock_note">The app lock does not cover the command line: while access is on, a program you run can read the library even while the app is locked.</string>
+    <string name="security_cli_confirm_help">Giving the command line more access needs the current PIN first.</string>
 </resources>

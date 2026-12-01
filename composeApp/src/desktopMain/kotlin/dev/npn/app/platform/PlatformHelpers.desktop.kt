@@ -2,6 +2,8 @@ package dev.npn.app.platform
 
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toComposeImageBitmap
+import dev.npn.app.BuildInfo
+import dev.npn.cli.CliInstall
 import dev.npn.core.fs.ExternalSource
 import dev.npn.core.fs.LocalLibraryFolders
 import dev.npn.core.settings.PlatformDirs
@@ -130,5 +132,7 @@ actual suspend fun copyToClipboard(text: String) {
 
 /** The settings file a forgotten PIN is reset from, while the app is closed. */
 actual fun appLockRecoveryFile(): String? = SettingsRepositoryImpl.defaultFile().path
+
+actual fun commandLineInvocation(): String? = CliInstall.detect(BuildInfo.VERSION).invocation
 
 actual fun usesOnScreenKeyboard(): Boolean = false

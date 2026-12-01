@@ -32,4 +32,13 @@
     <string name="security_lock_now">Jetzt sperren</string>
     <string name="security_pin_use_letters">Auch Buchstaben verwenden</string>
     <string name="security_pin_use_number_pad">Ziffernblock verwenden</string>
+    <string name="security_cli_title">Kommandozeile</string>
+    <string name="security_cli_access">Zugriff über die Kommandozeile erlauben</string>
+    <string name="security_cli_access_help">Skripte und KI-Agenten auf diesem Computer können dann deine Dokumente mit %1$s durchsuchen und lesen. „%1$s skill“ gibt eine Anleitung für einen KI-Agenten aus.</string>
+    <string name="security_cli_write">Änderungen über die Kommandozeile erlauben</string>
+    <string name="security_cli_write_help">Damit kann sie Dokumente importieren, verschlagworten, ausfüllen, umbenennen, verschieben und in den Papierkorb legen. Nichts davon löscht ein Dokument endgültig.</string>
+    <string name="security_cli_write_confirm_title">Änderungen über die Kommandozeile erlauben?</string>
+    <string name="security_cli_write_confirm">Jedes Programm, das du auf diesem Computer ausführst, kann dann deine Bibliothek ändern, ohne die App zu öffnen, und die Änderungen werden wie deine eigenen mit deinen anderen Geräten synchronisiert. Schalte das nur für Skripte und Agenten ein, denen du vertraust.</string>
+    <string name="security_cli_lock_note">Die App-Sperre gilt nicht für die Kommandozeile: Solange der Zugriff an ist, kann ein Programm, das du ausführst, die Bibliothek lesen, auch wenn die App gesperrt ist.</string>
+    <string name="security_cli_confirm_help">Um der Kommandozeile mehr Zugriff zu geben, wird zuerst die aktuelle PIN benötigt.</string>
 </resources>

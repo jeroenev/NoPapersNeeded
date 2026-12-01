@@ -7,6 +7,7 @@ import dev.npn.core.security.AppLockSettings
 import dev.npn.core.security.LockCrypto
 import dev.npn.core.security.LockTimeout
 import dev.npn.core.security.UnlockResult
+import dev.npn.core.settings.CliAccess
 import dev.npn.core.util.MonotonicClock
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
@@ -119,6 +120,42 @@ class SettingsAppLockTest : MainDispatcherTest() {
                 .shouldBeInstanceOf<UnlockResult.TooManyAttempts>()
             settings.settings.value.appLock.enabled shouldBe true
             lock.state.value.failedAttempts shouldBe 4
+        }
+
+    @Test
+    fun moreCommandLineAccessWaitsForTheCurrentPinAndLessDoesNot() =
+        runTest(dispatcher) {
+            val model = vm()
+
+            model.setCliAccess(CliAccess.READ_WRITE)
+            advanceUntilIdle()
+            settings.settings.value.cliAccess shouldBe CliAccess.OFF
+            model.paneState.value.securityDialog shouldBe
+                SecurityDialog.ConfirmCurrent(LockChange.CommandLine(CliAccess.READ_WRITE))
+
+            model.confirmAppLockChange(pin)
+            advanceUntilIdle()
+            settings.settings.value.cliAccess shouldBe CliAccess.READ_WRITE
+            model.paneState.value.securityDialog shouldBe null
+
+            // Taking access away asks for nothing.
+            model.setCliAccess(CliAccess.READ_ONLY)
+            advanceUntilIdle()
+            settings.settings.value.cliAccess shouldBe CliAccess.READ_ONLY
+            model.paneState.value.securityDialog shouldBe null
+        }
+
+    @Test
+    fun withoutALockCommandLineAccessIsSetAtOnce() =
+        runTest(dispatcher) {
+            val off = FakeSettingsRepository()
+            val model = settingsVm(off, lockDispatcher = dispatcher).also { collecting(it.paneState) }
+
+            model.setCliAccess(CliAccess.READ_ONLY)
+            advanceUntilIdle()
+
+            off.settings.value.cliAccess shouldBe CliAccess.READ_ONLY
+            model.paneState.value.securityDialog shouldBe null
         }
 
     @Test

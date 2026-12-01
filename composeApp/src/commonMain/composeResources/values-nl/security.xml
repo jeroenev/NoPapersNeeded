@@ -32,4 +32,13 @@
     <string name="security_lock_now">Nu vergrendelen</string>
     <string name="security_pin_use_letters">Ook letters gebruiken</string>
     <string name="security_pin_use_number_pad">Het cijferblok gebruiken</string>
+    <string name="security_cli_title">Opdrachtregel</string>
+    <string name="security_cli_access">Toegang via de opdrachtregel toestaan</string>
+    <string name="security_cli_access_help">Scripts en AI-agents op deze computer kunnen je documenten dan doorzoeken en lezen met %1$s. ‘%1$s skill’ toont een handleiding voor een AI-agent.</string>
+    <string name="security_cli_write">Wijzigingen via de opdrachtregel toestaan</string>
+    <string name="security_cli_write_help">Daarmee kan de opdrachtregel documenten importeren, taggen, invullen, hernoemen, verplaatsen en in de prullenbak zetten. Niets daarvan verwijdert een document definitief.</string>
+    <string name="security_cli_write_confirm_title">Wijzigingen via de opdrachtregel toestaan?</string>
+    <string name="security_cli_write_confirm">Elk programma dat je op deze computer uitvoert, kan dan je bibliotheek wijzigen zonder de app te openen, en de wijzigingen synchroniseren naar je andere apparaten als die van jou. Zet dit alleen aan voor scripts en agents die je vertrouwt.</string>
+    <string name="security_cli_lock_note">De app-vergrendeling geldt niet voor de opdrachtregel: zolang de toegang aan staat, kan een programma dat je uitvoert de bibliotheek lezen, ook als de app vergrendeld is.</string>
+    <string name="security_cli_confirm_help">Om de opdrachtregel meer toegang te geven is eerst de huidige pincode nodig.</string>
 </resources>

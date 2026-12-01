@@ -15,6 +15,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.vector.ImageVector
 import dev.npn.app.platform.appLockRecoveryFile
+import dev.npn.app.platform.commandLineInvocation
 import dev.npn.app.platform.ocrHasLanguageSetting
 import dev.npn.app.platform.supportsEmailImport
 import dev.npn.app.ui.automation.AutomationSettingsPane
@@ -157,6 +158,12 @@ import no_papers_needed.composeapp.generated.resources.onboarding_add_device
 import no_papers_needed.composeapp.generated.resources.security_app_lock
 import no_papers_needed.composeapp.generated.resources.security_app_lock_help
 import no_papers_needed.composeapp.generated.resources.security_change_pin
+import no_papers_needed.composeapp.generated.resources.security_cli_access
+import no_papers_needed.composeapp.generated.resources.security_cli_access_help
+import no_papers_needed.composeapp.generated.resources.security_cli_lock_note
+import no_papers_needed.composeapp.generated.resources.security_cli_title
+import no_papers_needed.composeapp.generated.resources.security_cli_write
+import no_papers_needed.composeapp.generated.resources.security_cli_write_help
 import no_papers_needed.composeapp.generated.resources.security_lock_after
 import no_papers_needed.composeapp.generated.resources.security_lock_fifteen_minutes
 import no_papers_needed.composeapp.generated.resources.security_lock_five_minutes
@@ -517,7 +524,19 @@ internal val SettingsCategories: List<SettingsCategory> =
                     } else {
                         Res.string.security_recovery_android
                     },
-                ),
+                ) +
+                    if (commandLineInvocation() != null) {
+                        listOf(
+                            Res.string.security_cli_title,
+                            Res.string.security_cli_access,
+                            Res.string.security_cli_access_help,
+                            Res.string.security_cli_write,
+                            Res.string.security_cli_write_help,
+                            Res.string.security_cli_lock_note,
+                        )
+                    } else {
+                        emptyList()
+                    },
             content = { state, actions -> SecuritySettingsPane(state, actions) },
         ),
         SettingsCategory(
