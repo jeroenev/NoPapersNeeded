@@ -114,6 +114,50 @@ internal class SyncEngineGuardTest : SyncEngineTestBase() {
             pair.remote.paths().filter { it.endsWith(".pdf") } shouldContainExactly listOf("inbox/x.pdf")
         }
 
+    /**
+     * Another device's upload lands on the name between this pass's upload and its check of what
+     * arrived (rclone's copy replaces). A file larger than the copy cannot be the copy cut short: it
+     * stays, and nothing records it as the document (issue #112).
+     */
+    @Test
+    fun aLargerFileThatLandsOnAnUploadIsNeitherDeletedNorRecorded() =
+        withPair { pair ->
+            pair.importOnA("x.pdf", "landed-on")
+            val foreign = pdf("another device's upload, landed on the same name a moment later")
+            pair.remote.putAfterTheUpload("inbox/x.pdf", foreign)
+
+            val report = pair.a.session.syncCompleted()
+            report.uploadedDocuments shouldBe 0
+            report.errors.shouldBeEmpty()
+            report.conflicts.map { it.kind } shouldContain ConflictKind.REMOTE_CHANGED
+            pair.remote.bytes("inbox/x.pdf") shouldBe foreign
+            pair.a.deviceDb
+                .syncRemoteDao()
+                .all()
+                .none { it.remotePath == "inbox/x.pdf" }
+                .shouldBeTrue()
+        }
+
+    /** An upload that returns but left fewer bytes than the copy (a backend writing in place) is removed. */
+    @Test
+    fun anUploadCutShortIsRemovedAndRetried() =
+        withPair { pair ->
+            val bytes = pdf("cut short on a backend that writes in place")
+            val docId = pair.importOnA("x.pdf", "cut short on a backend that writes in place")
+            pair.remote.putAfterTheUpload("inbox/x.pdf", bytes.copyOf(bytes.size / 2))
+
+            val report = pair.a.session.syncCompleted()
+            report.uploadedDocuments shouldBe 0
+            report.errors.map { it.path } shouldContain "inbox/x.pdf"
+            pair.remote.exists("inbox/x.pdf").shouldBeFalse()
+
+            pair.a.session
+                .syncCompleted()
+                .uploadedDocuments shouldBe 1
+            pair.remote.fileBytesEqual("inbox/x.pdf", bytes).shouldBeTrue()
+            pair.a.fs.sha256("inbox/x.pdf") shouldBe docId
+        }
+
     @Test
     fun aLocalFileThatNoLongerHoldsTheDocumentIsNeverTrashedOrDeleted() =
         withPair { pair ->
