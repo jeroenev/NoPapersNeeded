@@ -65,6 +65,43 @@ internal class SyncEngineGuardTest : SyncEngineTestBase() {
             pair.remote.fileBytesEqual("inbox/draft.pdf", pdf("guard-dest")).shouldBeTrue()
         }
 
+    /**
+     * Another device's upload lands on the destination between the move and the stat that records
+     * it: the file there is not the document, and recorded as it, B would take the document for one
+     * the remote holds for as long as that file kept its size and mtime, and delete every other copy
+     * there as an extra (issue #98).
+     */
+    @Test
+    fun aFileThatLandsOnAMovedDocumentIsNotRecordedAsIt() =
+        withPair { pair ->
+            val docId = pair.importOnA("draft.pdf", "guard-landed")
+            pair.a.session.syncCompleted()
+            pair.b.session.syncCompleted()
+            pair.b.session.docLifecycle
+                .renameFile(docId, "final.pdf")
+
+            val foreign = pdf("uploaded by another device right after the move")
+            // The first stat of the destination is the check that it is free; the next, after the move.
+            pair.remote.onceBeforeStat("inbox/final.pdf") {
+                pair.remote.onceBeforeStat("inbox/final.pdf") { pair.remote.put("inbox/final.pdf", foreign) }
+            }
+            val report = pair.b.session.syncCompleted()
+            report.conflicts.map { it.kind } shouldContain ConflictKind.REMOTE_CHANGED
+            pair.b.deviceDb
+                .syncRemoteDao()
+                .all()
+                .none { it.docId == docId }
+                .shouldBeTrue()
+
+            // The next pass identifies the file there and puts the document up beside it.
+            pair.b.session.syncCompleted()
+            pair.remote.bytes("inbox/final.pdf") shouldBe foreign
+            pair.remote
+                .paths()
+                .any { pair.remote.fileBytesEqual(it, pdf("guard-landed")) }
+                .shouldBeTrue()
+        }
+
     @Test
     fun aRemoteFileChangedSinceListingIsNotDeleted() =
         withPair { pair ->

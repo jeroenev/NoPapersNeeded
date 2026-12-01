@@ -112,12 +112,15 @@ class RemotePusher(
                 ?.takeIf { !fs.holds(action.relPath, action.docId) && fs.holds(it, action.docId) }
                 ?: action.relPath
         val entry = uploadVerified(source, action.remotePath, action.docId) ?: return Uploaded.LocalChanged
+        // Another device's upload or move landed on the name between this upload and its stat.
+        if (!entry.mayHold(action.docId)) return Uploaded.Occupied
         return Uploaded.Done(entry, source)
     }
 
     private suspend fun uploadTrash(action: SyncAction.UploadTrash): Uploaded {
         if (store.stat(action.relPath) != null) return Uploaded.Occupied
         val entry = uploadVerified(action.relPath, action.relPath, action.docId) ?: return Uploaded.LocalChanged
+        if (!entry.mayHold(action.docId)) return Uploaded.Occupied
         return Uploaded.Done(entry, action.relPath)
     }
 
@@ -238,6 +241,15 @@ class RemotePusher(
         }
         store.move(action.from, action.to)
         val moved = store.stat(action.to) ?: throw RemoteRaceException("Moved file not found on remote: ${action.to}")
+        report.movedRemote++
+        manifest.remove(action.from)
+        if (!moved.mayBe(action.expected, action.docId)) {
+            // Another device's upload or move landed on the destination since the check that it was
+            // free: the file there now is not the one moved, and recorded as it, every later pass
+            // would trust the name for as long as that file keeps its size and mtime.
+            report.conflicts += SyncConflict(action.docId, action.to, ConflictKind.REMOTE_CHANGED)
+            return
+        }
         val kind =
             if (SyncPaths.classify(action.to) ==
                 SyncPathClass.Trash
@@ -246,12 +258,10 @@ class RemotePusher(
             } else {
                 ManifestKind.DOCUMENT
             }
-        manifest.remove(action.from)
         manifest.record(
             ManifestEntry(action.to, kind, moved.size, moved.mtimeMillis, action.docId, action.localPath),
             nowMillis,
         )
-        report.movedRemote++
     }
 
     private suspend fun delete(
@@ -266,6 +276,22 @@ class RemotePusher(
         manifest.remove(action.path)
         report.deletedRemote++
     }
+
+    /**
+     * Whether this, the remote's view of a file a move just put in place, may still be the file the
+     * move took ([expected], the document [docId]): of its size, and of its content hashes where the
+     * remote reports them. Without a hash, a file of the same size is taken for it.
+     */
+    private fun RemoteEntry.mayBe(
+        expected: RemoteEntry,
+        docId: String?,
+    ): Boolean =
+        size == expected.size &&
+            mayHold(expected.sha256 ?: docId) &&
+            (dropboxHash == null || expected.dropboxHash == null || dropboxHash == expected.dropboxHash)
+
+    /** Whether this remote file may hold the document [docId]: the remote reports no SHA-256, or [docId]'s. */
+    private fun RemoteEntry.mayHold(docId: String?): Boolean = sha256 == null || docId == null || sha256 == docId
 
     private suspend fun stillExpected(
         path: String,
