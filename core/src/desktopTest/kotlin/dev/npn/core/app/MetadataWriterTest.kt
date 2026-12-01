@@ -11,6 +11,7 @@ import dev.npn.core.ocr.OcrEngineId
 import dev.npn.core.ocr.OcrEngineRef
 import dev.npn.core.pathrules.StoragePathRule
 import dev.npn.core.pdf.PdfFixtures
+import dev.npn.core.sim.fold
 import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.collections.shouldNotContain
@@ -273,8 +274,8 @@ class MetadataWriterTest {
         session.coordinator.commitAndApply(listOf(PendingOp.docTrash(id, "a.pdf")))
         session.coordinator.commitAndApply(listOf(PendingOp.docDelete(id)))
         session.rescan()
-        val row = db.documentDao().requireByDocId(id)
-        row.deleted shouldBe false
+        db.fold().isDeleted(id) shouldBe true
+        db.documentDao().requireByDocId(id).deleted shouldBe false
         session.tags
             .observeTags()
             .first()

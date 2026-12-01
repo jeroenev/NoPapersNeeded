@@ -40,11 +40,7 @@ interface TagDao {
     suspend fun allWithLiveCounts(): List<TagWithCount>
 
     /** Prune names without a document or an explicit creation marker. */
-    @Query(
-        "SELECT name FROM tags WHERE name NOT IN (" +
-            "SELECT dt.tag FROM document_tags dt " +
-            "JOIN documents d ON d.docId = dt.docId WHERE d.deleted = 0)",
-    )
+    @Query("SELECT name FROM tags WHERE name NOT IN (SELECT dt.tag $CARRIED)")
     suspend fun unreferencedNames(): List<String>
 
     @Query("DELETE FROM tags WHERE name IN (:names)")
@@ -59,10 +55,7 @@ interface TagDao {
      * ([unreferencedNames]): one the journal deletes is among them while a rescan shows its file
      * back and before its return is recorded.
      */
-    @Query(
-        "SELECT EXISTS(SELECT 1 FROM document_tags dt JOIN documents d ON d.docId = dt.docId " +
-            "WHERE dt.tag = :tag AND d.deleted = 0)",
-    )
+    @Query("SELECT EXISTS(SELECT 1 $CARRIED AND dt.tag = :tag)")
     suspend fun isCarried(tag: String): Boolean
 
     /** Doc ids currently tagged with [tag]. */
@@ -108,5 +101,8 @@ private const val TAGS_WITH_LIVE_COUNTS =
         "LEFT JOIN documents d ON d.docId = dt.docId " +
         "AND $LIVE_DOCUMENT " +
         "GROUP BY t.name, t.color, t.icon ORDER BY t.name"
+
+/** The tags of every document not deleted (`dt`): what keeps a name listed. */
+private const val CARRIED = "FROM document_tags dt JOIN documents d ON d.docId = dt.docId WHERE d.deleted = 0"
 
 private const val TAGS_FOR_DOCUMENT = "SELECT tag FROM document_tags WHERE docId = :docId ORDER BY tag"
