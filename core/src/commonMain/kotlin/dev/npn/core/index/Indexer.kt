@@ -311,7 +311,9 @@ internal class Indexer(
      * duplicate of the document it became), and kept, it would be hashed at every rescan and carried
      * to every device by a sync tool. It goes only while it still holds those bytes, by its stat as
      * listed, else its hash; the file of the document it became is never touched, so this never
-     * deletes the last copy of a document.
+     * deletes the last copy of a document. One a bake of this session still holds ([bakeAsides]) is
+     * its bake's: the bake's own relink rescans before the bake keeps the original in the keep store
+     * and deletes it, and would leave the store nothing to keep.
      */
     private suspend fun removeSupersededOriginals(
         present: List<FileMeta>,
@@ -321,7 +323,8 @@ internal class Indexer(
     ) {
         val originals =
             present.mapNotNull { meta ->
-                val hash = hashes[meta.relPath]?.takeIf { NpnPaths.Temp.isRecovery(meta.relPath) }
+                val recovery = NpnPaths.Temp.isRecovery(meta.relPath) && !bakeAsides.holds(meta.relPath)
+                val hash = hashes[meta.relPath]?.takeIf { recovery }
                 hash?.let { state.resolveDocId(it) }?.takeIf { it != hash }?.let { successor ->
                     Triple(meta, hash, successor)
                 }
