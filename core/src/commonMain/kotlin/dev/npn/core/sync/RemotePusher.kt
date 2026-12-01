@@ -112,15 +112,12 @@ class RemotePusher(
                 ?.takeIf { !fs.holds(action.relPath, action.docId) && fs.holds(it, action.docId) }
                 ?: action.relPath
         val entry = uploadVerified(source, action.remotePath, action.docId) ?: return Uploaded.LocalChanged
-        // Another device's upload or move landed on the name between this upload and its stat.
-        if (!entry.mayHold(action.docId)) return Uploaded.Occupied
         return Uploaded.Done(entry, source)
     }
 
     private suspend fun uploadTrash(action: SyncAction.UploadTrash): Uploaded {
         if (store.stat(action.relPath) != null) return Uploaded.Occupied
         val entry = uploadVerified(action.relPath, action.relPath, action.docId) ?: return Uploaded.LocalChanged
-        if (!entry.mayHold(action.docId)) return Uploaded.Occupied
         return Uploaded.Done(entry, action.relPath)
     }
 
@@ -241,7 +238,6 @@ class RemotePusher(
         }
         store.move(action.from, action.to)
         val moved = store.stat(action.to) ?: throw RemoteRaceException("Moved file not found on remote: ${action.to}")
-        report.movedRemote++
         manifest.remove(action.from)
         if (!moved.mayBe(action.expected, action.docId)) {
             // Another device's upload or move landed on the destination since the check that it was
@@ -262,6 +258,7 @@ class RemotePusher(
             ManifestEntry(action.to, kind, moved.size, moved.mtimeMillis, action.docId, action.localPath),
             nowMillis,
         )
+        report.movedRemote++
     }
 
     private suspend fun delete(
@@ -280,18 +277,19 @@ class RemotePusher(
     /**
      * Whether this, the remote's view of a file a move just put in place, may still be the file the
      * move took ([expected], the document [docId]): of its size, and of its content hashes where the
-     * remote reports them. Without a hash, a file of the same size is taken for it.
+     * remote reports them. Without a hash (rclone is asked for SHA-256 and Dropbox's only, so
+     * OneDrive, Box, S3 and WebDAV report neither), a file of the same size is taken for it: the
+     * mtime would tell more, but a backend whose server-side move sets it would fail every move.
      */
     private fun RemoteEntry.mayBe(
         expected: RemoteEntry,
         docId: String?,
-    ): Boolean =
-        size == expected.size &&
-            mayHold(expected.sha256 ?: docId) &&
+    ): Boolean {
+        val sha = expected.sha256 ?: docId
+        return size == expected.size &&
+            (sha256 == null || sha == null || sha256 == sha) &&
             (dropboxHash == null || expected.dropboxHash == null || dropboxHash == expected.dropboxHash)
-
-    /** Whether this remote file may hold the document [docId]: the remote reports no SHA-256, or [docId]'s. */
-    private fun RemoteEntry.mayHold(docId: String?): Boolean = sha256 == null || docId == null || sha256 == docId
+    }
 
     private suspend fun stillExpected(
         path: String,

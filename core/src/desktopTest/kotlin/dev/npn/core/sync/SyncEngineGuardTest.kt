@@ -102,6 +102,35 @@ internal class SyncEngineGuardTest : SyncEngineTestBase() {
                 .shouldBeTrue()
         }
 
+    /**
+     * A manifest row an earlier build recorded for the wrong document (issue #98): the file at its
+     * path keeps the size and mtime the row has, but the listing's SHA-256 names another document.
+     * The pass identifies the file again rather than take the row's word, which would have it delete
+     * that document's only remote copy as an extra of the one the row names, a document the journal
+     * has at a path of its own.
+     */
+    @Test
+    fun aManifestRowTheListingsHashContradictsIsNotTrusted() =
+        withPair(reportsHashes = true) { pair ->
+            val named = pair.importOnA("named.pdf", "guard-named")
+            val held = pair.importOnA("held.pdf", "guard-held by the file at the row's path")
+            pair.a.session.syncCompleted()
+            pair.b.session.syncCompleted()
+            pair.b.session.docLifecycle
+                .renameFile(named, "renamed.pdf")
+            pair.b.session.syncCompleted()
+
+            val dao = pair.b.deviceDb.syncRemoteDao()
+            val row = dao.all().single { it.remotePath == "inbox/held.pdf" }
+            row.docId shouldBe held
+            dao.upsertAll(listOf(row.copy(docId = named)))
+
+            pair.b.session.syncCompleted()
+            pair.remote.fileBytesEqual("inbox/held.pdf", pdf("guard-held by the file at the row's path")).shouldBeTrue()
+            pair.remote.fileBytesEqual("inbox/renamed.pdf", pdf("guard-named")).shouldBeTrue()
+            dao.all().single { it.remotePath == "inbox/held.pdf" }.docId shouldBe held
+        }
+
     @Test
     fun aRemoteFileChangedSinceListingIsNotDeleted() =
         withPair { pair ->
