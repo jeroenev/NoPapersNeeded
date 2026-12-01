@@ -2,6 +2,7 @@ package dev.npn.core.sync
 
 import dev.npn.core.fs.LibraryFileSystem
 import dev.npn.core.fs.holds
+import dev.npn.core.util.runCatchingCancellable
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 
@@ -212,7 +213,7 @@ class RemotePusher(
             staging.writeStreaming(scratch) { sink -> fs.readChunked(relPath, sink) }
             if (docId != null && staging.sha256(scratch) != docId) return Uploaded.LocalChanged
             val size = checkNotNull(staging.size(scratch)) { "Staged copy gone before its upload: $scratch" }
-            store.upload(scratch, remotePath)
+            uploadRemovingCutShort(scratch, remotePath, size)
             val uploaded =
                 store.stat(remotePath) ?: throw RemoteRaceException("Uploaded file not found on remote: $remotePath")
             if (uploaded.size > size) return Uploaded.Occupied
@@ -223,6 +224,27 @@ class RemotePusher(
             return Uploaded.Done(uploaded, relPath)
         } finally {
             withContext(NonCancellable) { staging.delete(scratch) }
+        }
+    }
+
+    /**
+     * Upload [scratch] to [remotePath]. An upload that fails on a backend that writes in place may
+     * have left part of the copy there, which the next pass would otherwise identify as a new
+     * document: a file there smaller than the copy's [size] is taken for it and removed, as
+     * [uploadVerified] removes one after an upload that returned; nothing else is touched. The
+     * upload's failure is rethrown, carrying what failed in that cleanup, if anything did.
+     */
+    private suspend fun uploadRemovingCutShort(
+        scratch: String,
+        remotePath: String,
+        size: Long,
+    ) {
+        runCatchingCancellable { store.upload(scratch, remotePath) }.onFailure { failed ->
+            runCatchingCancellable {
+                val left = store.stat(remotePath)
+                if (left != null && left.size < size) store.delete(remotePath)
+            }.onFailure(failed::addSuppressed)
+            throw failed
         }
     }
 
