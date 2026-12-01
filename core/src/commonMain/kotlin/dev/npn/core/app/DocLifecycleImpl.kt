@@ -291,9 +291,11 @@ internal class DocLifecycleImpl(
      * there may be another one now. Each is hashed before the lock, as a whole file read under it
      * would hold up every other write; one whose stat changed since, or that appeared since, is
      * hashed again under it, since skipping it would leave bytes a rescan brings the document back
-     * from. Each goes only while the journal still has the document deleted ([DeleteGate]): an
-     * import of its bytes can have brought it back meanwhile, with that very file. Its row cannot
-     * say: a rescan meanwhile shows a file still in place again without that being a return.
+     * from. The file at its path, which sync tools also write, is claimed by a rename before it goes
+     * ([DeleteGate.reapClaimed]). Each goes only while the journal still has the document deleted
+     * ([DeleteGate]): an import of its bytes can have brought it back meanwhile, with that very
+     * file. Its row cannot say: a rescan meanwhile shows a file still in place again without that
+     * being a return.
      */
     private suspend fun removeBytes(
         doc: DocumentEntity,
@@ -305,15 +307,20 @@ internal class DocLifecycleImpl(
         coordinator.serialized { journal ->
             if (!journal.isDeleted(docId)) return@serialized
             val inTrash = trashOps.confirmedCopiesOf(docId, hashed)
-            val atItsPath = listOfNotNull(doc.relPath.takeIf { stillHolds(it, docId, file) })
             val kept = keep?.entriesOf(docId).orEmpty()
             // The stat each was proved by before the lock, so the gate hashes none again that is
             // unchanged; a keep-store entry's name is its verified hash, so its listed stat is its proof.
             val proved =
                 (hashed + file).filterValues { it }.keys.associateBy { it.relPath } +
                     kept.associate { it.path to it.meta }
-            for (path in (inTrash + atItsPath + kept.map { it.path }).distinct()) {
+            for (path in (inTrash + kept.map { it.path }).distinct()) {
                 gate.reap(path, docId, DeleteAuthority.Tombstone(journal), proved[path])
+            }
+            // A sync tool can rename another file over the document's path between the proof and
+            // the delete (seed 20196): the file is claimed first, and only the claimed one goes.
+            if (stillHolds(doc.relPath, docId, file)) {
+                val aside = NpnPaths.Temp.recoveryPath(beside = doc.relPath, nonce = ids.next())
+                gate.reapClaimed(doc.relPath, aside, docId, DeleteAuthority.Tombstone(journal), proved[doc.relPath])
             }
         }
     }

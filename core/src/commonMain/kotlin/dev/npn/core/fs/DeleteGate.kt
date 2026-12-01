@@ -92,21 +92,43 @@ internal class DeleteGate(
      * Delete the file at [path], a document path other processes and sync tools also write, as a copy
      * of [docId]'s bytes for [authority]: claimed first, by an exclusive rename to [aside] beside it
      * (a recovery name, an ordinary PDF a rescan indexes), so nothing that lands at [path] after the
-     * check is what goes; then the claimed file is checked, by its hash, and deleted. A file that is
-     * not the document's, or one the authority no longer covers, goes back to [path], or stays under
-     * [aside] when [path] was taken again meanwhile. Returns whether the document's file went.
+     * check is what goes; then the claimed file is checked, by [checked] (a stat [path] had when it
+     * was proved to hold the bytes, which the rename keeps) while that is unchanged, else by its hash,
+     * and deleted. A file that is not the document's, one the authority no longer covers, or one the
+     * provider would not delete goes back to [path], or stays under [aside] when [path] was taken
+     * again meanwhile. A file gone before the claim (a sync tool carrying another device's removal)
+     * leaves nothing to delete. Returns whether the document's file went.
      */
     suspend fun reapClaimed(
         path: String,
         aside: String,
         docId: String,
         authority: DeleteAuthority,
+        checked: FileMeta? = null,
     ): Boolean {
         if (fs.stat(path)?.isDirectory != false) return false
-        fs.claimDocument(path, aside)
-        if (reap(aside, docId, authority)) return true
-        if (!fs.exists(path)) fs.claimDocument(aside, path)
-        return false
+        runCatchingCancellable { fs.claimDocument(path, aside) }.onFailure { failure ->
+            // A claim that failed after it landed goes on with the file it took.
+            if (!fs.exists(aside)) {
+                if (fs.exists(path)) throw failure
+                return false
+            }
+        }
+        val reaped =
+            runCatchingCancellable { reap(aside, docId, authority, checked) }.getOrElse { failure ->
+                runCatchingCancellable { putBack(aside, path) }
+                throw failure
+            }
+        if (!reaped) putBack(aside, path)
+        return reaped
+    }
+
+    /** Move the file claimed under [aside] back to [path], unless something took [path] meanwhile. */
+    private suspend fun putBack(
+        aside: String,
+        path: String,
+    ) {
+        if (fs.exists(aside) && !fs.exists(path)) fs.claimDocument(aside, path)
     }
 
     private suspend fun allows(
