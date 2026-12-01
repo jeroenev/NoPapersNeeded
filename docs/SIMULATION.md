@@ -396,6 +396,10 @@ cloud, eight) do not converge, which fails the run. Then:
   be put back. The rescan brings such a copy back (`StrandedTrashCopies`; the second kind after the
   restore settle window, which the day at rest lets pass). Left in the trash, it goes with the first
   purge on a device that had not seen the restore yet, the library's last copy.
+- After a full sync through a cloud remote, the remote's trash holds no copy of a document every
+  replica shows live. Its purge keeps an entry while the document is live, so a copy an earlier trash
+  left there (a replica that parked its file under a name of its own uploaded a second entry, and the
+  restore moved one back) would stay for good, bytes the user can neither see nor purge (#39).
 - After a full sync, every replica's keep gate waits only for a device that published no
   acknowledgment record anywhere (a session cut short before its first, known by its marker alone):
   every replica runs this build, and the sync carries every device's records. Cloud sync once
