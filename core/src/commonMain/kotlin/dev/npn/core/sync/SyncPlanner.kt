@@ -104,15 +104,15 @@ sealed interface SyncAction {
 
     /**
      * The journal trashed this document and the remote no longer holds it live: park the local file
-     * in the trash, under the name of the remote trash entry [remoteEntry] already holding it while
-     * that name is free here, else under a name for the trash episode [episodeMillis]
+     * in the trash, under the name of the remote trash entry at [remoteTrashPath] already holding it
+     * while that name is free here, else under a name for the trash episode [episodeMillis]
      * ([NpnPaths.trashPath]).
      */
     data class MoveLocalToTrash(
         val docId: String,
         val relPath: String,
         val episodeMillis: Long,
-        val remoteEntry: String? = null,
+        val remoteTrashPath: String?,
     ) : Local
 
     /**
@@ -599,8 +599,13 @@ class SyncPlanner(
         // one entry and none goes up beside it: this replica's own name for the episode differs
         // when its row lacks the trash time, or the trashing device named its entry before its event.
         if (doc.fileAtRelPath && liveCopies.isEmpty()) {
-            val remoteEntry = remoteTrashById[doc.docId].orEmpty().firstOrNull()
-            localActions += SyncAction.MoveLocalToTrash(doc.docId, doc.relPath, episode, remoteEntry)
+            // Only a name carrying the document's hash prefix: the local trash finds its entries by it.
+            val marker = doc.docId.take(NpnPaths.TRASH_HASH_PREFIX_LENGTH)
+            val remoteTrashPath =
+                remoteTrashById[doc.docId].orEmpty().firstOrNull {
+                    NpnPaths.trashHashPrefix(NpnPaths.fileName(it)) == marker
+                }
+            localActions += SyncAction.MoveLocalToTrash(doc.docId, doc.relPath, episode, remoteTrashPath)
         }
     }
 

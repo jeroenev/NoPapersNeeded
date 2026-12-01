@@ -340,7 +340,7 @@ trash/version or listing page. A cell marked **manual** cannot be automated with
 | S2 | — | Standard; no rate-limit errors | Different titles, lost tag | Detail screens, report |
 | S3 | — | Move is server-side; case-only rename lands on the new case | Old name survives, duplicate | Remote listing, report |
 | S4 | — | Known limit: swapped names stay apart, `TARGET_OCCUPIED` | Lost or duplicated document | Both listings, conflicts |
-| S5 | — | Trash entry per device until purge; restore moves it back | Resurrection before restore | Trash listings, report |
+| S5 | — | One trash entry until purge; restore moves it back | Resurrection before restore | Trash listings, report |
 | S6 | Check Dropbox's deleted files | Remote no longer lists it; Dropbox may keep it 30 days | File still listed live | Remote listing + deleted files |
 | S7 | **manual**: kill the app during an upload session | Adopted or retried; no partial document | Corrupt/duplicate document | Remote activity, library hashes |
 | S8 | ~150 MiB file (session path) | Whole, streamed, SHA-256 matches | OOM, truncation | Sizes, hashes, memory |

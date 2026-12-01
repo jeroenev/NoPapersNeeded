@@ -290,7 +290,7 @@ class SyncPlannerTest {
     fun aDocumentTheJournalTrashedIsParkedWhileItsRowStillShowsIt() {
         val journal = mapOf(docA to JournalDocView(intendedPath = null, deleted = false, trashed = true))
         val result = plan(local(doc(docA, "a.pdf"), journal = journal, trashTimes = mapOf(docA to trashedAt)), remote())
-        result.local shouldContainExactly listOf(SyncAction.MoveLocalToTrash(docA, "a.pdf", trashedAt))
+        result.local shouldContainExactly listOf(SyncAction.MoveLocalToTrash(docA, "a.pdf", trashedAt, null))
         result.remote.shouldBeEmpty()
         result.conflicts.shouldBeEmpty()
     }
