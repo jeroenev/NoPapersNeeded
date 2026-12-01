@@ -10,10 +10,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.input.pointer.PointerEventType
-import androidx.compose.ui.input.pointer.PointerId
-import androidx.compose.ui.input.pointer.PointerType
-import androidx.compose.ui.scene.ComposeScenePointer
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.text.AnnotatedString
 import androidx.lifecycle.ViewModel
@@ -23,6 +19,7 @@ import dev.npn.app.ui.closing
 import dev.npn.app.ui.common.KeyedViewModelStores
 import dev.npn.app.ui.common.LocalReducedMotion
 import dev.npn.app.ui.common.ViewModelStoreLease
+import dev.npn.app.ui.drag
 import dev.npn.app.ui.editableText
 import dev.npn.app.ui.hostedScene
 import dev.npn.app.ui.nodes
@@ -276,21 +273,7 @@ class DocumentPagerTest {
 
     /** One finger pressed at the middle of the screen and moved horizontally by [by]. */
     private fun ImageComposeScene.drag(by: Offset) {
-        val from = Offset(WIDTH / 2f, HEIGHT / 2f)
-
-        fun touch(
-            type: PointerEventType,
-            at: Offset,
-            pressed: Boolean,
-        ) = sendPointerEvent(type, listOf(ComposeScenePointer(PointerId(0), at, pressed, PointerType.Touch)))
-
-        touch(PointerEventType.Press, from, pressed = true)
-        for (step in 1..DRAG_STEPS) {
-            touch(PointerEventType.Move, from + by * (step.toFloat() / DRAG_STEPS), pressed = true)
-            clock += FRAME_NANOS
-            render(clock)
-        }
-        touch(PointerEventType.Release, from + by, pressed = false)
+        clock = drag(Offset(WIDTH / 2f, HEIGHT / 2f), by, clock, DRAG_STEPS, FRAME_NANOS)
     }
 
     /** Render frames a frame apart until well past a pager's settle animation. */
