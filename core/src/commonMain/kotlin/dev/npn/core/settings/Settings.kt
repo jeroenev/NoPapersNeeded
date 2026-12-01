@@ -89,7 +89,33 @@ data class SettingsSnapshot(
      * clears them.
      */
     val appLockAttempts: LockAttempts = LockAttempts(),
+    /**
+     * Whether the command line may reach this device's library, and whether it may change it. A
+     * device's own decision, like the lock: never journal data, so another device opening the same
+     * library decides for itself. Only desktop has a command line to offer.
+     */
+    val cliAccess: CliAccess = CliAccess.OFF,
 )
+
+/**
+ * What the app's command line may do on this device. A consent switch and a guard against
+ * accidents, not a security boundary: a program running as the user reads the library folder
+ * without it.
+ */
+enum class CliAccess {
+    /** No command reaches the library. */
+    OFF,
+
+    /** Commands read the library; none changes a document, its metadata or a library setting. */
+    READ_ONLY,
+
+    /** Commands may also change the library, through the same facets the app's screens use. */
+    READ_WRITE,
+    ;
+
+    val enabled: Boolean get() = this != OFF
+    val writes: Boolean get() = this == READ_WRITE
+}
 
 /**
  * Project the AI-related settings into the domain [AiConfig] the facade consumes.
@@ -319,6 +345,7 @@ object SettingsCodec {
                 searchTipShown = reader.flag(SettingsKeys.SEARCH_TIP_SHOWN, DEFAULTS.searchTipShown),
                 appLock = appLock(reader),
                 appLockAttempts = appLockAttempts(reader),
+                cliAccess = enumOr(reader.string(SettingsKeys.CLI_ACCESS), DEFAULTS.cliAccess),
             ),
         )
 
@@ -384,6 +411,7 @@ object SettingsCodec {
         writer.putBoolean(SettingsKeys.APP_LOCK_NUMERIC, s.appLock.numeric)
         writer.putInt(SettingsKeys.APP_LOCK_FAILURES, s.appLockAttempts.failures)
         writer.putOptional(SettingsKeys.APP_LOCK_RETRY_AT, s.appLockAttempts.retryAtMillis?.toString())
+        writer.putString(SettingsKeys.CLI_ACCESS, s.cliAccess.name)
     }
 
     /**
@@ -500,6 +528,9 @@ internal object SettingsKeys {
     // monotonic clock, as a decimal string).
     const val APP_LOCK_FAILURES = "appLockFailures"
     const val APP_LOCK_RETRY_AT = "appLockRetryAt"
+
+    /** What the command line may do: a [CliAccess] name. */
+    const val CLI_ACCESS = "cliAccess"
 }
 
 /** Bounds for the user-adjustable grid cell width (dp). */

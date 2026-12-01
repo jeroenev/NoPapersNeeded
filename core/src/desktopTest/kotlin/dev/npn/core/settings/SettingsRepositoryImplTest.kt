@@ -131,6 +131,20 @@ class SettingsRepositoryImplTest {
     }
 
     @Test
+    fun commandLineAccessIsOffUntilSetAndSurvivesARestart() =
+        runTest {
+            val file = directory.resolve("settings.properties").toFile()
+            SettingsRepositoryImpl(NpnLog.None, file).settings.first().cliAccess shouldBe CliAccess.OFF
+
+            SettingsRepositoryImpl(NpnLog.None, file).edit { it.copy(cliAccess = CliAccess.READ_WRITE) }
+            SettingsRepositoryImpl(NpnLog.None, file).settings.first().cliAccess shouldBe CliAccess.READ_WRITE
+
+            // A value this build does not know (a later build's mode, a hand edit) reads as off.
+            file.writeText(file.readText().replace("cliAccess=READ_WRITE", "cliAccess=EVERYTHING"))
+            SettingsRepositoryImpl(NpnLog.None, file).settings.first().cliAccess shouldBe CliAccess.OFF
+        }
+
+    @Test
     fun theAppLockPersistsOnlyASaltedHashAndOpensWithItsSecret() =
         runTest {
             val file = directory.resolve("settings.properties").toFile()

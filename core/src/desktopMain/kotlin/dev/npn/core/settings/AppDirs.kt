@@ -16,12 +16,16 @@ data class AppDirs(
 ) {
     companion object {
         /**
-         * The directories of the library at [location] under the app's data directory
-         * ([PlatformDirs.appDataDir]): `<libraryKey>/db`, `<libraryKey>/thumbs` and
-         * `<libraryKey>/sync`, each library keyed apart by [LibraryLocations.key].
+         * The directories of the library at [location] under the app's data directory [dataDir]
+         * ([PlatformDirs.appDataDir] unless a host keeps its data elsewhere, as a test does):
+         * `<libraryKey>/db`, `<libraryKey>/thumbs` and `<libraryKey>/sync`, each library keyed apart
+         * by [LibraryLocations.key].
          */
-        fun forLibrary(location: String): AppDirs {
-            val base = "${PlatformDirs.appDataDir()}/${LibraryLocations.key(location)}"
+        fun forLibrary(
+            location: String,
+            dataDir: String = PlatformDirs.appDataDir(),
+        ): AppDirs {
+            val base = "$dataDir/${LibraryLocations.key(location)}"
             return AppDirs(dbDir = "$base/db", thumbsDir = "$base/thumbs", syncDir = "$base/sync")
         }
     }

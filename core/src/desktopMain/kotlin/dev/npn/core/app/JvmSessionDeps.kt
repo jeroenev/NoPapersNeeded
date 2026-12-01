@@ -29,6 +29,8 @@ import dev.npn.core.util.SystemEpochClock
 import dev.npn.core.xmp.PdfBoxXmpIO
 import kotlinx.coroutines.CoroutineScope
 import java.io.File
+import java.io.OutputStream
+import java.io.PrintStream
 import java.nio.file.Path
 
 /**
@@ -118,3 +120,10 @@ object DesktopLog : NpnLog {
     /** The recent log, and the previous file when it is short, for the diagnostics bundle. */
     fun tail(maxBytes: Long = RotatingLogFile.DEFAULT_TAIL_BYTES): String = file.tail(maxBytes)
 }
+
+/**
+ * The app's log file alone, without stderr: what a command-line host logs to, whose stderr is its
+ * caller's. The same `npn.log` under [dataDir] as [DesktopLog]'s.
+ */
+fun desktopFileLog(dataDir: String = PlatformDirs.appDataDir()): NpnLog =
+    JvmLog(Path.of(dataDir, "npn.log"), stderr = PrintStream(OutputStream.nullOutputStream()))
