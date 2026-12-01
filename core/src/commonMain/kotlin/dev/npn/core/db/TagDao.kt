@@ -54,6 +54,17 @@ interface TagDao {
         unreferencedNames().filterNot { it in retained }.chunked(BIND_CHUNK).forEach { deleteNames(it) }
     }
 
+    /**
+     * Whether a document this index has not deleted carries [tag], which keeps it listed
+     * ([unreferencedNames]): one the journal deletes is among them while a rescan shows its file
+     * back and before its return is recorded.
+     */
+    @Query(
+        "SELECT EXISTS(SELECT 1 FROM document_tags dt JOIN documents d ON d.docId = dt.docId " +
+            "WHERE dt.tag = :tag AND d.deleted = 0)",
+    )
+    suspend fun isCarried(tag: String): Boolean
+
     /** Doc ids currently tagged with [tag]. */
     @Query("SELECT docId FROM document_tags WHERE tag = :tag")
     suspend fun docIdsWithTag(tag: String): List<String>
