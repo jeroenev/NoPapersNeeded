@@ -20,6 +20,13 @@ module/package map and data flow; CONTEXT.md the domain glossary.
   beside the release build). The release build is R8-minified: reflective code or
   native/reflection-heavy dependencies may need rules in `androidApp/proguard-rules.pro` and a
   device check with `installBenchmarkRelease` (DEVELOPMENT.md).
+- `cli` — the desktop command line (`dev.npn.cli`, JVM, over `core` alone; docs/CLI_MODE.md).
+  Started as the desktop launcher with arguments. Read commands get `LibraryReads`, write commands
+  `LibraryWrites` through the gate, which hands it out only when the device setting `cliAccess` is
+  `READ_WRITE`; only `SessionLibrary.kt` and `AppCommandLine.kt` see a `LibrarySession`
+  (`CommandBoundaryTest`). Output is English; `--json` is versioned (`SCHEMA`). `skill` is
+  generated from the command tree; a change to a command changes the committed copies in
+  `cli/src/test/resources/skill/` (`NPN_SKILL_GOLDEN=1 ./gradlew :cli:test --tests '*SkillTest'`).
 - `desktopApp` — desktop entrypoint + packaging (deb/rpm/AppImage/uber-jar, Flatpak
   `io.github.jeroenev.NoPapersNeeded` in `desktopApp/flatpak/`).
 - `baselineprofile` — generates androidApp's baseline profile on a device
@@ -51,8 +58,8 @@ mise wraps Gradle (`mise tasks` lists all).
   tests: `./gradlew :core:testAndroidHostTest :composeApp:testAndroidHostTest` (in
   `check`/`mise test-all`, not in `test-fast`). Tests already opt in to `ExperimentalCoroutinesApi`.
 - Other suites, all run by CI but not by `check`: `./gradlew :buildSrc:test :buildSrc:detekt`
-  (build logic; the root `detekt` does not reach the included build) and
-  `./gradlew :desktopApp:test` (desktop shell).
+  (build logic; the root `detekt` does not reach the included build),
+  `./gradlew :desktopApp:test` (desktop shell) and `./gradlew :cli:test` (the command line).
 - Formatting and lint: `./gradlew spotlessCheck detekt checkLocalization checkFieldTypeBranches`
   (the pre-commit set; run it yourself when the hook is not installed), then, as a separate
   invocation, `./gradlew detektTyped`. Android lint: `./gradlew :androidApp:lintDebug` (no

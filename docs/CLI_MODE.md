@@ -1,6 +1,31 @@
 # CLI mode: design proposal
 
-Status: **proposal, nothing implemented.** Section 10 lists the decisions to make first.
+Status: **implemented** (stages 1 to 3 of section 8.5), with every recommendation of section 10
+taken. Where the implementation differs from the proposal below:
+
+- **Where things are.** The module is `cli` (`dev.npn.cli`). `runCli` (`Main.kt`) is the entry;
+  `AppCommandLine` is the app's socket host, `OwnHost` the one that opens the library while the app is
+  closed, `SessionLibrary.kt` the only adapter over a session, `Skill.kt` and
+  `resources/dev/npn/cli/skill-preamble.md` the skill. The setting is `SettingsSnapshot.cliAccess`;
+  the switches are in Settings > Security > Command line, desktop only (`commandLineInvocation()`).
+- **Exit code 9** (`APP_RUNNING`): the app holds the lock but does not answer on the socket (an
+  older build, or one still starting), or another command held the lock for longer than 10 s.
+- **The trash is listed with `list --trashed`**, as `trash` is the write command. There is no
+  `list --rescan`; `rescan` is its own write command.
+- **`--dry-run` needs read-write access** like the command it previews: in read-only mode every write
+  command, dry run or not, exits 4 before anything is resolved.
+- **Text of a document imported while the app is closed** waits for the app: the import queues its
+  OCR in `device.db`, and the own host never drains it (section 4). `text` exits 1 and says so;
+  `show --text` gives an empty text. Imported through the running app, it is read at once.
+- **The PIN** is asked only for more access (off to read-only, read-only to read-write) while the app
+  lock is on; taking access away never asks.
+- **`status`** reports the mode, the library, whether the app ran the command, the write block and
+  the counts; not sync health or the last scan yet.
+- **The socket** is `cli/cli.sock` in the app data folder, in a folder made owner-only. Where the
+  path is too long or the system has no Unix domain sockets, the app logs it and commands run only
+  while it is closed; there is no `$XDG_RUNTIME_DIR` fallback.
+- **Not done yet:** the `PATH` link for deb and rpm (decision 6), the Windows console launcher
+  (stage 4), `verify`, `sync now` and OCR commands.
 
 A command line for the desktop app, so a script or an AI agent can read the library and, when the
 user allows it, change it. Off by default; turned on in Settings; read-only unless the user also

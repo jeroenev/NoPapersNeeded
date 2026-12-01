@@ -1,5 +1,11 @@
 # What's new in 0.1.0
 
+## Command line (desktop)
+
+- Scripts and AI agents can now search, read and export your documents from a terminal. It is off until you turn it on in Settings > Security > Command line, and read-only unless you also allow changes there.
+- With changes allowed, it can import, tag, fill in, rename, move and trash documents. Nothing it does deletes a document for good.
+- `no-papers-needed skill` prints a guide that teaches an AI agent to use it.
+
 ## Report a problem
 
 - Settings > About now has **Report a problem**. It writes a diagnostics file with the app version, platform, library counts and recent log, with document names, paths, addresses and keys removed.

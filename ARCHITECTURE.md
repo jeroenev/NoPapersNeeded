@@ -41,7 +41,8 @@ The code is one Kotlin Multiplatform build with two platform shells:
 ```
 androidApp ─┐
             ├─ composeApp   shared Compose UI + viewmodels + app wiring   (dev.npn.app.*)
-desktopApp ─┘        │
+desktopApp ─┤        │
+            └─ cli   │      the desktop command line, over core alone     (dev.npn.cli)
                      ▼
                    core      domain, journal, index, fs, pdf, ocr, ai      (dev.npn.core.*)
                      │
@@ -58,7 +59,8 @@ desktopApp ─┘        │
 | `core-testing` | `dev.npn.core.testing` | Fakes of `core`'s facets and the `Doc`/`DocListItem` builders, shared by the tests of `core` and `composeApp`. Only test source sets depend on it. |
 | `composeApp` | `dev.npn.app.*` | Shared Compose Multiplatform UI, viewmodels, dependency wiring, string resources in six languages. |
 | `androidApp` | `dev.npn` | Android entrypoint: `MainActivity`, `NpnApplication`, the ML Kit scanner, share-sheet import, WorkManager jobs. |
-| `desktopApp` | `dev.npn.desktop` | Desktop entrypoint, single-instance lock, packaging. |
+| `cli` | `dev.npn.cli` | The desktop command line: its commands over `core`'s facets, the socket the running app listens on, the host that opens the library while the app is closed, the agent skill it prints, and the single-instance lock both share. No UI dependency. |
+| `desktopApp` | `dev.npn.desktop` | Desktop entrypoint (the app, or the command line when started with arguments), packaging. |
 | `buildSrc` | | Build logic: convention plugins, packaging tasks, the localization and field-type guards. |
 | `baselineprofile` | | Generates the Android baseline profile on a device; never in CI. |
 
@@ -1132,8 +1134,14 @@ when a process death cut that import short, see `LaunchImports`); `NpnWork` (Wor
 periodic watched-folder sweep, rescan and queue drains, and the one-time drain of what a share import
 queued). The debug build is a separate package, `io.github.jeroenev.NoPapersNeeded.debug`.
 
-**`desktopApp`** runs one instance per user: `SingleInstance` holds a lock file in the app data
-directory, and a second launch only says so and exits. Closing the window closes the session,
+**`desktopApp`** runs one instance per user: `SingleInstance` (in `cli`) holds a lock file in the app
+data directory, and a second launch only says so and exits. Started with arguments, the launcher is
+the command line instead (docs/CLI_MODE.md): it loads no window class, reads the device settings
+(`cliAccess`, off by default), and either hands the command to the running app over a Unix domain
+socket, where it runs on the app's own session, or, while the app is closed, takes the same lock and
+opens the library itself without starting it. A command reads through `LibraryReads` and writes only
+through `LibraryWrites`, which the gate hands out only in read-write mode; both are calls on the
+session's facets, so every write goes through the journal coordinator as a screen's does. Closing the window closes the session,
 bounded by a timeout; `closeThenExit` exits even when the close fails, and logs it. `DesktopBridge`
 (in `composeApp`) carries the window's two ties to the shared UI: the title the screens publish and
 files dropped on the window, which `AppViewModel` imports like any other import. Packaging is in
@@ -1148,7 +1156,8 @@ DEVELOPMENT.md.
 | `core/src/desktopTest/.../sim` | The library simulation (docs/SIMULATION.md): two to four replicas of one library, real sessions over in-memory folders with a seeded sync tool between them, on virtual time, checked against invariants, a rebuild of each replica's index and each other. CI runs ten seeds in `:core:desktopTest`; `simulation.yml` runs a long run of fresh seeds on demand. |
 | `core/src/androidHostTest` | Tests of `androidMain`-only code that needs no framework implementation. |
 | `composeApp/src/commonTest` | Viewmodel tests over `core-testing`'s fakes, asserting on `UiText`. |
-| `desktopApp/src/test`, `buildSrc/src/test` | The single-instance lock; the build guards. |
+| `cli/src/test` | The command line end to end over a real library in a temp folder: every command, the read-only guards (no read command changes a byte of the library; every write command is refused in read-only mode), the socket to a running app, the lock, and the skill against its committed copies (`NPN_SKILL_GOLDEN=1` rewrites them). |
+| `desktopApp/src/test`, `buildSrc/src/test` | The desktop shell; the build guards. |
 
 Rigs and seams in `core/src/desktopTest`: `AppSessionRig` (`AppTestSupport.kt`) opens a real session
 over a temp directory through `jvmSessionDeps`; `IndexTestSupport` builds an index without a session;

@@ -174,6 +174,25 @@ them; docs, workflows and androidApp run none (about two minutes after a change 
 `git push --no-verify` skips it). Commit messages are prefixed with the current branch name when
 needed.
 
+### Command line
+
+The desktop launcher started with arguments is the command line (`cli` module; design and command
+set in [docs/CLI_MODE.md](docs/CLI_MODE.md)). It is off until Settings > Security > Command line
+turns it on, read-only unless a second switch allows changes, and needs no display. While the app
+runs, a command is run by the app on its open library over a socket in the app data folder
+(`cli/cli.sock`); while it is closed, the command takes the single-instance lock and opens the
+library itself, without starting it (no OCR, sync or folder watch).
+
+```
+no-papers-needed status                                    # deb/rpm launcher: /opt/no-papers-needed/bin/
+./No_papers_needed-x86_64.AppImage list --json
+flatpak run io.github.jeroenev.NoPapersNeeded skill
+```
+
+From a checkout, without touching your own library, run `dev.npn.desktop.MainKt` with
+`XDG_DATA_HOME` and `XDG_CONFIG_HOME` pointing into a temp folder. Windows has no console launcher
+yet, so a command prints nothing there.
+
 ### Tests
 
 ```

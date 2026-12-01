@@ -42,6 +42,9 @@ about your paperwork and read scans that regular text recognition cannot.
   OneDrive, WebDAV/Nextcloud, S3, Backblaze B2, SFTP and more, set up entirely in the app:
   pick a provider, sign in and choose a folder. The files stay plain files there too, and
   nothing else needs installing.
+- **Scriptable, if you want it.** On the desktop, an optional command line lets your
+  scripts and AI agents search and read the library, and file documents when you allow it.
+  It is off until you turn it on.
 - **No lock-in.** Your files are never converted, renamed behind your back or locked in
   a database. Stop using the app and you still have a tidy folder of PDFs.
 - **Safe by design.** Deleted documents go to a trash you can restore from, and the app
