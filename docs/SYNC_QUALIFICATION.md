@@ -221,9 +221,9 @@ deviation is a failure unless the cell says otherwise.
   it moved its file into its own trash, then restore on B, sync B, sync A.
 - **Expected**: A's trash reaches B as a trash (not a delete); B's offline tag survives into the
   restored document; after restore both devices show the file live at its original path with that
-  tag; the remote holds the live file and no live stale copy. The mirrored trash normally reuses the
-  trashing device's write-once entry; a replica that parks before it knows the trash time can add its
-  own (issue #39), which the retention purge leaves while the document is live again.
+  tag; the remote holds the live file and no live stale copy. The mirrored trash reuses the trashing
+  device's write-once entry: B parks its file under that entry's name and uploads none of its own.
+  Once the document is live again, the remote's trash holds no copy of it.
 - **A failure means**: the document comes back on a device that had not restored it, the restore
   downloads bytes that were already in the trash, or a tag edit is lost.
 - **Evidence**: each device's trash/restore state, the live file's SHA-256, the tag, and the remote
@@ -452,15 +452,6 @@ answer or an issue to track.
   `name (7f3a).pdf`, named for its bytes. Nothing is lost, but the stray copy is the user's to delete. `--inplace`-style
   backends, or a provider whose interrupted upload leaves a visible partial object, are the only
   way to reach this; staged uploads do not.
-- **A mirrored trash can add its own trash entry** (S5, S9). A replica that parks a file it only
-  just learned was trashed may not have the trash time in its row yet, so it names the entry with its
-  own clock and uploads it beside the trashing device's entry; the remote then holds one entry per
-  such replica (the S9 run shows two, with different episodes). A replica that already carries
-  the trash time reuses the same write-once name and adds nothing. Extra entries serve the retention
-  purge, which removes an entry only once every document its name can stand for has been out of the
-  library longer than the retention. While a restored document is live again, that condition is not
-  met, so a leftover entry can stay on the remote until the document is trashed again or deleted;
-  it never becomes a second document. The app shows the document once. Tracked as issue #39.
 - **A deleted document has no row on a device that never held it.** The tombstone is in the journal
   and nothing installs it (unlike a trashed document, whose row the fold can synthesize); the fresh
   device simply does not list it. Nothing to fix, but do not expect a deleted item in a new

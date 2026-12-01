@@ -177,6 +177,9 @@ internal class SyncScenarioTest : SyncEngineTestBase() {
                 .getByDocId(doc)!!
                 .trashed
                 .shouldBeTrue()
+            // B parked its file under the name of A's entry, so a later pass has no entry of its own
+            // to put up beside it (#39).
+            cluster.b.session.syncCompleted()
             cluster.remote
                 .paths()
                 .filter { it.startsWith("${NpnPaths.TRASH_DIR}/") } shouldHaveSize 1
@@ -203,6 +206,46 @@ internal class SyncScenarioTest : SyncEngineTestBase() {
                     .tagsForDocument(doc) shouldContain "seen-offline"
             }
             cluster.remote.exists("inbox/keep.pdf").shouldBeTrue()
+            cluster.remote
+                .paths()
+                .filter { it.startsWith("${NpnPaths.TRASH_DIR}/") }
+                .shouldBeEmpty()
+            cluster.converge() shouldBe 1
+        }
+
+    /**
+     * An import that brings a trashed document's bytes back keeps the trash's copy on that device,
+     * as it cannot tell a file put back from one a sync tool is still taking away. That copy is no
+     * trash for the remote: the remote ends with the live file only, and the passes are quiet (#39).
+     */
+    @Test
+    fun anImportThatBringsATrashedDocumentBackLeavesNoTrashEntryOnTheRemote() =
+        withCluster { cluster ->
+            val doc = cluster.a.importPdf("back.pdf", "import-back")
+            cluster.converge()
+            cluster.a.session.docLifecycle
+                .trashDoc(doc)
+            cluster.converge()
+            cluster.b.trashDocHashes() shouldContain doc
+
+            cluster.b.session.importPdfBytes(pdf("import-back"), "back.pdf")
+            // B passes alone: the first pass moves the remote's trash copy back to the live path, and
+            // the second finds nothing of the trash to put up, though B's own entry is still there.
+            repeat(2) { cluster.b.session.syncCompleted() }
+            cluster.remote
+                .paths()
+                .filter { it.startsWith("${NpnPaths.TRASH_DIR}/") }
+                .shouldBeEmpty()
+            cluster.converge()
+
+            cluster.b.trashDocHashes() shouldContain doc
+            for (rig in listOf(cluster.a, cluster.b)) {
+                rig.db
+                    .documentDao()
+                    .getByDocId(doc)!!
+                    .trashed
+                    .shouldBeFalse()
+            }
             cluster.remote
                 .paths()
                 .filter { it.startsWith("${NpnPaths.TRASH_DIR}/") }
@@ -376,6 +419,10 @@ internal class SyncScenarioTest : SyncEngineTestBase() {
                 .trashed
                 .shouldBeTrue()
             third.trashDocHashes() shouldContain trashed
+            // B mirrored A's trash under A's entry's name: the remote holds the trash once (#39).
+            cluster.remote
+                .paths()
+                .filter { it.startsWith("${NpnPaths.TRASH_DIR}/") } shouldHaveSize 1
             third.exists("inbox/deleted.pdf").shouldBeFalse()
             // A deleted document is never installed on a device that never held it, and the fold
             // synthesizes no row for a deleted one: the tombstone has nothing to list here.

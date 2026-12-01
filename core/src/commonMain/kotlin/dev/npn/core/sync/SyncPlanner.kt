@@ -104,12 +104,15 @@ sealed interface SyncAction {
 
     /**
      * The journal trashed this document and the remote no longer holds it live: park the local file
-     * in the trash, under a name for the trash episode [episodeMillis] ([NpnPaths.trashPath]).
+     * in the trash, under the name of the remote trash entry [remoteEntry] already holding it while
+     * that name is free here, else under a name for the trash episode [episodeMillis]
+     * ([NpnPaths.trashPath]).
      */
     data class MoveLocalToTrash(
         val docId: String,
         val relPath: String,
         val episodeMillis: Long,
+        val remoteEntry: String? = null,
     ) : Local
 
     /**
@@ -375,6 +378,7 @@ class SyncPlanner(
             recoverLive(doc, target, remotePaths)
             return
         }
+        if (remotePaths.isNotEmpty()) deleteRemoteTrashCopies(doc.docId)
         // The library file is where this library put it: its indexer follows the journaled intent,
         // and names a document whose intent another one holds as it does on every replica.
         val here = doc.relPath
@@ -535,6 +539,19 @@ class SyncPlanner(
         for (extra in extras) deleteRemote(docId, extra, remote.documents.getValue(extra))
     }
 
+    /**
+     * The library shows [docId], with its file here, and the remote holds it live: an entry of it in
+     * the remote's trash is a copy an earlier trash left, as a restore moves one entry back and a
+     * trash can have several (one per replica that parked its file under its own name). The trash
+     * purge keeps an entry while its document is live, so it goes here, or it would stay for good,
+     * bytes the user can neither see nor purge from the app.
+     */
+    private fun deleteRemoteTrashCopies(docId: String) {
+        for (path in remoteTrashById[docId].orEmpty()) {
+            if (path !in claimedRemote) deleteRemote(docId, path, remote.trash.getValue(path))
+        }
+    }
+
     private fun deleteRemote(
         docId: String?,
         path: String,
@@ -578,8 +595,12 @@ class SyncPlanner(
         }
         // The local file is parked only once the remote holds no live copy anywhere: the moves
         // above may still fail their guards, and a replica must not trash ahead of the remote.
+        // It takes the name of the entry the remote's trash already holds it under, so the two are
+        // one entry and none goes up beside it: this replica's own name for the episode differs
+        // when its row lacks the trash time, or the trashing device named its entry before its event.
         if (doc.fileAtRelPath && liveCopies.isEmpty()) {
-            localActions += SyncAction.MoveLocalToTrash(doc.docId, doc.relPath, episode)
+            val remoteEntry = remoteTrashById[doc.docId].orEmpty().firstOrNull()
+            localActions += SyncAction.MoveLocalToTrash(doc.docId, doc.relPath, episode, remoteEntry)
         }
     }
 
@@ -653,12 +674,22 @@ class SyncPlanner(
             }
         }
         for ((path, file) in local.trashFiles) {
-            if (uploadable(path)) {
-                val owner = docsForMarker(path).singleOrNull { it.size == file.size }
+            val owner = docsForMarker(path).singleOrNull { it.size == file.size }
+            // An entry of a document live here (a restore that kept the trash's copy) is no trash
+            // to carry: the remote gets the live file, and would delete such an entry again
+            // ([deleteRemoteTrashCopies]).
+            if (uploadable(path) && owner?.let(::liveHere) != true) {
                 remoteActions += SyncAction.UploadTrash(path, owner?.docId)
             }
         }
         purgeRemoteTrash()
+    }
+
+    /** Whether the library shows [doc], with its file here, and the journal agrees. */
+    private fun liveHere(doc: LocalDocument): Boolean {
+        val journal = local.journal[doc.docId]
+        return !doc.trashed && !doc.deleted && doc.fileAtRelPath &&
+            journal?.trashed != true && journal?.deleted != true && journal?.supersededBy == null
     }
 
     /** A trash entry still worth carrying either way: within retention, and not one the purge would take. */
