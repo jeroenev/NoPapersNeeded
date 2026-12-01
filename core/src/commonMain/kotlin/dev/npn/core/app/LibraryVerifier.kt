@@ -4,7 +4,6 @@ import dev.npn.core.db.DocumentEntity
 import dev.npn.core.fs.FileMeta
 import dev.npn.core.fs.LibraryFileSystem
 import dev.npn.core.fs.NpnPaths
-import dev.npn.core.fs.TempFileSweep
 import dev.npn.core.index.AckRecords
 import dev.npn.core.journal.JournalPath
 import dev.npn.core.journal.JournalPaths
@@ -171,17 +170,17 @@ internal class LibraryVerifier(
 
     /**
      * Check the keep store, the copies a restore reads: each entry's bytes against the hash its name
-     * carries, as the store published them. A copy into it older than any copy under way, which the
-     * temporary-file sweep would have removed, and a PDF in it named as no entry are reported too;
-     * an entry the purge or a delete for good took during the walk is not. Returns how many entries
-     * were hashed.
+     * carries, as the store published them. A PDF in it named as no entry is reported too; an entry
+     * the purge or a delete for good took during the walk is not, nor is a copy into it that never got
+     * published: no restore reads one, and its mtime, the kept document's, cannot tell one a failure
+     * left a moment ago, or another device is still making, from one the temporary-file sweep could
+     * not remove. Returns how many entries were hashed.
      */
     private suspend fun verifyKeepStore(
         problems: MutableList<LibraryVerificationProblem>,
         onProgress: (LibraryVerificationProgress) -> Unit,
     ): Int {
         val files = listStore(NpnPaths.KEEP_DIR, problems) ?: return 0
-        val staleBefore = clock.nowMillis() - TempFileSweep.STALE_AFTER_MS
         val entries = ArrayList<Pair<FileMeta, String>>()
         for (meta in files) {
             val entry = NpnPaths.Keep.parse(meta.relPath)
@@ -192,12 +191,9 @@ internal class LibraryVerifier(
                         null
                     }
 
-                    NpnPaths.Temp.kindOf(meta.relPath) == NpnPaths.Temp.Kind.KEEP_STAGING -> {
-                        VerificationProblemKind.KEEP_STAGING_LEFTOVER.takeIf { meta.mtimeMillis < staleBefore }
-                    }
-
                     // Another tool's in-flight transfer or conflict copy, a temporary file of the
-                    // app's own, or a file such as a folder view's settings is no entry gone wrong.
+                    // app's own (a copy into the store among them), or a file such as a folder
+                    // view's settings is no entry gone wrong.
                     isForeign(meta) -> {
                         null
                     }

@@ -76,7 +76,6 @@ import no_papers_needed.composeapp.generated.resources.common_settings_verify_gr
 import no_papers_needed.composeapp.generated.resources.common_settings_verify_group_missing
 import no_papers_needed.composeapp.generated.resources.common_settings_verify_hash
 import no_papers_needed.composeapp.generated.resources.common_settings_verify_help
-import no_papers_needed.composeapp.generated.resources.common_settings_verify_keep_leftover
 import no_papers_needed.composeapp.generated.resources.common_settings_verify_keep_orphaned
 import no_papers_needed.composeapp.generated.resources.common_settings_verify_known_missing
 import no_papers_needed.composeapp.generated.resources.common_settings_verify_library
@@ -532,10 +531,6 @@ private fun verificationProblemText(problem: LibraryVerificationProblem): String
 
         VerificationProblemKind.OBJECT_ORPHANED -> {
             stringResource(Res.string.common_settings_verify_orphaned)
-        }
-
-        VerificationProblemKind.KEEP_STAGING_LEFTOVER -> {
-            stringResource(Res.string.common_settings_verify_keep_leftover)
         }
 
         VerificationProblemKind.KEEP_ORPHANED -> {
