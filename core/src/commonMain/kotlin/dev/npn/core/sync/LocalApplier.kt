@@ -29,7 +29,7 @@ class LocalApplier(
     private val hooks: SyncHooks,
     private val manifest: SyncManifest,
     private val nowMillis: Long,
-    private val ids: IdSource = IdSource.Random,
+    private val ids: IdSource,
 ) {
     private val trashOps = TrashOps(fs)
 
@@ -226,6 +226,9 @@ class LocalApplier(
     /**
      * Delete a copy of a deleted document, only while the journal still has it deleted and the file
      * still holds its bytes: an import that brought the bytes back since the pass planned keeps them.
+     * One at the document's path is claimed first ([DeleteGate.reapClaimed]). A trash entry is
+     * deleted where it lies: under a recovery name in the trash it would be no document's entry, and
+     * nothing would take it if its delete or its way back were cut short.
      */
     private suspend fun deleteFile(
         action: SyncAction.DeleteLocalFile,
@@ -236,13 +239,12 @@ class LocalApplier(
             if (!journal.isDeleted(action.docId) || !verified(action.relPath, action.docId, report)) {
                 return@serialized false
             }
-            gate.reapClaimed(
-                action.relPath,
-                asideOf(action.relPath),
-                action.docId,
-                DeleteAuthority.Tombstone(journal.facts()),
-                checked,
-            )
+            val authority = DeleteAuthority.Tombstone(journal.facts())
+            if (action.relPath.startsWith(NpnPaths.TRASH_DIR + "/")) {
+                gate.reap(action.relPath, action.docId, authority, checked)
+            } else {
+                gate.reapClaimed(action.relPath, asideOf(action.relPath), action.docId, authority, checked)
+            }
         }
 
     /**

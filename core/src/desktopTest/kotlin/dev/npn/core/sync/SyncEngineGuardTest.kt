@@ -450,6 +450,56 @@ internal class SyncEngineGuardTest : SyncEngineTestBase() {
 
             landing.next shouldBe null
             Files.readAllBytes(pair.b.libRoot.resolve("inbox/gone.pdf")) shouldBe newcomer
+            pair.b.fs
+                .listAllIndexable()
+                .filter { NpnPaths.Temp.isRecovery(it.relPath) }
+                .shouldBeEmpty()
+        }
+    }
+
+    /**
+     * A document in B's trash is deleted for good on A, and B's pass deletes its trash entry. That
+     * one is deleted where it lies: claimed under a recovery name in the trash, it would be no trash
+     * entry of any document (the name carries no hash), so if the delete or the claim back were cut
+     * short there, no purge, restore or pass would ever take it.
+     */
+    @Test
+    fun aTrashEntryOfADeletedDocumentIsNotClaimedUnderARecoveryName() {
+        val claims = ArrayList<String>()
+        withPair(
+            filesOnB = { fs ->
+                object : LibraryFileSystem by fs {
+                    override suspend fun claimDocument(
+                        fromRelPath: String,
+                        toRelPath: String,
+                    ) {
+                        synchronized(claims) { claims += toRelPath }
+                        fs.claimDocument(fromRelPath, toRelPath)
+                    }
+                }
+            },
+        ) { pair ->
+            val docId = pair.importOnA("gone.pdf", "deleted for good from the trash")
+            pair.a.session.syncCompleted()
+            pair.b.session.syncCompleted()
+            pair.a.session.docLifecycle
+                .trashDoc(docId)
+            pair.a.session.syncCompleted()
+            pair.b.session.syncCompleted()
+            pair.b.fs
+                .trashEntries()
+                .shouldHaveSize(1)
+            pair.a.session.docLifecycle
+                .deleteDocPermanently(docId)
+            pair.a.session.syncCompleted()
+            synchronized(claims) { claims.clear() }
+
+            pair.b.session.syncCompleted()
+
+            pair.b.fs
+                .trashEntries()
+                .shouldBeEmpty()
+            synchronized(claims) { claims.filter { it.startsWith(NpnPaths.TRASH_DIR + "/") } }.shouldBeEmpty()
         }
     }
 
@@ -478,6 +528,10 @@ internal class SyncEngineGuardTest : SyncEngineTestBase() {
 
             landing.next shouldBe null
             Files.readAllBytes(pair.b.libRoot.resolve("inbox/baked.pdf")) shouldBe newcomer
+            pair.b.fs
+                .listAllIndexable()
+                .filter { NpnPaths.Temp.isRecovery(it.relPath) }
+                .shouldBeEmpty()
             pair.b.fs
                 .listAllIndexable()
                 .filter { !it.isDirectory }
