@@ -258,7 +258,10 @@ internal class ImportService(
                     ) { store.put(row.relPath, imported.docId, episode) }
                 }
                 journal.recordTakenBack(imported.docId)
-                gate.reap(row.relPath, imported.docId, DeleteAuthority.Tombstone(journal), checked)
+                // A sync tool can rename another file over the path between the check and the
+                // delete: the file is claimed first, and only the claimed one goes.
+                val aside = NpnPaths.Temp.recoveryPath(beside = row.relPath, nonce = ids.next())
+                gate.reapClaimed(row.relPath, aside, imported.docId, DeleteAuthority.Tombstone(journal), checked)
             }
             forget(imported.docId)
             ocrQueueDao.delete(imported.docId)

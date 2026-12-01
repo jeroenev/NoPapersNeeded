@@ -2,8 +2,9 @@ package dev.npn.core.app
 
 import dev.npn.core.db.isLive
 import dev.npn.core.db.missingSentinel
-import dev.npn.core.fs.LibraryFileSystem
+import dev.npn.core.fs.BeforeRemovalAt
 import dev.npn.core.fs.NpnPaths
+import dev.npn.core.fs.replaceByRename
 import dev.npn.core.index.WatchedFileSystem
 import dev.npn.core.index.indexTest
 import dev.npn.core.journal.PendingOp
@@ -16,7 +17,6 @@ import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.test.runTest
 import java.nio.file.Files
-import java.nio.file.StandardCopyOption
 import java.nio.file.attribute.FileTime
 import kotlin.test.Test
 
@@ -306,7 +306,7 @@ class PermanentDeleteTest {
                 rig.writePdf("inbox/invoice.pdf", PdfFixtures.embeddedTextPdf("deleted for good"))
                 val id = trashedInPlace(rig, "inbox/invoice.pdf")
                 val newcomer = PdfFixtures.embeddedTextPdf("another device's new document")
-                landing.next = { rig.replaceByRename("inbox/invoice.pdf", newcomer) }
+                landing.next = { replaceByRename(rig.libRoot, "inbox/invoice.pdf", newcomer) }
 
                 rig.session.docLifecycle.deleteDocPermanently(id)
 
@@ -423,47 +423,6 @@ class PermanentDeleteTest {
             dao.getByRelPath("a.pdf")?.docId shouldBe secondId
             dao.getByDocId(first).shouldNotBeNull().relPath shouldBe missingSentinel(first)
         }
-
-    /**
-     * Runs [next] once, just before the app deletes the file at [path] or renames it away: another
-     * process's write landing at that moment.
-     */
-    private class BeforeRemovalAt(
-        private val path: String,
-    ) {
-        @Volatile var next: (suspend () -> Unit)? = null
-
-        private suspend fun landing(relPath: String) {
-            if (relPath == path) next?.also { next = null }?.invoke()
-        }
-
-        fun over(fs: LibraryFileSystem): LibraryFileSystem =
-            object : LibraryFileSystem by fs {
-                override suspend fun delete(relPath: String) {
-                    landing(relPath)
-                    fs.delete(relPath)
-                }
-
-                override suspend fun claimDocument(
-                    fromRelPath: String,
-                    toRelPath: String,
-                ) {
-                    landing(fromRelPath)
-                    fs.claimDocument(fromRelPath, toRelPath)
-                }
-            }
-    }
-
-    /** Put [bytes] at [relPath] as a sync tool does: written under a temporary name, renamed over the file there. */
-    private fun AppSessionRig.replaceByRename(
-        relPath: String,
-        bytes: ByteArray,
-    ) {
-        val target = libRoot.resolve(relPath)
-        val temp = target.resolveSibling(".syncthing.${target.fileName}.tmp")
-        Files.write(temp, bytes)
-        Files.move(temp, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
-    }
 
     /** A provider that refuses to delete anything in the trash. */
     private val refusingTrashDeletes = FileSystemFaults().apply { refuseDeletesUnder = "${NpnPaths.TRASH_DIR}/" }

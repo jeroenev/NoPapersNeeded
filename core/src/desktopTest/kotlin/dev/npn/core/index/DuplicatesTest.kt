@@ -1,10 +1,13 @@
 package dev.npn.core.index
 
+import dev.npn.core.fs.BeforeRemovalAt
+import dev.npn.core.fs.replaceByRename
 import dev.npn.core.fs.sha256Bytes
 import io.kotest.matchers.booleans.shouldBeFalse
 import io.kotest.matchers.booleans.shouldBeTrue
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContainExactly
+import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.collections.shouldNotContain
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
@@ -163,6 +166,30 @@ class DuplicatesTest {
             resolver.resolveDuplicate(doc, "inbox/a.pdf")
 
             rig.fs.sha256("inbox/a.pdf") shouldBe sha256Bytes(edited)
+        }
+
+    /**
+     * Between the check of a recorded copy and its delete, a sync tool renames another device's
+     * file into place at the copy's path. That file is no copy of the document, and stays.
+     */
+    @Test
+    fun aFileASyncToolPutAtACopysPathAfterItWasCheckedStays() =
+        runTest {
+            val doc = recordDuplicate("a.pdf", "inbox/a.pdf")
+            val landing = BeforeRemovalAt("inbox/a.pdf")
+            val newcomer = "another device's new document".encodeToByteArray()
+            landing.next = { replaceByRename(rig.libRoot, "inbox/a.pdf", newcomer) }
+            val resolver = DuplicateResolver(landing.over(rig.fs), rig.db.documentDao(), rig.db.duplicateDao()) { it() }
+
+            resolver.resolveDuplicate(doc, "inbox/a.pdf")
+
+            landing.next shouldBe null
+            rig.fs.readBytes("inbox/a.pdf") shouldBe newcomer
+            rig.fs.sha256("a.pdf") shouldBe doc
+            rig.fs
+                .listAllIndexable()
+                .filter { !it.isDirectory }
+                .map { it.relPath } shouldContainExactlyInAnyOrder listOf("a.pdf", "inbox/a.pdf")
         }
 
     /** Index [original], copy it to [copy] and rescan, so the copy is a recorded duplicate; returns the document. */

@@ -452,6 +452,7 @@ internal class SessionGraph(
                     fs = deps.fs,
                     documentDao = db.documentDao(),
                     duplicateDao = db.duplicateDao(),
+                    ids = deps.ids,
                     serialize = { step -> coordinator.serialized { step() } },
                 ),
             coordinator = coordinator,

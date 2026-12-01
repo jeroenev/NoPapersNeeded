@@ -102,7 +102,7 @@ class SyncEngine(
             var changed = 0
             if (documentsSafe) {
                 report.conflicts += plan.conflicts
-                val applier = LocalApplier(fs, staging, store, resolver.downloads, hooks, manifest, startedAt)
+                val applier = LocalApplier(fs, staging, store, resolver.downloads, hooks, manifest, startedAt, ids)
                 changed =
                     applier.apply(
                         plan.local,
