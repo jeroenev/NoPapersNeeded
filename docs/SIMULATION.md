@@ -284,6 +284,12 @@ Across replicas, after every step:
   judged.
 - No replica deletes or moves away a journal object, nor another device's sidecar or marker.
 - No two replicas share a device id.
+- Through a cloud remote, no replica's cloud sync names the wrong document for a remote file: a
+  manifest entry whose file still has the size and mtime it recorded names the document that file
+  holds. A pass trusts such an entry without looking again, so one that names another document
+  (another device's upload landing on a document a pass had just moved there, before the pass
+  looked at the result) made that replica take the document for one the remote held, delete every
+  other copy of it there as an extra, and the replicas never converged (#98).
 - No replica blocks writes as `JOURNAL_DAMAGED`: objects are write-once and named by their hash, the
   tool delivers each whole by a rename and shows a file in transfer under its temporary name, and
   nothing deletes one, so a journal a library finds damaged is a bug.
