@@ -1,0 +1,265 @@
+package dev.npn.cli
+
+import dev.npn.core.app.DocListItem
+import dev.npn.core.app.DocumentHistoryRecord
+import dev.npn.core.app.HistoryEntry
+import dev.npn.core.app.LibraryFilter
+import dev.npn.core.app.LibrarySort
+import dev.npn.core.app.SavedView
+import dev.npn.core.app.TagInfo
+import dev.npn.core.model.FieldDef
+import dev.npn.core.model.FieldKeys
+import kotlinx.serialization.Serializable
+import java.nio.file.Path
+import java.time.Instant
+
+// What `--json` prints. These types are the command line's wire format and belong to it: core's
+// read types can change without changing what a script parses. SCHEMA rises with a breaking change.
+
+internal const val SCHEMA = 1
+
+/** How many hex digits of a document id the human output shows; enough to name it again. */
+internal const val SHORT_ID = 12
+
+@Serializable
+internal data class DocumentJson(
+    val id: String,
+    val title: String,
+    val fileName: String,
+    /** Relative to the library folder; null for a document with no file there now. */
+    val path: String?,
+    val absolutePath: String?,
+    val size: Long,
+    val pages: Int?,
+    val created: String,
+    val reviewed: Boolean,
+    val tags: List<String>,
+    /** Field values by key, in canonical form (`yyyy-MM-dd`, plain numbers). */
+    val fields: Map<String, String>,
+    val trashed: Boolean,
+    val missing: Boolean,
+    val ocr: String,
+    val snippet: String? = null,
+)
+
+@Serializable
+internal data class DocumentsJson(
+    val schema: Int = SCHEMA,
+    val documents: List<DocumentJson>,
+    /** How many documents matched; more than [documents] holds when the limit cut the list. */
+    val total: Int,
+    val truncated: Boolean,
+)
+
+@Serializable
+internal data class HistoryJson(
+    val time: String,
+    val origin: String,
+    val change: String,
+)
+
+@Serializable
+internal data class ShowJson(
+    val schema: Int = SCHEMA,
+    val document: DocumentJson,
+    val text: String? = null,
+    val history: List<HistoryJson>? = null,
+)
+
+@Serializable
+internal data class ShowTextJson(
+    val schema: Int = SCHEMA,
+    val id: String,
+    val text: String,
+)
+
+@Serializable
+internal data class TagJson(
+    val name: String,
+    val count: Int,
+    val color: String?,
+)
+
+@Serializable
+internal data class TagsJson(
+    val schema: Int = SCHEMA,
+    val tags: List<TagJson>,
+)
+
+@Serializable
+internal data class FieldJson(
+    val key: String,
+    val label: String,
+    val type: String,
+    val showByDefault: Boolean,
+    val aiEnabled: Boolean,
+    val perDocument: Boolean,
+    val hint: String?,
+)
+
+@Serializable
+internal data class FieldsJson(
+    val schema: Int = SCHEMA,
+    val fields: List<FieldJson>,
+)
+
+@Serializable
+internal data class ValuesJson(
+    val schema: Int = SCHEMA,
+    val key: String,
+    val values: List<String>,
+)
+
+@Serializable
+internal data class ViewJson(
+    val name: String,
+    val pinned: Boolean,
+    val filter: LibraryFilter,
+    val sort: LibrarySort,
+)
+
+@Serializable
+internal data class ViewsJson(
+    val schema: Int = SCHEMA,
+    val views: List<ViewJson>,
+)
+
+@Serializable
+internal data class PathsJson(
+    val schema: Int = SCHEMA,
+    val paths: List<String>,
+)
+
+@Serializable
+internal data class StatusJson(
+    val schema: Int = SCHEMA,
+    val version: String,
+    /** `OFF`, `READ_ONLY` or `READ_WRITE`. */
+    val access: String,
+    /** Whether the open app ran the command; false when it ran in a process of its own. */
+    val app: Boolean,
+    val library: String? = null,
+    /** Why the library refuses writes now; null while it takes them. */
+    val writeBlock: String? = null,
+    val documents: Int? = null,
+    val trashed: Int? = null,
+    val missing: Int? = null,
+    val tags: Int? = null,
+    val ocrPending: Int? = null,
+)
+
+/** One item of a write command: what was asked of it and what became of it. */
+@Serializable
+internal data class ResultJson(
+    /** The document's id, or the file an import was given. */
+    val item: String,
+    /** A stable word for the outcome: `done`, `would`, `unchanged`, `duplicate`, `failed`, ... */
+    val outcome: String,
+    val detail: String? = null,
+    /** The document the item is now, where the command made or found one. */
+    val id: String? = null,
+) {
+    val failed: Boolean get() = outcome == FAILED
+
+    companion object {
+        const val DONE = "done"
+        const val WOULD = "would"
+        const val UNCHANGED = "unchanged"
+        const val DUPLICATE = "duplicate"
+        const val FAILED = "failed"
+    }
+}
+
+@Serializable
+internal data class ResultsJson(
+    val schema: Int = SCHEMA,
+    val dryRun: Boolean,
+    val results: List<ResultJson>,
+)
+
+@Serializable
+internal data class ErrorBody(
+    val code: String,
+    val message: String,
+)
+
+@Serializable
+internal data class ErrorJson(
+    val error: ErrorBody,
+)
+
+internal fun isoTime(millis: Long): String = Instant.ofEpochMilli(millis).toString()
+
+internal fun DocListItem.toJson(root: Path): DocumentJson {
+    // A trashed or missing document's row waits at a sentinel path with no file behind it.
+    val path = doc.relPath.takeUnless { doc.trashed || doc.missing || doc.deleted }
+    return DocumentJson(
+        id = doc.docId,
+        title = doc.displayTitle,
+        fileName = doc.fileName,
+        path = path,
+        absolutePath = path?.let { root.resolve(it).toString() },
+        size = doc.size,
+        pages = doc.pageCount,
+        created = isoTime(doc.createdAt),
+        reviewed = doc.reviewed,
+        tags = tags,
+        fields = doc.fields,
+        trashed = doc.trashed,
+        missing = doc.missing,
+        ocr = doc.ocrState.name,
+        snippet = snippet?.replace(SNIPPET_START, "")?.replace(SNIPPET_END, ""),
+    )
+}
+
+// The index marks a snippet's matched words with these control characters.
+private const val SNIPPET_START = "\u0001"
+private const val SNIPPET_END = "\u0002"
+
+/** One line for a list: short id, the document's date (or the day it was created), title, tags. */
+internal fun DocumentJson.line(): String {
+    val day = fields[FieldKeys.DOC_DATE] ?: created.take(ISO_DAY)
+    val tagged = if (tags.isEmpty()) "" else "  [" + tags.joinToString(", ") + "]"
+    return "${id.take(SHORT_ID)}  $day  $title$tagged"
+}
+
+private const val ISO_DAY = 10
+
+internal fun TagInfo.toJson() = TagJson(name, count, color)
+
+internal fun FieldDef.toJson() =
+    FieldJson(
+        key = key,
+        label = label,
+        type = type.wire,
+        showByDefault = showByDefault,
+        aiEnabled = aiEnabled,
+        perDocument = perDocument,
+        hint = hint,
+    )
+
+internal fun SavedView.toJson() = ViewJson(name, pinned, filter, sort)
+
+internal fun DocumentHistoryRecord.toJson() = HistoryJson(isoTime(timeMillis), origin.name, entry.describe())
+
+/** A history change in a few English words. A change this build cannot name is given by its operation. */
+private fun HistoryEntry.describe(): String =
+    when (this) {
+        is HistoryEntry.TagAdded -> "tag added: $tag"
+        is HistoryEntry.TagRemoved -> "tag removed: $tag"
+        is HistoryEntry.Reviewed -> if (reviewed == true) "marked reviewed" else "marked unreviewed"
+        is HistoryEntry.ReviewUnreadable -> "review marker: $value"
+        is HistoryEntry.OcrEnginePinned -> "OCR engine: ${engine ?: "automatic"}"
+        is HistoryEntry.StoragePathSet -> "moved to: ${path ?: "(no path)"}"
+        is HistoryEntry.FieldSet -> if (value == null) "field cleared: $key" else "field set: $key = $value"
+        is HistoryEntry.Trashed -> "moved to the trash from: $path"
+        HistoryEntry.Restored -> "restored"
+        HistoryEntry.Deleted -> "deleted for good"
+        is HistoryEntry.Relinked -> "replaced by document ${newDocId.take(SHORT_ID)}"
+        is HistoryEntry.TagRenamed -> "tag renamed: $from to $to"
+        is HistoryEntry.TagMerged -> "tag merged: $from into $to"
+        is HistoryEntry.TagStyled -> "tag restyled: $tag"
+        is HistoryEntry.SettingChanged -> "setting changed: $key"
+        is HistoryEntry.Unknown -> "unknown change: $operation"
+        is HistoryEntry.Undecodable -> "unreadable change: $operation"
+    }

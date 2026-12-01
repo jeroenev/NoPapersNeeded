@@ -18,6 +18,7 @@ val runtimeJdk =
     }
 
 dependencies {
+    implementation(projects.cli)
     implementation(projects.composeApp)
     implementation(projects.core)
     implementation(compose.desktop.currentOs)

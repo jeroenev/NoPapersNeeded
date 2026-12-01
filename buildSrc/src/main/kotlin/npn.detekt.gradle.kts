@@ -22,6 +22,7 @@ val typedDetektCompilations =
         ":core-testing" to listOf("MainDesktop"),
         ":composeApp" to listOf("MainDesktop", "MainAndroid", "TestDesktop", "HostTestAndroid"),
         ":androidApp" to listOf("Debug"),
+        ":cli" to listOf("Main"),
         ":desktopApp" to listOf("Main"),
     )
 

@@ -1,4 +1,4 @@
-package dev.npn.desktop
+package dev.npn.cli
 
 import java.nio.file.Files
 import java.nio.file.Path

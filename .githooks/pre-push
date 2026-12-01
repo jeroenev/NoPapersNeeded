@@ -1,8 +1,9 @@
 #!/bin/sh
 # The desktop test suites of the modules the push changes, about two minutes after a change to
 # core; CI runs every suite anyway. A change to core (or core-testing) runs core's and composeApp's
-# suites, since composeApp builds on core; one to composeApp only its own; one to desktopApp its
-# shell tests; one to the build (buildSrc/, gradle/, a build script, gradle.properties) all three.
+# suites, since composeApp builds on core, and the command line's (cli); one to composeApp only its
+# own; one to cli its own; one to desktopApp its shell tests; one to the build (buildSrc/, gradle/,
+# a build script, gradle.properties) all four.
 # Docs, workflows, scripts and androidApp alone run nothing. The library simulation's seeds are
 # left out (CI runs its CI-sized seeds, and a long run is started by hand: docs/SIMULATION.md).
 # `git push --no-verify` skips the hook.
@@ -43,6 +44,7 @@ if [ "$everything" = true ] ||
     printf '%s\n' "$changed" | grep -Eq '^(buildSrc|gradle)/|^[^/]+\.gradle\.kts$|^gradle\.properties$'; then
     add :core:desktopTest
     add :composeApp:desktopTest
+    add :cli:test
     add :desktopApp:test
 fi
 if printf '%s\n' "$changed" | grep -Eq '^core(-testing)?/'; then
@@ -51,6 +53,9 @@ if printf '%s\n' "$changed" | grep -Eq '^core(-testing)?/'; then
 fi
 if printf '%s\n' "$changed" | grep -q '^composeApp/'; then
     add :composeApp:desktopTest
+fi
+if printf '%s\n' "$changed" | grep -Eq '^(core(-testing)?|cli)/'; then
+    add :cli:test
 fi
 if printf '%s\n' "$changed" | grep -q '^desktopApp/'; then
     add :desktopApp:test

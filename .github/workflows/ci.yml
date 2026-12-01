@@ -80,7 +80,7 @@ jobs:
           else
             tests=(:core:desktopTest :composeApp:desktopTest)
           fi
-          ./gradlew "${tests[@]}" :buildSrc:test :buildSrc:detekt :desktopApp:test -Dnpn.sim.seeds=0
+          ./gradlew "${tests[@]}" :buildSrc:test :buildSrc:detekt :cli:test :desktopApp:test -Dnpn.sim.seeds=0
 
       # KSP re-exports the Room schemas while compiling. A difference means a schema change whose
       # export was not committed: device.db's DeviceDatabaseSchemaTest only guards what is.
@@ -95,6 +95,7 @@ jobs:
           path: |
             core/build/reports/tests
             composeApp/build/reports/tests
+            cli/build/reports/tests
             desktopApp/build/reports/tests
             buildSrc/build/reports/tests
           retention-days: 7
@@ -246,6 +247,18 @@ jobs:
       # packageAppImage builds the desktop jar on the way.
       - name: Package desktop app
         run: ./gradlew :desktopApp:packageAppImage
+
+      # The packaged launcher hands its arguments to the command line, which needs no display: a
+      # launcher that dropped them would start the window, or print another version.
+      - name: Command line from the AppImage
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: 1
+        run: |
+          appimage=$(ls desktopApp/build/appimage/*.AppImage)
+          expected=$(sed -n 's/^npn\.version=//p' gradle.properties)
+          actual=$("$appimage" version)
+          [ "$actual" = "$expected" ] || { echo "::error::version printed $actual, expected $expected"; exit 1; }
+          "$appimage" status
 
       - name: Upload AppImage
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

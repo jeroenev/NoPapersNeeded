@@ -1,0 +1,33 @@
+package dev.npn.cli
+
+import java.io.File
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+/**
+ * What keeps a read command from writing: only the hosts and the adapter over a session see a
+ * `LibrarySession`; every command sees `LibraryReads` or, through the gate, `LibraryWrites`.
+ */
+class CommandBoundaryTest {
+    private val sources = File("src/main/kotlin/dev/npn/cli")
+
+    @Test
+    fun onlyTheAdapterAndTheAppHostSeeASession() {
+        val files = sources.listFiles { file -> file.extension == "kt" }.orEmpty()
+        assertTrue(files.size > 5, "No sources under ${sources.absolutePath}")
+        val seeing =
+            files
+                .filter { file -> file.readLines().any { it.trim() == "import dev.npn.core.app.LibrarySession" } }
+                .map { it.name }
+                .toSet()
+        assertEquals(setOf("SessionLibrary.kt", "AppCommandLine.kt"), seeing)
+    }
+
+    @Test
+    fun noReadCommandTakesTheWritingSide() {
+        val reads = File(sources, "ReadCommands.kt").readText()
+        assertTrue("LibraryWrites" !in reads, "ReadCommands.kt names LibraryWrites")
+        assertTrue("gate.writing" !in reads, "ReadCommands.kt asks the gate for writing")
+    }
+}

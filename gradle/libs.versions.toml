@@ -35,6 +35,8 @@ compose-navigationevent = "1.1.0"
 # The Compose ruleset for detekt; each release targets one detekt version (0.6.8: 2.0.0-alpha.6).
 compose-rules = "0.6.8"
 composeMultiplatform = "1.12.2"
+# The command line's argument parser (`cli`); the core artifact, without its terminal renderer.
+clikt = "5.2.1"
 coroutines = "1.11.0"
 detekt = "2.0.0-alpha.6"
 filekit = "0.17.1"
@@ -61,6 +63,7 @@ sqlite = "2.7.1"
 spotless = "8.12.0"
 
 [libraries]
+clikt-core = { module = "com.github.ajalt.clikt:clikt-core", version.ref = "clikt" }
 jna = { module = "net.java.dev.jna:jna", version.ref = "jna" }
 angus-mail = { module = "org.eclipse.angus:angus-mail", version.ref = "angus-mail" }
 greenmail = { module = "com.icegreen:greenmail", version.ref = "greenmail" }

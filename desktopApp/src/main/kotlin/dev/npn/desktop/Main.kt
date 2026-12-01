@@ -30,11 +30,17 @@ import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberDialogState
 import androidx.compose.ui.window.rememberWindowState
 import dev.npn.app.App
+import dev.npn.app.BuildInfo
+import dev.npn.app.di.AppEnvironment
 import dev.npn.app.di.createAppEnvironment
 import dev.npn.app.ui.common.AlreadyRunningNotice
 import dev.npn.app.ui.common.DesktopBridge
 import dev.npn.app.ui.common.ImportImage
 import dev.npn.app.ui.common.ImportRequest
+import dev.npn.cli.AppCommandLine
+import dev.npn.cli.CliInstall
+import dev.npn.cli.SingleInstance
+import dev.npn.cli.runCliBlocking
 import dev.npn.core.app.DesktopLog
 import dev.npn.core.fs.ExternalSource
 import dev.npn.core.settings.PlatformDirs
@@ -64,6 +70,7 @@ import java.awt.event.WindowEvent
 import java.net.URI
 import java.nio.file.Files
 import java.nio.file.Path
+import kotlin.system.exitProcess
 import kotlin.time.Duration.Companion.seconds
 
 private const val EXT_PDF = ".pdf"
@@ -103,10 +110,35 @@ private fun windowIcon(): Painter =
         BitmapPainter(Image.makeFromEncoded(bytes).toComposeImageBitmap())
     }
 
-fun main() {
+/**
+ * With arguments, a command line ([runCliBlocking]): it loads no window class, so it runs without a
+ * display. Without, the app.
+ */
+fun main(args: Array<String>) {
+    if (args.isNotEmpty()) exitProcess(runCliBlocking(args.toList(), CliInstall.detect(BuildInfo.VERSION)))
     installCrashHandler()
-    if (SingleInstance.claim(instanceLockFile(), ::log)) runApp() else showAlreadyRunning()
+    if (claimInstance()) runApp() else showAlreadyRunning()
 }
+
+/**
+ * Take the single-instance lock. A command the command line runs on its own holds it only while it
+ * runs, so the app waits that out for a moment rather than say it is already open.
+ */
+private fun claimInstance(): Boolean {
+    val lockFile = instanceLockFile()
+    repeat(COMMAND_WAIT_TRIES) {
+        if (SingleInstance.claim(lockFile, SingleInstance.Holder.APP, ::log)) return true
+        if (SingleInstance.holder(lockFile) != SingleInstance.Holder.COMMAND) return false
+        // Before any window or coroutine exists: the app has nothing else to do meanwhile.
+        @Suppress("ForbiddenMethodCall")
+        Thread.sleep(COMMAND_WAIT_MILLIS)
+    }
+    return SingleInstance.claim(lockFile, SingleInstance.Holder.APP, ::log)
+}
+
+/** How long, in steps, the app waits for a command that holds the lock to finish. */
+private const val COMMAND_WAIT_TRIES = 50
+private const val COMMAND_WAIT_MILLIS = 200L
 
 /** Put an uncaught exception in `npn.log` before the JVM dies, then let the old handler have it. */
 private fun installCrashHandler() {
@@ -139,6 +171,7 @@ private fun runApp() =
         // and OCR worker in start() (called from openLibrary), so no extra background loop wiring is
         // needed here.
         val env = remember { createAppEnvironment() }
+        CommandLineHost(env)
         val scope = rememberCoroutineScope()
         var closing by remember { mutableStateOf(false) }
 
@@ -234,6 +267,21 @@ private fun runApp() =
             }
         }
     }
+
+/** The command line's way into the open library, listening only while the settings allow it. */
+@Composable
+private fun CommandLineHost(env: AppEnvironment) {
+    DisposableEffect(env) {
+        val commandLine =
+            AppCommandLine(
+                settings = env.settings,
+                session = { env.session.value },
+                install = CliInstall.detect(BuildInfo.VERSION),
+                log = DesktopLog,
+            ).start(env.appScope)
+        onDispose { commandLine.cancel() }
+    }
+}
 
 /**
  * Drop target for PDF files and images. The shared UI imports them into the open library and says
