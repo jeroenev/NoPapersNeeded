@@ -1,6 +1,8 @@
 package dev.npn.cli
 
+import dev.npn.core.app.LibraryFilter
 import dev.npn.core.app.LibrarySession
+import dev.npn.core.app.LibrarySort
 import dev.npn.core.app.jvmSessionDeps
 import dev.npn.core.app.openSession
 import dev.npn.core.settings.AppDirs
@@ -13,20 +15,27 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withTimeout
 import java.io.DataInputStream
 import java.io.DataOutputStream
+import java.io.EOFException
 import java.net.StandardProtocolFamily
 import java.net.UnixDomainSocketAddress
 import java.nio.channels.Channels
 import java.nio.channels.SocketChannel
 import java.nio.file.Files
+import java.nio.file.attribute.PosixFilePermissions
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 /** The command line as a client of the running app, over a real socket. */
@@ -34,6 +43,7 @@ class AppCommandLineTest {
     /** [rig]'s library open as the app has it, with the command line listening; [block] runs meanwhile. */
     private suspend fun CliRig.withApp(
         access: CliAccess,
+        requestWait: Duration = 10.seconds,
         block: suspend (SettingsRepositoryImpl, LibrarySession) -> Unit,
     ) {
         allow(access)
@@ -50,7 +60,19 @@ class AppCommandLineTest {
                 syncTransport = null,
             )
         val session = openSession(deps)
-        val listening = AppCommandLine(settings, { session }, install, NpnLog.None, paths).start(scope)
+        val listening =
+            AppCommandLine(
+                settings,
+                MutableStateFlow(session),
+                install,
+                NpnLog.None,
+                paths,
+                Dispatchers.IO,
+                requestWait = requestWait,
+                sessionWait = Duration.ZERO,
+                host = Host.APP,
+                onHandover = null,
+            ).start(scope)
         try {
             awaitSocket(exists = true)
             block(settings, session)
@@ -85,7 +107,7 @@ class AppCommandLineTest {
                     )
 
                     val status = rig.run("status", "--json")
-                    assertTrue("\"app\":true" in status.out.replace(" ", ""), status.toString())
+                    assertTrue("\"host\":\"APP\"" in status.out.replace(" ", ""), status.toString())
 
                     val exported = rig.run("export", id, "-o", "-")
                     assertEquals(id, CliRig.sha256(exported.outBytes))
@@ -128,6 +150,89 @@ class AppCommandLineTest {
             }
         }
 
+    /** A connection to [rig]'s app that has asked for `import -` and been asked for its stdin. */
+    private fun CliRig.importWaitingForStdin(channel: SocketChannel): DataInputStream {
+        channel.connect(UnixDomainSocketAddress.of(paths.socket))
+        val out = DataOutputStream(Channels.newOutputStream(channel))
+        val input = DataInputStream(Channels.newInputStream(channel))
+        Frame.write(out, Frame.REQUEST, Request(PROTOCOL, listOf("import", "--name", "x.pdf", "-"), "/").encode())
+        assertEquals(Frame.NEED_STDIN, Frame.read(input).first)
+        return input
+    }
+
+    /** What the client reads next: the app closing the connection, an [EOFException]. */
+    private suspend fun DataInputStream.closedByTheApp() =
+        assertFailsWith<EOFException> {
+            withTimeout(10.seconds) { runInterruptible(Dispatchers.IO) { Frame.read(this@closedByTheApp) } }
+        }
+
+    private suspend fun LibrarySession.count() = documents.observeDocuments(LibraryFilter(), LibrarySort()).first().size
+
+    @Test
+    fun turningAccessOffStopsACommandStillRunning() =
+        runBlocking {
+            CliRig().use { rig ->
+                rig.withApp(CliAccess.READ_WRITE) { settings, session ->
+                    SocketChannel.open(StandardProtocolFamily.UNIX).use { channel ->
+                        val input = rig.importWaitingForStdin(channel)
+                        settings.edit { it.copy(cliAccess = CliAccess.OFF) }
+                        input.closedByTheApp()
+                    }
+                    assertEquals(0, session.count())
+                }
+            }
+        }
+
+    @Test
+    fun aClientThatGoesAwayStopsItsCommand() =
+        runBlocking {
+            CliRig().use { rig ->
+                rig.withApp(CliAccess.READ_WRITE) { _, session ->
+                    SocketChannel.open(StandardProtocolFamily.UNIX).use { channel ->
+                        rig.importWaitingForStdin(channel)
+                        Frame.write(
+                            DataOutputStream(Channels.newOutputStream(channel)),
+                            Frame.STDIN,
+                            CliRig.pdf("Half sent").copyOf(100),
+                        )
+                    }
+                    // The app is still there for the next client, and imported nothing.
+                    val listed = rig.run("list", "--json")
+                    assertEquals(0, listed.code, listed.toString())
+                    assertEquals(0, session.count())
+                }
+            }
+        }
+
+    @Test
+    fun aClientThatSaysNothingIsDropped() =
+        runBlocking {
+            CliRig().use { rig ->
+                rig.withApp(CliAccess.READ_ONLY, requestWait = 200.milliseconds) { _, _ ->
+                    SocketChannel.open(StandardProtocolFamily.UNIX).use { channel ->
+                        channel.connect(UnixDomainSocketAddress.of(rig.paths.socket))
+                        DataInputStream(Channels.newInputStream(channel)).closedByTheApp()
+                    }
+                    assertEquals(0, rig.run("list").code)
+                }
+            }
+        }
+
+    @Test
+    fun theSocketFolderIsMadeTheUsersAlone() =
+        runBlocking {
+            CliRig().use { rig ->
+                Files.createDirectories(rig.paths.socket.parent)
+                Files.setPosixFilePermissions(rig.paths.socket.parent, PosixFilePermissions.fromString("rwxr-xr-x"))
+                rig.withApp(CliAccess.READ_ONLY) { _, _ ->
+                    assertEquals(
+                        "rwx------",
+                        PosixFilePermissions.toString(Files.getPosixFilePermissions(rig.paths.socket.parent)),
+                    )
+                }
+            }
+        }
+
     @Test
     fun aSocketNobodyListensOnIsPassedBy() =
         runBlocking {
@@ -137,7 +242,7 @@ class AppCommandLineTest {
                 Files.write(rig.paths.socket, ByteArray(0))
                 val ran = rig.run("list", "--json")
                 assertEquals(0, ran.code, ran.toString())
-                assertFalse("\"app\":true" in ran.out)
+                assertFalse("\"host\":\"APP\"" in ran.out.replace(" ", ""))
             }
         }
 }

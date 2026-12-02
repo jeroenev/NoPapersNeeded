@@ -109,6 +109,7 @@
     <string name="common_settings_advanced">Avancé</string>
     <string name="common_settings_storage_access_missing">L’accès au stockage de l’appareil n’est pas autorisé. Les fichiers ajoutés par d’autres applications, comme Syncthing, ne seront pas visibles.</string>
     <string name="common_already_running">No Papers Needed est déjà ouvert. Passez à sa fenêtre pour continuer.</string>
+    <string name="common_command_running">Une commande lancée en ligne de commande utilise votre bibliothèque. No Papers Needed s’ouvrira dès qu’elle sera terminée.</string>
 
     <string name="common_import_failure_empty">le fichier est vide</string>
     <string name="common_import_failure_images">impossible de créer un PDF à partir des images</string>

@@ -180,8 +180,18 @@ The desktop launcher started with arguments is the command line (`cli` module; d
 set in [docs/CLI_MODE.md](docs/CLI_MODE.md)). It is off until Settings > Security > Command line
 turns it on, read-only unless a second switch allows changes, and needs no display. While the app
 runs, a command is run by the app on its open library over a socket in the app data folder
-(`cli/cli.sock`); while it is closed, the command takes the single-instance lock and opens the
-library itself, without starting it (no OCR, sync or folder watch).
+(`cli/cli.sock`, or under `$XDG_RUNTIME_DIR` where that path is too long for a socket); Ctrl-C, or
+turning access off, stops it there. While the app is closed, a command that needs the library starts
+the launcher again as `<launcher> --headless`: the app in the background, without a window
+(`Headless.kt`). It takes the single-instance lock, opens and starts the library as the app does
+except for cloud sync, reads the folder before it answers, and serves every command after it over
+the same socket; it quits after 5 minutes with no command and no OCR running, or when the app starts
+and asks for the library over the socket (the app waits, and says so after 2 s, while a command
+still runs there). It runs in a session of its own (`setsid`), with no terminal, logs to `npn.log`
+and shows in `status` as `run by: the app in the background`. The Flatpak cannot keep a process
+past the command that started it, so there each command opens the library itself under the lock,
+without starting it (no OCR, sync or folder watch), as does a command whose background process
+could not start.
 
 ```
 no-papers-needed status                                    # deb/rpm launcher: /opt/no-papers-needed/bin/

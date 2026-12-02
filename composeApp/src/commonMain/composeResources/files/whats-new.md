@@ -5,6 +5,7 @@
 - Scripts and AI agents can now search, read and export your documents from a terminal. It is off until you turn it on in Settings > Security > Command line, and read-only unless you also allow changes there.
 - With changes allowed, it can import, tag, fill in, rename, move and trash documents. Nothing it does deletes a document for good.
 - `no-papers-needed skill` prints a guide that teaches an AI agent to use it.
+- With the app closed, a command starts it in the background, without a window, so the commands after it are quick. It quits after five minutes without a command, or when you open the app.
 
 ## Report a problem
 

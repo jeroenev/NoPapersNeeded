@@ -324,17 +324,21 @@ internal class ExportCommand :
     private val baked by option("--baked", help = "Embed the metadata in the copy (XMP).").flag()
 
     override suspend fun read(library: LibraryReads) {
-        val items = library.resolve(refs.filter { it != STDIN || output != STDIN }, cli.io)
+        val items = library.resolve(refs, cli.io)
         when (val single = output) {
             null -> toFolder(library, items)
             STDIN -> copy(library, one(items), cli.io.out)
-            else -> toFile(library, one(items), cli.io.cwd.resolve(single))
+            else -> toFile(library, one(items), outside(library, cli.io.cwd.resolve(single)))
         }
     }
 
     private fun one(items: List<DocListItem>): DocListItem =
         items.singleOrNull() ?: throw CliFailure(Exit.USAGE, "-o takes one document; use --to <dir> for several.")
 
+    /**
+     * Every copy that can be made, each failure (a name taken, an unreadable file) said on stderr
+     * and the rest still copied; the exit code says whether some or all failed.
+     */
     private suspend fun toFolder(
         library: LibraryReads,
         items: List<DocListItem>,
@@ -342,7 +346,43 @@ internal class ExportCommand :
         val dir =
             directory?.let { cli.io.cwd.resolve(it) }?.takeIf { Files.isDirectory(it) }
                 ?: throw CliFailure(Exit.USAGE, "Give --to <dir> with a folder that exists, or -o <file>.")
-        items.forEach { toFile(library, it, dir.resolve(it.doc.fileName)) }
+        outside(library, dir)
+        val failed =
+            items.count { item ->
+                try {
+                    toFile(library, item, dir.resolve(item.doc.fileName))
+                    false
+                } catch (e: CliFailure) {
+                    cli.io.err.println(e.message)
+                    true
+                }
+            }
+        val failure =
+            when (failed) {
+                0 -> null
+                items.size -> CliFailure(Exit.FAILED, "Nothing was copied: $failed failed.")
+                else -> CliFailure(Exit.PARTIAL, "$failed of ${items.size} were not copied.")
+            }
+        failure?.let { throw it }
+    }
+
+    /**
+     * [target], refused when it lies inside the library folder (through a link too): a copy there
+     * would be a new file in the library, which the next scan takes in as a document.
+     */
+    private fun outside(
+        library: LibraryReads,
+        target: Path,
+    ): Path {
+        val root = library.root.toRealPath()
+        val folder = (if (Files.isDirectory(target)) target else target.parent)?.takeIf { Files.isDirectory(it) }
+        if (folder != null && folder.toRealPath().startsWith(root)) {
+            throw CliFailure(
+                Exit.USAGE,
+                "$target is inside the library folder; export copies documents out of the library.",
+            )
+        }
+        return target
     }
 
     private suspend fun toFile(
@@ -360,13 +400,25 @@ internal class ExportCommand :
                     e,
                 )
             }
+        // A copy that did not finish (unreadable, a full disk, the command stopped) is not left behind.
+        var whole = false
         try {
             stream.use { copy(library, item, it) }
-        } catch (e: CliFailure) {
-            Files.deleteIfExists(target)
-            throw e
+            whole = true
+        } catch (e: IOException) {
+            throw CliFailure(Exit.FAILED, "Cannot write $target: ${e.message}", e)
+        } finally {
+            if (!whole) deletePartial(target)
         }
         if (output != STDIN) cli.io.err.println("${item.doc.docId.take(SHORT_ID)} -> $target")
+    }
+
+    private fun deletePartial(target: Path) {
+        try {
+            Files.deleteIfExists(target)
+        } catch (e: IOException) {
+            cli.io.err.println("A partial copy is left at $target: ${e.message}")
+        }
     }
 
     private suspend fun copy(

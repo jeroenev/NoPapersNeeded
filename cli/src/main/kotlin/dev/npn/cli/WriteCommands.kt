@@ -10,6 +10,7 @@ import dev.npn.core.app.DocListItem
 import dev.npn.core.app.ImportFailure
 import dev.npn.core.app.ImportOutcome
 import dev.npn.core.app.RelocationOutcome
+import dev.npn.core.util.runCatchingCancellable
 import java.nio.file.Files
 import java.nio.file.Path
 
@@ -39,15 +40,23 @@ internal class DocumentsPlan<T>(
     val skipped: List<Pair<DocListItem, String>> = emptyList(),
 ) {
     inline fun results(outcome: (DocListItem) -> ResultJson): List<ResultJson> =
-        affected.map(outcome) + skipped.map { (item, why) -> unchanged(item, why) }
+        affected.map(outcome) + unchangedResults()
+
+    fun unchangedResults(): List<ResultJson> = skipped.map { (item, why) -> unchanged(item, why) }
+
+    /** The affected documents' ids, for a change made to all of them at once. */
+    val ids: List<String> get() = affected.map { it.doc.docId }
 }
 
-/** What an import takes in: a file by its path, or bytes read from stdin. */
+private val docId: (DocListItem) -> String = { it.doc.docId }
+
+/** What an import takes in: a file, given by its path or copied from stdin into a temporary one. */
 internal class ImportSource(
     val label: String,
     val name: String,
-    val path: Path?,
-    val bytes: ByteArray?,
+    val path: Path,
+    /** Whether [path] is a temporary copy of stdin, which the command deletes when it is done. */
+    val temporary: Boolean,
 )
 
 internal class ImportPlan(
@@ -82,20 +91,40 @@ internal class ImportCommand :
     ).multiple()
 
     override suspend fun plan(library: LibraryReads): ImportPlan {
-        if (name != null && files.size != 1) throw CliFailure(Exit.USAGE, "--name goes with a single file.")
-        val sources =
-            files.map { file ->
-                if (file == STDIN) {
-                    ImportSource("stdin", name ?: "imported.pdf", null, cli.io.stdin.readAllBytes())
-                } else {
-                    val path = cli.io.cwd.resolve(file)
-                    if (!Files.isRegularFile(path) || !Files.isReadable(path)) {
-                        throw CliFailure(Exit.USAGE, "$path is not a file this command can read.")
-                    }
-                    ImportSource(file, name ?: path.fileName.toString(), path, null)
-                }
+        val misuse =
+            when {
+                name != null && files.size != 1 -> "--name goes with a single file."
+                files.count { it == STDIN } > 1 -> "Stdin holds one PDF: give \"-\" once."
+                else -> null
             }
-        return ImportPlan(sources, tags.filter { it.isNotBlank() }, fieldEdits(sets, library.fields()))
+        misuse?.let { throw CliFailure(Exit.USAGE, it) }
+        val fields = fieldEdits(sets, library.fields())
+        val given =
+            files.filter { it != STDIN }.map { file ->
+                val path = cli.io.cwd.resolve(file)
+                if (!Files.isRegularFile(path) || !Files.isReadable(path)) {
+                    throw CliFailure(Exit.USAGE, "$path is not a file this command can read.")
+                }
+                ImportSource(file, name ?: path.fileName.toString(), path, temporary = false)
+            }
+        // Last, once nothing else can refuse the command: stdin goes to a temporary file, never into memory.
+        val piped = if (STDIN in files) listOf(stdinSource()) else emptyList()
+        return ImportPlan(given + piped, tags.filter { it.isNotBlank() }, fields)
+    }
+
+    private fun stdinSource(): ImportSource {
+        val copy = Files.createTempFile("npn-import-", ".pdf")
+        try {
+            Files.newOutputStream(copy).use { cli.io.stdin.transferTo(it) }
+        } catch (e: java.io.IOException) {
+            Files.deleteIfExists(copy)
+            throw CliFailure(Exit.FAILED, "Stdin could not be read: ${e.message}", e)
+        }
+        return ImportSource("stdin", name ?: "imported.pdf", copy, temporary = true)
+    }
+
+    override fun cleanUp(plan: ImportPlan) {
+        plan.sources.filter { it.temporary }.forEach { Files.deleteIfExists(it.path) }
     }
 
     override fun preview(plan: ImportPlan): List<ResultJson> =
@@ -107,19 +136,27 @@ internal class ImportCommand :
         library: LibraryWrites,
         plan: ImportPlan,
     ): List<ResultJson> =
-        plan.sources.map { source ->
-            val outcome =
-                if (source.path != null) {
-                    library.importPdf(source.path, source.name)
-                } else {
-                    library.importPdfBytes(source.bytes ?: ByteArray(0), source.name)
-                }
-            when (outcome) {
+        each(plan.sources, { it.label }) { source ->
+            when (val outcome = library.importPdf(source.path, source.name)) {
                 is ImportOutcome.Imported -> {
-                    if (plan.tags.isNotEmpty() || plan.fields.isNotEmpty()) {
-                        library.applyEdits(listOf(outcome.docId), plan.tags, plan.fields, fillOnly = false)
-                    }
-                    ResultJson(source.label, ResultJson.DONE, outcome.relPath, id = outcome.docId)
+                    val edited =
+                        if (plan.tags.isEmpty() && plan.fields.isEmpty()) {
+                            null
+                        } else {
+                            runCatchingCancellable {
+                                library.applyEdits(listOf(outcome.docId), plan.tags, plan.fields, fillOnly = false)
+                            }.exceptionOrNull()
+                        }
+                    // Imported either way: the result names the document, whose tags and fields can be set again.
+                    edited
+                        ?.let {
+                            failed(
+                                source.label,
+                                it,
+                                "imported as ${outcome.relPath}, but its tags and fields were not set: ",
+                            )
+                        }?.copy(id = outcome.docId)
+                        ?: ResultJson(source.label, ResultJson.DONE, outcome.relPath, id = outcome.docId)
                 }
 
                 is ImportOutcome.Duplicate -> {
@@ -175,10 +212,7 @@ internal class TagAddCommand :
     override suspend fun apply(
         library: LibraryWrites,
         plan: DocumentsPlan<String>,
-    ): List<ResultJson> {
-        if (plan.affected.isNotEmpty()) library.addTag(plan.affected.map { it.doc.docId }, plan.change)
-        return plan.results { done(it) }
-    }
+    ): List<ResultJson> = all(plan.affected, docId) { library.addTag(plan.ids, plan.change) } + plan.unchangedResults()
 }
 
 /** `tag remove`: one tag off documents. The tag itself stays in the vocabulary. */
@@ -210,10 +244,8 @@ internal class TagRemoveCommand :
     override suspend fun apply(
         library: LibraryWrites,
         plan: DocumentsPlan<String>,
-    ): List<ResultJson> {
-        if (plan.affected.isNotEmpty()) library.removeTag(plan.affected.map { it.doc.docId }, plan.change)
-        return plan.results { done(it) }
-    }
+    ): List<ResultJson> =
+        all(plan.affected, docId) { library.removeTag(plan.ids, plan.change) } + plan.unchangedResults()
 }
 
 /** `set`: field values on documents, as one change. */
@@ -257,12 +289,9 @@ internal class SetCommand :
     override suspend fun apply(
         library: LibraryWrites,
         plan: DocumentsPlan<Map<String, String?>>,
-    ): List<ResultJson> {
-        if (plan.affected.isNotEmpty()) {
-            library.applyEdits(plan.affected.map { it.doc.docId }, emptyList(), plan.change, fillOnly)
-        }
-        return plan.results { done(it) }
-    }
+    ): List<ResultJson> =
+        all(plan.affected, docId) { library.applyEdits(plan.ids, emptyList(), plan.change, fillOnly) } +
+            plan.unchangedResults()
 }
 
 /** `mark`: the reviewed marker. */
@@ -290,10 +319,8 @@ internal class MarkCommand :
     override suspend fun apply(
         library: LibraryWrites,
         plan: DocumentsPlan<Boolean>,
-    ): List<ResultJson> {
-        if (plan.affected.isNotEmpty()) library.setReviewed(plan.affected.map { it.doc.docId }, plan.change)
-        return plan.results { done(it) }
-    }
+    ): List<ResultJson> =
+        all(plan.affected, docId) { library.setReviewed(plan.ids, plan.change) } + plan.unchangedResults()
 }
 
 /** `rename` and `move`: a document's file name, or its folder. The new place is journaled and the file follows. */
@@ -332,7 +359,7 @@ internal class RelocateCommand(
         library: LibraryWrites,
         plan: DocumentsPlan<String>,
     ): List<ResultJson> =
-        plan.results { item ->
+        each(plan.affected, docId) { item ->
             when (library.relocate(item.doc.docId, plan.change)) {
                 RelocationOutcome.MOVED -> {
                     done(item)
@@ -354,7 +381,7 @@ internal class RelocateCommand(
                     )
                 }
             }
-        }
+        } + plan.unchangedResults()
 }
 
 internal fun renameCommand() =
@@ -398,9 +425,9 @@ internal class TrashCommand :
         library: LibraryWrites,
         plan: DocumentsPlan<Unit>,
     ): List<ResultJson> =
-        plan.results { item ->
+        each(plan.affected, docId) { item ->
             if (library.trash(item.doc.docId)) done(item) else unchanged(item, "in the trash already")
-        }
+        } + plan.unchangedResults()
 }
 
 /** `restore`: documents out of the trash, back to where they were. */
@@ -425,15 +452,13 @@ internal class RestoreCommand :
         library: LibraryWrites,
         plan: DocumentsPlan<Unit>,
     ): List<ResultJson> =
-        plan.results { item ->
-            if (library.restore(listOf(item.doc.docId)) ==
-                0
-            ) {
+        each(plan.affected, docId) { item ->
+            if (library.restore(listOf(item.doc.docId)) == 0) {
                 done(item)
             } else {
                 ResultJson(item.doc.docId, ResultJson.FAILED, "could not be restored")
             }
-        }
+        } + plan.unchangedResults()
 }
 
 /** `rescan`: look at the library folder again, for files changed outside the app. */
@@ -452,13 +477,14 @@ internal class RescanCommand :
     override suspend fun apply(
         library: LibraryWrites,
         plan: Unit,
-    ): List<ResultJson> {
-        val report = library.rescan()
-        val detail =
-            "${report.added} added, ${report.moved} moved, ${report.changed} changed, " +
-                "${report.missingCount} missing, ${report.deferred.size} still being written"
-        return listOf(ResultJson(LIBRARY, ResultJson.DONE, detail))
-    }
+    ): List<ResultJson> =
+        each(listOf(LIBRARY), { it }) {
+            val report = library.rescan()
+            val detail =
+                "${report.added} added, ${report.moved} moved, ${report.changed} changed, " +
+                    "${report.missingCount} missing, ${report.deferred.size} still being written"
+            ResultJson(LIBRARY, ResultJson.DONE, detail)
+        }
 
     private companion object {
         const val LIBRARY = "library"

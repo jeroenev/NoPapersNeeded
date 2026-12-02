@@ -5,13 +5,19 @@ import dev.npn.core.settings.CliAccess
 import dev.npn.core.settings.SettingsRepository
 import dev.npn.core.settings.SettingsRepositoryImpl
 import dev.npn.core.util.NpnLog
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import java.nio.file.Files
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * Run one command line, as the desktop launcher does when it is started with arguments, and return
- * its exit code. While the app runs and listens, the app runs the command on its open library;
- * otherwise this process opens the library itself, under the app's lock, and closes it again.
+ * its exit code. While the app runs and listens, the app runs the command on its open library.
+ * Otherwise a command that needs the library runs on the app in the background ([HeadlessHost]),
+ * which it starts when none runs yet; where this install cannot start one ([launcher] null), this
+ * process opens the library itself, under the app's lock, and closes it again.
  *
  * It reads the device settings and never writes them: only the app changes what the command line
  * may do.
@@ -22,15 +28,30 @@ suspend fun runCli(
     paths: CliPaths = CliPaths.default(),
     io: CliIo = CliIo.system(),
     log: NpnLog = desktopFileLog(paths.dataDir.toString()),
+): Int = runCli(argv, install, paths, io, log, install.relaunch?.let { ProcessLauncher(it, paths.dataDir) })
+
+internal suspend fun runCli(
+    argv: List<String>,
+    install: CliInstall,
+    paths: CliPaths,
+    io: CliIo,
+    log: NpnLog,
+    launcher: HeadlessLauncher?,
 ): Int {
     val settings = readSettings(paths, log)
     val mode = settings?.settings?.value?.cliAccess ?: CliAccess.OFF
     if (mode.enabled) {
-        CliClient.run(paths.socket, argv, io, log)?.let { return it }
+        val answered =
+            if (launcher != null && CliHost.readsLibrary(argv)) {
+                runInBackground(argv, paths, launcher, io, log)
+            } else {
+                CliClient.run(paths.socket, argv, io, log)
+            }
+        answered?.let { return it }
     }
     val host = OwnHost(paths, settings, log)
     return try {
-        CliHost.execute(argv, CliContext(io, mode, install, host.gate, log, inApp = false))
+        CliHost.execute(argv, CliContext(io, mode, install, host.gate, log, Host.COMMAND))
     } finally {
         @Suppress("SuspendFunInFinallySection") // OwnHost.close does its work in NonCancellable itself.
         host.close()
@@ -39,12 +60,50 @@ suspend fun runCli(
     }
 }
 
-/** [runCli] for a `main`, which is not a coroutine. */
+/**
+ * [runCli] for a `main`, which is not a coroutine; with [HEADLESS_FLAG] alone, the app in the
+ * background instead, which a command started.
+ */
 @Suppress("ForbiddenMethodCall") // runBlocking: the main thread has nothing else to do while its one command runs.
 fun runCliBlocking(
     argv: List<String>,
     install: CliInstall,
-): Int = runBlocking { runCli(argv, install) }
+): Int =
+    runBlocking {
+        if (argv == listOf(HEADLESS_FLAG)) runHeadless(install) else runCli(argv, install)
+    }
+
+/**
+ * The app in the background, until it quits; a `kill` (SIGTERM) closes the library first. It has no
+ * window, and loads no window class.
+ */
+private suspend fun runHeadless(install: CliInstall): Int {
+    System.setProperty("java.awt.headless", "true")
+    val paths = CliPaths.default()
+    val log = desktopFileLog(paths.dataDir.toString())
+    val settings = readSettings(paths, log) ?: return Exit.OK.code
+    coroutineScope {
+        val running = launch { HeadlessHost(paths, settings, install, log).run() }
+        val stop =
+            Thread({
+                running.cancel()
+                // The JVM is shutting down: this hook is all that waits for the library to close.
+                @Suppress("ForbiddenMethodCall")
+                runBlocking { withTimeoutOrNull(STOP_WAIT) { running.join() } }
+            }, "npn-headless-stop")
+        Runtime.getRuntime().addShutdownHook(stop)
+        running.join()
+        try {
+            Runtime.getRuntime().removeShutdownHook(stop)
+        } catch (_: IllegalStateException) {
+            // Shutting down already: the hook runs.
+        }
+    }
+    return Exit.OK.code
+}
+
+/** How long a `kill` waits for the app in the background to close the library. */
+private val STOP_WAIT = 10.seconds
 
 /**
  * The device settings, read; null when the app has never saved any (nothing set up, access off).

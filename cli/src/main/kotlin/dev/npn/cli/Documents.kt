@@ -23,43 +23,54 @@ private val hex = Regex("^[0-9a-f]+$")
 
 /**
  * The documents [refs] name, in their order: each a full id or a prefix of at least eight hex digits
- * that one document alone starts with, in the trash or not. `-` reads further references from
- * stdin, one per line. Fails with [Exit.NO_DOCUMENT] on the first that names none or several.
+ * that one document alone starts with, in the trash, missing its file or neither. `-` reads further
+ * references from stdin, one per line. Fails with [Exit.NO_DOCUMENT] on the first that names none or
+ * several.
  */
 internal suspend fun LibraryReads.resolve(
     refs: List<String>,
     io: CliIo,
 ): List<DocListItem> {
+    val piped by lazy { io.stdin.bufferedReader().readLines() }
     val all =
         refs
-            .flatMap { ref -> if (ref == STDIN) io.stdin.bufferedReader().readLines() else listOf(ref) }
+            .flatMap { ref -> if (ref == STDIN) piped else listOf(ref) }
             .map { it.trim().lowercase() }
             .filter { it.isNotEmpty() }
     if (all.isEmpty()) throw CliFailure(Exit.USAGE, "No document given.")
-    var known: List<DocListItem>? = null
+    // Every id the library knows, read once and only for a prefix: a full id is looked up alone.
+    var known: List<String>? = null
     return all
         .distinct()
         .map { ref ->
-            if (ref.length == FULL_ID && hex.matches(ref)) {
-                document(ref) ?: throw CliFailure(Exit.NO_DOCUMENT, "No document has the id $ref.")
-            } else {
-                val candidates = known ?: (documents(LibraryFilter(), LibrarySort()) + trashed()).also { known = it }
-                byPrefix(ref, candidates)
-            }
+            val id =
+                if (ref.length == FULL_ID && hex.matches(ref)) {
+                    ref
+                } else {
+                    val ids =
+                        known
+                            ?: (
+                                documents(LibraryFilter(), LibrarySort()).map { it.doc.docId } +
+                                    trashed().map { it.doc.docId } +
+                                    missingIds()
+                            ).distinct().also { known = it }
+                    byPrefix(ref, ids)
+                }
+            document(id) ?: throw CliFailure(Exit.NO_DOCUMENT, "No document has the id $id.")
         }
 }
 
 private fun byPrefix(
     ref: String,
-    candidates: List<DocListItem>,
-): DocListItem {
+    ids: List<String>,
+): String {
     if (ref.length < MIN_PREFIX || !hex.matches(ref)) {
         throw CliFailure(
             Exit.NO_DOCUMENT,
             "\"$ref\" is not a document id: give the id, or at least its first $MIN_PREFIX hex digits.",
         )
     }
-    val matches = candidates.filter { it.doc.docId.startsWith(ref) }
+    val matches = ids.filter { it.startsWith(ref) }
     return matches.singleOrNull()
         ?: throw CliFailure(
             Exit.NO_DOCUMENT,

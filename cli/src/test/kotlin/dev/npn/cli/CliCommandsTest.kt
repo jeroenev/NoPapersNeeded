@@ -1,7 +1,11 @@
 package dev.npn.cli
 
+import dev.npn.core.index.MetadataWriteBlocked
+import dev.npn.core.index.WriteBlock
 import dev.npn.core.settings.CliAccess
+import dev.npn.core.settings.SettingsRepositoryImpl
 import dev.npn.core.util.NpnJson
+import dev.npn.core.util.NpnLog
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.DeserializationStrategy
 import java.nio.file.Files
@@ -131,6 +135,164 @@ class CliCommandsTest {
                 // A second copy does not overwrite the first.
                 assertEquals(Exit.FAILED.code, rig.run("export", bill, "--to", target.toString()).code)
                 assertEquals(before, rig.libraryState())
+            }
+        }
+
+    @Test
+    fun exportNeverWritesIntoTheLibrary() =
+        runBlocking {
+            CliRig().use { rig ->
+                val (bill, _) = rig.twoDocuments()
+                rig.allow(CliAccess.READ_ONLY)
+                val before = rig.libraryState()
+                val intoFolder = rig.run("export", bill, "--baked", "--to", rig.library.toString())
+                assertEquals(Exit.USAGE.code, intoFolder.code, intoFolder.toString())
+                val intoFile = rig.run("export", bill, "-o", rig.library.resolve("copy.pdf").toString())
+                assertEquals(Exit.USAGE.code, intoFile.code, intoFile.toString())
+                // Through a link from outside it, too.
+                val link = Files.createSymbolicLink(rig.dir.resolve("shortcut"), rig.library)
+                val viaLink = rig.run("export", bill, "--to", link.toString())
+                assertEquals(Exit.USAGE.code, viaLink.code, viaLink.toString())
+                assertEquals(before, rig.libraryState())
+            }
+        }
+
+    @Test
+    fun exportToAFolderCopiesWhatItCanAndSaysWhatItCouldNot() =
+        runBlocking {
+            CliRig().use { rig ->
+                val (bill, letter) = rig.twoDocuments()
+                val target = Files.createDirectories(rig.dir.resolve("out"))
+                val billName =
+                    rig
+                        .run("show", bill, "--json")
+                        .json(ShowJson.serializer())
+                        .document.fileName
+                Files.writeString(target.resolve(billName), "already here")
+
+                val ran = rig.run("export", bill, letter, "--to", target.toString())
+                assertEquals(Exit.PARTIAL.code, ran.code, ran.toString())
+                assertEquals("already here", Files.readString(target.resolve(billName)))
+                val copies =
+                    Files.list(target).use { files ->
+                        files.map { CliRig.sha256(Files.readAllBytes(it)) }.toList()
+                    }
+                assertTrue(letter in copies, copies.toString())
+            }
+        }
+
+    @Test
+    fun exportTakesIdsOnStdinWhileItWritesToStdout() =
+        runBlocking {
+            CliRig().use { rig ->
+                val (bill, _) = rig.twoDocuments()
+                val piped = rig.run("export", "-", "-o", "-", stdin = "$bill\n".toByteArray())
+                assertEquals(0, piped.code, piped.toString())
+                assertEquals(bill, CliRig.sha256(piped.outBytes))
+            }
+        }
+
+    @Test
+    fun aDocumentWhoseFileIsGoneIsFoundByAPrefixToo() =
+        runBlocking {
+            CliRig().use { rig ->
+                val (bill, _) = rig.twoDocuments()
+                val path = rig.run("path", bill).out.trim()
+                Files.delete(
+                    java.nio.file.Path
+                        .of(path),
+                )
+                assertEquals(0, rig.run("rescan").code)
+
+                val shown = rig.run("show", bill.take(8), "--json").json(ShowJson.serializer())
+                assertEquals(bill, shown.document.id)
+                assertTrue(shown.document.missing)
+            }
+        }
+
+    @Test
+    fun aWriteThatFailsPartWaySaysWhatItDidAndWhatItDidNotTry() =
+        runBlocking {
+            CliRig().use { rig ->
+                val (bill, letter) = rig.twoDocuments()
+                val third =
+                    checkNotNull(
+                        rig
+                            .run("import", "--name", "third.pdf", "-", "--json", stdin = CliRig.pdf("A third one"))
+                            .json(ResultsJson.serializer())
+                            .results
+                            .single()
+                            .id,
+                    )
+                val settings = SettingsRepositoryImpl(NpnLog.None, rig.paths.settingsFile.toFile())
+                val host = OwnHost(rig.paths, settings, NpnLog.None)
+                // The library refuses changes from the second document on.
+                val refusing =
+                    object : LibraryGate {
+                        override suspend fun <T> reading(block: suspend (LibraryReads) -> T): T =
+                            host.gate.reading(block)
+
+                        override suspend fun <T> writing(block: suspend (LibraryWrites) -> T): T =
+                            host.gate.writing { real ->
+                                block(
+                                    object : LibraryWrites by real {
+                                        override suspend fun trash(docId: String): Boolean =
+                                            if (docId == bill) {
+                                                real.trash(docId)
+                                            } else {
+                                                throw MetadataWriteBlocked(WriteBlock.entries.first(), "refused")
+                                            }
+                                    },
+                                )
+                            }
+                    }
+                val out = java.io.ByteArrayOutputStream()
+                val io =
+                    CliIo(
+                        java.io.PrintStream(out, true),
+                        java.io.PrintStream(java.io.OutputStream.nullOutputStream()),
+                        ByteArray(0).inputStream(),
+                        rig.dir,
+                    )
+                val code =
+                    try {
+                        CliHost.execute(
+                            listOf("trash", bill, letter, third, "--json"),
+                            CliContext(io, CliAccess.READ_WRITE, rig.install, refusing, NpnLog.None, Host.COMMAND),
+                        )
+                    } finally {
+                        host.close()
+                    }
+
+                assertEquals(Exit.PARTIAL.code, code)
+                val results = NpnJson.Lenient.decodeFromString(ResultsJson.serializer(), out.toString()).results
+                assertEquals(
+                    listOf(ResultJson.DONE, ResultJson.FAILED, ResultJson.FAILED),
+                    listOf(bill, letter, third).map { id -> results.single { it.item == id }.outcome },
+                )
+                assertTrue(
+                    checkNotNull(results.single { it.item == third }.detail).startsWith("not tried"),
+                    results.toString(),
+                )
+            }
+        }
+
+    @Test
+    fun usageErrorsAndTheVersionAreJsonWithJson() =
+        runBlocking {
+            CliRig().use { rig ->
+                rig.allow(CliAccess.READ_ONLY)
+                val wrong = rig.run("list", "--no-such-option", "--json")
+                assertEquals(Exit.USAGE.code, wrong.code, wrong.toString())
+                val error = NpnJson.Lenient.decodeFromString(ErrorJson.serializer(), wrong.err)
+                assertEquals("USAGE", error.error.code)
+                assertEquals(SCHEMA, error.schema)
+                assertTrue("--no-such-option" in error.error.message, error.toString())
+
+                assertEquals("1.2.3", rig.run("version", "--json").json(VersionJson.serializer()).version)
+                // After "--" it is an argument, not the option.
+                val plain = rig.run("search", "--", "--json")
+                assertFalse(plain.out.trimStart().startsWith("{"), plain.toString())
             }
         }
 

@@ -1,7 +1,8 @@
 # CLI mode: design proposal
 
 Status: **implemented** (stages 1 to 3 of section 8.5), with every recommendation of section 10
-taken. Where the implementation differs from the proposal below:
+taken, and the app in the background (section 12) in place of the own host wherever an install can
+start one. Where the implementation differs from the proposal below:
 
 - **Where things are.** The module is `cli` (`dev.npn.cli`). `runCli` (`Main.kt`) is the entry;
   `AppCommandLine` is the app's socket host, `OwnHost` the one that opens the library while the app is
@@ -14,16 +15,41 @@ taken. Where the implementation differs from the proposal below:
   `list --rescan`; `rescan` is its own write command.
 - **`--dry-run` needs read-write access** like the command it previews: in read-only mode every write
   command, dry run or not, exits 4 before anything is resolved.
-- **Text of a document imported while the app is closed** waits for the app: the import queues its
-  OCR in `device.db`, and the own host never drains it (section 4). `text` exits 1 and says so;
-  `show --text` gives an empty text. Imported through the running app, it is read at once.
+- **While the app is closed, a command runs on the app in the background** (section 12), which it
+  starts: the library opened and started as the app does it, except for cloud sync, serving every
+  command after it until 5 minutes pass without one. Only where none can run (the Flatpak, or a
+  background process that could not start) does a command open the library itself, as section 4
+  describes for the own host.
+- **Text of a document imported by a command that opened the library itself** waits for the app:
+  the import queues its OCR in `device.db`, and the own host never drains it (section 4). `text`
+  exits 1 and says so; `show --text` gives an empty text. Imported through the app, in the
+  background or not, it is read at once.
 - **The PIN** is asked only for more access (off to read-only, read-only to read-write) while the app
   lock is on; taking access away never asks.
-- **`status`** reports the mode, the library, whether the app ran the command, the write block and
-  the counts; not sync health or the last scan yet.
-- **The socket** is `cli/cli.sock` in the app data folder, in a folder made owner-only. Where the
-  path is too long or the system has no Unix domain sockets, the app logs it and commands run only
-  while it is closed; there is no `$XDG_RUNTIME_DIR` fallback.
+- **`status`** reports the mode, the library, which process ran the command (`host`: `APP`,
+  `HEADLESS` or `COMMAND`), the write block and the counts; not sync health or the last scan yet.
+- **The socket** is `cli/cli.sock` in the app data folder, or, where that path is longer than a
+  socket's may be, `$XDG_RUNTIME_DIR/no-papers-needed-<digest>/cli.sock`. Its folder is made
+  owner-only (one already there is set so; one another user owns is refused), each client's user is
+  checked (`SO_PEERCRED`, from `jdk.net`, which the packaged runtime now carries), at most 8 clients
+  are served at once, and a client has 10 s to send its request. Where it cannot listen at all, the
+  app logs it and commands run only while it is closed.
+- **Stopping a command.** A command the app runs stops when its client goes away (Ctrl-C) and when
+  access is turned off; each runs under the listener.
+- **What read-only means**: no command changes a document, its metadata or the library's
+  settings, and `export` refuses a target inside the library folder. Opening the library while the
+  app is closed still does what opening it does in the app (section 5.3: the publication probe in
+  `.npn/tmp`, upgrades after an app update).
+- **A write that fails partway** reports every item: done, failed, or `not tried` once the library
+  refuses changes. Exit 7 when some were done, 8 when the library refused and nothing was.
+- **The lock.** Its holder writes `APP`, `HEADLESS` or `COMMAND` into the lock file. An app started
+  while the command line holds the lock asks the app in the background to hand the library over
+  (a `HANDOVER` frame on the socket, sent on every look until it is gone), waits up to 2 s quietly,
+  then shows that a command has the library and opens when it is done (or quits on Cancel); it
+  never says it is already open because of a command.
+- **Windows**: the Settings section is hidden until the console launcher exists.
+- **Measured** (section 11): a command takes about 0.3 to 0.4 s while the app runs or runs in the
+  background, and 1.2 s where it opens the library itself, on a 389-document library.
 - **Not done yet:** the `PATH` link for deb and rpm (decision 6), the Windows console launcher
   (stage 4), `verify`, `sync now` and OCR commands.
 
@@ -489,3 +515,85 @@ not already have.
 | 10 | Parser. | Clikt (`clikt-core`). |
 | 11 | Windows. | Follow-up after Linux. |
 | 12 | Does `skill` depend on the mode? | Yes, with `--all` for everything. |
+
+## 11. Measurements
+
+On a copy of a real library (389 documents, 211 MB, 1297 OCR sidecars), with the AppImage CI built
+from this branch, extracted (`AppRun`), on a developer laptop that was running other builds at the
+same time. Median of 10 runs, wall time per command.
+
+| Command | App running (socket) | App closed (own host) |
+|---|---|---|
+| `version` | 0.58 s | 0.51 s |
+| `status --json` | 0.42 s | 1.77 s |
+| `list --json` (100) | 0.39 s | 1.29 s |
+| `list --limit 0 --json` (389) | 0.38 s | 1.17 s |
+| `search <word> --json` | 0.36 s | 1.25 s |
+| `show <id> --text --json` | 0.51 s | 1.26 s |
+| `text <id>` | 0.70 s | 1.21 s |
+| `tags --json` | 0.69 s | 1.31 s |
+| `export <id> -o -` | 0.65 s | 1.30 s |
+| `list --json` through the AppImage file (FUSE mount) | 1.52 s | 1.64 s |
+
+- A command costs a JVM start (about 0.4 s) either way; opening and closing the library in the
+  command's own process adds about 0.8 s. Twenty calls from an agent: about 8 s with the app
+  running, 25 s without.
+- Started as the `.AppImage` file rather than its extracted `AppRun`, the FUSE mount adds up to 1 s
+  to every command.
+- An own host on an index the app has not filled shows nothing: a fresh data folder (first use, or
+  an index dropped after an update) lists 0 documents and no text, as only the app's rescan and
+  OCR pass fill the index from the folder and its sidecars. After the app has run once, the own
+  host reads what it left.
+- These numbers are what the app in the background (section 12) rests on: it brings every command
+  but the first to the "app running" column, and fills the index itself.
+
+## 12. The app in the background
+
+Built on the measurements of section 11, in place of the own host wherever an install can start
+one (`Headless.kt`).
+
+**When it starts.** With access on, a command that needs the library (not `version`, `skill` or
+help) first tries the socket. When nothing answers and the lock is free, it starts this install
+again with `--headless`: the AppImage file (`$APPIMAGE`, never the launcher inside the command's own
+mount, which goes when the command ends), jpackage's launcher (deb, rpm), or `java -jar` for the
+jar. It waits for the socket, says `Opening the library in the background...` on stderr after
+1.5 s (not with `--json`), and gives up after 3 minutes with exit 1. Commands started together
+start at most one that keeps the lock; the others find the lock taken and exit at once.
+
+**What it is.** The library opened and started as the app opens it (`openSession`, then `start()`):
+the initial rescan, the folder watch, the OCR drain, the AI enrichment the user turned on, the mail
+poll and the periodic reconcile. Not cloud sync: no transport is given, so no rclone process
+starts; the app syncs when it next runs. It waits for the initial rescan before it listens, so a
+command reads the folder as it is, a fresh index included. It holds the lock as `HEADLESS`, serves
+over the same socket through the same `AppCommandLine` as the app, and reports itself in `status`.
+
+**Its process.** In a session of its own (`setsid`, where the system has it), so the terminal's
+Ctrl-C and hangup, which go to the command, never reach it; stdin, stdout and stderr on
+`/dev/null`, so a pipe the command writes to ends with the command; its working folder is the app
+data folder. It logs to `npn.log`, and a `kill` closes the library before it exits.
+
+**When it quits.** After 5 minutes with no client connected and no OCR running, or when the app
+starts and sends a `HANDOVER`: it takes no more clients, lets the commands it runs finish (a client
+that goes away stops its own, as in the app), closes the library and frees the lock, which the app
+then takes. A command that arrives meanwhile finds no socket and the lock held by `HEADLESS`, waits,
+and then runs on the app.
+
+**Where there is none.** The Flatpak: its sandbox ends with the command that started a process in
+it, so every command opens the library itself (the own host), as before. Likewise where the
+background process cannot start or ends before it answers: the command then opens the library
+itself, which says why where it cannot either.
+
+**Measured** on the same 389-document library and laptop as section 11, from the jar:
+
+| | Time |
+|---|---|
+| First command, fresh index (starts it, rescans every file, reads the OCR sidecars) | 4.8 s |
+| Every command after it (`list`, `search`, `show`, `text`, `tags`, `export`, `status`) | 0.29 to 0.34 s |
+| The app started while it runs, until the app holds the lock | 0.8 s |
+
+`text` worked on the fresh index, where the own host had none. Checked by hand: five commands
+started together (one background process, all five answered), a command interrupted with Ctrl-C
+(the background process stays), `kill` (it closes the library), the app started while it was idle
+(handed over in 25 ms) and while it ran an `import -` (the app showed that it waits, and opened once
+the command was gone), and the idle quit after 5 minutes.
+

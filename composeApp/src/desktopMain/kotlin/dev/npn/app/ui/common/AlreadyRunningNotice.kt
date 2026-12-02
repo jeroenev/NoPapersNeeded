@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -19,6 +20,8 @@ import dev.npn.app.ui.theme.NpnTheme
 import dev.npn.core.settings.SettingsRepository
 import no_papers_needed.composeapp.generated.resources.Res
 import no_papers_needed.composeapp.generated.resources.common_already_running
+import no_papers_needed.composeapp.generated.resources.common_cancel
+import no_papers_needed.composeapp.generated.resources.common_command_running
 import no_papers_needed.composeapp.generated.resources.common_ok
 import org.jetbrains.compose.resources.stringResource
 
@@ -32,15 +35,46 @@ fun AlreadyRunningNotice(
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    StartupNotice(settings, modifier) {
+        Text(stringResource(Res.string.common_already_running))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            Button(onClick = onClose) { Text(stringResource(Res.string.common_ok)) }
+        }
+    }
+}
+
+/**
+ * What the app shows while a command from the command line has the library open on its own: the
+ * app waits for it, and opens when it is done. [onCancel] gives up and quits.
+ */
+@Composable
+fun CommandRunningNotice(
+    settings: SettingsRepository,
+    onCancel: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    StartupNotice(settings, modifier) {
+        Text(stringResource(Res.string.common_command_running))
+        LinearProgressIndicator(Modifier.fillMaxWidth())
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            Button(onClick = onCancel) { Text(stringResource(Res.string.common_cancel)) }
+        }
+    }
+}
+
+/** A notice before the app's window exists, in the app's language and theme. */
+@Composable
+private fun StartupNotice(
+    settings: SettingsRepository,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
     val snapshot by settings.settings.collectAsStateWithLifecycle()
     LocaleProvider(snapshot.appLanguage) {
         NpnTheme {
             Surface(modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                 Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(24.dp)) {
-                    Text(stringResource(Res.string.common_already_running))
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                        Button(onClick = onClose) { Text(stringResource(Res.string.common_ok)) }
-                    }
+                    content()
                 }
             }
         }

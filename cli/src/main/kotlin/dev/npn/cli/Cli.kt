@@ -31,7 +31,7 @@ enum class Exit(
     /** Some of the items given failed; the others were done. */
     PARTIAL(7),
 
-    /** The library refuses writes now (`LibrarySession.writeBlock`). */
+    /** The library refuses writes now (the session's write block). */
     WRITE_BLOCKED(8),
 
     /** The app is open and has the library; a command runs only while it is closed. */
@@ -68,7 +68,14 @@ class CliIo(
 /** This install as the command line names it: its version and the command that starts it. */
 data class CliInstall(
     val version: String,
+    /** The command that starts this install, as a user types it. */
     val invocation: String,
+    /**
+     * The command that starts this install again, word by word, for the app in the background
+     * ([HeadlessHost]); null where a process started from a command cannot outlive it (the
+     * Flatpak's sandbox ends with the command), so every command opens the library itself.
+     */
+    val relaunch: List<String>? = null,
 ) {
     companion object {
         /**
@@ -79,25 +86,64 @@ data class CliInstall(
             version: String,
             env: (String) -> String? = System::getenv,
             property: (String) -> String? = System::getProperty,
+            java: () -> String? = {
+                ProcessHandle
+                    .current()
+                    .info()
+                    .command()
+                    .orElse(null)
+            },
         ): CliInstall {
             val jar =
                 CliInstall::class.java.protectionDomain
                     ?.codeSource
                     ?.location
-                    ?.path
+                    // The file's own path: a URL's path would spell a space %20.
+                    ?.let { Path.of(it.toURI()).toString() }
                     ?.takeIf { it.endsWith(".jar") && property(LAUNCHER) == null }
+            val flatpak = env("FLATPAK_ID")?.ifBlank { null }
+            // The AppImage file, never the launcher inside its mount, which goes when this command ends.
+            val program = env("APPIMAGE")?.ifBlank { null } ?: property(LAUNCHER)?.ifBlank { null }
             val invocation =
-                env("FLATPAK_ID")?.ifBlank { null }?.let { "flatpak run $it" }
-                    ?: env("APPIMAGE")?.ifBlank { null }
-                    ?: property(LAUNCHER)?.ifBlank { null }
-                    ?: jar?.let { "java -jar $it" }
+                flatpak?.let { "flatpak run ${shellQuoted(it)}" }
+                    ?: program?.let(::shellQuoted)
+                    ?: jar?.let { "java -jar ${shellQuoted(it)}" }
                     ?: PROGRAM
-            return CliInstall(version, invocation)
+            val relaunch =
+                when {
+                    flatpak != null -> null
+                    program != null -> listOf(program)
+                    jar != null -> java()?.let { listOf(it, "-Duser.home=${property("user.home")}", "-jar", jar) }
+                    else -> null
+                }
+            return CliInstall(version, invocation, relaunch)
         }
+
+        /** [word] as a shell reads it back as one word: as it is where that is safe, else in single quotes. */
+        internal fun shellQuoted(word: String): String =
+            if (word.isNotEmpty() && word.all { it.isLetterOrDigit() || it in SAFE }) {
+                word
+            } else {
+                "'" + word.replace("'", "'\\''") + "'"
+            }
 
         /** The launcher jpackage started this app from, which jpackage names in this property. */
         private const val LAUNCHER = "jpackage.app-path"
+
+        private const val SAFE = "_-./+=:,@%"
     }
+}
+
+/** Which process runs a command, on the library it has open. */
+internal enum class Host {
+    /** The app the user opened. */
+    APP,
+
+    /** The app, started by a command to run in the background without a window ([HeadlessHost]). */
+    HEADLESS,
+
+    /** The command's own process, which opens the library for that one command ([OwnHost]). */
+    COMMAND,
 }
 
 /** Everything one invocation's commands share. */
@@ -107,6 +153,5 @@ internal class CliContext(
     val install: CliInstall,
     val gate: LibraryGate,
     val log: NpnLog,
-    /** Whether the command runs in the open app, rather than in a process of its own. */
-    val inApp: Boolean,
+    val host: Host,
 )

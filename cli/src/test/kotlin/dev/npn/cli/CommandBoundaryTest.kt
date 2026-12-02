@@ -12,16 +12,18 @@ import kotlin.test.assertTrue
 class CommandBoundaryTest {
     private val sources = File("src/main/kotlin/dev/npn/cli")
 
+    /**
+     * By name anywhere in a file, so an import, a fully qualified name or an alias all count; and no
+     * file takes `dev.npn.core.app` whole, which would bring the session in unnamed.
+     */
     @Test
     fun onlyTheAdapterAndTheAppHostSeeASession() {
         val files = sources.listFiles { file -> file.extension == "kt" }.orEmpty()
         assertTrue(files.size > 5, "No sources under ${sources.absolutePath}")
-        val seeing =
-            files
-                .filter { file -> file.readLines().any { it.trim() == "import dev.npn.core.app.LibrarySession" } }
-                .map { it.name }
-                .toSet()
+        val seeing = files.filter { "LibrarySession" in it.readText() }.map { it.name }.toSet()
         assertEquals(setOf("SessionLibrary.kt", "AppCommandLine.kt"), seeing)
+        val wholePackage = files.filter { "import dev.npn.core.app.*" in it.readText() }.map { it.name }
+        assertEquals(emptyList(), wholePackage)
     }
 
     @Test

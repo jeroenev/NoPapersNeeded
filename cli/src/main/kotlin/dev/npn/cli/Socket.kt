@@ -2,6 +2,7 @@ package dev.npn.cli
 
 import dev.npn.core.util.NpnLog
 import dev.npn.core.util.warn
+import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.io.EOFException
@@ -14,12 +15,15 @@ import java.net.UnixDomainSocketAddress
 import java.nio.channels.Channels
 import java.nio.channels.SocketChannel
 import java.nio.file.Path
+import java.util.concurrent.LinkedBlockingQueue
 
 // How a command line reaches the running app: over a Unix domain socket in a folder only the user
 // can open, in frames of [type][length][bytes]. The client sends its arguments and working folder;
 // the app runs the command on its own session and sends back stdout, stderr and the exit code, and
 // asks for stdin only when a command reads it (an `import -`, ids on `-`), so a command that does not
-// never waits on a terminal.
+// never waits on a terminal. A client that goes away (Ctrl-C) closes the socket, which stops its
+// command in the app. The app that starts while it runs in the background sends a handover
+// instead of a request, and the background host then quits once its commands are done.
 
 /** Raised with every change to the frames below; a client and an app that disagree say so and stop. */
 internal const val PROTOCOL = 1
@@ -27,6 +31,9 @@ internal const val PROTOCOL = 1
 internal object Frame {
     /** Client to app: the request (protocol, arguments, working folder). */
     const val REQUEST: Byte = 'Q'.code.toByte()
+
+    /** Starting app to the background host, instead of a request: hand the library over. */
+    const val HANDOVER: Byte = 'H'.code.toByte()
 
     /** Client to app: stdin bytes; an empty one is the end of stdin. */
     const val STDIN: Byte = 'I'.code.toByte()
@@ -43,9 +50,17 @@ internal object Frame {
     /** App to client: the command is done; four bytes of exit code follow. */
     const val EXIT: Byte = 'X'.code.toByte()
 
-    private const val MAX = 1 shl 24
+    /** The largest frame a reader takes. */
+    const val MAX = 1 shl 24
 
-    /** One frame onto [out], whole, so two threads writing frames never interleave their bytes. */
+    /** Bytes of a stream (stdout, stderr, stdin) go in frames of at most this many. */
+    const val CHUNK = 1 shl 20
+
+    /**
+     * [length] bytes of [bytes] onto [out]: one frame, or for a stream's bytes as many frames of at
+     * most [CHUNK] as they need, so any amount of output fits. Whole frames only, so two threads
+     * writing never interleave their bytes.
+     */
     fun write(
         out: DataOutputStream,
         type: Byte,
@@ -53,9 +68,17 @@ internal object Frame {
         offset: Int = 0,
         length: Int = bytes.size,
     ) = synchronized(out) {
-        out.writeByte(type.toInt())
-        out.writeInt(length)
-        out.write(bytes, offset, length)
+        val streamed = type == OUT || type == ERR || type == STDIN
+        if (!streamed && length > MAX) throw IOException("A frame of $length bytes")
+        val step = if (streamed) CHUNK else MAX
+        var at = offset
+        do {
+            val n = minOf(step, offset + length - at)
+            out.writeByte(type.toInt())
+            out.writeInt(n)
+            out.write(bytes, at, n)
+            at += n
+        } while (at < offset + length)
         out.flush()
     }
 
@@ -68,6 +91,16 @@ internal object Frame {
     }
 }
 
+/** What a client opens a connection with: a command to run, or a handover. */
+internal sealed interface Opening {
+    class Run(
+        val request: Request,
+    ) : Opening
+
+    /** The app that starts asks the background host for the library ([Frame.HANDOVER]). */
+    data object Handover : Opening
+}
+
 /** What a client asks: its arguments and the folder it runs in. */
 internal class Request(
     val protocol: Int,
@@ -75,7 +108,7 @@ internal class Request(
     val cwd: String,
 ) {
     fun encode(): ByteArray {
-        val bytes = java.io.ByteArrayOutputStream()
+        val bytes = ByteArrayOutputStream()
         DataOutputStream(bytes).use { out ->
             out.writeInt(protocol)
             out.writeInt(argv.size)
@@ -86,12 +119,23 @@ internal class Request(
     }
 
     companion object {
-        /** A request; one of another [protocol] holds nothing else, as this build cannot read it. */
+        /**
+         * A request; one of another [protocol] holds nothing else, as this build cannot read it.
+         * Counts and lengths are checked against the bytes there are: a request that claims more
+         * is refused, never allocated.
+         */
         fun decode(bytes: ByteArray): Request {
             val input = DataInputStream(bytes.inputStream())
             val protocol = input.readInt()
             if (protocol != PROTOCOL) return Request(protocol, emptyList(), "")
-            val argv = List(input.readInt()) { input.readText() }
+            val count = input.readInt()
+            // Each argument takes at least its four bytes of length.
+            if (count < 0 ||
+                count > input.available() / Int.SIZE_BYTES
+            ) {
+                throw IOException("A request of $count arguments")
+            }
+            val argv = List(count) { input.readText() }
             return Request(protocol, argv, input.readText())
         }
 
@@ -101,7 +145,11 @@ internal class Request(
             write(bytes)
         }
 
-        private fun DataInputStream.readText(): String = ByteArray(readInt()).also { readFully(it) }.decodeToString()
+        private fun DataInputStream.readText(): String {
+            val length = readInt()
+            if (length < 0 || length > available()) throw IOException("A text of $length bytes")
+            return ByteArray(length).also { readFully(it) }.decodeToString()
+        }
     }
 }
 
@@ -118,54 +166,6 @@ internal class FrameOutputStream(
         len: Int,
     ) {
         if (len > 0) Frame.write(out, type, b, off, len)
-    }
-}
-
-/**
- * The client's stdin, as the app reads it: nothing is asked of the client until a command first
- * reads, then the client's stdin arrives in frames until an empty one ends it.
- */
-internal class RemoteStdin(
-    private val input: DataInputStream,
-    private val out: DataOutputStream,
-) : InputStream() {
-    private var asked = false
-    private var ended = false
-    private var chunk = ByteArray(0)
-    private var at = 0
-
-    override fun read(): Int {
-        val one = ByteArray(1)
-        return if (read(one, 0, 1) < 0) -1 else one[0].toInt() and BYTE_MASK
-    }
-
-    @Synchronized
-    override fun read(
-        b: ByteArray,
-        off: Int,
-        len: Int,
-    ): Int {
-        if (len == 0) return 0
-        while (at >= chunk.size) {
-            if (ended) return -1
-            if (!asked) {
-                asked = true
-                Frame.write(out, Frame.NEED_STDIN, ByteArray(0))
-            }
-            val (type, bytes) = Frame.read(input)
-            if (type != Frame.STDIN) throw IOException("Expected stdin from the client")
-            if (bytes.isEmpty()) ended = true
-            chunk = bytes
-            at = 0
-        }
-        val n = minOf(len, chunk.size - at)
-        System.arraycopy(chunk, at, b, off, n)
-        at += n
-        return n
-    }
-
-    private companion object {
-        const val BYTE_MASK = 0xFF
     }
 }
 
@@ -250,27 +250,128 @@ internal object CliClient {
         }.start()
     }
 
+    /**
+     * Ask the background host listening at [socket] to hand the library over: it takes no more
+     * commands, and quits once those it runs are done. False when nothing listens there.
+     */
+    fun handover(socket: Path): Boolean =
+        try {
+            SocketChannel.open(StandardProtocolFamily.UNIX).use { channel ->
+                channel.connect(UnixDomainSocketAddress.of(socket))
+                Frame.write(DataOutputStream(Channels.newOutputStream(channel)), Frame.HANDOVER, ByteArray(0))
+                true
+            }
+        } catch (_: IOException) {
+            false
+        } catch (_: UnsupportedOperationException) {
+            false
+        }
+
     private const val STDIN_CHUNK = 64 * 1024
 }
 
-/** The app's side of one connection: [io] for the command, from the client's frames. */
+/**
+ * The app's side of one connection. After the request, [listen] reads every frame the client sends:
+ * its stdin, which [io]'s stdin hands the command, and the end of the connection, which a client
+ * that went away leaves.
+ */
 internal class Connection(
     channel: SocketChannel,
 ) {
     val input = DataInputStream(Channels.newInputStream(channel).buffered())
     val out = DataOutputStream(Channels.newOutputStream(channel).buffered())
+    private val stdin = LinkedBlockingQueue<ByteArray>()
+
+    /** The client's first frame: its request, or a handover. */
+    fun opening(): Opening {
+        val (type, bytes) = Frame.read(input)
+        return when (type) {
+            Frame.REQUEST -> Opening.Run(Request.decode(bytes))
+            Frame.HANDOVER -> Opening.Handover
+            else -> throw IOException("The client sent no request")
+        }
+    }
+
+    /**
+     * Read the client's frames until it closes the connection, which this returns on. A client
+     * only ever sends stdin after its request; anything else ends the connection too.
+     */
+    fun listen() {
+        try {
+            while (true) {
+                val (type, bytes) = Frame.read(input)
+                if (type != Frame.STDIN) break
+                stdin.put(bytes)
+            }
+        } catch (_: IOException) {
+            // The client went away.
+        } finally {
+            stdin.put(GONE)
+        }
+    }
 
     fun io(cwd: Path): CliIo =
         CliIo(
             out = PrintStream(FrameOutputStream(out, Frame.OUT), true, Charsets.UTF_8),
             err = PrintStream(FrameOutputStream(out, Frame.ERR), true, Charsets.UTF_8),
-            stdin = RemoteStdin(input, out),
+            stdin = RemoteStdin(),
             cwd = cwd,
         )
 
     fun exit(code: Int) {
-        val bytes = java.io.ByteArrayOutputStream()
+        val bytes = ByteArrayOutputStream()
         DataOutputStream(bytes).use { it.writeInt(code) }
         Frame.write(out, Frame.EXIT, bytes.toByteArray())
+    }
+
+    /**
+     * The client's stdin, as the command reads it: nothing is asked of the client until a command
+     * first reads, then its stdin arrives through [listen] until an empty frame ends it.
+     */
+    private inner class RemoteStdin : InputStream() {
+        private var asked = false
+        private var ended = false
+        private var chunk = ByteArray(0)
+        private var at = 0
+
+        override fun read(): Int {
+            val one = ByteArray(1)
+            return if (read(one, 0, 1) < 0) -1 else one[0].toInt() and BYTE_MASK
+        }
+
+        @Synchronized
+        override fun read(
+            b: ByteArray,
+            off: Int,
+            len: Int,
+        ): Int {
+            if (len == 0) return 0
+            while (at >= chunk.size) {
+                if (ended) return -1
+                if (!asked) {
+                    asked = true
+                    Frame.write(out, Frame.NEED_STDIN, ByteArray(0))
+                }
+                val next = stdin.take()
+                if (next === GONE) {
+                    stdin.put(GONE)
+                    throw IOException("The client went away")
+                }
+                if (next.isEmpty()) ended = true
+                chunk = next
+                at = 0
+            }
+            val n = minOf(len, chunk.size - at)
+            System.arraycopy(chunk, at, b, off, n)
+            at += n
+            return n
+        }
+    }
+
+    private companion object {
+        const val BYTE_MASK = 0xFF
+
+        /** Put on the stdin queue when the client is gone; compared by identity. */
+        val GONE = ByteArray(0)
     }
 }

@@ -5,8 +5,12 @@ import com.github.ajalt.clikt.core.Context
 import com.github.ajalt.clikt.core.requireObject
 import com.github.ajalt.clikt.parameters.options.flag
 import com.github.ajalt.clikt.parameters.options.option
+import dev.npn.core.index.MetadataWriteBlocked
 import dev.npn.core.util.NpnJson
 import dev.npn.core.util.info
+import dev.npn.core.util.reason
+import dev.npn.core.util.runCatchingCancellable
+import dev.npn.core.util.warn
 import kotlinx.serialization.SerializationStrategy
 import java.io.PrintStream
 
@@ -46,7 +50,10 @@ internal abstract class LocalCommand(
     name: String,
     summary: String,
     examples: List<Example> = emptyList(),
-) : NpnCommand(name, summary, examples)
+) : NpnCommand(name, summary, examples) {
+    /** Whether it reads the library when access is on, so it is run where the library is open. */
+    open val readsLibrary: Boolean = false
+}
 
 /** A command that reads the library. It is handed a [LibraryReads], which has nothing to write with. */
 internal abstract class ReadCommand(
@@ -73,23 +80,30 @@ internal abstract class WriteCommand<P>(
     private val dryRun by option("--dry-run", help = "Print what would change, and change nothing.").flag()
     private val yes by option("--yes", help = "Go ahead with a change to more than $BULK_LIMIT documents.").flag()
 
+    /** Set by [each] and [all] when the library refused a change: what the exit code then says. */
+    private var refused: MetadataWriteBlocked? = null
+
     final override suspend fun run() =
         cli.gate.writing { library ->
             val plan = plan(library)
-            if (dryRun) {
-                report(preview(plan))
-            } else {
-                val size = size(plan)
-                if (size > BULK_LIMIT && !yes) {
-                    throw CliFailure(
-                        Exit.USAGE,
-                        "This changes $size documents; pass --yes to go ahead, or --dry-run to look.",
-                    )
+            try {
+                if (dryRun) {
+                    report(preview(plan))
+                } else {
+                    val size = size(plan)
+                    if (size > BULK_LIMIT && !yes) {
+                        throw CliFailure(
+                            Exit.USAGE,
+                            "This changes $size documents; pass --yes to go ahead, or --dry-run to look.",
+                        )
+                    }
+                    val results = apply(library, plan)
+                    // The command and how much it touched; never a name, a tag or a path.
+                    cli.log.info("Command line: $commandName on $size item(s), ${results.count { it.failed }} failed")
+                    report(results)
                 }
-                val results = apply(library, plan)
-                // The command and how much it touched; never a name, a tag or a path.
-                cli.log.info("Command line: $commandName on $size item(s), ${results.count { it.failed }} failed")
-                report(results)
+            } finally {
+                cleanUp(plan)
             }
         }
 
@@ -98,6 +112,10 @@ internal abstract class WriteCommand<P>(
     /** What [apply] would do with [plan], one result per item. */
     protected abstract fun preview(plan: P): List<ResultJson>
 
+    /**
+     * Carry [plan] out: one result per item, a failed item included, so what was done is reported
+     * however far the command got. [each] and [all] turn a failure into its items' results.
+     */
     protected abstract suspend fun apply(
         library: LibraryWrites,
         plan: P,
@@ -105,6 +123,64 @@ internal abstract class WriteCommand<P>(
 
     /** How many documents [plan] changes, for the bulk limit. */
     protected abstract fun size(plan: P): Int
+
+    /** Let go of what [plan] holds (a temporary file); after the command, whatever became of it. */
+    protected open fun cleanUp(plan: P) = Unit
+
+    /**
+     * [change] for each of [items] in turn, its failure that item's alone. Once the library refuses
+     * changes, the items after are not tried, and say so.
+     */
+    protected suspend fun <T> each(
+        items: List<T>,
+        label: (T) -> String,
+        change: suspend (T) -> ResultJson,
+    ): List<ResultJson> =
+        items.map { item ->
+            refused?.let { block -> return@map ResultJson(label(item), ResultJson.FAILED, notTried(block)) }
+            runCatchingCancellable { change(item) }.getOrElse { failure -> failed(label(item), failure) }
+        }
+
+    /** [change] over all of [items] at once, as one journal transaction: done for each, or failed for each. */
+    protected suspend fun <T> all(
+        items: List<T>,
+        label: (T) -> String,
+        change: suspend () -> Unit,
+    ): List<ResultJson> {
+        if (items.isEmpty()) return emptyList()
+        return runCatchingCancellable { change() }.fold(
+            onSuccess = { items.map { item -> ResultJson(label(item), ResultJson.DONE) } },
+            onFailure = { failure -> items.map { item -> failed(label(item), failure) } },
+        )
+    }
+
+    /** [failure] as [item]'s result, in the few words a user can act on. */
+    protected fun failed(
+        item: String,
+        failure: Throwable,
+        prefix: String = "",
+    ): ResultJson {
+        val why =
+            when (failure) {
+                is MetadataWriteBlocked -> {
+                    refused = failure
+                    "the library refuses changes now (${failure.block.name})"
+                }
+
+                is CliFailure, is IllegalArgumentException -> {
+                    failure.reason()
+                }
+
+                else -> {
+                    cli.log.warn("Command line: $commandName failed on an item", failure)
+                    failure.reason()
+                }
+            }
+        return ResultJson(item, ResultJson.FAILED, prefix + why)
+    }
+
+    private fun notTried(block: MetadataWriteBlocked) =
+        "not tried: the library refuses changes now (${block.block.name})"
 
     private fun report(results: List<ResultJson>) {
         emit(ResultsJson.serializer(), ResultsJson(dryRun = dryRun, results = results)) { all ->
@@ -114,11 +190,15 @@ internal abstract class WriteCommand<P>(
             }
         }
         val failed = results.count { it.failed }
-        when {
-            failed == 0 -> Unit
-            failed == results.size -> throw CliFailure(Exit.FAILED, "Nothing was done: $failed failed.")
-            else -> throw CliFailure(Exit.PARTIAL, "$failed of ${results.size} failed.")
-        }
+        val blocked = refused
+        val failure =
+            when {
+                failed == 0 -> null
+                failed < results.size -> CliFailure(Exit.PARTIAL, "$failed of ${results.size} failed.")
+                blocked != null -> CliFailure(Exit.WRITE_BLOCKED, "Nothing was done: ${notTried(blocked)}.")
+                else -> CliFailure(Exit.FAILED, "Nothing was done: $failed failed.")
+            }
+        failure?.let { throw it }
     }
 
     private companion object {

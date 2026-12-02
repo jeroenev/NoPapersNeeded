@@ -94,8 +94,9 @@ compose.desktop {
             // jlink strips the runtime to a minimal module set. FileKit's Linux file picker
             // uses dbus-java, which needs com.sun.security.auth.module.UnixSystem from
             // jdk.security.auth; without it the app crashes when opening a file dialog.
-            // java.sql and jdk.unsupported are commonly needed by JVM libraries too.
-            modules("jdk.security.auth", "java.sql", "jdk.unsupported")
+            // java.sql and jdk.unsupported are commonly needed by JVM libraries too. jdk.net has
+            // the socket option the command line's socket checks its client's user with.
+            modules("jdk.security.auth", "java.sql", "jdk.unsupported", "jdk.net")
 
             // Windows formats only. The Linux .deb is built by the packageDeb task below
             // instead of by the plugin: the plugin appends its own --resource-dir after

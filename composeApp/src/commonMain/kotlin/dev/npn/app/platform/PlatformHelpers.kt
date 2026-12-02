@@ -160,7 +160,7 @@ expect fun appLockRecoveryFile(): String?
 
 /**
  * How the user starts this install's command line (`flatpak run …`, the AppImage's path, the
- * launcher), or null where the platform has no command line to offer (Android).
+ * launcher), or null where the platform has no command line to offer (Android, and Windows for now).
  */
 expect fun commandLineInvocation(): String?
 

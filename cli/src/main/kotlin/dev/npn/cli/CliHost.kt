@@ -21,16 +21,25 @@ internal object CliHost {
     ): Int {
         val root = commandTree(context)
         val failure = runCatchingCancellable { root.parse(argv) }.exceptionOrNull() ?: return Exit.OK.code
-        val json = "--json" in argv
+        val json = wantsJson(argv)
         return when (failure) {
             is CliFailure -> {
                 fail(context, json, failure.exit, failure.reason())
             }
 
+            is UsageError -> {
+                if (json) {
+                    fail(context, true, Exit.USAGE, root.getFormattedHelp(failure)?.trim() ?: failure.reason())
+                } else {
+                    root.echoFormattedHelp(failure)
+                    Exit.USAGE.code
+                }
+            }
+
             is CliktError -> {
-                // Help, a usage error with its hint, or a message a command asked to print.
+                // Help, or a message a command asked to print: text whatever the flags.
                 root.echoFormattedHelp(failure)
-                if (failure is UsageError) Exit.USAGE.code else failure.statusCode
+                failure.statusCode
             }
 
             is MetadataWriteBlocked -> {
@@ -49,6 +58,21 @@ internal object CliHost {
         }
     }
 
+    /** Whether [argv] asks for JSON: an option, not an argument that happens to read so after "--". */
+    fun wantsJson(argv: List<String>): Boolean = "--json" in options(argv)
+
+    /**
+     * Whether [argv] runs a command that opens the library: not help, the version or the skill,
+     * which never start the app in the background.
+     */
+    fun readsLibrary(argv: List<String>): Boolean {
+        if (options(argv).any { it == "--help" || it == "-h" }) return false
+        val command = commandTree().registeredSubcommands().firstOrNull { it.commandName == argv.firstOrNull() }
+        return command != null && (command !is LocalCommand || command.readsLibrary)
+    }
+
+    private fun options(argv: List<String>) = argv.takeWhile { it != "--" }
+
     private fun fail(
         context: CliContext,
         json: Boolean,
@@ -57,7 +81,10 @@ internal object CliHost {
     ): Int {
         val text =
             if (json) {
-                NpnJson.Persisted.encodeToString(ErrorJson.serializer(), ErrorJson(ErrorBody(exit.name, message)))
+                NpnJson.Persisted.encodeToString(
+                    ErrorJson.serializer(),
+                    ErrorJson(error = ErrorBody(exit.name, message)),
+                )
             } else {
                 message
             }

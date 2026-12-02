@@ -21,7 +21,9 @@ module/package map and data flow; CONTEXT.md the domain glossary.
   native/reflection-heavy dependencies may need rules in `androidApp/proguard-rules.pro` and a
   device check with `installBenchmarkRelease` (DEVELOPMENT.md).
 - `cli` — the desktop command line (`dev.npn.cli`, JVM, over `core` alone; docs/CLI_MODE.md).
-  Started as the desktop launcher with arguments. Read commands get `LibraryReads`, write commands
+  Started as the desktop launcher with arguments; with the app closed, a command starts the
+  launcher with `--headless` (`HeadlessHost`), which serves the commands after it until idle or the
+  window starts. Read commands get `LibraryReads`, write commands
   `LibraryWrites` through the gate, which hands it out only when the device setting `cliAccess` is
   `READ_WRITE`; only `SessionLibrary.kt` and `AppCommandLine.kt` see a `LibrarySession`
   (`CommandBoundaryTest`). Output is English; `--json` is versioned (`SCHEMA`). `skill` is

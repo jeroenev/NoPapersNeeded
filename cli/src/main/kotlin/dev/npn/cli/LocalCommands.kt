@@ -31,8 +31,10 @@ internal class StatusCommand :
         "Show whether command-line access is on, and the library's counts.",
         listOf(Example("status --json", "Check access and the library before anything else.")),
     ) {
+    override val readsLibrary = true
+
     override suspend fun run() {
-        val base = StatusJson(version = cli.install.version, access = cli.mode.name, app = cli.inApp)
+        val base = StatusJson(version = cli.install.version, access = cli.mode.name, host = cli.host.name)
         var problem: String? = null
         val status =
             if (!cli.mode.enabled) {
@@ -64,7 +66,7 @@ internal class StatusCommand :
         println("No Papers Needed ${status.version}")
         println("  command-line access: ${accessText(status.access)}")
         status.library?.let { println("  library: $it") }
-        println(if (status.app) "  run by: the open app" else "  run by: this command (the app is closed)")
+        println("  run by: ${hostText(status.host)}")
         status.documents?.let {
             println(
                 "  documents: $it (${status.trashed} in the trash, ${status.missing} missing, " +
@@ -73,6 +75,21 @@ internal class StatusCommand :
         }
         status.writeBlock?.let { println("  the library refuses changes now: $it") }
     }
+
+    private fun hostText(host: String): String =
+        when (host) {
+            Host.APP.name -> {
+                "the open app"
+            }
+
+            Host.HEADLESS.name -> {
+                "the app in the background (it quits after ${HeadlessHost.IDLE.inWholeMinutes} minutes without a command)"
+            }
+
+            else -> {
+                "this command (the app is closed)"
+            }
+        }
 
     private fun accessText(access: String): String =
         when (access) {
@@ -84,7 +101,10 @@ internal class StatusCommand :
 
 /** `version`: the app's version. */
 internal class VersionCommand : LocalCommand("version", "Print the app's version.") {
-    override suspend fun run() = cli.io.out.println(cli.install.version)
+    override suspend fun run() =
+        emit(VersionJson.serializer(), VersionJson(version = cli.install.version)) {
+            println(it.version)
+        }
 }
 
 /** `help`: the same text as `--help`. */

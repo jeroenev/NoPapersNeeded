@@ -108,6 +108,7 @@
     <string name="common_settings_advanced">Erweitert</string>
     <string name="common_settings_storage_access_missing">Der Zugriff auf den Gerätespeicher ist nicht erlaubt. Dateien anderer Apps, etwa von Syncthing, sind nicht sichtbar.</string>
     <string name="common_already_running">No Papers Needed ist bereits geöffnet. Wechsle zu diesem Fenster, um weiterzuarbeiten.</string>
+    <string name="common_command_running">Ein Befehl aus der Kommandozeile verwendet gerade deine Bibliothek. No Papers Needed öffnet sich, sobald er fertig ist.</string>
 
     <string name="common_import_failure_empty">die Datei ist leer</string>
     <string name="common_import_failure_images">aus den Bildern konnte kein PDF erstellt werden</string>

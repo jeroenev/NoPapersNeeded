@@ -39,6 +39,9 @@ internal interface LibraryReads {
 
     suspend fun trashed(): List<DocListItem>
 
+    /** The ids of the documents whose file is gone from the library folder. */
+    suspend fun missingIds(): List<String>
+
     suspend fun history(docId: String): List<DocumentHistoryRecord>
 
     suspend fun tags(): List<TagInfo>
@@ -79,11 +82,6 @@ internal interface LibraryReads {
 internal interface LibraryWrites : LibraryReads {
     suspend fun importPdf(
         source: Path,
-        name: String,
-    ): ImportOutcome
-
-    suspend fun importPdfBytes(
-        bytes: ByteArray,
         name: String,
     ): ImportOutcome
 

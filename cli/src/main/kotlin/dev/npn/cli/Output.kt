@@ -136,8 +136,11 @@ internal data class StatusJson(
     val version: String,
     /** `OFF`, `READ_ONLY` or `READ_WRITE`. */
     val access: String,
-    /** Whether the open app ran the command; false when it ran in a process of its own. */
-    val app: Boolean,
+    /**
+     * Which process ran the command: `APP` (the open app), `HEADLESS` (the app in the background,
+     * started by a command) or `COMMAND` (the command's own process).
+     */
+    val host: String,
     val library: String? = null,
     /** Why the library refuses writes now; null while it takes them. */
     val writeBlock: String? = null,
@@ -185,7 +188,14 @@ internal data class ErrorBody(
 
 @Serializable
 internal data class ErrorJson(
+    val schema: Int = SCHEMA,
     val error: ErrorBody,
+)
+
+@Serializable
+internal data class VersionJson(
+    val schema: Int = SCHEMA,
+    val version: String,
 )
 
 internal fun isoTime(millis: Long): String = Instant.ofEpochMilli(millis).toString()

@@ -30,7 +30,9 @@ Commands are written as `no-papers-needed <command>`.
 ## How to work
 
 1. Start with `no-papers-needed status --json`: it says whether access is on, whether changes are
-   allowed, and how many documents there are.
+   allowed, and how many documents there are. While the app is closed, that first command starts
+   it in the background and waits for it to read the library, which can take a few seconds (longer
+   the first time); the commands after it are quick.
 2. Pass `--json` to every command and parse the result. Each JSON result has `"schema": 1`. The
    text output is for people and may change.
 3. Find documents with `list` (filters) or `search` (full text), then `show <id> --text` to read one.
@@ -51,6 +53,7 @@ Commands are written as `no-papers-needed <command>`.
   user in the app.
 - The library is private. Do not copy document text or metadata to any service the user did not
   ask you to use.
+- `export` writes copies outside the library folder only; a target inside it is refused (exit 2).
 
 ## Exit codes
 
@@ -63,8 +66,8 @@ Commands are written as `no-papers-needed <command>`.
 | 4 | The command changes the library and access is read-only. Only the user can allow changes, in the same place. |
 | 5 | No library is set up, or it cannot be opened now. |
 | 6 | No document has that id, or several start with it. |
-| 7 | Some of the items failed; the others were done. Each item's outcome is in the result. |
-| 8 | The library refuses changes now (it is damaged, or needs a newer app). Reading still works. |
+| 7 | Some of the items failed; the others were done. Each item's outcome is in the result: when the library started refusing changes partway, the items after say `not tried`. |
+| 8 | The library refuses changes now (it is damaged, or needs a newer app), and nothing was done. Reading still works. |
 | 9 | The app is open but not taking commands (an older version, or it is still starting). Wait a moment, or ask the user to close the app. |
 
 On 3 or 4, stop and tell the user what to turn on. Do not try to change the app's settings file.

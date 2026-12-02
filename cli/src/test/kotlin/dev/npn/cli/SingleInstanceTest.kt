@@ -9,6 +9,17 @@ import kotlin.test.assertTrue
 
 class SingleInstanceTest {
     @Test
+    fun aLockWhoseHolderHasNotWrittenItsNameNamesNone() {
+        val lockFile = Files.createTempDirectory("npn-instance").resolve("instance.lock")
+        Files.writeString(lockFile, "")
+        assertEquals(null, SingleInstance.holder(lockFile))
+        Files.writeString(lockFile, "COMMAND")
+        assertEquals(SingleInstance.Holder.COMMAND, SingleInstance.holder(lockFile))
+        Files.writeString(lockFile, "something else")
+        assertEquals(SingleInstance.Holder.APP, SingleInstance.holder(lockFile))
+    }
+
+    @Test
     fun aSecondProcessFindsTheLockTaken() {
         val lockFile = Files.createTempDirectory("npn-instance").resolve("instance.lock")
         // This test JVM plays the running app; a lock is per process, so the second one must be

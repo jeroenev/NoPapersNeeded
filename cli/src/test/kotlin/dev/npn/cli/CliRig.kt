@@ -48,10 +48,12 @@ class CliRig : AutoCloseable {
         }
     }
 
-    suspend fun run(
+    internal suspend fun run(
         vararg args: String,
         stdin: ByteArray = ByteArray(0),
         cwd: Path = dir,
+        /** How it starts the app in the background; none, as a Flatpak, opens the library itself. */
+        launcher: HeadlessLauncher? = null,
     ): Ran {
         val out = ByteArrayOutputStream()
         val err = ByteArrayOutputStream()
@@ -62,7 +64,7 @@ class CliRig : AutoCloseable {
                 stdin.inputStream(),
                 cwd,
             )
-        val code = runCli(args.toList(), install, paths, io, NpnLog.None)
+        val code = runCli(args.toList(), install, paths, io, NpnLog.None, launcher)
         return Ran(code, out.toString(Charsets.UTF_8), err.toString(Charsets.UTF_8), out.toByteArray())
     }
 

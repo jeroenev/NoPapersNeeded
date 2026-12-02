@@ -147,6 +147,6 @@ class SkillTest {
                 ByteArray(0).inputStream(),
                 Path.of(""),
             )
-        return CliContext(io, CliAccess.READ_WRITE, install, gate, dev.npn.core.util.NpnLog.None, inApp = false)
+        return CliContext(io, CliAccess.READ_WRITE, install, gate, dev.npn.core.util.NpnLog.None, Host.COMMAND)
     }
 }

@@ -133,6 +133,8 @@ actual suspend fun copyToClipboard(text: String) {
 /** The settings file a forgotten PIN is reset from, while the app is closed. */
 actual fun appLockRecoveryFile(): String? = SettingsRepositoryImpl.defaultFile().path
 
-actual fun commandLineInvocation(): String? = CliInstall.detect(BuildInfo.VERSION).invocation
+// None on Windows yet: its launcher has no console to print to, and the app cannot listen there.
+actual fun commandLineInvocation(): String? =
+    if (PlatformDirs.isWindows) null else CliInstall.detect(BuildInfo.VERSION).invocation
 
 actual fun usesOnScreenKeyboard(): Boolean = false

@@ -41,6 +41,12 @@ internal class SessionReads(
 
     override suspend fun trashed(): List<DocListItem> = session.documents.observeTrashed().first()
 
+    override suspend fun missingIds(): List<String> =
+        session.documents
+            .observeMissing()
+            .first()
+            .map { it.docId }
+
     override suspend fun history(docId: String): List<DocumentHistoryRecord> = session.documents.history(docId)
 
     override suspend fun tags(): List<TagInfo> = session.tags.observeTags().first()
@@ -80,11 +86,6 @@ internal class SessionWrites(
         source: Path,
         name: String,
     ): ImportOutcome = session.ingest.importPdf(ExternalSource(source), name)
-
-    override suspend fun importPdfBytes(
-        bytes: ByteArray,
-        name: String,
-    ): ImportOutcome = session.ingest.importPdfBytes(bytes, name)
 
     override suspend fun addTag(
         docIds: List<String>,
