@@ -238,6 +238,14 @@ class RemotePusher(
         }
         store.move(action.from, action.to)
         val moved = store.stat(action.to) ?: throw RemoteRaceException("Moved file not found on remote: ${action.to}")
+        manifest.remove(action.from)
+        if (!moved.mayBe(action.expected, action.docId)) {
+            // Another device's upload or move landed on the destination since the check that it was
+            // free: the file there now is not the one moved, and recorded as it, every later pass
+            // would trust the name for as long as that file keeps its size and mtime.
+            report.conflicts += SyncConflict(action.docId, action.to, ConflictKind.REMOTE_CHANGED)
+            return
+        }
         val kind =
             if (SyncPaths.classify(action.to) ==
                 SyncPathClass.Trash
@@ -246,7 +254,6 @@ class RemotePusher(
             } else {
                 ManifestKind.DOCUMENT
             }
-        manifest.remove(action.from)
         manifest.record(
             ManifestEntry(action.to, kind, moved.size, moved.mtimeMillis, action.docId, action.localPath),
             nowMillis,
@@ -265,6 +272,23 @@ class RemotePusher(
         store.delete(action.path)
         manifest.remove(action.path)
         report.deletedRemote++
+    }
+
+    /**
+     * Whether this, the remote's view of a file a move just put in place, may still be the file the
+     * move took ([expected], the document [docId]): of its size, and of its content hashes where the
+     * remote reports them. Without a hash (rclone is asked for SHA-256 and Dropbox's only, so
+     * OneDrive, Box, S3 and WebDAV report neither), a file of the same size is taken for it: the
+     * mtime would tell more, but a backend whose server-side move sets it would fail every move.
+     */
+    private fun RemoteEntry.mayBe(
+        expected: RemoteEntry,
+        docId: String?,
+    ): Boolean {
+        val sha = expected.sha256 ?: docId
+        return size == expected.size &&
+            (sha256 == null || sha == null || sha256 == sha) &&
+            (dropboxHash == null || expected.dropboxHash == null || dropboxHash == expected.dropboxHash)
     }
 
     private suspend fun stillExpected(

@@ -1,5 +1,6 @@
 package dev.npn.core.sim
 
+import dev.npn.core.db.DeviceDatabase
 import dev.npn.core.fs.sha256Bytes
 import dev.npn.core.sync.DropboxContentHash
 import dev.npn.core.sync.RemoteEntry
@@ -106,6 +107,32 @@ internal class SimRemote(
 
     /** Whether a file on the remote holds [hash]: the library's copy there, which a pass brings back. */
     fun holds(hash: String): Boolean = files.values.any { sha256Bytes(it.bytes) == hash }
+
+    /** The file at [path] as a listing shows it, with its SHA-256 whatever the options say, or null. */
+    fun fileAt(path: String): RemoteEntry? =
+        key(path)?.let { found ->
+            val stored = files.getValue(found)
+            entry(found, stored).copy(sha256 = sha256Bytes(stored.bytes))
+        }
+
+    /**
+     * The first entry of a replica's cloud manifest ([deviceDb]) that names another document than
+     * the remote file it describes holds, or null. A pass trusts an entry while its file keeps the
+     * size and mtime it recorded, and identifies the file again only once they change, so a wrong one
+     * (a move or an upload another device's upload or move overwrote before the pass looked at the
+     * result) is believed for good: the replica takes the document for one the remote holds, and its
+     * other copies there for extras to delete.
+     */
+    suspend fun wrongManifestEntry(deviceDb: DeviceDatabase): String? =
+        deviceDb
+            .rows("SELECT remotePath, size || ':' || mtime, docId FROM sync_remote_entries WHERE kind = 'document'")
+            .firstNotNullOfOrNull { (path, stat, docId) ->
+                fileAt(path!!)
+                    ?.takeIf { stat == "${it.size}:${it.mtimeMillis}" }
+                    ?.sha256
+                    ?.takeIf { docId != null && it != docId }
+                    ?.let { held -> "${docId!!.take(HASH_SHOWN)} at '$path', which holds ${held.take(HASH_SHOWN)}" }
+            }
 
     /** The remote's paths with a short hash each, for a failure report. */
     fun describe(): List<String> = files.map { (path, stored) -> "$path=${sha256Bytes(stored.bytes).take(HASH_SHOWN)}" }
