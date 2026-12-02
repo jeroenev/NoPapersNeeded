@@ -67,7 +67,6 @@
     <string name="common_settings_verify_hash">Der Inhalt stimmt nicht mehr überein.</string>
     <string name="common_settings_verify_orphaned">Dies ist keine Journaldatei, die diese App lesen kann.</string>
     <string name="common_settings_verify_store_unreadable">Dieser Teil der Bibliothek konnte nicht gelesen werden.</string>
-    <string name="common_settings_verify_keep_leftover">Hier ist eine unvollständige Kopie liegen geblieben.</string>
     <string name="common_settings_verify_keep_orphaned">Dies ist keine aufbewahrte Kopie, die diese App lesen kann.</string>
     <string name="common_settings_verify_ack_invalid">Dies ist kein Geräteeintrag, den diese App lesen kann.</string>
     <string name="common_settings_verify_copy">Bericht kopieren</string>

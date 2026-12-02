@@ -31,9 +31,11 @@ import kotlinx.coroutines.flow.update
  *   path with the stat it proved, is finished: the file goes into the store and leaves its path. An
  *   event that never stood, or a restore since, leaves the file where it is;
  * - a bake ([OperationLog.bakeAside]) whose relink stands has its original, still aside, kept and
- *   deleted; one whose relink never stood gets its original back at its path when that is free, or
- *   deletes the aside copy when the path holds the original again. Otherwise the original stays
- *   under its recovery name, an ordinary PDF, for the rescan.
+ *   deleted; while the keep store does not take it, the original stays aside and the intent open,
+ *   and the rescan leaves the file be ([bakeAsides]). One whose relink never stood gets its
+ *   original back at its path when that is free, or deletes the aside copy when the path holds the
+ *   original again. Otherwise the original stays under its recovery name, an ordinary PDF, for the
+ *   rescan.
  *
  * An operation still under way is left alone ([OperationLog.release] ends that); one that failed
  * part way is settled as a crash's would be. An intent whose resolution fails stays, and the next
@@ -107,12 +109,23 @@ internal class PendingIntents(
     suspend fun recover(journal: DocumentFacts) {
         for (op in leftOpen()) {
             runCatchingCancellable {
-                when (op.kind) {
-                    TRASH_KEPT -> finishTrash(op, journal)
-                    BAKE -> settleBake(op, journal)
-                    else -> log.warn("Dropping an operation of a kind this build does not know: ${op.kind}")
-                }
-                dao.close(op.id)
+                val settled =
+                    when (op.kind) {
+                        TRASH_KEPT -> {
+                            finishTrash(op, journal)
+                            true
+                        }
+
+                        BAKE -> {
+                            settleBake(op, journal)
+                        }
+
+                        else -> {
+                            log.warn("Dropping an operation of a kind this build does not know: ${op.kind}")
+                            true
+                        }
+                    }
+                if (settled) dao.close(op.id)
             }.onFailure { log.warn("Finishing the ${op.kind} of ${op.docId} a crash cut short failed", it) }
         }
     }
@@ -136,17 +149,24 @@ internal class PendingIntents(
         log.info("Finished the trash of ${op.docId} a crash cut short: its file went into the keep store")
     }
 
+    /**
+     * Settle the bake [op] a crash or a failure cut short; false while its original waits under its
+     * recovery name for the keep store to take it, which leaves the intent open for the next rescan.
+     */
     private suspend fun settleBake(
         op: PendingOpEntity,
         journal: DocumentFacts,
-    ) {
-        val aside = op.other ?: return
-        if (!fs.holds(aside, op.docId)) return
+    ): Boolean {
+        val aside = op.other ?: return true
+        if (!fs.holds(aside, op.docId)) return true
         val where = sensitive(aside, DOCUMENT)
         when {
             journal.successorOf(op.docId) != op.docId -> {
                 // Noted before the relink: an episode no later than it.
-                if (keepOn()) keep.put(aside, op.docId, op.createdAt)
+                if (keepOn() && keep.put(aside, op.docId, op.createdAt) == null) {
+                    log.warn("The original of a bake stays at $where until the keep store takes it")
+                    return false
+                }
                 gate.reap(aside, op.docId, DeleteAuthority.Superseded(journal))
                 log.info("Removed the original of a bake a crash cut short, its relink standing, from $where")
             }
@@ -164,10 +184,19 @@ internal class PendingIntents(
                 log.warn("The original of a bake a crash cut short stays at $where: its path holds another file")
             }
         }
+        return true
     }
 
-    private companion object {
-        const val TRASH_KEPT = "trash-kept"
-        const val BAKE = "bake"
+    companion object {
+        private const val TRASH_KEPT = "trash-kept"
+        private const val BAKE = "bake"
+
+        /**
+         * The recovery names under which the bakes [dao] holds open keep their originals: one still
+         * under way, or one whose original waits for the keep store ([settleBake]). The rescan leaves
+         * those files to their bake's recovery rather than delete them as superseded originals.
+         */
+        suspend fun bakeAsides(dao: PendingOpDao): Set<String> =
+            dao.all().filter { it.kind == BAKE }.mapNotNullTo(HashSet()) { it.other }
     }
 }

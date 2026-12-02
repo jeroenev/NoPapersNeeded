@@ -67,7 +67,6 @@
     <string name="common_settings_verify_hash">The contents no longer match.</string>
     <string name="common_settings_verify_orphaned">This is not a journal file this app can read.</string>
     <string name="common_settings_verify_store_unreadable">This part of the library could not be read.</string>
-    <string name="common_settings_verify_keep_leftover">An unfinished copy was left here.</string>
     <string name="common_settings_verify_keep_orphaned">This is not a kept copy this app can read.</string>
     <string name="common_settings_verify_ack_invalid">This is not a device record this app can read.</string>
     <string name="common_settings_verify_copy">Copy report</string>

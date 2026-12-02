@@ -5,10 +5,6 @@ package dev.npn.app.screenshots
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.pointer.PointerEventType
-import androidx.compose.ui.input.pointer.PointerId
-import androidx.compose.ui.input.pointer.PointerType
-import androidx.compose.ui.scene.ComposeScenePointer
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -19,6 +15,7 @@ import dev.npn.app.FakeSettingsRepository
 import dev.npn.app.di.DefaultAppEnvironment
 import dev.npn.app.ui.click
 import dev.npn.app.ui.contentDescription
+import dev.npn.app.ui.drag
 import dev.npn.app.ui.hostedScene
 import dev.npn.app.ui.nodes
 import dev.npn.app.ui.press
@@ -267,21 +264,8 @@ class ScreenshotCaptureTest {
             onEdt {
                 val from = Offset(PHONE_WIDTH / 2f, PHONE_HEIGHT * 0.8f)
                 val by = Offset(0f, -PHONE_HEIGHT * 0.5f)
-
-                fun touch(
-                    type: PointerEventType,
-                    at: Offset,
-                    pressed: Boolean,
-                ) = scene.sendPointerEvent(
-                    type,
-                    listOf(ComposeScenePointer(PointerId(0), at, pressed, PointerType.Touch)),
-                )
-                touch(PointerEventType.Press, from, pressed = true)
-                repeat(SWIPE_STEPS) { step ->
-                    touch(PointerEventType.Move, from + by * ((step + 1f) / SWIPE_STEPS), pressed = true)
-                    scene.frame()
-                }
-                touch(PointerEventType.Release, from + by, pressed = false)
+                // The drag returns the last frame it rendered; `clock` is the next one's time.
+                clock = scene.drag(from, by, clock, SWIPE_STEPS, FRAME_NANOS) + FRAME_NANOS
                 scene.settleFrames()
             }
             Thread.sleep(100)

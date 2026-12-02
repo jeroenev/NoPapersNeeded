@@ -12,10 +12,7 @@ import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerEventType
-import androidx.compose.ui.input.pointer.PointerId
-import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.layout.findRootCoordinates
-import androidx.compose.ui.scene.ComposeScenePointer
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.unit.DpSize
@@ -25,6 +22,7 @@ import dev.npn.app.ui.click
 import dev.npn.app.ui.closing
 import dev.npn.app.ui.common.LocalReducedMotion
 import dev.npn.app.ui.contentDescription
+import dev.npn.app.ui.drag
 import dev.npn.app.ui.nodes
 import dev.npn.app.ui.onUiThread
 import dev.npn.app.ui.themedScene
@@ -152,20 +150,7 @@ class PageViewerTest : EnglishLocaleTest() {
         from: Offset,
         by: Offset,
     ) {
-        fun touch(
-            type: PointerEventType,
-            at: Offset,
-            pressed: Boolean,
-        ) = sendPointerEvent(type, listOf(ComposeScenePointer(PointerId(0), at, pressed, PointerType.Touch)))
-
-        touch(PointerEventType.Press, from, pressed = true)
-        val steps = DRAG_STEPS
-        for (step in 1..steps) {
-            touch(PointerEventType.Move, from + by * (step.toFloat() / steps), pressed = true)
-            clock += FRAME_NANOS
-            render(clock)
-        }
-        touch(PointerEventType.Release, from + by, pressed = false)
+        clock = drag(from, by, clock, DRAG_STEPS, FRAME_NANOS)
     }
 
     /** A blank page with A4's proportions, as the renderer hands it over. */

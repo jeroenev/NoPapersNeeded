@@ -67,7 +67,6 @@
     <string name="common_settings_verify_hash">Le contenu ne correspond plus.</string>
     <string name="common_settings_verify_orphaned">Ce n'est pas un fichier du journal que cette application peut lire.</string>
     <string name="common_settings_verify_store_unreadable">Cette partie de la bibliothèque n'a pas pu être lue.</string>
-    <string name="common_settings_verify_keep_leftover">Une copie inachevée est restée ici.</string>
     <string name="common_settings_verify_keep_orphaned">Ce n'est pas une copie conservée que cette application peut lire.</string>
     <string name="common_settings_verify_ack_invalid">Ce n'est pas un registre d'appareil que cette application peut lire.</string>
     <string name="common_settings_verify_copy">Copier le rapport</string>

@@ -85,6 +85,20 @@ class SimFaults {
 
     private val landings = ArrayList<Landing>()
 
+    /**
+     * The next call of [method] at a path under [pathPrefix] succeeds, but only [millis] of virtual
+     * time late: storage that stalls a while, as a network share or a slow SD card does.
+     */
+    data class Stall(
+        val method: FsMethod,
+        val pathPrefix: String,
+        val millis: Long,
+    ) {
+        override fun toString(): String = "$method@$pathPrefix stalls ${millis}ms"
+    }
+
+    private val stalls = ArrayList<Stall>()
+
     fun arm(rule: Rule) {
         armed += Armed(rule, rule.times)
     }
@@ -93,9 +107,24 @@ class SimFaults {
         landings += landing
     }
 
+    fun arm(stall: Stall) {
+        stalls += stall
+    }
+
+    /** How long the call of [method] at [path] stalls, taking the [Stall] it meets; 0 for none. */
+    fun stallOf(
+        method: FsMethod,
+        path: String,
+    ): Long {
+        val hit = stalls.firstOrNull { it.method == method && path.startsWith(it.pathPrefix) } ?: return 0
+        stalls.remove(hit)
+        return hit.millis
+    }
+
     fun disarmAll() {
         armed.clear()
         landings.clear()
+        stalls.clear()
     }
 
     /** Every [Rule] and [Landing] still armed, for a failure's report. */
@@ -112,6 +141,13 @@ class SimFaults {
         landings.remove(landing)
     }
 
+    /** The rules armed, and the stalls not yet met, as a failure's report lists them. */
+    val armedText: String get() = if (stalls.isEmpty()) "$pending" else "$pending, stalls $stalls"
+
+    /** How many faults were thrown so far: an operation that saw it unchanged met none. */
+    var fired = 0
+        private set
+
     /** Throw if an armed rule matches [method] at [path] at [point]. */
     fun check(
         method: FsMethod,
@@ -125,6 +161,7 @@ class SimFaults {
                     (it.rule.pathPrefix == null || path.startsWith(it.rule.pathPrefix))
             } ?: return
         if (--hit.left <= 0) armed.remove(hit)
+        fired++
         throw SimFaultException("Injected fault: $method ${point.name.lowercase()} at '$path'")
     }
 }

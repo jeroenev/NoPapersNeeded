@@ -90,12 +90,6 @@ enum class VerificationProblemKind {
     /** A keep store entry's bytes do not hash to the hash its name carries, so no restore takes it. */
     KEEP_HASH_MISMATCH,
 
-    /**
-     * A copy into the keep store that never got published, older than any copy under way: the
-     * temporary-file sweep removes such a file, so one still here is one it could not remove.
-     */
-    KEEP_STAGING_LEFTOVER,
-
     /** A file in one of the keep store's folders that is named as no entry, so no restore finds it. */
     KEEP_ORPHANED,
 
@@ -132,7 +126,6 @@ enum class VerificationProblemKind {
 
                 KEEP_UNREADABLE,
                 KEEP_HASH_MISMATCH,
-                KEEP_STAGING_LEFTOVER,
                 KEEP_ORPHANED,
                 -> VerificationArea.KEEP
 
