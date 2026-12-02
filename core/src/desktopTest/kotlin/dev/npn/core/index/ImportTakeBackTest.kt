@@ -1,11 +1,13 @@
 package dev.npn.core.index
 
 import dev.npn.core.db.isLive
+import dev.npn.core.fs.KeepStore
 import dev.npn.core.fs.TrashOps
 import dev.npn.core.journal.PendingOp
 import dev.npn.core.util.runCatchingCancellable
 import io.kotest.matchers.booleans.shouldBeFalse
 import io.kotest.matchers.booleans.shouldBeTrue
+import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.nulls.shouldNotBeNull
@@ -141,14 +143,65 @@ class ImportTakeBackTest {
                 .shouldBeNull()
         }
 
-    /** An import service over this rig whose journal answers [restoreReturned] as given. */
-    private fun importsOver(restoreReturned: suspend (docId: String, relPath: String) -> Boolean): ImportService {
+    /**
+     * A split taking back a part it imported, with the keep store on, cannot publish the part's
+     * tombstone: the part stays in the library as it was, and the store keeps no copy of it. Such a
+     * copy has no event behind it, so when the user then deletes the file outside the app, the
+     * library shows the document missing while the store holds its bytes (simulation seed 20417).
+     */
+    @Test
+    fun anImportWhoseTakeBackCannotBeRecordedKeepsNoCopy() =
+        runTest {
+            val keep = KeepStore(rig.fs, "test-installation")
+            val imports =
+                importsOver(keep = keep, recordTakenBack = { error("Metadata writes are disabled") }) { _, _ -> false }
+            val imported =
+                imports.importBytes("alpha".encodeToByteArray(), "a.pdf").shouldBeInstanceOf<ImportResult.Imported>()
+
+            assertFailsWith<IllegalStateException> { imports.undoImport(imported) }
+
+            rig.fs.sha256(imported.relPath) shouldBe imported.docId
+            rig.db
+                .documentDao()
+                .getByDocId(imported.docId)
+                .shouldNotBeNull()
+                .isLive
+                .shouldBeTrue()
+            keep.entriesOf(imported.docId).shouldBeEmpty()
+        }
+
+    /** With the keep store on, an import taken back once its tombstone stands leaves a copy there. */
+    @Test
+    fun anImportTakenBackWithTheKeepStoreOnKeepsACopy() =
+        runTest {
+            val keep = KeepStore(rig.fs, "test-installation")
+            val imports = importsOver(keep = keep) { _, _ -> false }
+            val imported =
+                imports.importBytes("alpha".encodeToByteArray(), "a.pdf").shouldBeInstanceOf<ImportResult.Imported>()
+
+            imports.undoImport(imported)
+
+            rig.exists(imported.relPath).shouldBeFalse()
+            keep.entriesOf(imported.docId) shouldHaveSize 1
+        }
+
+    /**
+     * An import service over this rig whose journal answers [restoreReturned] as given, records a
+     * take-back through [recordTakenBack], and keeps what it takes back in [keep] when given.
+     */
+    private fun importsOver(
+        keep: KeepStore? = null,
+        recordTakenBack: suspend (docId: String) -> Unit = {},
+        restoreReturned: suspend (docId: String, relPath: String) -> Boolean,
+    ): ImportService {
         val takenBack = HashSet<String>()
         return ImportService(
             rig.fs,
             rig.db,
             rig.deviceDb.ocrQueueDao(),
             rig.clock,
+            keep = keep,
+            keepOn = { keep != null },
             serialize = { step ->
                 step(
                     object : LockedJournal {
@@ -166,6 +219,7 @@ class ImportTakeBackTest {
                         ): Boolean = restoreReturned(docId, relPath)
 
                         override suspend fun recordTakenBack(docId: String) {
+                            recordTakenBack(docId)
                             takenBack += docId
                         }
 
