@@ -341,7 +341,10 @@ internal class Indexer(
         for ((meta, hash, successor) in originals.filter { it.first.relPath !in owed }) {
             successors[successor]?.takeIf { it.isLive && contentAt[it.relPath] == successor } ?: continue
             log.runLogged("Removing ${sensitive(meta.relPath, DOCUMENT)}, the original of a baked document") {
-                gate.reap(meta.relPath, hash, DeleteAuthority.Superseded(state.facts()), meta)
+                // Claimed first: a sync tool carries recovery names too, and can rename another
+                // file over this one between the check and the delete.
+                val aside = NpnPaths.Temp.recoveryPath(beside = meta.relPath, nonce = ids.next())
+                gate.reapClaimed(meta.relPath, aside, hash, DeleteAuthority.Superseded(state.facts()), meta)
             }
         }
     }

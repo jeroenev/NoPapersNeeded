@@ -1,12 +1,16 @@
 package dev.npn.core.sync
 
 import dev.npn.core.app.AppSessionRig
+import dev.npn.core.app.BakeOutcome
 import dev.npn.core.app.ImportOutcome
+import dev.npn.core.fs.BeforeRemovalAt
 import dev.npn.core.fs.LibraryFileSystem
 import dev.npn.core.fs.NpnPaths
+import dev.npn.core.fs.replaceByRename
 import dev.npn.core.fs.trashEntries
 import dev.npn.core.fs.withNameToken
 import dev.npn.core.journal.JournalPaths
+import dev.npn.core.pdf.PdfFixtures
 import io.kotest.matchers.booleans.shouldBeFalse
 import io.kotest.matchers.booleans.shouldBeTrue
 import io.kotest.matchers.collections.shouldBeEmpty
@@ -531,4 +535,117 @@ internal class SyncEngineGuardTest : SyncEngineTestBase() {
                 .filter { !it.isDirectory }
                 .shouldBeEmpty()
         }
+
+    /**
+     * A document is deleted for good on A, and B's pass deletes B's copy. Between B's check of that file and the
+     * delete, another sync tool renames another device's new document into place at that path. That
+     * file is not the deleted document's, and stays.
+     */
+    @Test
+    fun aFileAnotherToolPutAtADeletedDocumentsPathAfterTheCheckStays() {
+        val landing = BeforeRemovalAt("inbox/gone.pdf")
+        withPair(filesOnB = landing::over) { pair ->
+            val docId = pair.importOnA("gone.pdf", "deleted for good on A")
+            pair.a.session.syncCompleted()
+            pair.b.session.syncCompleted()
+            pair.a.session.docLifecycle
+                .trashDoc(docId)
+            pair.a.session.docLifecycle
+                .deleteDocPermanently(docId)
+            pair.a.session.syncCompleted()
+            val newcomer = pdf("another device's new document, put there by another tool")
+            landing.next = { replaceByRename(pair.b.libRoot, "inbox/gone.pdf", newcomer) }
+
+            pair.b.session.syncCompleted()
+
+            landing.next shouldBe null
+            Files.readAllBytes(pair.b.libRoot.resolve("inbox/gone.pdf")) shouldBe newcomer
+            pair.b.fs
+                .listAllIndexable()
+                .filter { NpnPaths.Temp.isRecovery(it.relPath) }
+                .shouldBeEmpty()
+        }
+    }
+
+    /**
+     * A document in B's trash is deleted for good on A, and B's pass deletes its trash entry. That
+     * one is deleted where it lies: claimed under a recovery name in the trash, it would be no trash
+     * entry of any document (the name carries no hash), so if the delete or the claim back were cut
+     * short there, no purge, restore or pass would ever take it.
+     */
+    @Test
+    fun aTrashEntryOfADeletedDocumentIsNotClaimedUnderARecoveryName() {
+        val claims = ArrayList<String>()
+        withPair(
+            filesOnB = { fs ->
+                object : LibraryFileSystem by fs {
+                    override suspend fun claimDocument(
+                        fromRelPath: String,
+                        toRelPath: String,
+                    ) {
+                        synchronized(claims) { claims += toRelPath }
+                        fs.claimDocument(fromRelPath, toRelPath)
+                    }
+                }
+            },
+        ) { pair ->
+            val docId = pair.importOnA("gone.pdf", "deleted for good from the trash")
+            pair.a.session.syncCompleted()
+            pair.b.session.syncCompleted()
+            pair.a.session.docLifecycle
+                .trashDoc(docId)
+            pair.a.session.syncCompleted()
+            pair.b.session.syncCompleted()
+            pair.b.fs
+                .trashEntries()
+                .shouldHaveSize(1)
+            pair.a.session.docLifecycle
+                .deleteDocPermanently(docId)
+            pair.a.session.syncCompleted()
+            synchronized(claims) { claims.clear() }
+
+            pair.b.session.syncCompleted()
+
+            pair.b.fs
+                .trashEntries()
+                .shouldBeEmpty()
+            synchronized(claims) { claims.filter { it.startsWith(NpnPaths.TRASH_DIR + "/") } }.shouldBeEmpty()
+        }
+    }
+
+    /**
+     * A document is baked in place on A, and B, installing the baked bytes, deletes the original there.
+     * Between B's check of that file and the delete, another sync tool renames another device's new
+     * document into place at that path. That file is not the original, and stays; the baked bytes
+     * go in beside it.
+     */
+    @Test
+    fun aFileAnotherToolPutAtABakesOriginalAfterTheCheckStays() {
+        val landing = BeforeRemovalAt("inbox/baked.pdf")
+        withPair(filesOnB = landing::over) { pair ->
+            val original = pair.a.session.importPdfBytes(PdfFixtures.embeddedTextPdf("baked on A"), "baked.pdf")
+            val docId = original.shouldBeInstanceOf<ImportOutcome.Imported>().docId
+            pair.a.session.syncCompleted()
+            pair.b.session.syncCompleted()
+            pair.a.session.content
+                .bakeInPlace(docId) shouldBe BakeOutcome.Baked
+            val baked = pair.a.fs.sha256("inbox/baked.pdf")
+            pair.a.session.syncCompleted()
+            val newcomer = pdf("another device's new document, put there by another tool")
+            landing.next = { replaceByRename(pair.b.libRoot, "inbox/baked.pdf", newcomer) }
+
+            pair.b.session.syncCompleted()
+
+            landing.next shouldBe null
+            Files.readAllBytes(pair.b.libRoot.resolve("inbox/baked.pdf")) shouldBe newcomer
+            pair.b.fs
+                .listAllIndexable()
+                .filter { NpnPaths.Temp.isRecovery(it.relPath) }
+                .shouldBeEmpty()
+            pair.b.fs
+                .listAllIndexable()
+                .filter { !it.isDirectory }
+                .map { pair.b.fs.sha256(it.relPath) } shouldContain baked
+        }
+    }
 }

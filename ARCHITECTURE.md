@@ -498,10 +498,18 @@ Kept by `ImportService`:
   (`Trash`: the purge), or superseded by a relink (`Superseded`: a bake's original); or another
   file, verified, holds the same bytes (`ExtraCopy`: a duplicate's removal, the trash copies a
   restore in place or an import's return left, once the purge's retention has passed). The facts come from `LockedJournal` under the writer lock, or a fold the caller
-  holds (`FoldedState.facts`). A sync tool carries a delete to every device, so a delete a device
-  inferred from its own view alone is how a library loses its last copy; the simulation fails any
-  delete of a folder's last copy of a document that its journal gives no fact for. Temporary files
-  that hold no document are not deleted through it.
+  holds (`FoldedState.facts`). These deletes at names other processes and sync tools also write
+  claim the file first (`DeleteGate.reapClaimed`: an exclusive rename to a recovery name beside
+  it, then the claimed file checked and deleted), so a file a sync tool renames into place between
+  the check and the delete is never the one deleted (seed 20196): a document's file on a delete for
+  good, an import taken back, or cloud sync's delete of a deleted or superseded document at its
+  path; a duplicate's copy; and a bake's original a rescan finds under a recovery name. Trash and
+  keep-store entries are deleted where they lie, as a recovery name there would be no entry of any
+  document. A failed return's import taken back still deletes its copy in place (#127). A sync
+  tool carries a delete to every device, so a delete a device inferred from its own view alone is
+  how a library loses its last copy; the simulation fails any delete of a folder's last copy of a
+  document that its journal gives no fact for. Temporary files that hold no document are not
+  deleted through it.
 
 ### 6.3 Trash, restore and delete for good
 

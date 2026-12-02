@@ -4,9 +4,11 @@ import dev.npn.core.fs.DeleteAuthority
 import dev.npn.core.fs.DeleteGate
 import dev.npn.core.fs.DocumentFacts
 import dev.npn.core.fs.LibraryFileSystem
+import dev.npn.core.fs.NpnPaths
 import dev.npn.core.fs.TrashOps
 import dev.npn.core.fs.hasStoredStat
 import dev.npn.core.fs.uniquifyByHash
+import dev.npn.core.util.IdSource
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 
@@ -27,6 +29,7 @@ class LocalApplier(
     private val hooks: SyncHooks,
     private val manifest: SyncManifest,
     private val nowMillis: Long,
+    private val ids: IdSource,
 ) {
     private val trashOps = TrashOps(fs)
 
@@ -148,7 +151,7 @@ class LocalApplier(
             val checked = fs.stat(relPath) ?: return@serialized
             val held = fs.sha256(relPath)
             if (held != successor && journal.successorOf(held) == successor) {
-                gate.reap(relPath, held, DeleteAuthority.Superseded(journal.facts()), checked)
+                gate.reapClaimed(relPath, asideOf(relPath), held, DeleteAuthority.Superseded(journal.facts()), checked)
             }
         }
     }
@@ -225,6 +228,9 @@ class LocalApplier(
     /**
      * Delete a copy of a deleted document, only while the journal still has it deleted and the file
      * still holds its bytes: an import that brought the bytes back since the pass planned keeps them.
+     * One at the document's path is claimed first ([DeleteGate.reapClaimed]). A trash entry is
+     * deleted where it lies: under a recovery name in the trash it would be no document's entry, and
+     * nothing would take it if its delete or its way back were cut short.
      */
     private suspend fun deleteFile(
         action: SyncAction.DeleteLocalFile,
@@ -235,8 +241,20 @@ class LocalApplier(
             if (!journal.isDeleted(action.docId) || !verified(action.relPath, action.docId, report)) {
                 return@serialized false
             }
-            gate.reap(action.relPath, action.docId, DeleteAuthority.Tombstone(journal.facts()), checked)
+            val authority = DeleteAuthority.Tombstone(journal.facts())
+            if (action.relPath.startsWith(NpnPaths.TRASH_DIR + "/")) {
+                gate.reap(action.relPath, action.docId, authority, checked)
+            } else {
+                gate.reapClaimed(action.relPath, asideOf(action.relPath), action.docId, authority, checked)
+            }
         }
+
+    /**
+     * A recovery name beside [relPath], to claim the file there under before it is deleted
+     * ([DeleteGate.reapClaimed]): another sync tool writing the folder too can rename another file
+     * over it between the check and the delete.
+     */
+    private fun asideOf(relPath: String): String = NpnPaths.Temp.recoveryPath(beside = relPath, nonce = ids.next())
 
     private suspend fun downloadTrash(action: SyncAction.DownloadTrash): Boolean {
         val path = action.entry.path

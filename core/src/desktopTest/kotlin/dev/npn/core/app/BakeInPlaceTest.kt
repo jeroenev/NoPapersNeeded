@@ -2,9 +2,11 @@ package dev.npn.core.app
 
 import dev.npn.core.db.isLive
 import dev.npn.core.db.searchDocIds
+import dev.npn.core.fs.BeforeRemovalAt
 import dev.npn.core.fs.LibraryFileSystem
 import dev.npn.core.fs.NpnPaths
 import dev.npn.core.fs.libraryPdfs
+import dev.npn.core.fs.replaceByRename
 import dev.npn.core.journal.JournalEvent
 import dev.npn.core.journal.JournalOp
 import dev.npn.core.journal.JournalSourceRead
@@ -291,6 +293,29 @@ class BakeInPlaceTest {
 
             rig.db.documentDao().getByDocId(before) shouldBe superseded
         }
+
+    /**
+     * A bake's original left under a recovery name (its delete failed) goes at the next rescan.
+     * Between the rescan's check of that file and the delete, a sync tool renames another file into
+     * place at that name. That file is not the original, and stays.
+     */
+    @Test
+    fun aFileASyncToolPutAtALeftoverOriginalAfterTheCheckStays() {
+        val leftover = NpnPaths.Temp.recoveryPath(beside = "a.pdf", nonce = "left-behind")
+        val landing = BeforeRemovalAt(leftover)
+        return appSessionTest(files = landing::over) { rig ->
+            val original = PdfFixtures.embeddedTextPdf("alpha")
+            baked(rig, original)
+            rig.writePdf(leftover, original)
+            val newcomer = PdfFixtures.embeddedTextPdf("another device's file under that name")
+            landing.next = { replaceByRename(rig.libRoot, leftover, newcomer) }
+
+            rig.session.rescan()
+
+            landing.next shouldBe null
+            rig.fs.readBytes(leftover) shouldBe newcomer
+        }
+    }
 
     @Test
     fun aDocumentThatIsGoneIsNotBaked() =

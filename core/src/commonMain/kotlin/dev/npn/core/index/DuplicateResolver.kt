@@ -8,8 +8,10 @@ import dev.npn.core.fs.DeleteAuthority
 import dev.npn.core.fs.DeleteGate
 import dev.npn.core.fs.FileMeta
 import dev.npn.core.fs.LibraryFileSystem
+import dev.npn.core.fs.NpnPaths
 import dev.npn.core.fs.hasStoredStat
 import dev.npn.core.fs.holds
+import dev.npn.core.util.IdSource
 
 /**
  * Resolves external duplicates: removes an extra copy of a document's bytes beside its own file.
@@ -18,6 +20,7 @@ internal class DuplicateResolver(
     private val fs: LibraryFileSystem,
     private val documentDao: DocumentDao,
     private val duplicateDao: DuplicateDao,
+    private val ids: IdSource = IdSource.Random,
     /**
      * Runs a removal under the journal coordinator's lock, as imports run, so a rescan cannot list
      * the file, or move a document onto it, while it is checked and deleted.
@@ -49,7 +52,10 @@ internal class DuplicateResolver(
             if (row != null && copy != null && isExtraCopy(row, extraRelPath, copy)) {
                 val ownStat =
                     FileMeta(row.relPath, row.fileName, size = row.size, mtimeMillis = row.mtime, isDirectory = false)
-                gate.reap(extraRelPath, docId, DeleteAuthority.ExtraCopy(row.relPath, ownStat), copy)
+                // A sync tool can rename another file over the copy between the check and the
+                // delete: the copy is claimed first, and only the claimed one goes.
+                val aside = NpnPaths.Temp.recoveryPath(beside = extraRelPath, nonce = ids.next())
+                gate.reapClaimed(extraRelPath, aside, docId, DeleteAuthority.ExtraCopy(row.relPath, ownStat), copy)
             }
             duplicateDao.delete(docId, extraRelPath)
         }

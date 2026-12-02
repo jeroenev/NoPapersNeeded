@@ -1,13 +1,17 @@
 package dev.npn.core.index
 
 import dev.npn.core.db.isLive
+import dev.npn.core.fs.BeforeRemovalAt
 import dev.npn.core.fs.KeepStore
+import dev.npn.core.fs.LibraryFileSystem
 import dev.npn.core.fs.TrashOps
+import dev.npn.core.fs.replaceByRename
 import dev.npn.core.journal.PendingOp
 import dev.npn.core.util.runCatchingCancellable
 import io.kotest.matchers.booleans.shouldBeFalse
 import io.kotest.matchers.booleans.shouldBeTrue
 import io.kotest.matchers.collections.shouldBeEmpty
+import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.nulls.shouldNotBeNull
@@ -144,6 +148,32 @@ class ImportTakeBackTest {
         }
 
     /**
+     * A new document's import is taken back, and between the check of its file and the delete, a
+     * sync tool renames another device's file into place at that path. The file there is not the
+     * import's any more, and stays.
+     */
+    @Test
+    fun aFileASyncToolPutAtAnImportsPathBeforeItWasTakenBackStays() =
+        runTest {
+            val landing = BeforeRemovalAt("inbox/a.pdf")
+            val imports = importsOver(files = landing.over(rig.fs)) { _, _ -> false }
+            val imported =
+                imports.importBytes("alpha".encodeToByteArray(), "a.pdf").shouldBeInstanceOf<ImportResult.Imported>()
+            imported.relPath shouldBe "inbox/a.pdf"
+            val newcomer = "another device's new document".encodeToByteArray()
+            landing.next = { replaceByRename(rig.libRoot, "inbox/a.pdf", newcomer) }
+
+            imports.undoImport(imported)
+
+            landing.next shouldBe null
+            rig.fs.readBytes("inbox/a.pdf") shouldBe newcomer
+            rig.fs
+                .listAllIndexable()
+                .filter { !it.isDirectory }
+                .map { it.relPath } shouldContainExactly listOf("inbox/a.pdf")
+        }
+
+    /**
      * A split taking back a part it imported, with the keep store on, cannot publish the part's
      * tombstone: the part stays in the library as it was, and the store keeps no copy of it. Such a
      * copy has no event behind it, so when the user then deletes the file outside the app, the
@@ -186,17 +216,19 @@ class ImportTakeBackTest {
         }
 
     /**
-     * An import service over this rig whose journal answers [restoreReturned] as given, records a
-     * take-back through [recordTakenBack], and keeps what it takes back in [keep] when given.
+     * An import service over this rig, seeing the library through [files], whose journal answers
+     * [restoreReturned] as given, records a take-back through [recordTakenBack], and keeps what it
+     * takes back in [keep] when given.
      */
     private fun importsOver(
+        files: LibraryFileSystem = rig.fs,
         keep: KeepStore? = null,
         recordTakenBack: suspend (docId: String) -> Unit = {},
         restoreReturned: suspend (docId: String, relPath: String) -> Boolean,
     ): ImportService {
         val takenBack = HashSet<String>()
         return ImportService(
-            rig.fs,
+            files,
             rig.db,
             rig.deviceDb.ocrQueueDao(),
             rig.clock,
