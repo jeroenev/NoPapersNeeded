@@ -633,7 +633,11 @@ Kept by `DocLifecycleImpl` (its plans in `LifecyclePlan`), `TrashOps`, `JournalC
   every rescan, what a crash or a failure left open is settled by what the journal says: a trash
   whose event stands has its file finished into the keep store, one whose event never stood leaves
   it; a bake whose relink stands has its original kept and deleted, one without gets its original
-  back at its path when that is free. A note of an operation still under way is left alone.
+  back at its path when that is free. A bake whose copy of its original into the keep store fails
+  (it throws, or the store does not take it, as when a sync tool carries another device's sweep of
+  the staging copy back) leaves the original aside and its note open, so the next rescan keeps it
+  then; until one does, no rescan deletes it as a superseded original. A note of an operation still
+  under way is left alone.
 
 ### 6.4 Rescan, settling and resurrection
 
@@ -699,7 +703,8 @@ Kept by `BakeService`, `BakeRelink`, `DocContentFacadeImpl` and `FoldedState`:
   only while the file still holds those bytes. Never another file of them, and never the
   successor's, so no last copy of a document goes; and never one a bake of the session still holds
   (`BakeAsides`), which the bake's own relink rescan would otherwise delete before the bake keeps it
-  in the keep store. Between the original's move aside and the baked bytes' move in, the path is
+  in the keep store, nor one an open bake intent names (`PendingIntents.bakeAsides`), whose keep
+  into the store is still owed. Between the original's move aside and the baked bytes' move in, the path is
   free for a moment; whoever takes it then, the bake's undo leaves that file alone and the original
   under its recovery name (an accepted race, logged as a warning). Bakes run one at a time, each
   whole, under the session's `BakeLock`; every bake of a
