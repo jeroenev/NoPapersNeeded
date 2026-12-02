@@ -691,10 +691,12 @@ Kept by `BakeService`, `BakeRelink`, `DocContentFacadeImpl` and `FoldedState`:
   (`Indexer.removeSupersededOriginals`): a file under a recovery name whose bytes a relink
   superseded, while the document they became is in the library with its bytes at its path, and
   only while the file still holds those bytes. Never another file of them, and never the
-  successor's, so no last copy of a document goes. Between the original's move aside and the
-  baked bytes' move in, the path is free for a moment; whoever takes it then, the bake's undo
-  leaves that file alone and the original under its recovery name (an accepted race, logged as a
-  warning). Bakes run one at a time, each whole, under the session's `BakeLock`; every bake of a
+  successor's, so no last copy of a document goes; and never one a bake of the session still holds
+  (`BakeAsides`), which the bake's own relink rescan would otherwise delete before the bake keeps it
+  in the keep store. Between the original's move aside and the baked bytes' move in, the path is
+  free for a moment; whoever takes it then, the bake's undo leaves that file alone and the original
+  under its recovery name (an accepted race, logged as a warning). Bakes run one at a time, each
+  whole, under the session's `BakeLock`; every bake of a
   path writes the same temporary file, and its relink must name the bytes it installed. A trash or delete for
   good holds that lock too, so it waits for a bake and then acts on the document the bake made
   (`changeLifecycle` follows the relink).

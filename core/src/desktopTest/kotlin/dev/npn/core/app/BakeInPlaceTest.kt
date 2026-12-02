@@ -204,6 +204,29 @@ class BakeInPlaceTest {
         }
 
     /**
+     * A bake keeps its original in the keep store before it deletes it: the relink's own rescan
+     * leaves the original under its recovery name to the bake, rather than delete it first (#126).
+     * The test clock is far from the files' mtimes, so that rescan finds the baked file settled at
+     * once, as it does after a bake that took longer than the settle window. The issue's reproducer,
+     * kept beside the simulation's stalled bake as a fast, deterministic guard.
+     */
+    @Test
+    fun aBakeKeepsItsOriginalInTheStore() =
+        appSessionTest { rig ->
+            rig.writePdf("a.pdf", PdfFixtures.embeddedTextPdf("alpha"))
+            rig.session.rescan()
+            val original = rig.docId("a.pdf")
+            rig.session.meta.applyEdits(listOf(original), fields = mapOf(FieldKeys.TITLE to "Water bill"))
+            rig.session.keepGate.refresh() shouldBe true
+
+            rig.session.content.bakeInPlace(original) shouldBe BakeOutcome.Baked
+
+            val kept = rig.fs.listAllUnder(NpnPaths.KEEP_DIR).mapNotNull { NpnPaths.Keep.parse(it.relPath) }
+            kept.map { it.first } shouldContainExactly listOf(original)
+            rig.fs.libraryPdfs() shouldContainExactly listOf("a.pdf")
+        }
+
+    /**
      * A baked document's original bytes are an earlier version of it, which no journal event makes
      * live again: importing them adds no file and journals nothing, and finds the baked document.
      */

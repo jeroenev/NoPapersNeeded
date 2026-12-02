@@ -218,6 +218,13 @@ internal class Simulation(
             }
         }
 
+    /**
+     * The originals that a bake relinked and the app deleted, with the keep gate open and no fault
+     * thrown, whose bytes are not in the keep store after it ([SimGenerator]'s bake); [checkCheap]
+     * reports the first.
+     */
+    val unkeptOriginals = ArrayList<String>()
+
     /** Operations [Planned.Background] started, until [harvest] finds them done. */
     private val inFlight = ArrayList<Pair<String, Deferred<String>>>()
 
@@ -357,6 +364,7 @@ internal class Simulation(
         fs.deleteAuthority.violations
             .firstOrNull()
             ?.let { fail("a delete without authority: $it") }
+        checkKeptOriginals()
         checkLog()
         if (replica.session == null) return
         val problems =
@@ -396,6 +404,13 @@ internal class Simulation(
             }
         problems.firstOrNull()?.let {
             fail("index structure: $it" + problems.drop(1).joinToString("") { more -> "\n  $more" })
+        }
+    }
+
+    /** Every bake's original that [unkeptOriginals] lists is a finding: it never reached the keep store. */
+    private fun checkKeptOriginals() {
+        unkeptOriginals.firstOrNull()?.let {
+            fail("a bake relinked ${it.take(ID)} with the keep gate open, and its original is not in the keep store")
         }
     }
 
@@ -798,7 +813,7 @@ internal class Simulation(
                     "-Dnpn.sim.seed=${config.seed} -Dnpn.sim.steps=${config.steps}",
             )
             appendLine("Config: $config")
-            appendLine("Faults armed: ${fs.faults.pending}")
+            appendLine("Faults armed: ${fs.faults.armedText}")
             appendLine()
             appendLine("Trace (last $TRACE_LINES of ${trace.size}):")
             trace.takeLast(TRACE_LINES).forEach { appendLine("  $it") }
