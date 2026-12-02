@@ -3,6 +3,7 @@ package dev.npn.core.sync
 import dev.npn.core.app.AppSessionRig
 import dev.npn.core.app.ImportOutcome
 import dev.npn.core.fs.NpnPaths
+import dev.npn.core.fs.sha256Bytes
 import dev.npn.core.index.DeviceIdentity
 import dev.npn.core.model.FieldKeys
 import io.kotest.matchers.booleans.shouldBeFalse
@@ -250,6 +251,29 @@ internal class SyncScenarioTest : SyncEngineTestBase() {
                 .filter { it.startsWith("${NpnPaths.TRASH_DIR}/") }
                 .shouldBeEmpty()
             cluster.converge() shouldBe 1
+        }
+
+    /**
+     * A trash entry an earlier build left on the remote (#39), first listed by a device that held no
+     * row of its bytes, so the pass recorded it without an identity. Once the device imports those
+     * bytes, its passes identify the entry by the hash prefix in its name and drop it, though the
+     * entry keeps the size and mtime the identity-less row recorded.
+     */
+    @Test
+    fun aLeftoverTrashEntryFirstSeenWithoutItsDocumentIsDroppedOnceTheDocumentIsLive() =
+        withCluster { cluster ->
+            val bytes = pdf("left-behind")
+            val leftover = "${NpnPaths.TRASH_DIR}/back__${sha256Bytes(
+                bytes,
+            ).take(NpnPaths.TRASH_HASH_PREFIX_LENGTH)}-1700000000000.pdf"
+            cluster.remote.put(leftover, bytes)
+            cluster.b.session.syncCompleted()
+
+            cluster.b.session.importPdfBytes(bytes, "back.pdf")
+            repeat(2) { cluster.b.session.syncCompleted() }
+
+            cluster.remote.exists(leftover).shouldBeFalse()
+            cluster.remote.exists("inbox/back.pdf").shouldBeTrue()
         }
 
     @Test

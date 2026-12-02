@@ -69,14 +69,18 @@ class DocumentResolver(
         }
         for (entry in remote.trash.values) {
             val known = manifest[entry.path]
-            if (known.describes(entry, ManifestKind.TRASH)) continue
+            if (known.identifies(entry, ManifestKind.TRASH)) continue
             // A row whose size or mtime moved says nothing about the bytes there now: the old
-            // identity is dropped, never inherited.
+            // identity is dropped, never inherited. One recorded without an identity is tried again,
+            // as the library may hold the document by now: an entry no pass identifies is one the
+            // live cleanup never drops (#39).
             val docId = entry.sha256 ?: trashIdentity(entry, localRows)
-            manifest.record(
-                ManifestEntry(entry.path, ManifestKind.TRASH, entry.size, entry.mtimeMillis, docId),
-                nowMillis,
-            )
+            if (docId != null || !known.describes(entry, ManifestKind.TRASH)) {
+                manifest.record(
+                    ManifestEntry(entry.path, ManifestKind.TRASH, entry.size, entry.mtimeMillis, docId),
+                    nowMillis,
+                )
+            }
         }
     }
 
