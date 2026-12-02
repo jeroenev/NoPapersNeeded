@@ -290,7 +290,7 @@ class SyncPlannerTest {
     fun aDocumentTheJournalTrashedIsParkedWhileItsRowStillShowsIt() {
         val journal = mapOf(docA to JournalDocView(intendedPath = null, deleted = false, trashed = true))
         val result = plan(local(doc(docA, "a.pdf"), journal = journal, trashTimes = mapOf(docA to trashedAt)), remote())
-        result.local shouldContainExactly listOf(SyncAction.MoveLocalToTrash(docA, "a.pdf", trashedAt))
+        result.local shouldContainExactly listOf(SyncAction.MoveLocalToTrash(docA, "a.pdf", trashedAt, null))
         result.remote.shouldBeEmpty()
         result.conflicts.shouldBeEmpty()
     }
@@ -479,7 +479,8 @@ class SyncPlannerTest {
         val afterMove = remote(entry(trashA))
         val other =
             plan(local(doc(docA, "a.pdf", trashed = true)), afterMove, listOf(known(trashA, docA, ManifestKind.TRASH)))
-        other.local shouldContainExactly listOf(SyncAction.MoveLocalToTrash(docA, "a.pdf", trashedAt))
+        // The file takes the remote entry's name, so no second entry goes up beside it (#39).
+        other.local shouldContainExactly listOf(SyncAction.MoveLocalToTrash(docA, "a.pdf", trashedAt, trashA))
         other.remote.shouldBeEmpty()
 
         // Same replica while the remote still holds the document live: wait, do not resurrect.
@@ -513,7 +514,7 @@ class SyncPlannerTest {
                 remote(entry(trashA)),
                 listOf(known(trashA, docA, ManifestKind.TRASH)),
             )
-        afterMove.local shouldContainExactly listOf(SyncAction.MoveLocalToTrash(docA, "a.pdf", trashedAt))
+        afterMove.local shouldContainExactly listOf(SyncAction.MoveLocalToTrash(docA, "a.pdf", trashedAt, trashA))
         afterMove.remote.shouldBeEmpty()
     }
 

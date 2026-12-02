@@ -9,7 +9,9 @@ import kotlinx.coroutines.flow.update
  * back or delete. A rescan that lists it meanwhile sees the document under that name, and the path
  * settle that would then move it on to the document's intended path ([DocumentPaths.settle]) leaves it
  * alone: taken from under the bake, the original would be at neither of the places its bake's
- * restore looks.
+ * restore looks. The rescan's removal of an original its relink superseded leaves it alone too
+ * (`Indexer.removeSupersededOriginals`): the bake's own relink rescans before the bake keeps the
+ * original in the keep store and deletes it.
  */
 internal class BakeAsides {
     private val held = MutableStateFlow<Set<String>>(emptySet())

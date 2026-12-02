@@ -193,7 +193,8 @@ desktop tests job passes `-Dnpn.sim.seeds=0`, so the seeds do not run twice).
   a trashed document's file copied back where it was, keeping its mtime or with a new one
   (`EXT_PUT_BACK_TRASHED`), and sync-tool temporary files.
 - `SimFaults` fails any filesystem method once or N times, at any path or under a prefix, before
-  the call takes effect or after it landed.
+  the call takes effect or after it landed. A `SimFaults.Stall` lets one call succeed, a while of
+  virtual time late, as a network share or a slow SD card does.
 - `SimNames` is the one place the outside world's names come from, derived from `NpnPaths` and
   `JournalPaths`: a sync tool's temporary name (checked against `NpnPaths.isSyncTemp`), what is a
   journal object, and what the library writes once. `LibraryFileSystemContractTest` runs one
@@ -222,8 +223,10 @@ desktop tests job passes `-Dnpn.sim.seeds=0`, so the seeds do not run twice).
   through the facets (a user's change to a seeded field among them: relabelled or removed), rescans,
   OCR completions, bake in place (also one whose move of the original aside lands but reports a
   failure while the app rescans back to back, so a rescan can list the original under its recovery
-  name while the bake puts it back, one whose moves into place and back are both refused, and one
-  that cannot read the hash of a temporary file an earlier bake left at its path),
+  name while the bake puts it back, one whose moves into place and back are both refused, one
+  that cannot read the hash of a temporary file an earlier bake left at its path, and one whose move
+  of the baked bytes into place stalls past `WriteSettle.QUIET_MILLIS`, so the relink's own rescan
+  finds the baked file settled and the original under its recovery name),
   multi-page imports and split (also one whose trash of the
   original fails while the sync tool scans the replica part-way, so a part it takes back may be on
   the other devices already), the relink of a missing document to other bytes, auto-match rule saves, deletes and toggles (whose
@@ -284,6 +287,12 @@ Across replicas, after every step:
   judged.
 - No replica deletes or moves away a journal object, nor another device's sidecar or marker.
 - No two replicas share a device id.
+- Through a cloud remote, no replica's cloud sync names the wrong document for a remote file: a
+  manifest entry whose file still has the size and mtime it recorded names the document that file
+  holds. A pass trusts such an entry without looking again, so one that names another document
+  (another device's upload landing on a document a pass had just moved there, before the pass
+  looked at the result) made that replica take the document for one the remote held, delete every
+  other copy of it there as an extra, and the replicas never converged (#98).
 - No replica blocks writes as `JOURNAL_DAMAGED`: objects are write-once and named by their hash, the
   tool delivers each whole by a rename and shows a file in transfer under its temporary name, and
   nothing deletes one, so a journal a library finds damaged is a bug.
@@ -347,6 +356,14 @@ cloud, eight) do not converge, which fails the run. Then:
   the live document they became has its own bytes at its path. The bake deletes its original once
   its relink stands, and the rescan one a crash (the simulation's hard crash stops a bake at any
   suspension point) or a failed delete left behind.
+- A bake keeps its original in the keep store: after a bake that relinked the document, and whose
+  original the app deleted from its recovery name, with the keep gate open before and after and no
+  fault thrown in the folder meanwhile, the keep store holds an entry of the original's bytes
+  (checked with the step's cheap invariants). An original another hand took (a folder deleted during
+  the bake) is no finding. The bake's own relink rescans, and that rescan leaves the original under
+  its recovery name to the bake (`BakeAsides`), which keeps it before it deletes it. A bake whose
+  rescan comes within the settle window of its write finds the baked file too young to hash and
+  leaves the original anyway; only the stalled bake shows a rescan that would take it.
 - **Rebuild oracle**, on each replica: a fresh replica opens over a copy of its files with empty
   databases, rescans to rest, and must show the same library (`LibraryView`, `diff`). That covers
   live documents with their path, tags, field values and reviewed flag, the documents in the trash
@@ -396,6 +413,10 @@ cloud, eight) do not converge, which fails the run. Then:
   be put back. The rescan brings such a copy back (`StrandedTrashCopies`; the second kind after the
   restore settle window, which the day at rest lets pass). Left in the trash, it goes with the first
   purge on a device that had not seen the restore yet, the library's last copy.
+- After a full sync through a cloud remote, the remote's trash holds no copy of a document every
+  replica shows live. Its purge keeps an entry while the document is live, so a copy an earlier trash
+  left there (a replica that parked its file under a name of its own uploaded a second entry, and the
+  restore moved one back) would stay for good, bytes the user can neither see nor purge (#39).
 - After a full sync, every replica's keep gate waits only for a device that published no
   acknowledgment record anywhere (a session cut short before its first, known by its marker alone):
   every replica runs this build, and the sync carries every device's records. Cloud sync once
@@ -424,16 +445,6 @@ means turning its switch off (or removing its `knownFailures` entry) and making 
   so two documents that swapped names (or a chain of renames) stay apart. A cloud seed's
   convergence check compares the libraries without document paths, and traces the paths that
   differ. Off once renames are settled with a temporary name.
-
-- **A keep-store purge races another device's restore**, `KEEP_PURGE_RACES_A_RESTORE` in
-  `KnownIssues.knownFailures`: with a sync tool sharing `.npn/keep`, one device's trash purge takes
-  a document's keep-store copy by the retention while another device has just restored the
-  document, before that restore is delivered (acknowledgment records cover only events up to the
-  retention's cutoff). The restoring device copies the document out of its own keep-store copy at
-  once, before the sync tool carries the purge's delete there, so the document stays; but the
-  last-copy check does not count a copy at the path the purge deleted, and reports the purge (seed
-  6600248, 400 steps; #87). Fixed by a restore that holds the document's bytes before its event stands,
-  or a purge that leaves a keep-store copy another device may still restore from.
 
 ## Finding: rclone bisync loses documents
 

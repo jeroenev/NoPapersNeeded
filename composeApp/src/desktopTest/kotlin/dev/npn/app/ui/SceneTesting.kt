@@ -7,9 +7,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ProvidedValue
 import androidx.compose.ui.ImageComposeScene
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.PointerId
+import androidx.compose.ui.input.pointer.PointerType
+import androidx.compose.ui.scene.ComposeScenePointer
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -216,6 +221,48 @@ internal fun ImageComposeScene.pressConsumed(key: Key): Boolean {
     sendKeyEvent(KeyEvent(key, KeyEventType.KeyUp))
     return consumed
 }
+
+/**
+ * One finger pressed at [from], moved by [by] in [steps] even steps, then lifted. After each move
+ * the scene renders a frame [frameNanos] past the one before, starting from [clockNanos], the
+ * test's frame clock; returns the frame time the drag ends at.
+ *
+ * Every event carries the time of its frame. Left to itself the scene stamps an event with the
+ * wall clock at the moment it is sent, while the frames follow the test's clock, so a GC or JIT
+ * pause between two moves reads as the finger stalling just before it lifts. The velocity tracker
+ * then sees the swipe slowing or turning back, and a pager snaps back from a swipe that went most
+ * of the way to the next page.
+ */
+internal fun ImageComposeScene.drag(
+    from: Offset,
+    by: Offset,
+    clockNanos: Long,
+    steps: Int,
+    frameNanos: Long,
+): Long {
+    var clock = clockNanos
+
+    fun touch(
+        type: PointerEventType,
+        at: Offset,
+        pressed: Boolean,
+    ) = sendPointerEvent(
+        type,
+        listOf(ComposeScenePointer(PointerId(0), at, pressed, PointerType.Touch)),
+        timeMillis = clock / NANOS_PER_MILLI,
+    )
+
+    touch(PointerEventType.Press, from, pressed = true)
+    for (step in 1..steps) {
+        clock += frameNanos
+        touch(PointerEventType.Move, from + by * (step.toFloat() / steps), pressed = true)
+        render(clock)
+    }
+    touch(PointerEventType.Release, from + by, pressed = false)
+    return clock
+}
+
+private const val NANOS_PER_MILLI = 1_000_000L
 
 internal fun SemanticsNode.isEditable(): Boolean = config.getOrNull(SemanticsProperties.EditableText) != null
 

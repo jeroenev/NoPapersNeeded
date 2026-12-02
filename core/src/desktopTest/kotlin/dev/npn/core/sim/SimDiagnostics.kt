@@ -196,3 +196,24 @@ internal fun <M> strandedInTrash(
     }
     return null
 }
+
+/**
+ * After a full sync through [remote]: why its trash holds a copy of a document every one of [views]
+ * shows live, or null. Such an entry is bytes the user can neither see nor purge from the app, and
+ * the remote trash purge keeps it while the document is live, so it would stay for good: a replica
+ * that mirrored another device's trash under a name of its own uploaded a second entry, and a restore
+ * moves only one of them back (issue #39).
+ */
+internal fun liveInRemoteTrash(
+    remote: SimRemote,
+    views: Collection<LibraryView>,
+): String? {
+    val live =
+        views
+            .map { it.live.keys }
+            .reduceOrNull { all, next -> all intersect next }
+            .orEmpty()
+    val (path, hash) = remote.trashHashes().entries.firstOrNull { (_, hash) -> hash in live } ?: return null
+    return "the cloud remote's trash keeps '$path', a copy of ${hash.take(10)}, which every replica shows live " +
+        "(remote: ${remote.describe()})"
+}

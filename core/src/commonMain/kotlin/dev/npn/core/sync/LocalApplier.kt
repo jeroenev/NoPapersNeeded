@@ -211,7 +211,9 @@ class LocalApplier(
             ) {
                 return@serialized false
             }
-            val target = trashOps.trashTarget(action.relPath, action.docId, action.episodeMillis)
+            val target =
+                action.remoteTrashPath?.takeUnless { fs.exists(it) }
+                    ?: trashOps.trashTarget(action.relPath, action.docId, action.episodeMillis)
             fs.move(action.relPath, target)
             val moved = fs.stat(target)
             if (moved != null && moved.hasStoredStat(checked.size, checked.mtimeMillis)) return@serialized true

@@ -159,6 +159,7 @@ class InMemoryLibraryFileSystem(
         effect: () -> T,
     ): T {
         latency.pause()
+        faults.stallOf(method, path).takeIf { it > 0 }?.let { delay(it) }
         faults.check(method, path, SimFaults.Point.BEFORE)
         actor = method
         val result =

@@ -296,10 +296,14 @@ internal class MetadataWriterImpl(
         owned {
             val t = name.trim()
             require(t.isNotEmpty()) { "A tag name must not be blank" }
+            // The index's view too: it shows a deleted document whose file a rescan found back
+            // before its return is recorded, and the Tags screen lists what it carries.
+            val shown = tagDao.isCarried(t)
             val created =
                 coordinator.commitBuilt { state ->
                     // A name in use is left alone: no restyle, and no marker to outlive its documents.
-                    if (state.isCarried(t) || state.retentionKeysOf(t).isNotEmpty()) return@commitBuilt emptyList()
+                    val inUse = shown || state.isCarried(t) || state.retentionKeysOf(t).isNotEmpty()
+                    if (inUse) return@commitBuilt emptyList()
                     // The marker keeps the tag; a style is optional.
                     val style =
                         listOfNotNull(PendingOp.tagStyle(t, color, icon).takeIf { color != null || icon != null })
@@ -327,7 +331,8 @@ internal class MetadataWriterImpl(
      *
      * A created tag's marker ([TagRetention]) goes with it only onto a name no document carries:
      * a tag documents already carry stays one only while they do, so merging an empty created tag
-     * into it does not make it permanent.
+     * into it does not make it permanent. Carried means as the journal has it or as the index shows
+     * it, as for [createTag].
      */
     private suspend fun retag(
         from: String,
@@ -337,6 +342,7 @@ internal class MetadataWriterImpl(
         val f = from.trim()
         val t = to.trim()
         if (f.isEmpty() || t.isEmpty() || f == t) return
+        val shown = tagDao.isCarried(t)
         coordinator.commitBuilt { state ->
             val source = state.tagStyle(f)
             val target = state.tagStyle(t)
@@ -344,7 +350,7 @@ internal class MetadataWriterImpl(
                 add(op(f, t))
                 val markers = state.retentionKeysOf(f)
                 if (markers.isNotEmpty()) {
-                    val keep = if (state.isCarried(t)) emptyList() else state.keepKeys(t, renamed = f)
+                    val keep = if (shown || state.isCarried(t)) emptyList() else state.keepKeys(t, renamed = f)
                     (markers - keep.toSet()).forEach { add(PendingOp.settingSet(it, null)) }
                     keep.forEach { add(PendingOp.settingSet(it, "1")) }
                 }
