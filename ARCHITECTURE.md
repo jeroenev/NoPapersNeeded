@@ -861,7 +861,9 @@ Kept by `FoldedState`, `MetadataAccumulator`, `FoldProjection`, `Indexer`:
   delete clears the marker; a rename moves it, a merge into a tag documents carry drops it, and the
   fold carries a marker along a 0.1.0 rename that left it behind, so a delete or rename clears
   every marker that keeps the name (`retentionKeysOf`), the old name's too. Creating a name that is
-  already a tag is refused (`TagCreateFailure.ALREADY_EXISTS`) with nothing written.
+  already a tag is refused (`TagCreateFailure.ALREADY_EXISTS`) with nothing written. A document
+  carries a name as the fold has it or as the index shows it (`TagDao.isCarried`): a rescan shows a
+  deleted document whose file is back before its return is recorded, with its tags.
 - A storage-path template that cannot expand says why with a `StoragePathError`; its context always
   carries the registry's field types, which decide which fields take a date pattern.
 - A watched inbox folder at or inside the library (`liesInLibrary`) is never swept, and Settings
