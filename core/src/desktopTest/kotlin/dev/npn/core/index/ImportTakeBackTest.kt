@@ -174,6 +174,63 @@ class ImportTakeBackTest {
         }
 
     /**
+     * An import of a trashed document's bytes whose return cannot be recorded is taken back, its
+     * copy an extra one beside the trash's. Between the check of that copy and the delete, a sync
+     * tool renames another device's file into place at that path. That file stays, and the
+     * document's row stays as it was: it does not name a file that holds other bytes.
+     */
+    @Test
+    fun aFileASyncToolPutAtAReturnsPathBeforeItWasTakenBackStays() =
+        runTest {
+            val id = trashed("a.pdf", "alpha")
+            val before = rig.db.documentDao().getByDocId(id)
+            val landing = BeforeRemovalAt("inbox/a.pdf")
+            val newcomer = "another device's new document".encodeToByteArray()
+            val imports =
+                importsOver(files = landing.over(rig.fs)) { _, relPath ->
+                    relPath shouldBe "inbox/a.pdf"
+                    landing.next = { replaceByRename(rig.libRoot, relPath, newcomer) }
+                    error("Metadata writes are disabled")
+                }
+
+            assertFailsWith<IllegalStateException> { imports.importBytes("alpha".encodeToByteArray(), "a.pdf") }
+
+            landing.next shouldBe null
+            rig.fs.readBytes("inbox/a.pdf") shouldBe newcomer
+            rig.fs
+                .listAllIndexable()
+                .filter { !it.isDirectory }
+                .map { it.relPath } shouldContainExactly listOf("inbox/a.pdf")
+            TrashOps(rig.fs).copiesOf(id) shouldHaveSize 1
+            rig.db.documentDao().getByDocId(id) shouldBe before
+        }
+
+    /**
+     * The same, but the sync tool carries another device's removal of the file at the return's path
+     * before it is taken back: there is nothing to delete, and the document's row stays as it was,
+     * in the trash, not live with its file gone.
+     */
+    @Test
+    fun aReturnsCopyASyncToolRemovedBeforeItWasTakenBackLeavesTheRowAsItWas() =
+        runTest {
+            val id = trashed("a.pdf", "alpha")
+            val before = rig.db.documentDao().getByDocId(id)
+            val landing = BeforeRemovalAt("inbox/a.pdf")
+            val imports =
+                importsOver(files = landing.over(rig.fs)) { _, relPath ->
+                    landing.next = { rig.fs.delete(relPath) }
+                    error("Metadata writes are disabled")
+                }
+
+            assertFailsWith<IllegalStateException> { imports.importBytes("alpha".encodeToByteArray(), "a.pdf") }
+
+            landing.next shouldBe null
+            rig.exists("inbox/a.pdf").shouldBeFalse()
+            TrashOps(rig.fs).copiesOf(id) shouldHaveSize 1
+            rig.db.documentDao().getByDocId(id) shouldBe before
+        }
+
+    /**
      * A split taking back a part it imported, with the keep store on, cannot publish the part's
      * tombstone: the part stays in the library as it was, and the store keeps no copy of it. Such a
      * copy has no event behind it, so when the user then deletes the file outside the app, the

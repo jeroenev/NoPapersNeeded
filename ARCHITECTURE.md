@@ -503,9 +503,9 @@ Kept by `ImportService`:
   it, then the claimed file checked and deleted), so a file a sync tool renames into place between
   the check and the delete is never the one deleted (seed 20196): a document's file on a delete for
   good, an import taken back, or cloud sync's delete of a deleted or superseded document at its
-  path; a duplicate's copy; and a bake's original a rescan finds under a recovery name. Trash and
-  keep-store entries are deleted where they lie, as a recovery name there would be no entry of any
-  document. A failed return's import taken back still deletes its copy in place (#127). A sync
+  path; a duplicate's copy; the copy a failed return's import left beside the trash's; and a bake's
+  original a rescan finds under a recovery name. Trash and keep-store entries are deleted where
+  they lie, as a recovery name there would be no entry of any document. A sync
   tool carries a delete to every device, so a delete a device inferred from its own view alone is
   how a library loses its last copy; the simulation fails any delete of a folder's last copy of a
   document that its journal gives no fact for. Temporary files that hold no document are not

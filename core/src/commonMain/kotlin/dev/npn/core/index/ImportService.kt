@@ -401,7 +401,8 @@ internal class ImportService(
      * returning one gets the row and OCR queue entry it had; its file goes only while the trash still
      * holds the bytes, and otherwise stays, the row pointing at it with the lifecycle it had: a failed
      * import never deletes the only copy of a document's bytes, and a retry or a rescan finds them
-     * back where the row says.
+     * back where the row says. A row points only at a file that holds the document's bytes: when
+     * another file took the import's place meanwhile, the row stays as it was.
      */
     private suspend fun takeBack(
         placed: Placement,
@@ -420,22 +421,32 @@ internal class ImportService(
                     previous
                 }
 
-                // The trash keeps a copy: the one the import placed is an extra.
+                // The trash keeps a copy: the one the import placed is an extra. A sync tool can
+                // rename another file over it between the check and the delete: the file is claimed
+                // first, and only the claimed one goes.
                 trash.copiesOf(docId).firstOrNull()?.let { kept ->
-                    gate.reap(placedAt, docId, DeleteAuthority.ExtraCopy(kept))
+                    val aside = NpnPaths.Temp.recoveryPath(beside = placedAt, nonce = ids.next())
+                    gate.reapClaimed(placedAt, aside, docId, DeleteAuthority.ExtraCopy(kept))
                 } == true -> {
                     previous
                 }
 
+                // The import's copy stays, the row naming it. Not another file the claim found there
+                // and put back, one a sync tool renamed into place: the row stays as it was. The
+                // stat is read before the hash, so a file renamed in after it fails the hash.
                 else -> {
-                    val meta = fs.stat(placedAt) ?: error("Imported file vanished")
-                    previous.copy(
-                        relPath = placedAt,
-                        fileName = NpnPaths.fileName(placedAt),
-                        size = meta.size,
-                        mtime = meta.mtimeMillis,
-                        missing = false,
-                    )
+                    val meta = fs.stat(placedAt)
+                    if (meta == null || !fs.holds(placedAt, docId)) {
+                        previous
+                    } else {
+                        previous.copy(
+                            relPath = placedAt,
+                            fileName = NpnPaths.fileName(placedAt),
+                            size = meta.size,
+                            mtime = meta.mtimeMillis,
+                            missing = false,
+                        )
+                    }
                 }
             }
         documentDao.upsert(row.onFreePath())
