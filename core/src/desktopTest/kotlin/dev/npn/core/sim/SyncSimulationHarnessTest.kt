@@ -33,6 +33,12 @@ class SyncSimulationHarnessTest {
         return SyncSimulation(testScheduler, config, afterStep, sync)
     }
 
+    /**
+     * Disarm every fault a random step armed and nothing has met yet, so a scripted scenario meets
+     * none: which faults a seed leaves armed changes with every generator operation added.
+     */
+    private fun SyncSimulation.clearFaults() = members.forEach { it.fs.faults.disarmAll() }
+
     private fun SyncSimulation.anObject(member: Int): String =
         members[member]
             .fs
@@ -481,6 +487,7 @@ class SyncSimulationHarnessTest {
             SyncSimulation(testScheduler, config, { step ->
                 val member = members[0]
                 if (step == config.quiesceEvery) {
+                    clearFaults()
                     member.fs.externalWriteAtomic("back.pdf", bytes)
                     world.advance(SETTLED_MILLIS)
                     world.read("index it") { member.replica.session!!.rescan() }
@@ -524,6 +531,7 @@ class SyncSimulationHarnessTest {
             allFromTheStart { step ->
                 // The last step, so no later one deletes it for good.
                 if (step == STEPS) {
+                    clearFaults()
                     val restoring = members[1]
                     members[0].fs.externalWriteAtomic("restored.pdf", bytes)
                     world.advance(SETTLED_MILLIS)
@@ -569,6 +577,7 @@ class SyncSimulationHarnessTest {
             val docId = sha256Bytes(bytes)
             allFromTheStart { step ->
                 if (step == STEPS) {
+                    clearFaults()
                     members[0].fs.externalWriteAtomic("kept.pdf", bytes)
                     world.advance(SETTLED_MILLIS)
                     tool.flush()
