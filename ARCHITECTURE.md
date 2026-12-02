@@ -370,7 +370,10 @@ truth; the user just never picks it.
 - The remote's trash is purged by the local trash's rule (`TrashOps.purgeOlderThan`, section 6.3):
   an entry goes once every document its name could stand for left the library longer ago than the
   retention by the journal's trash times, and it was identified as one of them; never by mtime, and
-  never one no document accounts for.
+  never one no document accounts for. A trash keeps one entry there: a replica mirroring it parks
+  its file under the name of the entry the remote already holds, and puts up no entry of a document
+  it shows live. An entry of a document this replica holds live, while the remote holds it live
+  too, is a copy an earlier trash left, and goes at once.
 - A missing remote file is unknown, never a deletion; a remote PDF that could not be identified is
   left alone on both sides until it can be. Nothing is deleted or replaced to settle a conflict:
   occupied targets are reported (`ConflictKind`) and the copy named for its bytes (section 6.1).

@@ -1,6 +1,7 @@
 package dev.npn.core.sim
 
 import dev.npn.core.db.DeviceDatabase
+import dev.npn.core.fs.NpnPaths
 import dev.npn.core.fs.sha256Bytes
 import dev.npn.core.sync.DropboxContentHash
 import dev.npn.core.sync.RemoteEntry
@@ -107,6 +108,12 @@ internal class SimRemote(
 
     /** Whether a file on the remote holds [hash]: the library's copy there, which a pass brings back. */
     fun holds(hash: String): Boolean = files.values.any { sha256Bytes(it.bytes) == hash }
+
+    /** The remote's trash entries ([NpnPaths.TRASH_DIR]), each with the hash of the bytes it holds. */
+    fun trashHashes(): Map<String, String> =
+        files
+            .filterKeys { it.startsWith("${NpnPaths.TRASH_DIR}/") }
+            .mapValues { (_, stored) -> sha256Bytes(stored.bytes) }
 
     /** The file at [path] as a listing shows it, with its SHA-256 whatever the options say, or null. */
     fun fileAt(path: String): RemoteEntry? =

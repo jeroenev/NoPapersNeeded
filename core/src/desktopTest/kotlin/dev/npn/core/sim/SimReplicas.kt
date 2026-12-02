@@ -731,6 +731,7 @@ internal class SyncSimulation(
             keepGatesWaitingOnRecords(world, members.map { it.fs }, present.map { it.name to it.replica }, sync)
                 ?.let { (name, why) -> fail(present.first { it.name == name }, why) }
             checkConvergence(views)
+            remote?.let { liveInRemoteTrash(it, views.values) }?.let { fail(members[0], it) }
             verifiedMissingButHeld(present.map { it.name to it.sim }, present.map { it.fs })?.let { (name, why) ->
                 fail(present.first { it.name == name }, why)
             }
