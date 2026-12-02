@@ -26,7 +26,7 @@ import kotlin.test.Test
  * A keep store staging copy that a sync tool carries to another device while it is in use
  * (`.npn/keep/<xx>/.<sha>.<installation>.<nonce>.part`), which that device's temporary-file sweep at
  * the start of a session takes for stale by its backdated mtime, and whose delete the tool carries
- * back (#116). Each path the writing device runs recovers the store's copy at the next rescan.
+ * back (#116). No path the writing device runs loses the store's copy.
  */
 class KeepStagingSweepTest {
     private val peer: Path = Files.createTempDirectory("npn-peer")
@@ -60,9 +60,13 @@ class KeepStagingSweepTest {
                 ?.trashed shouldBe true
         }
 
-    /** A restore from the store whose staged copy is swept away is copied back by the next rescan. */
+    /**
+     * A restore from the store whose staged copy is swept away fails before it publishes the
+     * restore, as the file goes into place first (#87): the document stays in the trash with its
+     * copy in the store, and restoring it again brings it back.
+     */
     @Test
-    fun aRestoreWhoseStagingCopyIsSweptIsCopiedBackByTheNextRescan() =
+    fun aRestoreWhoseStagingCopyIsSweptStaysInTheTrashUntilRetried() =
         appSessionTest(files = roundTrip::over) { rig ->
             val doc = weekOld(rig, "a.pdf")
             keepOn(rig)
@@ -70,10 +74,19 @@ class KeepStagingSweepTest {
             keptOf(rig) shouldContainExactly listOf(doc)
 
             roundTrip.armed = true
-            runCatchingCancellable { rig.session.docLifecycle.restoreDoc(doc) }
+            runCatchingCancellable { rig.session.docLifecycle.restoreDoc(doc) }.isFailure.shouldBeTrue()
             roundTrip.sweptOnPeer shouldHaveSize 1
 
             rig.session.rescan()
+
+            rig.exists("a.pdf").shouldBeFalse()
+            keptOf(rig) shouldContainExactly listOf(doc)
+            rig.db
+                .documentDao()
+                .getByDocId(doc)
+                ?.trashed shouldBe true
+
+            rig.session.docLifecycle.restoreDoc(doc)
 
             rig.fs.sha256("a.pdf") shouldBe doc
             rig.db
