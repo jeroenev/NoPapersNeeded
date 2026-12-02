@@ -531,7 +531,9 @@ Kept by `DocLifecycleImpl` (its plans in `LifecyclePlan`), `TrashOps`, `JournalC
 - A delete for good acts on a document in the trash only; one restored meanwhile, here, on another
   device or by an import, is left alone. It deletes the bytes (copies in the trash, and a file at
   its path that holds them) after its tombstone is published, hashed before the lock and deleted
-  under it only while unchanged and while the journal still has the document deleted. A file it
+  under it only while unchanged and while the journal still has the document deleted. The file at
+  its path leaves by a claim (`DeleteGate.reapClaimed`), as a trash's does: a sync tool can rename
+  another device's file into place between the check and the delete (seed 20196). A file it
   cannot remove leaves the document deleted and is reported (`PermanentDeleteOutcome.FILE_LEFT`).
 - Restoring or emptying the whole trash (`restoreDocs`, `deleteDocsPermanently`) lists it once.
 - Undo of a trash (`undoTrash`, with the `TrashReceipt`s `trashDoc` returned) restores a document
@@ -620,8 +622,10 @@ Kept by `DocLifecycleImpl` (its plans in `LifecyclePlan`), `TrashOps`, `JournalC
   that kept it), and the purge takes one only for an event at least as late: one name shared by
   every episode would let a device's purge take the copy another device has just kept for a trash
   whose event has not arrived. A trash's file leaves its path by a claim (`DeleteGate.reapClaimed`:
-  an exclusive rename to a recovery name beside it, then the claimed file checked by its hash), so
-  a file a sync tool puts there after the check is never the one deleted.
+  an exclusive rename to a recovery name beside it, then the claimed file checked by the stat it
+  was proved with while that is unchanged, else by its hash), so a file a sync tool puts there after
+  the check is never the one deleted; a claimed file that is not the document's, or that the
+  provider will not delete, goes back to its path.
 - Durable intents (`PendingIntents`, `device.db`'s `pending_ops`): a trash into the keep store and
   a bake note themselves before their first file change and close the note after their last. Before
   every rescan, what a crash or a failure left open is settled by what the journal says: a trash
