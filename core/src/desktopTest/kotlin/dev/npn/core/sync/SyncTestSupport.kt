@@ -69,6 +69,15 @@ class DirectoryRemoteStore(
         statHooks[path] = action
     }
 
+    /**
+     * Put [bytes] at [path] right before its second `stat` from now: an upload's check of what arrived,
+     * after its check that the name was free, as another device's upload landing in between would.
+     */
+    fun putAfterTheUpload(
+        path: String,
+        bytes: ByteArray,
+    ) = onceBeforeStat(path) { onceBeforeStat(path) { put(path, bytes) } }
+
     override suspend fun list(): List<RemoteEntry> {
         if (failList) throw IOException("listing failed: remote unreachable")
         val out = ArrayList<RemoteEntry>()
