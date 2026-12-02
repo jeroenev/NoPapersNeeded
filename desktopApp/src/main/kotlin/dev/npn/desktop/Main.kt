@@ -33,7 +33,6 @@ import dev.npn.app.App
 import dev.npn.app.BuildInfo
 import dev.npn.app.di.AppEnvironment
 import dev.npn.app.di.createAppEnvironment
-import dev.npn.app.platform.DesktopCommandLine
 import dev.npn.app.ui.common.AlreadyRunningNotice
 import dev.npn.app.ui.common.CommandRunningNotice
 import dev.npn.app.ui.common.DesktopBridge
@@ -46,7 +45,6 @@ import dev.npn.cli.SingleInstance
 import dev.npn.cli.runCliBlocking
 import dev.npn.core.app.DesktopLog
 import dev.npn.core.fs.ExternalSource
-import dev.npn.core.settings.PlatformDirs
 import dev.npn.core.settings.SettingsRepositoryImpl
 import dev.npn.core.util.error
 import dev.npn.core.util.info
@@ -55,6 +53,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import no_papers_needed.composeapp.generated.resources.Res
 import no_papers_needed.composeapp.generated.resources.common_app_name
@@ -117,48 +116,40 @@ private fun windowIcon(): Painter =
 fun main(args: Array<String>) {
     if (args.isNotEmpty()) exitProcess(runCliBlocking(args.toList(), CliInstall.detect(BuildInfo.VERSION)))
     installCrashHandler()
-    if (!PlatformDirs.isWindows) DesktopCommandLine.invocation = CliInstall.detect(BuildInfo.VERSION).invocation
     AppStart(log = ::log).use { start ->
-        when (claimInstance(start)) {
-            AppStart.Outcome.TAKEN -> {
-                runApp()
-            }
+        // A short wait passes without a window: the app in the background hands the library over
+        // in a moment. A longer one is a command's, which the app says it waits for.
+        // runBlocking: before any window or coroutine exists, the app has nothing else to do.
+        @Suppress("ForbiddenMethodCall")
+        val quick = runBlocking { lookUntilDone(start, QUIET_WAIT_LOOKS) }
+        when (if (quick == AppStart.Outcome.WAIT) waitForCommand(start) else quick) {
+            AppStart.Outcome.TAKEN -> runApp()
 
-            AppStart.Outcome.APP -> {
-                showAlreadyRunning()
-            }
+            AppStart.Outcome.APP -> showAlreadyRunning()
 
-            AppStart.Outcome.WAIT -> {
-                when (waitForCommand(start)) {
-                    AppStart.Outcome.TAKEN -> runApp()
-
-                    AppStart.Outcome.APP -> showAlreadyRunning()
-
-                    // Cancelled: the user did not want to wait.
-                    AppStart.Outcome.WAIT -> Unit
-                }
-            }
+            // Cancelled: the user did not want to wait.
+            AppStart.Outcome.WAIT -> Unit
         }
     }
 }
 
 /**
- * Take the library ([AppStart]), or say who has it. The app in the background is asked to hand it
- * over, and quits once its commands are done; a command the command line runs on its own holds it
- * only while it runs. So a short wait passes without a window; a longer one is [waitForCommand]'s.
+ * Look ([AppStart]) until this app has the library or another app has it, at most [looks] times;
+ * [AppStart.Outcome.WAIT] when it still waits after them.
  */
-private fun claimInstance(start: AppStart): AppStart.Outcome {
-    repeat(QUIET_WAIT_LOOKS) {
+private suspend fun lookUntilDone(
+    start: AppStart,
+    looks: Int = Int.MAX_VALUE,
+): AppStart.Outcome {
+    repeat(looks) {
         val outcome = start.look()
         if (outcome != AppStart.Outcome.WAIT) return outcome
-        // Before any window or coroutine exists: the app has nothing else to do meanwhile.
-        @Suppress("ForbiddenMethodCall")
-        Thread.sleep(SingleInstance.LOOK_MILLIS)
+        delay(SingleInstance.LOOK)
     }
-    return start.look()
+    return AppStart.Outcome.WAIT
 }
 
-/** Looks, [SingleInstance.LOOK_MILLIS] apart, that a command may hold the lock before the app says it waits. */
+/** Looks, [SingleInstance.LOOK] apart, that a command may hold the lock before the app says it waits. */
 private const val QUIET_WAIT_LOOKS = 10
 
 /**
@@ -174,7 +165,7 @@ private fun waitForCommand(
     application(exitProcessOnExit = false) {
         val settings = remember { SettingsRepositoryImpl(DesktopLog) }
         LaunchedEffect(Unit) {
-            outcome = withContext(io) { awaitLock(start) }
+            outcome = withContext(io) { lookUntilDone(start) }
             exitApplication()
         }
         DialogWindow(
@@ -188,15 +179,6 @@ private fun waitForCommand(
         }
     }
     return outcome
-}
-
-/** Look until this app has the library, or another app took it. */
-private suspend fun awaitLock(start: AppStart): AppStart.Outcome {
-    while (true) {
-        val outcome = start.look()
-        if (outcome != AppStart.Outcome.WAIT) return outcome
-        delay(SingleInstance.LOOK_MILLIS)
-    }
 }
 
 /** Put an uncaught exception in `npn.log` before the JVM dies, then let the old handler have it. */

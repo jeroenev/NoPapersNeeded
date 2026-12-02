@@ -27,7 +27,7 @@ class SocketTest {
     fun outputOfAnySizeGoesInFramesAReaderTakes() {
         val bytes = Random(7).nextBytes(Frame.MAX + 3 * Frame.CHUNK + 5)
         val wire = ByteArrayOutputStream()
-        Frame.write(DataOutputStream(wire), Frame.OUT, bytes)
+        Frame.writeStream(DataOutputStream(wire), Frame.OUT, bytes)
 
         val input = DataInputStream(wire.toByteArray().inputStream())
         val read = ByteArrayOutputStream()
@@ -38,6 +38,39 @@ class SocketTest {
             read.write(chunk)
         }
         assertContentEquals(bytes, read.toByteArray())
+    }
+
+    @Test
+    fun stdinGoesInFramesTheAppTakesAndALargerOneIsRefused() {
+        val bytes = Random(3).nextBytes(3 * Frame.STDIN_CHUNK + 1)
+        val wire = ByteArrayOutputStream()
+        Frame.writeStream(DataOutputStream(wire), Frame.STDIN, bytes)
+        val input = DataInputStream(wire.toByteArray().inputStream())
+        var frames = 0
+        while (input.available() > 0) {
+            assertTrue(Frame.read(input, Frame.STDIN_CHUNK).second.size <= Frame.STDIN_CHUNK)
+            frames++
+        }
+        assertEquals(4, frames)
+
+        fun frame(length: Int) =
+            DataInputStream(
+                ByteArrayOutputStream()
+                    .also { bytes ->
+                        DataOutputStream(bytes).use {
+                            it.writeByte(Frame.STDIN.toInt())
+                            it.writeInt(length)
+                        }
+                    }.toByteArray()
+                    .inputStream(),
+            )
+        assertFailsWith<IOException> { Frame.read(frame(-1)) }
+        assertFailsWith<IOException> { Frame.read(frame(Frame.MAX + 1)) }
+        // Refused before anything is allocated for it.
+        assertFailsWith<IOException> { Frame.read(frame(Frame.STDIN_CHUNK + 1), Frame.STDIN_CHUNK) }
+        assertFailsWith<IOException> {
+            Frame.write(DataOutputStream(ByteArrayOutputStream()), Frame.REQUEST, ByteArray(Frame.MAX + 1))
+        }
     }
 
     @Test
@@ -131,9 +164,34 @@ class SocketTest {
         assertEquals(Exit.PARTIAL.code, withOutputChecked(Exit.PARTIAL.code, full.io))
     }
 
+    @Test
+    fun aPipeWhoseReaderEndedIsKnownInAnyLanguage() {
+        // As glibc words EPIPE in French: what the message says decides nothing on a pipe.
+        val french = Io(failure = IOException("Relais brisé (pipe)"), pipe = true)
+        assertEquals(Exit.BROKEN_PIPE.code, withOutputChecked(0, french.io.also { it.out.print("x") }))
+        assertEquals("", french.err())
+        // Not a pipe: said, whatever it says.
+        val file = Io(failure = IOException("Relais brisé (pipe)"))
+        assertEquals(Exit.FAILED.code, withOutputChecked(0, file.io.also { it.out.print("x") }))
+
+        val links = Files.createTempDirectory("npn-fd")
+        try {
+            Files.createSymbolicLink(links.resolve("1"), Path.of("pipe:[4026]"))
+            Files.createSymbolicLink(links.resolve("2"), Path.of("socket:[4027]"))
+            Files.createSymbolicLink(links.resolve("3"), Path.of("/dev/pts/0"))
+            assertTrue(CliIo.isPipe(links.resolve("1")))
+            assertTrue(CliIo.isPipe(links.resolve("2")))
+            assertEquals(false, CliIo.isPipe(links.resolve("3")))
+            assertEquals(false, CliIo.isPipe(links.resolve("missing")))
+        } finally {
+            links.toFile().deleteRecursively()
+        }
+    }
+
     /** A client's streams; stdout fails with [failure] where one is given. */
     private class Io(
         failure: IOException? = null,
+        pipe: Boolean = false,
     ) {
         private val err = ByteArrayOutputStream()
         private val stdout =
@@ -151,6 +209,7 @@ class SocketTest {
                 ByteArray(0).inputStream(),
                 Path.of("/"),
                 stdout::failure,
+                pipe,
             )
 
         fun err() = err.toString(Charsets.UTF_8)

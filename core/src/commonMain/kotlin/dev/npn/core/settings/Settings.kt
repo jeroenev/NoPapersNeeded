@@ -115,6 +115,17 @@ enum class CliAccess {
 
     val enabled: Boolean get() = this != OFF
     val writes: Boolean get() = this == READ_WRITE
+
+    /** Whether this allows more than [other]: reading where it allows nothing, changes where it reads only. */
+    fun exceeds(other: CliAccess): Boolean = rank > other.rank
+
+    private val rank: Int
+        get() =
+            when (this) {
+                OFF -> 0
+                READ_ONLY -> 1
+                READ_WRITE -> 2
+            }
 }
 
 /**

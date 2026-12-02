@@ -222,10 +222,14 @@ internal class DocumentRepositoryImpl(
         documentDao
             .observeTrashed()
             .conflate()
-            .mapLatest { docs ->
-                val tags = tagsForDocuments(docs.map { it.docId })
-                docs.map { DocListItem(it.toDoc(), tags[it.docId].orEmpty()) }
-            }.flowOn(mapping)
+            .mapLatest { docs -> listItems(docs) }
+            .flowOn(mapping)
+
+    override suspend fun docIdsWithPrefix(
+        prefix: String,
+        limit: Int,
+    ): List<String> =
+        if (limit <= 0) emptyList() else documentDao.docIdsLike(LibraryQuerySql.escapeLike(prefix) + "%", limit)
 
     override fun observeMissing(): Flow<List<Doc>> =
         documentDao.observeMissing().map { docs -> docs.map { it.toDoc() } }

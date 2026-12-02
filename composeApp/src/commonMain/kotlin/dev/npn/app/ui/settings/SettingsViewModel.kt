@@ -684,7 +684,7 @@ class SettingsViewModel(
     override fun lockAppNow() = lock.lockNow()
 
     override fun setCliAccess(access: CliAccess) {
-        if (access.ordinal > settings.settings.value.cliAccess.ordinal) {
+        if (access.exceeds(settings.settings.value.cliAccess)) {
             requestLockChange(LockChange.CommandLine(access))
         } else {
             saveCliAccess(access)

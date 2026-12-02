@@ -10,20 +10,25 @@ import dev.npn.core.settings.CliAccess
 import dev.npn.core.settings.SessionSettings
 import dev.npn.core.settings.SettingsRepositoryImpl
 import dev.npn.core.util.NpnLog
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withTimeout
+import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.io.EOFException
+import java.io.IOException
+import java.io.PrintStream
 import java.net.StandardProtocolFamily
 import java.net.UnixDomainSocketAddress
 import java.nio.channels.Channels
@@ -45,6 +50,8 @@ class AppCommandLineTest {
     private suspend fun CliRig.withApp(
         access: CliAccess,
         requestWait: Duration = 10.seconds,
+        onHandover: (() -> Unit)? = null,
+        execute: suspend (List<String>, CliContext) -> Int = CliHost::execute,
         block: suspend (SettingsRepositoryImpl, LibrarySession) -> Unit,
     ) {
         allow(access)
@@ -72,7 +79,8 @@ class AppCommandLineTest {
                 requestWait = requestWait,
                 sessionWait = Duration.ZERO,
                 host = Host.APP,
-                onHandover = null,
+                onHandover = onHandover,
+                execute = execute,
             ).start(scope)
         try {
             awaitSocket(exists = true)
@@ -222,6 +230,11 @@ class AppCommandLineTest {
             withTimeout(10.seconds) { runInterruptible(Dispatchers.IO) { Frame.read(this@closedByTheApp) } }
         }
 
+    private companion object {
+        /** The commands an app runs at once ([AppCommandLine]'s). */
+        const val MAX_RUNNING = 8
+    }
+
     private suspend fun LibrarySession.count() = documents.observeDocuments(LibraryFilter(), LibrarySort()).first().size
 
     @Test
@@ -233,8 +246,15 @@ class AppCommandLineTest {
                         val input = rig.importWaitingForStdin(channel)
                         settings.edit { it.copy(cliAccess = CliAccess.OFF) }
                         input.closedByTheApp()
+                        // The listener is done, the import waiting for stdin with it.
+                        rig.awaitSocket(exists = false)
                     }
                     assertEquals(0, session.count())
+
+                    // And listens again once access is back.
+                    settings.edit { it.copy(cliAccess = CliAccess.READ_ONLY) }
+                    val status = rig.run("status", "--json")
+                    assertTrue("\"host\":\"APP\"" in status.out.replace(" ", ""), status.toString())
                 }
             }
         }
@@ -256,6 +276,171 @@ class AppCommandLineTest {
                     val listed = rig.run("list", "--json")
                     assertEquals(0, listed.code, listed.toString())
                     assertEquals(0, session.count())
+                }
+            }
+        }
+
+    /** A command that runs until it is stopped, saying when it starts and when it stopped. */
+    private class Blocking {
+        val started = Channel<Unit>(Channel.UNLIMITED)
+        val stopped = Channel<Unit>(Channel.UNLIMITED)
+        val release = CompletableDeferred<Unit>()
+
+        suspend fun execute(
+            @Suppress("UNUSED_PARAMETER") argv: List<String>,
+            @Suppress("UNUSED_PARAMETER") context: CliContext,
+        ): Int {
+            started.send(Unit)
+            try {
+                release.await()
+            } finally {
+                stopped.trySend(Unit)
+            }
+            return 0
+        }
+    }
+
+    /** A raw client of [rig]'s app that asked for `list` and was told it starts. */
+    private fun CliRig.started(channel: SocketChannel): DataInputStream {
+        channel.connect(UnixDomainSocketAddress.of(paths.socket))
+        val out = DataOutputStream(Channels.newOutputStream(channel))
+        val input = DataInputStream(Channels.newInputStream(channel))
+        Frame.write(out, Frame.REQUEST, Request(PROTOCOL, listOf("list"), "/").encode())
+        assertEquals(Frame.ACCEPTED, Frame.read(input).first)
+        return input
+    }
+
+    @Test
+    fun aClientThatGoesAwayStopsACommandThatReadsNoStdin() =
+        runBlocking {
+            CliRig().use { rig ->
+                val command = Blocking()
+                rig.withApp(CliAccess.READ_ONLY, execute = command::execute) { _, _ ->
+                    SocketChannel.open(StandardProtocolFamily.UNIX).use { channel ->
+                        rig.started(channel)
+                        withTimeout(10.seconds) { command.started.receive() }
+                    }
+                    withTimeout(10.seconds) { command.stopped.receive() }
+                }
+            }
+        }
+
+    @Test
+    fun lessAccessStopsTheCommandsStartedUnderMore() =
+        runBlocking {
+            CliRig().use { rig ->
+                val command = Blocking()
+                rig.withApp(CliAccess.READ_WRITE, execute = command::execute) { settings, _ ->
+                    SocketChannel.open(StandardProtocolFamily.UNIX).use { channel ->
+                        rig.started(channel)
+                        withTimeout(10.seconds) { command.started.receive() }
+                        settings.edit { it.copy(cliAccess = CliAccess.READ_ONLY) }
+                        withTimeout(10.seconds) { command.stopped.receive() }
+                    }
+                    // More access stops nothing. The listener started again: a connection may meet it
+                    // between the two sockets, and asks again.
+                    val again =
+                        withTimeout(10.seconds) {
+                            var connected: SocketChannel? = null
+                            while (connected == null) {
+                                val channel = SocketChannel.open(StandardProtocolFamily.UNIX)
+                                try {
+                                    rig.started(channel)
+                                    connected = channel
+                                } catch (_: IOException) {
+                                    channel.close()
+                                    delay(50)
+                                }
+                            }
+                            connected
+                        }
+                    again.use {
+                        withTimeout(10.seconds) { command.started.receive() }
+                        settings.edit { it.copy(cliAccess = CliAccess.READ_WRITE) }
+                        delay(500)
+                        assertTrue(command.stopped.tryReceive().isFailure)
+                        command.release.complete(Unit)
+                    }
+                }
+            }
+        }
+
+    @Test
+    fun aClientBeyondTheCommandsRunningAsksAgainAndAHandoverStillGetsThrough() =
+        runBlocking {
+            CliRig().use { rig ->
+                val command = Blocking()
+                var handovers = 0
+                rig.withApp(CliAccess.READ_ONLY, onHandover = { handovers++ }, execute = command::execute) { _, _ ->
+                    val busy = List(MAX_RUNNING) { SocketChannel.open(StandardProtocolFamily.UNIX) }
+                    try {
+                        busy.forEach { rig.started(it) }
+                        val io =
+                            CliIo(
+                                PrintStream(ByteArrayOutputStream()),
+                                PrintStream(ByteArrayOutputStream()),
+                                ByteArray(0).inputStream(),
+                                rig.dir,
+                            )
+                        val answer =
+                            withTimeout(10.seconds) {
+                                runInterruptible(Dispatchers.IO) {
+                                    CliClient.ask(rig.paths.socket, listOf("list"), io, NpnLog.None)
+                                }
+                            }
+                        assertEquals(Answer.Later, answer)
+                        assertTrue(askBackgroundForLibrary(rig.paths))
+                        withTimeout(10.seconds) { while (handovers == 0) delay(20) }
+                    } finally {
+                        command.release.complete(Unit)
+                        busy.forEach { it.close() }
+                    }
+                }
+            }
+        }
+
+    @Test
+    fun stdinLargerThanTheAppBuffersArrivesWhole() =
+        runBlocking {
+            CliRig().use { rig ->
+                rig.withApp(CliAccess.READ_WRITE) { _, _ ->
+                    // A comment line after the document: a few megabytes the app takes in frames.
+                    val bytes = CliRig.pdf("Large") + ("\n%" + "x".repeat(3 shl 20) + "\n").toByteArray()
+                    val imported = rig.run("import", "--name", "large.pdf", "-", "--json", stdin = bytes)
+                    assertEquals(0, imported.code, imported.toString())
+                    assertTrue(CliRig.sha256(bytes) in imported.out, imported.toString())
+                }
+            }
+        }
+
+    @Test
+    fun aLibraryTheAppHasNotOpenedInTimeIsBusyNotMissing() =
+        runBlocking {
+            CliRig().use { rig ->
+                rig.allow(CliAccess.READ_ONLY)
+                val settings = SettingsRepositoryImpl(NpnLog.None, rig.paths.settingsFile.toFile())
+                val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+                val listening =
+                    AppCommandLine(
+                        settings,
+                        MutableStateFlow(null),
+                        rig.install,
+                        NpnLog.None,
+                        rig.paths,
+                        Dispatchers.IO,
+                        requestWait = 10.seconds,
+                        sessionWait = 300.milliseconds,
+                        host = Host.APP,
+                        onHandover = null,
+                    ).start(scope)
+                try {
+                    rig.awaitSocket(exists = true)
+                    val ran = rig.run("list", "--json")
+                    assertEquals(Exit.BUSY.code, ran.code, ran.toString())
+                    assertTrue("BUSY" in ran.err, ran.toString())
+                } finally {
+                    listening.cancel()
+                    scope.cancel()
                 }
             }
         }

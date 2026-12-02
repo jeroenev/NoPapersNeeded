@@ -204,6 +204,51 @@ class HeadlessTest {
         }
 
     @Test
+    fun aClientThatNeverSendsItsStdinDoesNotKeepTheAppWaiting() =
+        runBlocking {
+            CliRig().use { rig ->
+                rig.withBackground(CliAccess.READ_WRITE) { background ->
+                    assertEquals(0, rig.run("list", launcher = background).code)
+                    val host = assertNotNull(background.host)
+                    SocketChannel.open(StandardProtocolFamily.UNIX).use { channel ->
+                        channel.connect(UnixDomainSocketAddress.of(rig.paths.socket))
+                        val out = DataOutputStream(Channels.newOutputStream(channel))
+                        val input = DataInputStream(Channels.newInputStream(channel))
+                        val import = Request(PROTOCOL, listOf("import", "--name", "never.pdf", "-"), "/").encode()
+                        Frame.write(out, Frame.REQUEST, import)
+                        assertEquals(Frame.ACCEPTED, Frame.read(input).first)
+                        assertEquals(Frame.NEED_STDIN, Frame.read(input).first)
+
+                        // Stdin left at a terminal: the handover waits for it only so long.
+                        assertTrue(askBackgroundForLibrary(rig.paths))
+                        withTimeout(60.seconds) { host.join() }
+                        var exit: Int? = null
+                        while (exit == null) {
+                            val (type, body) = Frame.read(input)
+                            if (type == Frame.EXIT) exit = DataInputStream(body.inputStream()).readInt()
+                        }
+                        assertEquals(Exit.FAILED.code, exit)
+                    }
+                    assertTrue(rig.libraryFree())
+                }
+            }
+        }
+
+    @Test
+    fun withoutASocketItDoesNotHoldTheLibrary() =
+        runBlocking {
+            CliRig().use { rig ->
+                rig.allow(CliAccess.READ_ONLY)
+                // Where the socket's folder should be, a file: nothing could reach it.
+                Files.createDirectories(rig.paths.socket.parent.parent)
+                Files.write(rig.paths.socket.parent, ByteArray(0))
+                val settings = SettingsRepositoryImpl(NpnLog.None, rig.paths.settingsFile.toFile())
+                withTimeout(30.seconds) { HeadlessHost(rig.paths, settings, rig.install, NpnLog.None).run() }
+                assertTrue(rig.libraryFree())
+            }
+        }
+
+    @Test
     fun aCommandStartsNoneWhileTheAppTakesTheLibrary() =
         runBlocking {
             CliRig().use { rig ->
@@ -247,7 +292,7 @@ class HeadlessTest {
                             withTimeout(60.seconds) {
                                 var seen = app.look()
                                 while (seen == AppStart.Outcome.WAIT) {
-                                    delay(SingleInstance.LOOK_MILLIS)
+                                    delay(SingleInstance.LOOK)
                                     seen = app.look()
                                 }
                                 seen

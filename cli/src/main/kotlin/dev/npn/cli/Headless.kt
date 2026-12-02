@@ -9,6 +9,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -17,14 +18,15 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.Path
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.time.Duration
-import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
@@ -98,13 +100,18 @@ internal class HeadlessHost(
                 }
 
                 LockWatch.Seen.Unnamed -> {
-                    delay(SingleInstance.LOOK_MILLIS.milliseconds)
+                    delay(SingleInstance.LOOK)
                 }
             }
         }
     }
 
-    /** Listen, open the library, serve until idle or handed over, then close it. */
+    /**
+     * Listen, and meanwhile live the library's life: open it, start it, read the folder, serve
+     * until idle. A handover, or a listener that stopped (it could not bind, or lost its socket),
+     * cuts that life short wherever it is, the opening included. Then no more clients are taken,
+     * the commands still running finish, and the library is closed.
+     */
     private suspend fun serve(location: String) =
         coroutineScope {
             val stop = CompletableDeferred<Unit>()
@@ -130,47 +137,48 @@ internal class HeadlessHost(
                     },
                 )
             val listening = async { commandLine.listen(stop) }
-            val opened =
-                try {
-                    OwnSession.open(paths, settings, location, log, dispatcher)
-                } catch (_: CliFailure) {
-                    // Logged; the command that started this opens the library itself, and says why.
-                    stop.complete(Unit)
-                    null
-                }
+            val opened = AtomicReference<OwnSession?>(null)
             try {
-                if (opened != null && !stop.isCompleted && listening.isActive) {
-                    val library = opened.library.session
-                    library.start()
-                    // A command reads the library as the folder has it, not an index still filling.
-                    untilStopped(stop) { library.awaitInitialRescan() }
-                    if (!stop.isCompleted) {
-                        session.value = library
-                        log.info("Command line: the app runs in the background")
-                        untilStopped(stop) { awaitIdle(commandLine.clients, library.ocr.ocrStatus.map { it.running }) }
-                        if (stop.complete(Unit)) log.info("Command line: idle in the background; quitting")
-                    }
+                val life = launch { live(location, session, commandLine, opened) }
+                select {
+                    life.onJoin {}
+                    stop.onAwait {}
+                    listening.onJoin {}
                 }
+                life.cancelAndJoin()
                 stop.complete(Unit)
                 // Once the commands it runs are done.
                 listening.await()
             } finally {
                 @Suppress("SuspendFunInFinallySection") // OwnSession.close does its work in NonCancellable itself.
-                opened?.close(log)
+                opened.get()?.close(log)
             }
         }
 
-    /** [block], or less of it: until [stop] completes, whichever is first. */
-    private suspend fun untilStopped(
-        stop: CompletableDeferred<Unit>,
-        block: suspend () -> Unit,
-    ) = coroutineScope {
-        val work = async { block() }
-        select {
-            work.onAwait {}
-            stop.onAwait {}
-        }
-        work.cancel()
+    /** The library's life in the background, until idle; what it opened is in [opened], for [serve] to close. */
+    private suspend fun live(
+        location: String,
+        session: MutableStateFlow<LibrarySession?>,
+        commandLine: AppCommandLine,
+        opened: AtomicReference<OwnSession?>,
+    ) {
+        val own =
+            try {
+                // Closes what it opened itself when it fails, or is cancelled.
+                OwnSession.open(paths, settings, location, log, dispatcher)
+            } catch (_: CliFailure) {
+                // Logged; the command that started this opens the library itself, and says why.
+                return
+            }
+        opened.set(own)
+        val library = own.library.session
+        library.start()
+        // A command reads the library as the folder has it, not an index still filling.
+        library.awaitInitialRescan()
+        session.value = library
+        log.info("Command line: the app runs in the background")
+        awaitIdle(commandLine.clients, library.ocr.ocrStatus.map { it.running })
+        log.info("Command line: idle in the background; quitting")
     }
 
     /** Return once [idle] has passed with no client connected and no OCR running. */
@@ -267,8 +275,8 @@ internal suspend fun runInBackground(
                 )
                 told = true
             }
-            delay(LOOK)
-            waited += LOOK
+            delay(SingleInstance.LOOK)
+            waited += SingleInstance.LOOK
         }
     } finally {
         start.close()
@@ -379,13 +387,11 @@ private class BackgroundStart(
  */
 fun askBackgroundForLibrary(paths: CliPaths = CliPaths.default()): Boolean = CliClient.handover(paths.socket)
 
-private val LOOK = 100.milliseconds
-
 /** How long a command waits for the app to take it: the app in the background to start, or a handover. */
 private val START_WAIT = 3.minutes
 
-/** When a command that waits for the app says so. */
-private val NOTICE_AFTER = 1.5.seconds
+/** When a command that waits for the app, or for the library in it, says so. */
+internal val NOTICE_AFTER = 1.5.seconds
 
-/** Looks, [LOOK] apart, at an app that holds the lock and does not answer yet. */
-private const val APP_LOOKS = 100
+/** Looks, [SingleInstance.LOOK] apart, at an app that holds the lock and does not answer yet: 10 s. */
+private const val APP_LOOKS = 50

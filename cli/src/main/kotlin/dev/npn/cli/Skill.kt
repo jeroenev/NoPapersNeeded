@@ -1,38 +1,26 @@
 package dev.npn.cli
 
-import dev.npn.core.settings.CliAccess
-
 /**
  * The agent skill `skill` prints: a hand-written preamble (what a library is, how to work, the
  * rules), then a reference generated from the command tree, each command with the very text its
  * `--help` prints and its examples. So the skill cannot describe a command or an option that is not
- * there. It lists what [CliAccess] allows now; the rest is one sentence, unless all is asked for.
+ * there. It is the same whatever the settings allow: `status` says that at the time, and the
+ * preamble tells the agent to ask it, so a skill installed once stays right when the user changes
+ * the setting.
  */
 internal object Skill {
     private const val PREAMBLE = "skill-preamble.md"
 
-    fun render(
-        mode: CliAccess,
-        install: CliInstall,
-        all: Boolean,
-    ): String {
-        val entries = CommandCatalog.entries()
-        val (writes, reads) = entries.partition { it.command is WriteCommand<*> }
-        val showWrites = all || mode.writes
+    fun render(install: CliInstall): String {
+        val (writes, reads) = CommandCatalog.entries().partition { it.command is WriteCommand<*> }
         return buildString {
-            append(preamble(mode, install))
+            append(preamble(install))
             append("\n## Commands that read\n\n")
             reads.forEach { append(section(it)) }
             append("## Commands that change the library\n\n")
-            if (showWrites) {
-                if (!mode.writes) append("Not allowed now: each exits with 4 until the user allows changes.\n\n")
-                writes.forEach { append(section(it)) }
-            } else {
-                append("Not allowed now. ")
-                append(writes.joinToString(", ") { "`${it.path}`" })
-                append(" exist and exit with 4 until the user allows changes in the app ")
-                append("(Settings > Security > Command line). `$PROGRAM skill --all` describes them.\n")
-            }
+            append("Each exits with 4 unless `status` says `\"access\": \"READ_WRITE\"`. ")
+            append("Its `--dry-run` only reads, so it works with `READ_ONLY` too.\n\n")
+            writes.forEach { append(section(it)) }
         }
     }
 
@@ -53,39 +41,15 @@ internal object Skill {
             }
         }
 
-    private fun preamble(
-        mode: CliAccess,
-        install: CliInstall,
-    ): String {
+    private fun preamble(install: CliInstall): String {
         val text =
             checkNotNull(Skill::class.java.getResourceAsStream(PREAMBLE)) { "Missing resource $PREAMBLE" }
                 .use { it.readBytes().decodeToString() }
         return text
-            .replace("{{ACCESS}}", accessText(mode))
             .replace("{{INVOCATION}}", invocationText(install))
             .replace("{{VERSION}}", install.version)
             .replace("{{PROGRAM}}", PROGRAM)
     }
-
-    private fun accessText(mode: CliAccess): String =
-        when (mode) {
-            CliAccess.OFF -> {
-                "**Access is off now.** Every command but `status`, `skill`, `version` and `help` exits with 3 " +
-                    "until the user turns it on in the app: Settings > Security > Command line. Ask them to; " +
-                    "you cannot."
-            }
-
-            CliAccess.READ_ONLY -> {
-                "**Access is read-only now.** You can list, search, read and export. Commands that change " +
-                    "the library exit with 4 until the user allows changes in the app: " +
-                    "Settings > Security > Command line."
-            }
-
-            CliAccess.READ_WRITE -> {
-                "**Access is on, and changes are allowed.** Every change you make is the user's own: it " +
-                    "syncs to their other devices. Use `--dry-run` first."
-            }
-        }
 
     private fun invocationText(install: CliInstall): String =
         if (install.invocation == PROGRAM) {

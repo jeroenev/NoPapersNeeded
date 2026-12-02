@@ -9,6 +9,7 @@ import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 import java.io.PrintStream
+import java.nio.file.Files
 import java.nio.file.Path
 
 /** How a command ended, as the process's exit code. The numbers are part of the interface. */
@@ -37,8 +38,14 @@ enum class Exit(
     /** The library refuses writes now (the session's write block). */
     WRITE_BLOCKED(8),
 
-    /** The app is open and has the library, and does not answer; or another command held it too long. */
+    /** The app is open and has the library, and does not answer: the user closes it, or turns access on in it. */
     APP_RUNNING(9),
+
+    /**
+     * The library is busy for now: another command has it open on its own, or the app is still
+     * opening it (a first open reads every file). Run the command again in a while.
+     */
+    BUSY(10),
 
     /**
      * Stdout was closed before the output was written (its reader, such as `head`, ended): what a
@@ -63,6 +70,8 @@ class CliIo(
     val cwd: Path,
     /** The first write to stdout that failed, which [out], a [PrintStream], keeps to itself; null while none has. */
     internal val outFailure: () -> IOException? = { null },
+    /** Whether stdout is a pipe or a socket, where a failed write means its reader is gone. */
+    internal val outIsPipe: Boolean = false,
 ) {
     companion object {
         /** This process's own streams and working directory. */
@@ -74,8 +83,22 @@ class CliIo(
                 stdin = System.`in`,
                 cwd = Path.of("").toAbsolutePath(),
                 outFailure = stdout::failure,
+                outIsPipe = isPipe(Path.of("/proc/self/fd/1")),
             )
         }
+
+        /**
+         * Whether the descriptor at [fd] (a `/proc/self/fd` link) is a pipe or a socket: what Linux
+         * names `pipe:[…]` and `socket:[…]` there. False where there is no such link to read.
+         */
+        internal fun isPipe(fd: Path): Boolean =
+            try {
+                Files.readSymbolicLink(fd).toString().let { it.startsWith("pipe:") || it.startsWith("socket:") }
+            } catch (_: IOException) {
+                false
+            } catch (_: UnsupportedOperationException) {
+                false
+            }
     }
 }
 
@@ -120,89 +143,31 @@ internal fun withOutputChecked(
     return io.outFailure()?.let { outputFailed(it, code, io) } ?: code
 }
 
+/**
+ * A pipe that fails a write has lost its reader: nothing else fails a write to one (a full disk
+ * never does). The message is the system's, in the user's language, so it decides only where
+ * stdout is not known to be a pipe, and only in English.
+ */
 internal fun outputFailed(
     failure: IOException,
     code: Int,
     io: CliIo,
 ): Int =
-    if (failure.message?.contains(BROKEN_PIPE, ignoreCase = true) == true) {
+    if (io.outIsPipe || failure.message?.contains(BROKEN_PIPE, ignoreCase = true) == true) {
         Exit.BROKEN_PIPE.code
     } else {
         io.err.println("Writing the output failed: ${failure.message}")
         if (code == Exit.OK.code) Exit.FAILED.code else code
     }
 
-/** How the JDK words EPIPE. */
+/** How the C library words EPIPE in English. */
 private const val BROKEN_PIPE = "Broken pipe"
 
-/** This install as the command line names it: its version and the command that starts it. */
-data class CliInstall(
-    val version: String,
-    /** The command that starts this install, as a user types it. */
-    val invocation: String,
-    /**
-     * The command that starts this install again, word by word, for the app in the background
-     * ([HeadlessHost]); null where a process started from a command cannot outlive it (the
-     * Flatpak's sandbox ends with the command), so every command opens the library itself.
-     */
-    val relaunch: List<String>? = null,
-) {
-    companion object {
-        /**
-         * This install, from what each package leaves in the environment: the Flatpak's app id, the
-         * AppImage's own path, jpackage's launcher (deb, rpm), or the jar `java -jar` runs.
-         */
-        fun detect(
-            version: String,
-            env: (String) -> String? = System::getenv,
-            property: (String) -> String? = System::getProperty,
-            java: () -> String? = {
-                ProcessHandle
-                    .current()
-                    .info()
-                    .command()
-                    .orElse(null)
-            },
-        ): CliInstall {
-            val jar =
-                CliInstall::class.java.protectionDomain
-                    ?.codeSource
-                    ?.location
-                    // The file's own path: a URL's path would spell a space %20.
-                    ?.let { Path.of(it.toURI()).toString() }
-                    ?.takeIf { it.endsWith(".jar") && property(LAUNCHER) == null }
-            val flatpak = env("FLATPAK_ID")?.ifBlank { null }
-            // The AppImage file, never the launcher inside its mount, which goes when this command ends.
-            val program = env("APPIMAGE")?.ifBlank { null } ?: property(LAUNCHER)?.ifBlank { null }
-            val invocation =
-                flatpak?.let { "flatpak run ${shellQuoted(it)}" }
-                    ?: program?.let(::shellQuoted)
-                    ?: jar?.let { "java -jar ${shellQuoted(it)}" }
-                    ?: PROGRAM
-            val relaunch =
-                when {
-                    flatpak != null -> null
-                    program != null -> listOf(program)
-                    jar != null -> java()?.let { listOf(it, "-Duser.home=${property("user.home")}", "-jar", jar) }
-                    else -> null
-                }
-            return CliInstall(version, invocation, relaunch)
-        }
-
-        /** [word] as a shell reads it back as one word: as it is where that is safe, else in single quotes. */
-        internal fun shellQuoted(word: String): String =
-            if (word.isNotEmpty() && word.all { it.isLetterOrDigit() || it in SAFE }) {
-                word
-            } else {
-                "'" + word.replace("'", "'\\''") + "'"
-            }
-
-        /** The launcher jpackage started this app from, which jpackage names in this property. */
-        private const val LAUNCHER = "jpackage.app-path"
-
-        private const val SAFE = "_-./+=:,@%"
-    }
-}
+/**
+ * This install as the command line names it: [dev.npn.core.settings.CliInstall], which the
+ * Settings screen reads too.
+ */
+typealias CliInstall = dev.npn.core.settings.CliInstall
 
 /** Which process runs a command, on the library it has open. */
 internal enum class Host {

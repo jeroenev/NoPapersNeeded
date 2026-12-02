@@ -3,9 +3,8 @@ package dev.npn.cli
 import dev.npn.core.app.DocListItem
 import dev.npn.core.app.DocumentHistoryRecord
 import dev.npn.core.app.HistoryEntry
-import dev.npn.core.app.LibraryFilter
-import dev.npn.core.app.LibrarySort
 import dev.npn.core.app.SavedView
+import dev.npn.core.app.SortField
 import dev.npn.core.app.TagInfo
 import dev.npn.core.model.FieldDef
 import dev.npn.core.model.FieldKeys
@@ -46,8 +45,12 @@ internal data class DocumentJson(
 internal data class DocumentsJson(
     val schema: Int = SCHEMA,
     val documents: List<DocumentJson>,
-    /** How many documents matched; more than [documents] holds when the limit cut the list. */
-    val total: Int,
+    /**
+     * How many documents matched; more than [documents] holds when the limit or the offset cut the
+     * list. Null where it was not counted: a `search` the limit cut short.
+     */
+    val total: Int?,
+    /** Whether more documents match than [documents] holds, after it. */
     val truncated: Boolean,
 )
 
@@ -62,6 +65,7 @@ internal data class HistoryJson(
 internal data class ShowJson(
     val schema: Int = SCHEMA,
     val document: DocumentJson,
+    /** With `--text`: the document's text, null while it has none yet. */
     val text: String? = null,
     val history: List<HistoryJson>? = null,
 )
@@ -110,12 +114,46 @@ internal data class ValuesJson(
     val values: List<String>,
 )
 
+/** A saved view's filter, each part named as the `list` option that sets it. */
+@Serializable
+internal data class ViewFilterJson(
+    /** The view lists only these documents (no `list` option sets this); empty for no such limit. */
+    val ids: List<String>,
+    /** `-q`: full-text search. */
+    val query: String?,
+    /** `--tag`: has all of these. */
+    val tag: List<String>,
+    /** `--any-tag`: has at least one of these. */
+    val anyTag: List<String>,
+    /** `--not-tag`: has none of these. */
+    val notTag: List<String>,
+    /** `--untagged`. */
+    val untagged: Boolean,
+    /** `--reviewed` (true), `--unreviewed` (false), or either (null). */
+    val reviewed: Boolean?,
+    /** Not reviewed, or untagged: what `--inbox` lists in the inbox workflow. */
+    val unreviewedOrUntagged: Boolean,
+    /** `--field key=value`, canonical. */
+    val field: Map<String, String>,
+    /** `--from key=value`, canonical. */
+    val from: Map<String, String>,
+    /** `--to key=value`, canonical. */
+    val to: Map<String, String>,
+    /** `--missing-field`: lacks at least one of these. */
+    val missingField: List<String>,
+    /** `--folder`. */
+    val folder: String?,
+)
+
 @Serializable
 internal data class ViewJson(
     val name: String,
     val pinned: Boolean,
-    val filter: LibraryFilter,
-    val sort: LibrarySort,
+    val filter: ViewFilterJson,
+    /** As `list --sort` takes it: `name`, `created`, `size` or `field:<key>`. */
+    val sort: String,
+    /** `--asc` (true) or `--desc` (false). */
+    val ascending: Boolean,
 )
 
 @Serializable
@@ -125,9 +163,16 @@ internal data class ViewsJson(
 )
 
 @Serializable
+internal data class PathJson(
+    val id: String,
+    /** The file's absolute path; null for a document with no file in the library now. */
+    val path: String?,
+)
+
+@Serializable
 internal data class PathsJson(
     val schema: Int = SCHEMA,
-    val paths: List<String>,
+    val paths: List<PathJson>,
 )
 
 @Serializable
@@ -149,6 +194,8 @@ internal data class StatusJson(
     val missing: Int? = null,
     val tags: Int? = null,
     val ocrPending: Int? = null,
+    /** Why the library did not open; null when it did, or access is off. */
+    val libraryError: String? = null,
 )
 
 /** One item of a write command: what was asked of it and what became of it. */
@@ -248,7 +295,38 @@ internal fun FieldDef.toJson() =
         hint = hint,
     )
 
-internal fun SavedView.toJson() = ViewJson(name, pinned, filter, sort)
+internal fun SavedView.toJson() =
+    ViewJson(
+        name = name,
+        pinned = pinned,
+        filter =
+            ViewFilterJson(
+                ids = filter.docIds,
+                query = filter.query?.takeIf { it.isNotBlank() },
+                tag = filter.tagsAll,
+                anyTag = filter.tagsAny,
+                notTag = filter.tagsNone,
+                untagged = filter.untaggedOnly,
+                reviewed = filter.reviewed,
+                unreviewedOrUntagged = filter.unreviewedOrUntagged,
+                field = filter.fieldEquals,
+                from = filter.fieldRanges.mapNotNull { (key, range) -> range.from?.let { key to it } }.toMap(),
+                to = filter.fieldRanges.mapNotNull { (key, range) -> range.to?.let { key to it } }.toMap(),
+                missingField = filter.missingFields,
+                folder = filter.folder,
+            ),
+        sort = sort.field.listName(),
+        ascending = sort.ascending,
+    )
+
+/** [SortField] as `list --sort` names it: core calls the creation sort `added` on its own wire. */
+internal fun SortField.listName(): String =
+    when (this) {
+        SortField.Name -> "name"
+        SortField.Created -> "created"
+        SortField.Size -> "size"
+        is SortField.Field -> "field:$key"
+    }
 
 internal fun DocumentHistoryRecord.toJson() = HistoryJson(isoTime(timeMillis), origin.name, entry.describe())
 

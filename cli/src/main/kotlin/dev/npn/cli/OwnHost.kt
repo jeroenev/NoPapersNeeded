@@ -21,6 +21,8 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.IOException
 import java.nio.file.Files
@@ -29,7 +31,6 @@ import java.security.MessageDigest
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.time.Duration
-import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 /** Where the app keeps what the command line shares with it; a test points them at a temp directory. */
@@ -123,6 +124,7 @@ internal class OwnHost(
     private val dispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) {
     private val open = AtomicReference<OwnSession?>(null)
+    private val closing = Mutex()
 
     val gate: LibraryGate = SessionGate({ settings?.settings?.value?.cliAccess ?: CliAccess.OFF }) { library() }
 
@@ -157,39 +159,61 @@ internal class OwnHost(
     /**
      * Take the app's lock, waiting while another command holds it. The app holds it for as long as it
      * runs, and has the library open: a command fails at once then, as two processes must never open
-     * one library.
+     * one library. Where the filesystem cannot lock, nothing would keep two commands apart: the
+     * command runs only through the open app there.
      */
     private suspend fun claimLock() {
         var waited = Duration.ZERO
         val watch = LockWatch(paths.lockFile, SingleInstance.Holder.COMMAND) { log.warn(it) }
         while (true) {
             val seen = watch.look()
-            if (seen == LockWatch.Seen.Claimed) return
-            // The app has the library for as long as it runs; one in the background, or a command
-            // of its own, is done soon.
-            if (seen == LockWatch.Seen.HeldBy(SingleInstance.Holder.APP)) {
-                throw CliFailure(Exit.APP_RUNNING, APP_RUNNING_MESSAGE)
-            }
-            if (waited >= lockWait) {
-                throw CliFailure(
-                    Exit.APP_RUNNING,
-                    "Another command is still using the library; try again when it is done.",
-                )
-            }
-            delay(LOCK_POLL)
-            waited += LOCK_POLL
+            if (seen == LockWatch.Seen.Claimed && SingleInstance.guarded) return
+            refusal(seen, waited)?.let { throw it }
+            delay(SingleInstance.LOOK)
+            waited += SingleInstance.LOOK
         }
     }
 
-    /** Close what a command opened, and give the lock up. Once, whoever calls it first. */
-    suspend fun close() {
-        val opened = open.getAndSet(null) ?: return
-        withContext(NonCancellable) {
-            opened.close(log)
-            SingleInstance.release()
-            if (current === this@OwnHost) current = null
+    /** Why the command cannot have the library, given what a look [seen] after [waited]; null to look again. */
+    private fun refusal(
+        seen: LockWatch.Seen,
+        waited: Duration,
+    ): CliFailure? =
+        when {
+            seen == LockWatch.Seen.Claimed -> {
+                // Claimed without a lock: nothing keeps another command from opening it too.
+                SingleInstance.release()
+                CliFailure(Exit.FAILED, UNGUARDED_MESSAGE)
+            }
+
+            // The app has the library for as long as it runs; one in the background, or a command
+            // of its own, is done soon.
+            seen == LockWatch.Seen.HeldBy(SingleInstance.Holder.APP) -> {
+                CliFailure(Exit.APP_RUNNING, APP_RUNNING_MESSAGE)
+            }
+
+            waited >= lockWait -> {
+                CliFailure(Exit.BUSY, "Another command is still using the library; try again when it is done.")
+            }
+
+            else -> {
+                null
+            }
         }
-    }
+
+    /**
+     * Close what a command opened, and give the lock up: once, whoever calls it first. A second
+     * caller (the shutdown hook, while the command closes it itself) returns once that close is done.
+     */
+    suspend fun close() =
+        withContext(NonCancellable) {
+            closing.withLock {
+                val opened = open.getAndSet(null) ?: return@withLock
+                opened.close(log)
+                SingleInstance.release()
+                if (current === this@OwnHost) current = null
+            }
+        }
 
     companion object {
         /**
@@ -200,7 +224,9 @@ internal class OwnHost(
         internal var current: OwnHost? = null
             private set
 
-        private val LOCK_POLL = 200.milliseconds
+        private const val UNGUARDED_MESSAGE =
+            "The app's data folder is on a filesystem that cannot lock files, where two commands could open " +
+                "the library at once. Open the app: commands then run through it."
         private const val APP_RUNNING_MESSAGE =
             "No Papers Needed is open, and has the library. Close the app, then run the command again."
     }

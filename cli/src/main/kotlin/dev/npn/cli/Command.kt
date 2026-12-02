@@ -5,6 +5,7 @@ import com.github.ajalt.clikt.core.Context
 import com.github.ajalt.clikt.core.requireObject
 import com.github.ajalt.clikt.parameters.options.flag
 import com.github.ajalt.clikt.parameters.options.option
+import dev.npn.core.app.DocListItem
 import dev.npn.core.index.MetadataWriteBlocked
 import dev.npn.core.util.NpnJson
 import dev.npn.core.util.info
@@ -42,6 +43,31 @@ internal abstract class NpnCommand(
     ) {
         if (json) cli.io.out.println(NpnJson.Persisted.encodeToString(serializer, value)) else cli.io.out.text(value)
     }
+
+    /** One result per item, as every command that acts on items prints them: a line each, or [ResultsJson]. */
+    protected fun printResults(
+        results: List<ResultJson>,
+        dryRun: Boolean,
+    ) = emit(ResultsJson.serializer(), ResultsJson(dryRun = dryRun, results = results)) { all ->
+        all.results.forEach { result ->
+            val item = if (result.item.length == FULL_ID_LENGTH) result.item.take(SHORT_ID) else result.item
+            println(listOfNotNull(item, result.outcome, result.detail).joinToString("  "))
+        }
+    }
+
+    /** What [results] make the exit code: [Exit.PARTIAL] when some failed, [Exit.FAILED] when all did. */
+    protected fun failureOf(results: List<ResultJson>): CliFailure? {
+        val failed = results.count { it.failed }
+        return when {
+            failed == 0 -> null
+            failed < results.size -> CliFailure(Exit.PARTIAL, "$failed of ${results.size} failed.")
+            else -> CliFailure(Exit.FAILED, "Nothing was done: $failed failed.")
+        }
+    }
+
+    private companion object {
+        const val FULL_ID_LENGTH = 64
+    }
 }
 
 /** A command that needs no library, or reads it only when access is on: works while access is off. */
@@ -66,6 +92,25 @@ internal abstract class ReadCommand(
     protected abstract suspend fun read(library: LibraryReads)
 }
 
+/** What one item of a command is called in its result: [item] as given, and the document it is, where known. */
+internal class Subject(
+    val item: String,
+    val id: String? = null,
+) {
+    fun result(
+        outcome: String,
+        detail: String? = null,
+    ) = ResultJson(item, outcome, detail, id)
+}
+
+/** A document as the subject of a result: named by its id. */
+internal val DocListItem.subject: Subject get() = Subject(doc.docId, doc.docId)
+
+internal fun DocListItem.result(
+    outcome: String,
+    detail: String? = null,
+) = subject.result(outcome, detail)
+
 /**
  * A command that changes the library, in two steps. [plan] works out what to do from a
  * [LibraryReads] (which documents, which values, validated), and only [apply] gets a
@@ -77,7 +122,10 @@ internal abstract class WriteCommand<P>(
     summary: String,
     examples: List<Example> = emptyList(),
 ) : NpnCommand(name, summary, examples) {
-    private val dryRun by option("--dry-run", help = "Print what would change, and change nothing.").flag()
+    private val dryRun by option(
+        "--dry-run",
+        help = "Print what would change, and change nothing. Works where the command line may only read.",
+    ).flag()
     private val yes by option("--yes", help = "Go ahead with a change to more than $BULK_LIMIT documents.").flag()
 
     /** Set by [each] and [all] when the library refused a change: what the exit code then says. */
@@ -144,30 +192,34 @@ internal abstract class WriteCommand<P>(
      */
     protected suspend fun <T> each(
         items: List<T>,
-        label: (T) -> String,
+        subject: (T) -> Subject,
         change: suspend (T) -> ResultJson,
     ): List<ResultJson> =
         items.map { item ->
-            refused?.let { block -> return@map ResultJson(label(item), ResultJson.FAILED, notTried(block)) }
-            runCatchingCancellable { change(item) }.getOrElse { failure -> failed(label(item), failure) }
+            refused?.let { block -> return@map subject(item).result(ResultJson.FAILED, notTried(block)) }
+            runCatchingCancellable { change(item) }.getOrElse { failure -> failed(subject(item), failure) }
         }
 
-    /** [change] over all of [items] at once, as one journal transaction: done for each, or failed for each. */
+    /**
+     * [change] over all of [items] at once, as one journal transaction: done for each, or failed for
+     * each. Once the library refuses changes, it is not tried, and says so.
+     */
     protected suspend fun <T> all(
         items: List<T>,
-        label: (T) -> String,
+        subject: (T) -> Subject,
         change: suspend () -> Unit,
     ): List<ResultJson> {
         if (items.isEmpty()) return emptyList()
+        refused?.let { block -> return items.map { subject(it).result(ResultJson.FAILED, notTried(block)) } }
         return runCatchingCancellable { change() }.fold(
-            onSuccess = { items.map { item -> ResultJson(label(item), ResultJson.DONE) } },
-            onFailure = { failure -> items.map { item -> failed(label(item), failure) } },
+            onSuccess = { items.map { item -> subject(item).result(ResultJson.DONE) } },
+            onFailure = { failure -> items.map { item -> failed(subject(item), failure) } },
         )
     }
 
-    /** [failure] as [item]'s result, in the few words a user can act on. */
+    /** [failure] as [subject]'s result, in the few words a user can act on. */
     protected fun failed(
-        item: String,
+        subject: Subject,
         failure: Throwable,
         prefix: String = "",
     ): ResultJson {
@@ -187,27 +239,30 @@ internal abstract class WriteCommand<P>(
                     failure.reason()
                 }
             }
-        return ResultJson(item, ResultJson.FAILED, prefix + why)
+        return subject.result(ResultJson.FAILED, prefix + why)
     }
 
     private fun notTried(block: MetadataWriteBlocked) =
         "not tried: the library refuses changes now (${block.block.name})"
 
+    /**
+     * Print [results] and end with their exit code. An item the library refused, or did not let the
+     * command try, makes it [Exit.WRITE_BLOCKED] whatever became of the others: the one exit code that
+     * says to stop writing.
+     */
     private fun report(results: List<ResultJson>) {
-        emit(ResultsJson.serializer(), ResultsJson(dryRun = dryRun, results = results)) { all ->
-            all.results.forEach { result ->
-                val item = if (result.item.length == FULL_ID_LENGTH) result.item.take(SHORT_ID) else result.item
-                println(listOfNotNull(item, result.outcome, result.detail).joinToString("  "))
-            }
-        }
-        val failed = results.count { it.failed }
+        printResults(results, dryRun)
         val blocked = refused
         val failure =
-            when {
-                failed == 0 -> null
-                failed < results.size -> CliFailure(Exit.PARTIAL, "$failed of ${results.size} failed.")
-                blocked != null -> CliFailure(Exit.WRITE_BLOCKED, "Nothing was done: ${notTried(blocked)}.")
-                else -> CliFailure(Exit.FAILED, "Nothing was done: $failed failed.")
+            if (blocked != null) {
+                val undone = results.count { it.failed }
+                CliFailure(
+                    Exit.WRITE_BLOCKED,
+                    "The library refuses changes now (${blocked.block.name}): " +
+                        "$undone of ${results.size} were not done.",
+                )
+            } else {
+                failureOf(results)
             }
         failure?.let { throw it }
     }
@@ -215,7 +270,6 @@ internal abstract class WriteCommand<P>(
     private companion object {
         /** A write over more documents than this needs `--yes`. */
         const val BULK_LIMIT = 25
-        const val FULL_ID_LENGTH = 64
     }
 }
 

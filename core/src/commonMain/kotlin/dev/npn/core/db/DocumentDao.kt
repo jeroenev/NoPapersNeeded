@@ -260,6 +260,19 @@ interface DocumentDao {
     @Query("SELECT * FROM documents d WHERE missing = 1 AND deleted = 0 ORDER BY $NEWEST_FIRST")
     fun observeMissing(): Flow<List<DocumentEntity>>
 
+    /**
+     * The ids, in order, of the documents not deleted for good (live, trashed or missing) that start
+     * with [pattern], a `LIKE ... ESCAPE '\'` pattern; at most [limit] of them.
+     */
+    @Query(
+        "SELECT docId FROM documents WHERE deleted = 0 AND docId LIKE :pattern ESCAPE '\\' " +
+            "ORDER BY docId LIMIT :limit",
+    )
+    suspend fun docIdsLike(
+        pattern: String,
+        limit: Int,
+    ): List<String>
+
     /** The rows of documents neither trashed nor deleted whose file a rescan found gone. */
     @Query("SELECT * FROM documents WHERE missing = 1 AND trashed = 0 AND deleted = 0")
     suspend fun liveMissing(): List<DocumentEntity>

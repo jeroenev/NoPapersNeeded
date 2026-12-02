@@ -50,6 +50,29 @@ class DocumentDaoTest {
         }
 
     @Test
+    fun idsByPrefixCoverLiveTrashedAndMissingDocumentsButNotDeletedOnes() =
+        runTest {
+            val dao = db.documentDao()
+            val live = "ab1" + "0".repeat(61)
+            val trashed = "ab2" + "0".repeat(61)
+            val deleted = "ab3" + "0".repeat(61)
+            val missing = "ab4" + "0".repeat(61)
+            dao.upsertAll(
+                listOf(
+                    documentEntity(live),
+                    documentEntity(trashed, relPath = "t.pdf", trashed = true),
+                    documentEntity(deleted, relPath = "d.pdf", deleted = true),
+                    documentEntity(missing, relPath = "m.pdf", missing = true),
+                    documentEntity("c".repeat(64)),
+                ),
+            )
+            dao.docIdsLike("ab%", 10) shouldContainExactly listOf(live, trashed, missing)
+            dao.docIdsLike("ab%", 2) shouldContainExactly listOf(live, trashed)
+            dao.docIdsLike("$live%", 10) shouldContainExactly listOf(live)
+            dao.docIdsLike("$deleted%", 10) shouldContainExactly emptyList()
+        }
+
+    @Test
     fun reviewedFilterAndCounts() =
         runTest {
             val dao = db.documentDao()

@@ -2,7 +2,9 @@ package dev.npn.cli
 
 import dev.npn.core.settings.CliAccess
 import dev.npn.core.settings.SettingsRepositoryImpl
+import dev.npn.core.util.NpnJson
 import dev.npn.core.util.NpnLog
+import kotlinx.serialization.DeserializationStrategy
 import org.apache.pdfbox.pdmodel.PDDocument
 import org.apache.pdfbox.pdmodel.PDPage
 import org.apache.pdfbox.pdmodel.PDPageContentStream
@@ -18,6 +20,7 @@ import kotlin.io.path.isRegularFile
 import kotlin.io.path.readBytes
 import kotlin.io.path.relativeTo
 import kotlin.streams.asSequence
+import kotlin.test.assertEquals
 
 /** What one command line printed and how it ended. */
 class Ran(
@@ -27,6 +30,18 @@ class Ran(
     val outBytes: ByteArray,
 ) {
     override fun toString() = "exit $code\n--- stdout\n$out\n--- stderr\n$err"
+
+    /** Stdout as JSON, once the command succeeded. */
+    fun <T> json(serializer: DeserializationStrategy<T>): T {
+        assertEquals(0, code, toString())
+        return parsed(serializer)
+    }
+
+    /** Stdout as JSON, however the command ended. */
+    fun <T> parsed(serializer: DeserializationStrategy<T>): T = NpnJson.Lenient.decodeFromString(serializer, out)
+
+    /** The lines stdout holds, blank ones left out. */
+    val lines: List<String> get() = out.lines().filter { it.isNotBlank() }
 }
 
 /**
@@ -69,6 +84,56 @@ class CliRig : AutoCloseable {
     }
 
     /**
+     * [args] run by a host of this process over the real library, as [run] does, but with what the
+     * gate hands a command passed through [reads] and [writes] first: a test's stand-in for a library
+     * that refuses changes, or a facet that fails.
+     */
+    internal suspend fun runWrapped(
+        vararg args: String,
+        stdin: ByteArray = ByteArray(0),
+        reads: (LibraryReads) -> LibraryReads = { it },
+        writes: (LibraryWrites) -> LibraryWrites = { it },
+    ): Ran {
+        val settings = SettingsRepositoryImpl(NpnLog.None, paths.settingsFile.toFile())
+        val host = OwnHost(paths, settings, NpnLog.None)
+        val gate =
+            object : LibraryGate {
+                override suspend fun <T> reading(block: suspend (LibraryReads) -> T): T =
+                    host.gate.reading { block(reads(it)) }
+
+                override suspend fun <T> writing(block: suspend (LibraryWrites) -> T): T =
+                    host.gate.writing { block(writes(it)) }
+            }
+        val out = ByteArrayOutputStream()
+        val err = ByteArrayOutputStream()
+        val io =
+            CliIo(
+                PrintStream(out, true, Charsets.UTF_8),
+                PrintStream(err, true, Charsets.UTF_8),
+                stdin.inputStream(),
+                dir,
+            )
+        val mode = settings.settings.value.cliAccess
+        val code =
+            try {
+                CliHost.execute(args.toList(), CliContext(io, mode, install, gate, NpnLog.None, Host.COMMAND))
+            } finally {
+                host.close()
+            }
+        return Ran(code, out.toString(Charsets.UTF_8), err.toString(Charsets.UTF_8), out.toByteArray())
+    }
+
+    /** [block] on the library as a write command gets it, for a test to set up what no command makes. */
+    internal suspend fun <T> withLibrary(block: suspend (LibraryWrites) -> T): T {
+        val host = OwnHost(paths, SettingsRepositoryImpl(NpnLog.None, paths.settingsFile.toFile()), NpnLog.None)
+        return try {
+            host.gate.writing(block)
+        } finally {
+            host.close()
+        }
+    }
+
+    /**
      * Whether no process has the library: this one can take the lock (and gives it back), and the
      * file names no holder.
      */
@@ -77,6 +142,25 @@ class CliRig : AutoCloseable {
         SingleInstance.release()
         return SingleInstance.holder(paths.lockFile) == null
     }
+
+    /**
+     * A library with two documents in it, imported by the command line itself in read-write mode: a
+     * bill tagged `invoice` with `correspondent=Acme`, and a letter with neither. Their ids.
+     */
+    suspend fun twoDocuments(): Pair<String, String> {
+        allow(CliAccess.READ_WRITE)
+        val bill = outside("bill.pdf", pdf("Water bill for March"))
+        val letter = outside("letter.pdf", pdf("A letter from the dentist"))
+        val imported =
+            run("import", bill.toString(), "--tag", "invoice", "--set", "correspondent=Acme", "--json")
+                .json(ResultsJson.serializer())
+        val second = run("import", letter.toString(), "--json").json(ResultsJson.serializer())
+        return checkNotNull(imported.results.single().id) to checkNotNull(second.results.single().id)
+    }
+
+    /** The documents `list --json` shows now, by id. */
+    internal suspend fun listed(vararg options: String): Map<String, DocumentJson> =
+        run("list", "--json", *options).json(DocumentsJson.serializer()).documents.associateBy { it.id }
 
     /** A file outside the library, as a user's download is. */
     fun outside(

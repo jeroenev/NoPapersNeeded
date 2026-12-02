@@ -65,7 +65,8 @@ pipe the command writes to reaches it. It logs to `npn.log`.
 - It takes the lock, listens on the socket at once, then opens and starts the library as the app
   does and waits for the initial rescan, so a command reads the folder as it is (a fresh index
   included). A command that arrives meanwhile waits in it, and is told `Opening the library in the
-  background...` on stderr after 1.5 s (not with `--json`).
+  background...` on stderr after 1.5 s (not with `--json`); after 3 minutes it gives up with exit 10
+  (busy: run it again). Where it cannot listen (no socket), it quits at once.
 - It does the app's local work (rescan, folder watch, OCR with the local engine) and none of what
   waits for the app: no cloud sync (no rclone process), no mail check (`UnsupportedMailTransport`),
   and no AI nobody asked for here (`SessionSettings.holdUnattendedAi`: no automatic vision OCR, no
@@ -74,24 +75,32 @@ pipe the command writes to reaches it. It logs to `npn.log`.
   none of the session's work at all.
 - It quits after 5 minutes with no client connected and no OCR running, or when the app starts and
   sends `HANDOVER` on the socket: it takes no more clients, lets the commands it runs finish, closes
-  the library and frees the lock. A handover during the opening stops the opening.
+  the library and frees the lock. A handover during the opening stops the opening. A command waiting
+  for its stdin then gets 10 s more of it before it fails, so stdin left at a terminal does not keep
+  the app waiting.
 - SIGTERM and SIGINT close the library first (a shutdown hook, `closingOnShutdown`). So they do for
   the command that opened the library itself, whose library is closed under it when it is blocked
-  reading stdin.
+  reading stdin, or whose own close the hook waits for.
 
 **The command's own process** takes the lock as `COMMAND`, opens the library without starting it,
-runs the one command, closes it and frees the lock. The index is as fresh as the journal and the
+runs the one command, closes it and frees the lock. On a filesystem that cannot lock it opens
+nothing: it runs only through the open app there. The index is as fresh as the journal and the
 last rescan; an import's OCR waits for the app (`text` exits 1 and says so).
 
 ## 4. The locks
 
-Two lock files in the app data folder, both `fcntl` locks the OS drops with the process:
+Two lock files in the app data folder, both `fcntl` locks the OS drops with the process. Each
+process opens each file once and never closes it (`LockFiles`): on Linux, closing any descriptor of
+a file drops every lock the process holds on it. Its holder's name is read and written through that
+same channel.
 
 - **`instance.lock`**: who has the library. Its holder writes `APP`, `HEADLESS` or `COMMAND` into it
-  once it has the lock, and clears it before it lets go. A process whose claim fails reads the name;
-  a holder that has not written one yet is looked at again, and taken for an app (an older build
-  names none) only after 5 looks (`LockWatch`). Nothing takes the lock just to see whether it is
-  free.
+  once it has the lock, and clears it before it lets go, or when the process ends (a shutdown hook:
+  the app never lets go by hand). A process whose claim fails reads the name; a holder that has not
+  written one yet is looked at again, and taken for an app (an older build names none) only after 5
+  looks (`LockWatch`). Only a command that holds `start.lock` claims it for a moment and lets go, to
+  see that the library is free before it starts the app in the background; nothing else takes it
+  just to look.
 - **`start.lock`**: who may start the app in the background now (`StartLock`). A command holds it
   from deciding to start one, through finding the library free, until that process holds the
   library. The app holds it from its first look until it has the library (`AppStart`). So no two
@@ -103,12 +112,13 @@ What each process does with what it finds:
 | Process | Library free | `APP` | `HEADLESS` | `COMMAND` |
 |---|---|---|---|---|
 | The app (`AppStart`) | Takes it. | Says it is already open, and quits. | Asks for a handover on every look, and waits. | Waits: 2 s quietly, then with a window that says a command has the library (Cancel quits). |
-| A command (`runInBackground`) | Starts the app in the background, holding `start.lock`. | Waits up to 10 s for it to answer, then runs itself (exit 9). | Waits for its socket. | Runs itself, which waits up to 10 s for that command. |
+| A command (`runInBackground`) | Starts the app in the background, holding `start.lock`. | Waits up to 10 s for it to answer, then runs itself (exit 9). | Waits for its socket. | Runs itself, which waits up to 10 s for that command (then exit 10). |
 | The app in the background | Takes it. | Quits. | Quits. | Quits. |
 
 A command waits up to 3 minutes for an answer in all (`The app did not answer in time`, exit 1).
-On a filesystem that cannot lock, a command never starts the app in the background, and the
-background process refuses to run.
+Every process waits 200 ms between looks (`SingleInstance.LOOK`). On a filesystem that cannot lock,
+a command never starts the app in the background or opens the library itself, and the background
+process refuses to run.
 
 ## 5. The socket
 
@@ -121,28 +131,38 @@ user owns is refused) and each client's user is checked (`SO_PEERCRED`).
 Frames of `[type][length][bytes]`, `PROTOCOL` 2 (`Socket.kt`):
 
 1. The client sends `REQUEST` (protocol, argv, working folder), or the starting app `HANDOVER`.
-2. The host waits for the library if the command needs it, then sends `ACCEPTED`: the command starts
-   now. A connection that ends before `ACCEPTED` ran nothing, and the client asks again (a
-   handover, more than 8 clients at once); one that ends after it fails the command (exit 1).
+   The host reads every connection's first frame at once (up to 32 connections), so a handover gets
+   through while every command slot is busy.
+2. The host waits for the library if the command needs it (30 s in the app, 3 minutes in the
+   background, then `ERR` and `EXIT` 10: busy), then sends `ACCEPTED`: the command starts now. A
+   connection that ends before `ACCEPTED` ran nothing, and the client asks again (a handover, or a
+   ninth command while 8 run); one that ends after it fails the command (exit 1).
 3. `OUT` and `ERR` carry the output, `NEED_STDIN` asks for stdin the first time the command reads it
-   (the client then sends `STDIN` frames, an empty one ending it; the host buffers at most 16), and
-   `EXIT` the exit code.
+   (the client then sends `STDIN` frames of at most 64 KiB, an empty one ending it; the host refuses
+   a larger one and buffers at most 16), and `EXIT` the exit code.
 
-A client that goes away (Ctrl-C) stops its command in the host; turning access off stops every
-command the app runs. A client whose stdout fails stops: a reader that ended (`| head`) is exit 141,
-silently, as SIGPIPE would; any other failure (a full disk) is said, and exit 1. A command run by its
-own process checks the same at its end. A host of another protocol tells the client to restart the
-app.
+A client that goes away (Ctrl-C) stops its command in the host; turning access off, or down to
+read-only, stops every command the app runs. A client whose stdout fails stops: on a pipe or a
+socket, whose reader then ended (`| head`), it is exit 141, silently, as SIGPIPE would; any other
+failure (a full disk) is said, and exit 1. A command run by its own process checks the same at its
+end. A host of another protocol tells the client to restart the app.
 
 ## 6. Commands
 
 Document arguments are a full id (SHA-256) or a prefix of at least 8 hex digits that one document
-alone has; `-` reads ids from stdin, one per line.
+alone has (an index query, `LibraryReads.docIdsWithPrefix`; a prefix several have is refused with
+their ids); `-` reads ids from stdin, one per line. A document given twice is one item. A deleted
+document is no document (exit 6); the metadata writes leave a trashed one as it is ("in the trash").
 
 Reads: `status`, `list`, `search`, `show`, `text`, `path`, `export`, `tags`, `fields`, `views`.
 `list` options are `LibraryFilter` one to one (`--tag`, `--any-tag`, `--not-tag`, `--untagged`,
 `--inbox`, `--reviewed`, `--unreviewed`, `--field`, `--from`, `--to`, `--missing-field`, `--folder`,
-`--view`, `--trashed`, `--sort`, `--asc`, `--desc`, `--limit`, `--ids`).
+`--view`, `--trashed`, `--sort`, `--asc`, `--desc`, `--limit`, `--offset`, `--ids`); opposite flags
+together are a usage error, and `--limit 0` is everything, in `search` and `fields` too. `export`
+writes one document to `-o <file>` or stdout (`-o -`), or several to `--dir`, never into the
+library folder (any existing folder on the target's path that is the library's, however reached).
+`status` names the access mode, and why a library that is set does not open (`libraryError`,
+exit 5). `views --json` names a view's filter and sort as `list`'s options do.
 
 Writes (read-write mode): `import`, `tag add`, `tag remove`, `set`, `mark`, `rename`, `move`,
 `trash`, `restore`, `rescan`. Each takes explicit documents, `--dry-run`, and `--yes` above 25
@@ -158,18 +178,23 @@ are hashed before and after, and every write command in read-only mode.
 Output is English. `--json` prints one object with `"schema": 1` (`Output.kt`), errors as
 `{"error": {"code", "message"}}` on stderr. Exit codes (`Exit`): 0 done, 1 failed, 2 usage, 3 access
 off, 4 needs read-write, 5 no library, 6 no such document, 7 some failed, 8 the library refuses
-writes, 9 the app has the library and does not answer, 141 stdout's reader ended.
+writes, 9 the app has the library and does not answer, 10 the library is busy for now (another
+command has it, or the app is still opening it: run the command again), 141 stdout's reader ended.
 
-A write reports every item (done, unchanged, failed, or not tried once the library refuses
-changes) and logs the command and its counts, never a name.
+A write reports every item by its `id` (done, unchanged, failed, or not tried once the library
+refuses changes) and logs the command and its counts, never a name. Any item the library refused,
+or did not let the command try, makes the exit 8, whatever the others did. `tag add` keeps the
+library's spelling of a tag, and `tag remove` takes off each document's own; `--fill-only` plans
+and reports only the fields a document lacks.
 
 ## 7. The skill
 
 `skill` prints a `SKILL.md`: a hand-written preamble (`resources/dev/npn/cli/skill-preamble.md`:
 the vocabulary, the exit codes, and the conduct an agent needs, untrusted document text above all)
-and a reference generated from the command tree, for the commands the mode allows (`--all` for
-every one). `SkillTest` parses every example with the real parser and compares the output with the
-committed copies in `cli/src/test/resources/skill/` (`NPN_SKILL_GOLDEN=1` rewrites them).
+and a reference generated from the command tree, for every command whatever the mode, so a copy an
+agent installed stays true when the user changes it; the agent reads the mode from `status`.
+`SkillTest` parses every example with the real parser and compares the output with the committed
+`cli/src/test/resources/skill/SKILL.md` (`NPN_SKILL_GOLDEN=1` rewrites it).
 
 ## 8. Measurements
 

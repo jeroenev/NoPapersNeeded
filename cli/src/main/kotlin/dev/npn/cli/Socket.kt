@@ -8,6 +8,7 @@ import java.io.DataOutputStream
 import java.io.EOFException
 import java.io.IOException
 import java.io.InputStream
+import java.io.InterruptedIOException
 import java.io.OutputStream
 import java.io.PrintStream
 import java.net.StandardProtocolFamily
@@ -16,6 +17,7 @@ import java.nio.channels.Channels
 import java.nio.channels.SocketChannel
 import java.nio.file.Path
 import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
 
 // How a command line reaches the running app: over a Unix domain socket in a folder only the user
 // can open, in frames of [type][length][bytes]. The client sends its arguments and working folder;
@@ -58,40 +60,59 @@ internal object Frame {
     /** The largest frame a reader takes. */
     const val MAX = 1 shl 24
 
-    /** Bytes of a stream (stdout, stderr, stdin) go in frames of at most this many. */
+    /** Bytes of stdout and stderr go in frames of at most this many. */
     const val CHUNK = 1 shl 20
 
     /**
-     * [length] bytes of [bytes] onto [out]: one frame, or for a stream's bytes as many frames of at
-     * most [CHUNK] as they need, so any amount of output fits. Whole frames only, so two threads
-     * writing never interleave their bytes.
+     * Bytes of stdin go in frames of at most this many, and the app takes no larger one: what waits
+     * for a command that reads slower than its client sends is the app's memory.
      */
+    const val STDIN_CHUNK = 1 shl 16
+
+    /** One frame of [type] holding [bytes]. Whole frames only, so two threads writing never interleave. */
     fun write(
+        out: DataOutputStream,
+        type: Byte,
+        bytes: ByteArray,
+    ) = synchronized(out) {
+        if (bytes.size > MAX) throw IOException("A frame of ${bytes.size} bytes")
+        out.writeByte(type.toInt())
+        out.writeInt(bytes.size)
+        out.write(bytes)
+        out.flush()
+    }
+
+    /**
+     * [length] bytes of a stream ([OUT], [ERR], [STDIN]) from [bytes], in as many frames of [type]
+     * as they need, so any amount fits.
+     */
+    fun writeStream(
         out: DataOutputStream,
         type: Byte,
         bytes: ByteArray,
         offset: Int = 0,
         length: Int = bytes.size,
     ) = synchronized(out) {
-        val streamed = type == OUT || type == ERR || type == STDIN
-        if (!streamed && length > MAX) throw IOException("A frame of $length bytes")
-        val step = if (streamed) CHUNK else MAX
+        val step = if (type == STDIN) STDIN_CHUNK else CHUNK
         var at = offset
-        do {
+        while (at < offset + length) {
             val n = minOf(step, offset + length - at)
             out.writeByte(type.toInt())
             out.writeInt(n)
             out.write(bytes, at, n)
             at += n
-        } while (at < offset + length)
+        }
         out.flush()
     }
 
-    /** The next frame from [input]: its type and its bytes. */
-    fun read(input: DataInputStream): Pair<Byte, ByteArray> {
+    /** The next frame from [input]: its type and its bytes, refused when it is larger than [limit]. */
+    fun read(
+        input: DataInputStream,
+        limit: Int = MAX,
+    ): Pair<Byte, ByteArray> {
         val type = input.readByte()
         val length = input.readInt()
-        if (length !in 0..MAX) throw IOException("A frame of $length bytes")
+        if (length !in 0..limit) throw IOException("A frame of $length bytes")
         return type to ByteArray(length).also { input.readFully(it) }
     }
 }
@@ -170,15 +191,31 @@ internal class FrameOutputStream(
         off: Int,
         len: Int,
     ) {
-        if (len > 0) Frame.write(out, type, b, off, len)
+        if (len > 0) Frame.writeStream(out, type, b, off, len)
     }
+}
+
+/** What a client got of the app it asked. */
+internal sealed interface Answer {
+    /** The app ran the command; its exit code. */
+    data class Ran(
+        val code: Int,
+    ) : Answer
+
+    /** Nothing listens on the socket. */
+    data object NoHost : Answer
+
+    /**
+     * An app took the connection and closed it before it started the command: it was handing the
+     * library over, or ran as many commands as it runs at once. Nothing ran; ask again.
+     */
+    data object Later : Answer
 }
 
 /**
  * The client half: hands [argv] to the app listening at [socket] and relays its answer onto [io].
- * Returns the command's exit code, or null when no app took the command: none listens there, or the
- * one there closed the connection before it started the command (it was handing the library over,
- * or had more clients than it serves). The caller then asks again, or runs the command itself.
+ * [ask] says whether an app ran the command, none listens, or the one there would not take it now;
+ * [run] is the exit code, or null when no app ran it.
  */
 internal object CliClient {
     fun run(
@@ -186,15 +223,22 @@ internal object CliClient {
         argv: List<String>,
         io: CliIo,
         log: NpnLog,
-    ): Int? {
+    ): Int? = (ask(socket, argv, io, log) as? Answer.Ran)?.code
+
+    fun ask(
+        socket: Path,
+        argv: List<String>,
+        io: CliIo,
+        log: NpnLog,
+    ): Answer {
         val channel =
             try {
                 SocketChannel.open(StandardProtocolFamily.UNIX).apply { connect(UnixDomainSocketAddress.of(socket)) }
             } catch (_: IOException) {
                 // No socket, or one an app that ended left behind.
-                return null
+                return Answer.NoHost
             } catch (_: UnsupportedOperationException) {
-                return null
+                return Answer.NoHost
             }
         return channel.use {
             val input = DataInputStream(Channels.newInputStream(channel).buffered())
@@ -202,15 +246,15 @@ internal object CliClient {
             val relay = Relay(input, out, io)
             try {
                 Frame.write(out, Frame.REQUEST, Request(PROTOCOL, argv, io.cwd.toString()).encode())
-                relay.run()
+                Answer.Ran(relay.run())
             } catch (e: IOException) {
                 if (!relay.started) {
                     // Nothing ran: the app closed this connection before it took the command.
-                    null
+                    Answer.Later
                 } else {
                     log.warn("Command line: the app's connection broke", e)
                     io.err.println("The connection to the app broke before the command finished: ${e.message}")
-                    Exit.FAILED.code
+                    Answer.Ran(Exit.FAILED.code)
                 }
             }
         }
@@ -277,11 +321,11 @@ internal object CliClient {
     ) {
         Thread {
             try {
-                val buffer = ByteArray(STDIN_CHUNK)
+                val buffer = ByteArray(Frame.STDIN_CHUNK)
                 while (true) {
                     val n = stdin.read(buffer)
                     if (n < 0) break
-                    if (n > 0) Frame.write(out, Frame.STDIN, buffer, 0, n)
+                    if (n > 0) Frame.writeStream(out, Frame.STDIN, buffer, 0, n)
                 }
                 Frame.write(out, Frame.STDIN, ByteArray(0))
             } catch (_: IOException) {
@@ -309,8 +353,6 @@ internal object CliClient {
         } catch (_: UnsupportedOperationException) {
             false
         }
-
-    private const val STDIN_CHUNK = 64 * 1024
 }
 
 /**
@@ -320,6 +362,8 @@ internal object CliClient {
  */
 internal class Connection(
     channel: SocketChannel,
+    /** Whether the host handed the library over: a command then waits for its stdin only so long. */
+    private val handedOver: () -> Boolean = { false },
 ) {
     val input = DataInputStream(Channels.newInputStream(channel).buffered())
     val out = DataOutputStream(Channels.newOutputStream(channel).buffered())
@@ -328,6 +372,10 @@ internal class Connection(
     // app), and what waits here is the app's memory. A full queue stops [listen] reading, so the
     // client's writes wait instead.
     private val stdin = LinkedBlockingQueue<ByteArray>(STDIN_FRAMES)
+
+    /** Set once the client is gone; what it sent and the command has not read is nobody's then. */
+    @Volatile
+    private var closed = false
 
     /** The client's first frame: its request, or a handover. */
     fun opening(): Opening {
@@ -341,21 +389,24 @@ internal class Connection(
 
     /**
      * Read the client's frames until it closes the connection, which this returns on. A client
-     * only ever sends stdin after its request; anything else ends the connection too.
+     * only ever sends stdin after its request; anything else ends the connection too. Interrupted
+     * (the command's listener stopped), it ends as if the client had gone.
      */
     fun listen() {
         try {
             while (true) {
-                val (type, bytes) = Frame.read(input)
+                val (type, bytes) = Frame.read(input, Frame.STDIN_CHUNK)
                 if (type != Frame.STDIN) break
                 stdin.put(bytes)
             }
         } catch (_: IOException) {
             // The client went away.
+        } catch (_: InterruptedException) {
+            // Stopped while the command had not taken what the client sent.
         } finally {
-            // What it sent and the command has not read is nobody's now; the marker needs the room.
+            // Nothing here blocks: an interrupted thread could not wait to hand on a marker.
+            closed = true
             stdin.clear()
-            stdin.put(GONE)
         }
     }
 
@@ -378,7 +429,9 @@ internal class Connection(
 
     /**
      * The client's stdin, as the command reads it: nothing is asked of the client until a command
-     * first reads, then its stdin arrives through [listen] until an empty frame ends it.
+     * first reads, then its stdin arrives through [listen] until an empty frame ends it. Once the
+     * host has handed the library over, a command that gets nothing for [HANDOVER_STDIN_WAIT] fails,
+     * so a client that never sends (stdin left at a terminal) does not keep the app waiting.
      */
     private inner class RemoteStdin : InputStream() {
         private var asked = false
@@ -404,11 +457,7 @@ internal class Connection(
                     asked = true
                     Frame.write(out, Frame.NEED_STDIN, ByteArray(0))
                 }
-                val next = stdin.take()
-                if (next === GONE) {
-                    stdin.put(GONE)
-                    throw IOException("The client went away")
-                }
+                val next = next()
                 if (next.isEmpty()) ended = true
                 chunk = next
                 at = 0
@@ -418,6 +467,38 @@ internal class Connection(
             at += n
             return n
         }
+
+        private fun next(): ByteArray {
+            var waitedSinceHandover = 0L
+            while (true) {
+                val next =
+                    try {
+                        stdin.poll(POLL_MILLIS, TimeUnit.MILLISECONDS)
+                    } catch (e: InterruptedException) {
+                        Thread.currentThread().interrupt()
+                        throw InterruptedIOException(e.message)
+                    }
+                if (next != null) return next
+                if (handedOver()) waitedSinceHandover += POLL_MILLIS
+                ended(waitedSinceHandover)?.let { throw IOException(it) }
+            }
+        }
+
+        /** Why no more stdin comes, or null while it may. */
+        private fun ended(waitedSinceHandover: Long): String? =
+            when {
+                closed -> {
+                    "The client went away"
+                }
+
+                waitedSinceHandover >= HANDOVER_STDIN_WAIT_MILLIS -> {
+                    "The app was opened while this command waited for its input. Run the command again."
+                }
+
+                else -> {
+                    null
+                }
+            }
     }
 
     private companion object {
@@ -426,7 +507,9 @@ internal class Connection(
         /** Stdin frames waiting for the command: at most this many client reads' worth. */
         const val STDIN_FRAMES = 16
 
-        /** Put on the stdin queue when the client is gone; compared by identity. */
-        val GONE = ByteArray(0)
+        const val POLL_MILLIS = 100L
+
+        /** How long, once the library is handed over, a command waits for more of its stdin. */
+        const val HANDOVER_STDIN_WAIT_MILLIS = 10_000L
     }
 }

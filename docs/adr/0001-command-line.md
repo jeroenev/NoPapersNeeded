@@ -44,10 +44,12 @@ constraints that shape any answer:
    `list` must not reach the user's mailbox or spend on their AI budget. The hold reuses the
    paused state of a reached spending limit (`UnattendedAiPolicy`), so the queues keep their work.
 9. **Processes coordinate through two locks, never by polling one alone.** `instance.lock` names
-   its holder and is cleared on release; `start.lock` is held by whoever starts the app in the
-   background, and by the app while it takes the library, so a handover's free moment is never
-   taken by a new background process. Nothing takes a lock only to look at it. All of them decide
-   by one rule (`LockWatch`), and the app by `AppStart`, which the tests run too.
+   its holder and is cleared on release and at exit; `start.lock` is held by whoever starts the app
+   in the background, and by the app while it takes the library, so a handover's free moment is
+   never taken by a new background process. Only a command holding `start.lock` claims the library
+   for a moment to see it is free. All of them decide by one rule (`LockWatch`), and the app by
+   `AppStart`, which the tests run too. Each process opens each lock file once (`LockFiles`), as
+   closing a second descriptor on Linux drops the process's lock.
 10. **A command starts on the host's word.** The host waits for the library, then sends
     `ACCEPTED`; a connection that ends before it ran nothing, so the client asks again, and one that
     ends after it fails the command, which is never run twice.

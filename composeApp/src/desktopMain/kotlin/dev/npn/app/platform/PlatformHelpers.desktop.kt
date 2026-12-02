@@ -2,8 +2,10 @@ package dev.npn.app.platform
 
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toComposeImageBitmap
+import dev.npn.app.BuildInfo
 import dev.npn.core.fs.ExternalSource
 import dev.npn.core.fs.LocalLibraryFolders
+import dev.npn.core.settings.CliInstall
 import dev.npn.core.settings.PlatformDirs
 import dev.npn.core.settings.SettingsRepositoryImpl
 import io.github.vinceglb.filekit.PlatformFile
@@ -131,16 +133,9 @@ actual suspend fun copyToClipboard(text: String) {
 /** The settings file a forgotten PIN is reset from, while the app is closed. */
 actual fun appLockRecoveryFile(): String? = SettingsRepositoryImpl.defaultFile().path
 
-/**
- * What the desktop launcher knows of the command line, set before the app's window opens. The
- * launcher module has the command line; the UI needs only the line that starts it.
- */
-object DesktopCommandLine {
-    /** How the user starts this install's command line; null where it has none (Windows, for now). */
-    @Volatile
-    var invocation: String? = null
-}
+/** How the user starts this install's command line, read from how this process was started. */
+private val invocation: String? by lazy { CliInstall.invocation(BuildInfo.VERSION) }
 
-actual fun commandLineInvocation(): String? = DesktopCommandLine.invocation
+actual fun commandLineInvocation(): String? = invocation
 
 actual fun usesOnScreenKeyboard(): Boolean = false

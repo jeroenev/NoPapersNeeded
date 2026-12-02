@@ -113,6 +113,7 @@ interface DocumentRepository {
     /** How many documents [mode]'s review queue holds: those its [reviewQueueFilter] lists. */
     fun observeReviewQueueCount(mode: ReviewMode): Flow<Int>
 
+    /** The documents in the trash, with their tags and fields. */
     fun observeTrashed(): Flow<List<DocListItem>>
 
     fun observeMissing(): Flow<List<Doc>>
@@ -148,6 +149,16 @@ interface DocumentRepository {
      * order; an id whose document is not live is left out. Takes any number of ids.
      */
     suspend fun liveDocuments(docIds: List<String>): List<DocListItem>
+
+    /**
+     * The ids that start with [prefix] of documents not deleted for good (live, in the trash, or
+     * missing their file), in order and at most [limit] of them: how a document named by the first
+     * digits of its id is found without reading the library.
+     */
+    suspend fun docIdsWithPrefix(
+        prefix: String,
+        limit: Int,
+    ): List<String>
 }
 
 interface TagRepository {

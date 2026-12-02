@@ -57,7 +57,7 @@ class LogMessageUserDataTest {
             generateSequence(
                 File("").absoluteFile,
             ) { it.parentFile }.first { File(it, "settings.gradle.kts").isFile }
-        return listOf("core/src", "composeApp/src", "desktopApp/src", "androidApp/src")
+        return listOf("core/src", "composeApp/src", "desktopApp/src", "androidApp/src", "cli/src")
             .map { File(root, it) }
             .flatMap { src ->
                 src.listFiles().orEmpty().filter {

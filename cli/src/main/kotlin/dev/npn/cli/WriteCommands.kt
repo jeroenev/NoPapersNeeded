@@ -10,45 +10,85 @@ import dev.npn.core.app.DocListItem
 import dev.npn.core.app.ImportFailure
 import dev.npn.core.app.ImportOutcome
 import dev.npn.core.app.RelocationOutcome
+import dev.npn.core.model.FieldKeys
 import dev.npn.core.util.runCatchingCancellable
 import java.nio.file.Files
 import java.nio.file.Path
 
 private const val DOCS_HELP = "Document ids, or their first 8 or more hex digits. \"-\" reads ids from stdin."
 
-private fun done(
-    item: DocListItem,
-    detail: String? = null,
-) = ResultJson(item.doc.docId, ResultJson.DONE, detail)
-
-private fun would(
-    item: DocListItem,
-    detail: String? = null,
-) = ResultJson(item.doc.docId, ResultJson.WOULD, detail)
-
-private fun unchanged(
-    item: DocListItem,
-    detail: String,
-) = ResultJson(item.doc.docId, ResultJson.UNCHANGED, detail)
+/** Why a metadata write leaves a document in the trash alone, as the app does: it shows none of them. */
+private const val IN_TRASH = "in the trash"
 
 /** Documents and what to do to each: the plan of every command that changes documents it is given. */
 internal class DocumentsPlan<T>(
-    val change: T,
-    /** The documents the change does something to. */
-    val affected: List<DocListItem>,
+    /** The documents the change does something to, each with what it does. */
+    val planned: List<Pair<DocListItem, T>>,
     /** The documents it leaves as they are, each with why. */
     val skipped: List<Pair<DocListItem, String>> = emptyList(),
 ) {
-    inline fun results(outcome: (DocListItem) -> ResultJson): List<ResultJson> =
-        affected.map(outcome) + unchangedResults()
-
-    fun unchangedResults(): List<ResultJson> = skipped.map { (item, why) -> unchanged(item, why) }
-
-    /** The affected documents' ids, for a change made to all of them at once. */
-    val ids: List<String> get() = affected.map { it.doc.docId }
+    fun unchangedResults(): List<ResultJson> = skipped.map { (item, why) -> item.result(ResultJson.UNCHANGED, why) }
 }
 
-private val docId: (DocListItem) -> String = { it.doc.docId }
+/** [items] with the ones in the trash set apart, each with why a metadata write leaves it alone. */
+private fun List<DocListItem>.outOfTrash(): Pair<List<DocListItem>, List<Pair<DocListItem, String>>> {
+    val (trashed, shown) = partition { it.doc.trashed }
+    return shown to trashed.map { it to IN_TRASH }
+}
+
+/**
+ * A command that changes documents it is given ([DocumentsPlan]): the dry run, the bulk count and the
+ * results of the documents it leaves alone are the same for each; [change] is what it does.
+ */
+internal abstract class DocumentsWriteCommand<T>(
+    name: String,
+    summary: String,
+    examples: List<Example>,
+) : WriteCommand<DocumentsPlan<T>>(name, summary, examples) {
+    /** What [change] does to [item], in a few words: the dry run's detail, and a done result's. */
+    protected abstract fun describe(
+        item: DocListItem,
+        change: T,
+    ): String
+
+    /** Carry out [planned], one result each. */
+    protected abstract suspend fun change(
+        library: LibraryWrites,
+        planned: List<Pair<DocListItem, T>>,
+    ): List<ResultJson>
+
+    final override fun preview(plan: DocumentsPlan<T>): List<ResultJson> =
+        plan.planned.map { (item, change) -> item.result(ResultJson.WOULD, describe(item, change)) } +
+            plan.unchangedResults()
+
+    final override fun size(plan: DocumentsPlan<T>): Int = plan.planned.size
+
+    final override suspend fun apply(
+        library: LibraryWrites,
+        plan: DocumentsPlan<T>,
+    ): List<ResultJson> = change(library, plan.planned) + plan.unchangedResults()
+
+    /**
+     * [planned] grouped by what they get, each group written at once by [write] (one journal
+     * transaction): done for each document of a group, or failed for each.
+     */
+    protected suspend fun byChange(
+        planned: List<Pair<DocListItem, T>>,
+        write: suspend (ids: List<String>, change: T) -> Unit,
+    ): List<ResultJson> =
+        planned.groupBy({ it.second }, { it.first }).flatMap { (change, items) ->
+            val results = all(items, { it.subject }) { write(items.map { it.doc.docId }, change) }
+            items.zip(results) { item, result ->
+                if (result.outcome == ResultJson.DONE) result.copy(detail = describe(item, change)) else result
+            }
+        }
+
+    /** [planned] one document at a time, as [WriteCommand.each] does. */
+    protected suspend fun eachDocument(
+        planned: List<Pair<DocListItem, T>>,
+        change: suspend (DocListItem, T) -> ResultJson,
+    ): List<ResultJson> = each(planned, { it.first.subject }) { (item, value) -> change(item, value) }
+}
 
 /** What an import takes in: a file, given by its path or copied from stdin into a temporary one. */
 internal class ImportSource(
@@ -83,11 +123,14 @@ internal class ImportCommand :
     ) {
     private val files by argument("file", help = "PDF files; \"-\" is one PDF on stdin.").multiple(required = true)
     private val name by option("--name", help = "The file name in the library, for a single file or stdin.")
-    private val tags by option("--tag", help = "Add this tag to what was imported. Repeatable.").multiple()
+    private val tags by option(
+        "--tag",
+        help = "Add this tag to what was imported. Repeatable. Not added to a file the library has already.",
+    ).multiple()
     private val sets by option(
         "--set",
         metavar = "key=value",
-        help = "Set this field on what was imported. Repeatable.",
+        help = "Set this field on what was imported. Repeatable. Not set on a file the library has already.",
     ).multiple()
 
     override suspend fun plan(library: LibraryReads): ImportPlan {
@@ -99,6 +142,13 @@ internal class ImportCommand :
             }
         misuse?.let { throw CliFailure(Exit.USAGE, it) }
         val fields = fieldEdits(sets, library.fields())
+        val known = if (tags.isEmpty()) emptyList() else library.tags().map { it.name }
+        val tagged =
+            tags
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+                .map { tagSpelling(it, known) }
+                .distinct()
         val given =
             files.filter { it != STDIN }.map { file ->
                 val path = cli.io.cwd.resolve(file)
@@ -109,7 +159,7 @@ internal class ImportCommand :
             }
         // Last, once nothing else can refuse the command: stdin goes to a temporary file, never into memory.
         val piped = if (STDIN in files) listOf(stdinSource()) else emptyList()
-        return ImportPlan(given + piped, tags.filter { it.isNotBlank() }, fields)
+        return ImportPlan(given + piped, tagged, fields)
     }
 
     private fun stdinSource(): ImportSource {
@@ -136,9 +186,10 @@ internal class ImportCommand :
         library: LibraryWrites,
         plan: ImportPlan,
     ): List<ResultJson> =
-        each(plan.sources, { it.label }) { source ->
+        each(plan.sources, { Subject(it.label) }) { source ->
             when (val outcome = library.importPdf(source.path, source.name)) {
                 is ImportOutcome.Imported -> {
+                    val imported = Subject(source.label, outcome.docId)
                     val edited =
                         if (plan.tags.isEmpty() && plan.fields.isEmpty()) {
                             null
@@ -148,23 +199,17 @@ internal class ImportCommand :
                             }.exceptionOrNull()
                         }
                     // Imported either way: the result names the document, whose tags and fields can be set again.
-                    edited
-                        ?.let {
-                            failed(
-                                source.label,
-                                it,
-                                "imported as ${outcome.relPath}, but its tags and fields were not set: ",
-                            )
-                        }?.copy(id = outcome.docId)
-                        ?: ResultJson(source.label, ResultJson.DONE, outcome.relPath, id = outcome.docId)
+                    edited?.let {
+                        failed(imported, it, "imported as ${outcome.relPath}, but its tags and fields were not set: ")
+                    } ?: imported.result(ResultJson.DONE, outcome.relPath)
                 }
 
                 is ImportOutcome.Duplicate -> {
-                    ResultJson(
-                        source.label,
+                    val untouched =
+                        if (plan.tags.isEmpty() && plan.fields.isEmpty()) "" else "; its tags and fields were not set"
+                    Subject(source.label, outcome.existingDocId).result(
                         ResultJson.DUPLICATE,
-                        "already in the library: ${outcome.existingPath}",
-                        id = outcome.existingDocId,
+                        "already in the library: ${outcome.existingPath}$untouched",
                     )
                 }
 
@@ -183,9 +228,9 @@ internal class ImportCommand :
         }
 }
 
-/** `tag add`: one tag onto documents. */
+/** `tag add`: one tag onto documents, as the library spells it. */
 internal class TagAddCommand :
-    WriteCommand<DocumentsPlan<String>>(
+    DocumentsWriteCommand<String>(
         "add",
         "Add a tag to documents.",
         listOf(
@@ -193,110 +238,138 @@ internal class TagAddCommand :
             Example("tag add invoice -", "Tag the documents whose ids arrive on stdin."),
         ),
     ) {
-    private val tag by argument("tag", help = "The tag; made if the library has none of that name.")
+    private val tag by argument(
+        "tag",
+        help =
+            "The tag; made if the library has none of that name. " +
+                "One the library has in another case is used as the library spells it.",
+    )
     private val refs by argument("doc", help = DOCS_HELP).multiple(required = true)
 
     override suspend fun plan(library: LibraryReads): DocumentsPlan<String> {
-        val name = tag.trim().ifEmpty { throw CliFailure(Exit.USAGE, "The tag is blank.") }
-        val (has, lacks) =
-            library.resolve(refs, cli.io).partition { item ->
-                item.tags.any { it.equals(name, ignoreCase = true) }
-            }
-        return DocumentsPlan(name, lacks, has.map { it to "has the tag already" })
+        val typed = tag.trim().ifEmpty { throw CliFailure(Exit.USAGE, "The tag is blank.") }
+        val name = tagSpelling(typed, library.tags().map { it.name })
+        val (shown, trashed) = library.resolve(refs, cli.io).outOfTrash()
+        val (has, lacks) = shown.partition { item -> item.tags.any { it.equals(name, ignoreCase = true) } }
+        return DocumentsPlan(lacks.map { it to name }, trashed + has.map { it to "has the tag already" })
     }
 
-    override fun preview(plan: DocumentsPlan<String>) = plan.results { would(it, "add tag ${plan.change}") }
+    override fun describe(
+        item: DocListItem,
+        change: String,
+    ) = "add tag $change"
 
-    override fun size(plan: DocumentsPlan<String>) = plan.affected.size
-
-    override suspend fun apply(
+    override suspend fun change(
         library: LibraryWrites,
-        plan: DocumentsPlan<String>,
-    ): List<ResultJson> = all(plan.affected, docId) { library.addTag(plan.ids, plan.change) } + plan.unchangedResults()
+        planned: List<Pair<DocListItem, String>>,
+    ) = byChange(planned) { ids, name -> library.addTag(ids, name) }
 }
 
-/** `tag remove`: one tag off documents. The tag itself stays in the vocabulary. */
+/** `tag remove`: one tag off documents, in whatever case each carries it. The tag itself stays in the vocabulary. */
 internal class TagRemoveCommand :
-    WriteCommand<DocumentsPlan<String>>(
+    DocumentsWriteCommand<Set<String>>(
         "remove",
-        "Remove a tag from documents.",
+        "Remove a tag from documents, in whatever case each has it.",
         listOf(Example("tag remove todo 7f3a9c12", "Take one tag off a document.")),
     ) {
     private val tag by argument("tag", help = "The tag to take off.")
     private val refs by argument("doc", help = DOCS_HELP).multiple(required = true)
 
-    override suspend fun plan(library: LibraryReads): DocumentsPlan<String> {
-        val (has, lacks) =
-            library.resolve(refs, cli.io).partition { item ->
-                item.tags.any { it.equals(tag.trim(), ignoreCase = true) }
-            }
-        val spelled =
-            has.firstNotNullOfOrNull { item ->
-                item.tags.firstOrNull { it.equals(tag.trim(), ignoreCase = true) }
-            }
-        return DocumentsPlan(spelled ?: tag.trim(), has, lacks.map { it to "does not have the tag" })
+    override suspend fun plan(library: LibraryReads): DocumentsPlan<Set<String>> {
+        val typed = tag.trim().ifEmpty { throw CliFailure(Exit.USAGE, "The tag is blank.") }
+        val (shown, trashed) = library.resolve(refs, cli.io).outOfTrash()
+        // Each document's own spelling: the library removes a tag only as it is spelled.
+        val spelled = shown.map { item -> item to item.tags.filter { it.equals(typed, ignoreCase = true) }.toSet() }
+        val (has, lacks) = spelled.partition { (_, spellings) -> spellings.isNotEmpty() }
+        return DocumentsPlan(has, trashed + lacks.map { (item, _) -> item to "does not have the tag" })
     }
 
-    override fun preview(plan: DocumentsPlan<String>) = plan.results { would(it, "remove tag ${plan.change}") }
+    override fun describe(
+        item: DocListItem,
+        change: Set<String>,
+    ) = "remove tag ${change.joinToString(", ")}"
 
-    override fun size(plan: DocumentsPlan<String>) = plan.affected.size
-
-    override suspend fun apply(
+    override suspend fun change(
         library: LibraryWrites,
-        plan: DocumentsPlan<String>,
-    ): List<ResultJson> =
-        all(plan.affected, docId) { library.removeTag(plan.ids, plan.change) } + plan.unchangedResults()
+        planned: List<Pair<DocListItem, Set<String>>>,
+    ) = byChange(planned) { ids, spellings -> spellings.forEach { library.removeTag(ids, it) } }
 }
 
 /** `set`: field values on documents, as one change. */
 internal class SetCommand :
-    WriteCommand<DocumentsPlan<Map<String, String?>>>(
+    DocumentsWriteCommand<Map<String, String?>>(
         "set",
         "Set or clear fields on documents (key=value; key= clears).",
         listOf(
-            Example("set 7f3a9c12 correspondent=Acme docDate=2026-03-01", "Set two fields at once."),
-            Example("set 7f3a9c12 notes= --dry-run", "See what clearing a field would do."),
-            Example("set 7f3a9c12 title=\"Water bill March\" --fill-only", "Only where the document has no value yet."),
+            Example("set correspondent=Acme docDate=2026-03-01 7f3a9c12", "Set two fields at once."),
+            Example("set notes= 7f3a9c12 --dry-run", "See what clearing a field would do."),
+            Example("set title=\"Water bill March\" 7f3a9c12 --fill-only", "Only where the document has no value yet."),
         ),
     ) {
     private val arguments by argument(
-        "doc|key=value",
-        help = "Documents (ids or prefixes), and the fields to set as key=value.",
+        "key=value|doc",
+        help = "The fields to set as key=value, and the documents (ids or prefixes), in any order.",
     ).multiple(required = true)
-    private val fillOnly by option("--fill-only", help = "Write only the fields a document has no value for.").flag()
+    private val fillOnly by option(
+        "--fill-only",
+        help = "Write only the fields a document has no value for; never clears one.",
+    ).flag()
 
     override suspend fun plan(library: LibraryReads): DocumentsPlan<Map<String, String?>> {
         val (assignments, refs) = arguments.partition { '=' in it }
         if (assignments.isEmpty()) throw CliFailure(Exit.USAGE, "Give at least one key=value.")
         val edits = fieldEdits(assignments, library.fields())
-        val (hidden, shown) = library.resolve(refs, cli.io).partition { it.doc.trashed || it.doc.deleted }
-        return DocumentsPlan(edits, shown, hidden.map { it to "in the trash" })
+        val (shown, trashed) = library.resolve(refs, cli.io).outOfTrash()
+        if (!fillOnly) return DocumentsPlan(shown.map { it to edits }, trashed)
+        val (lacking, filled) = shown.map { it to fillable(it, edits) }.partition { (_, values) -> values.isNotEmpty() }
+        return DocumentsPlan(lacking, trashed + filled.map { (item, _) -> item to ALREADY_FILLED })
     }
 
-    override fun preview(plan: DocumentsPlan<Map<String, String?>>) =
-        plan.results {
-            would(
-                it,
-                plan.change.entries.joinToString("; ") { (key, value) ->
-                    value?.let { "$key = $it" }
-                        ?: "clear $key"
-                },
-            )
-        }
+    /** The part of [edits] `--fill-only` writes to [item], as core decides it: values for fields it has none for. */
+    private fun fillable(
+        item: DocListItem,
+        edits: Map<String, String?>,
+    ): Map<String, String?> = edits.filter { (key, value) -> value != null && item.valueOf(key) == null }
 
-    override fun size(plan: DocumentsPlan<Map<String, String?>>) = plan.affected.size
+    private fun DocListItem.valueOf(key: String): String? =
+        doc.fields.entries
+            .firstOrNull { FieldKeys.sameKey(it.key, key) }
+            ?.value
 
-    override suspend fun apply(
+    override fun describe(
+        item: DocListItem,
+        change: Map<String, String?>,
+    ) = change.entries.joinToString("; ") { (key, value) -> value?.let { "$key = $it" } ?: "clear $key" }
+
+    override suspend fun change(
         library: LibraryWrites,
-        plan: DocumentsPlan<Map<String, String?>>,
-    ): List<ResultJson> =
-        all(plan.affected, docId) { library.applyEdits(plan.ids, emptyList(), plan.change, fillOnly) } +
-            plan.unchangedResults()
+        planned: List<Pair<DocListItem, Map<String, String?>>>,
+    ): List<ResultJson> {
+        val results = byChange(planned) { ids, values -> library.applyEdits(ids, emptyList(), values, fillOnly) }
+        if (!fillOnly) return results
+        // Core decides what to fill under its lock, against the document as it is then: say what it filled.
+        val values = planned.associate { (item, change) -> item.doc.docId to change }
+        return results.map { result ->
+            val id = result.id
+            if (result.outcome != ResultJson.DONE || id == null) return@map result
+            val now = library.document(id) ?: return@map result
+            val wrote = values.getValue(id).filter { (key, value) -> now.valueOf(key) == value }
+            if (wrote.isEmpty()) {
+                now.result(ResultJson.UNCHANGED, ALREADY_FILLED)
+            } else {
+                now.result(ResultJson.DONE, describe(now, wrote))
+            }
+        }
+    }
+
+    private companion object {
+        const val ALREADY_FILLED = "has a value for each of these fields already"
+    }
 }
 
 /** `mark`: the reviewed marker. */
 internal class MarkCommand :
-    WriteCommand<DocumentsPlan<Boolean>>(
+    DocumentsWriteCommand<Boolean>(
         "mark",
         "Mark documents reviewed or unreviewed.",
         listOf(Example("mark reviewed 7f3a9c12", "Take a document out of the inbox.")),
@@ -305,22 +378,20 @@ internal class MarkCommand :
     private val refs by argument("doc", help = DOCS_HELP).multiple(required = true)
 
     override suspend fun plan(library: LibraryReads): DocumentsPlan<Boolean> {
-        val (same, other) = library.resolve(refs, cli.io).partition { it.doc.reviewed == state }
-        return DocumentsPlan(state, other, same.map { it to "is so already" })
+        val (shown, trashed) = library.resolve(refs, cli.io).outOfTrash()
+        val (same, other) = shown.partition { it.doc.reviewed == state }
+        return DocumentsPlan(other.map { it to state }, trashed + same.map { it to "is so already" })
     }
 
-    override fun preview(plan: DocumentsPlan<Boolean>) =
-        plan.results {
-            would(it, if (plan.change) "mark reviewed" else "mark unreviewed")
-        }
+    override fun describe(
+        item: DocListItem,
+        change: Boolean,
+    ) = if (change) "mark reviewed" else "mark unreviewed"
 
-    override fun size(plan: DocumentsPlan<Boolean>) = plan.affected.size
-
-    override suspend fun apply(
+    override suspend fun change(
         library: LibraryWrites,
-        plan: DocumentsPlan<Boolean>,
-    ): List<ResultJson> =
-        all(plan.affected, docId) { library.setReviewed(plan.ids, plan.change) } + plan.unchangedResults()
+        planned: List<Pair<DocListItem, Boolean>>,
+    ) = byChange(planned) { ids, reviewed -> library.setReviewed(ids, reviewed) }
 }
 
 /** `rename` and `move`: a document's file name, or its folder. The new place is journaled and the file follows. */
@@ -330,59 +401,38 @@ internal class RelocateCommand(
     examples: List<Example>,
     private val targetHelp: String,
     private val relocate: suspend LibraryWrites.(docId: String, target: String) -> RelocationOutcome,
-) : WriteCommand<DocumentsPlan<String>>(name, summary, examples) {
+) : DocumentsWriteCommand<String>(name, summary, examples) {
     private val ref by argument("doc", help = "A document id, or its first 8 or more hex digits.")
     private val target by argument("target", help = targetHelp)
 
     override suspend fun plan(library: LibraryReads): DocumentsPlan<String> {
         val item = library.resolve(listOf(ref), cli.io).single()
-        val hidden = item.doc.trashed || item.doc.missing || item.doc.deleted
-        return if (hidden) {
-            DocumentsPlan(
-                target,
-                emptyList(),
-                listOf(item to "has no file in the library now"),
-            )
+        return if (item.doc.trashed || item.doc.missing) {
+            DocumentsPlan(emptyList(), listOf(item to "has no file in the library now"))
         } else {
-            DocumentsPlan(target, listOf(item))
+            DocumentsPlan(listOf(item to target))
         }
     }
 
-    override fun preview(plan: DocumentsPlan<String>) =
-        plan.results {
-            would(it, "$commandName ${it.doc.relPath} to ${plan.change}")
-        }
+    override fun describe(
+        item: DocListItem,
+        change: String,
+    ) = "$commandName ${item.doc.relPath} to $change"
 
-    override fun size(plan: DocumentsPlan<String>) = plan.affected.size
-
-    override suspend fun apply(
+    override suspend fun change(
         library: LibraryWrites,
-        plan: DocumentsPlan<String>,
-    ): List<ResultJson> =
-        each(plan.affected, docId) { item ->
-            when (library.relocate(item.doc.docId, plan.change)) {
-                RelocationOutcome.MOVED -> {
-                    done(item)
-                }
-
-                RelocationOutcome.UNCHANGED -> {
-                    unchanged(item, "is there already")
-                }
-
-                RelocationOutcome.TAKEN -> {
-                    ResultJson(item.doc.docId, ResultJson.FAILED, "another file has that name")
-                }
-
-                RelocationOutcome.INVALID_NAME -> {
-                    ResultJson(
-                        item.doc.docId,
-                        ResultJson.FAILED,
-                        "not a place the library can hold a document",
-                    )
-                }
-            }
-        } + plan.unchangedResults()
+        planned: List<Pair<DocListItem, String>>,
+    ) = eachDocument(planned) { item, target ->
+        when (library.relocate(item.doc.docId, target)) {
+            RelocationOutcome.MOVED -> item.result(ResultJson.DONE, describe(item, target))
+            RelocationOutcome.UNCHANGED -> item.result(ResultJson.UNCHANGED, "is there already")
+            RelocationOutcome.TAKEN -> item.result(ResultJson.FAILED, "another file has that name")
+            RelocationOutcome.INVALID_NAME -> item.result(ResultJson.FAILED, NO_PLACE)
+        }
+    }
 }
+
+private const val NO_PLACE = "not a place the library can hold a document"
 
 internal fun renameCommand() =
     RelocateCommand(
@@ -402,7 +452,7 @@ internal fun moveCommand() =
 
 /** `trash`: documents into the library's trash, from which `restore` brings them back. */
 internal class TrashCommand :
-    WriteCommand<DocumentsPlan<Unit>>(
+    DocumentsWriteCommand<Unit>(
         "trash",
         "Move documents to the trash. The app purges the trash after its retention; restore undoes this.",
         listOf(Example("trash 7f3a9c12 --dry-run", "See what would go to the trash.")),
@@ -410,29 +460,30 @@ internal class TrashCommand :
     private val refs by argument("doc", help = DOCS_HELP).multiple(required = true)
 
     override suspend fun plan(library: LibraryReads): DocumentsPlan<Unit> {
-        val (gone, shown) = library.resolve(refs, cli.io).partition { it.doc.trashed || it.doc.deleted }
-        return DocumentsPlan(Unit, shown, gone.map { it to "in the trash already" })
+        val (trashed, shown) = library.resolve(refs, cli.io).partition { it.doc.trashed }
+        return DocumentsPlan(shown.map { it to Unit }, trashed.map { it to "in the trash already" })
     }
 
-    override fun preview(plan: DocumentsPlan<Unit>) =
-        plan.results {
-            would(it, "move to the trash: ${it.doc.displayTitle}")
-        }
+    override fun describe(
+        item: DocListItem,
+        change: Unit,
+    ) = "move to the trash: ${item.doc.displayTitle}"
 
-    override fun size(plan: DocumentsPlan<Unit>) = plan.affected.size
-
-    override suspend fun apply(
+    override suspend fun change(
         library: LibraryWrites,
-        plan: DocumentsPlan<Unit>,
-    ): List<ResultJson> =
-        each(plan.affected, docId) { item ->
-            if (library.trash(item.doc.docId)) done(item) else unchanged(item, "in the trash already")
-        } + plan.unchangedResults()
+        planned: List<Pair<DocListItem, Unit>>,
+    ) = eachDocument(planned) { item, _ ->
+        if (library.trash(item.doc.docId)) {
+            item.result(ResultJson.DONE, describe(item, Unit))
+        } else {
+            item.result(ResultJson.UNCHANGED, "in the trash already")
+        }
+    }
 }
 
 /** `restore`: documents out of the trash, back to where they were. */
 internal class RestoreCommand :
-    WriteCommand<DocumentsPlan<Unit>>(
+    DocumentsWriteCommand<Unit>(
         "restore",
         "Bring documents back from the trash.",
         listOf(Example("restore 7f3a9c12", "Undo a trash.")),
@@ -441,34 +492,26 @@ internal class RestoreCommand :
 
     override suspend fun plan(library: LibraryReads): DocumentsPlan<Unit> {
         val (trashed, others) = library.resolve(refs, cli.io).partition { it.doc.trashed }
-        return DocumentsPlan(Unit, trashed, others.map { it to "not in the trash" })
+        return DocumentsPlan(trashed.map { it to Unit }, others.map { it to "not in the trash" })
     }
 
-    override fun preview(plan: DocumentsPlan<Unit>) = plan.results { would(it, "restore: ${it.doc.displayTitle}") }
+    override fun describe(
+        item: DocListItem,
+        change: Unit,
+    ) = "restore: ${item.doc.displayTitle}"
 
-    override fun size(plan: DocumentsPlan<Unit>) = plan.affected.size
-
-    /**
-     * All of them in one restore, as the app's trash screen restores a selection; then each is
-     * looked up again, since the count of those that failed does not say which.
-     */
-    override suspend fun apply(
+    /** One document at a time, each looked at again after: done only when it is back. */
+    override suspend fun change(
         library: LibraryWrites,
-        plan: DocumentsPlan<Unit>,
-    ): List<ResultJson> {
-        if (plan.affected.isEmpty()) return plan.unchangedResults()
-        val unrestored =
-            runCatchingCancellable { library.restore(plan.ids) }.getOrElse { failure ->
-                return plan.affected.map { failed(it.doc.docId, failure) } + plan.unchangedResults()
-            }
-        return plan.affected.map { item ->
-            val now = if (unrestored == 0) null else library.document(item.doc.docId)
-            if (now?.doc?.trashed == true) {
-                ResultJson(item.doc.docId, ResultJson.FAILED, "could not be restored")
-            } else {
-                done(item)
-            }
-        } + plan.unchangedResults()
+        planned: List<Pair<DocListItem, Unit>>,
+    ) = eachDocument(planned) { item, _ ->
+        library.restore(item.doc.docId)
+        val now = library.document(item.doc.docId)?.takeUnless { it.doc.deleted }
+        when {
+            now == null -> item.result(ResultJson.FAILED, "can no longer be found")
+            now.doc.trashed -> item.result(ResultJson.FAILED, "could not be restored")
+            else -> item.result(ResultJson.DONE, describe(item, Unit))
+        }
     }
 }
 
@@ -489,7 +532,7 @@ internal class RescanCommand :
         library: LibraryWrites,
         plan: Unit,
     ): List<ResultJson> =
-        each(listOf(LIBRARY), { it }) {
+        each(listOf(LIBRARY), { Subject(it) }) {
             val report = library.rescan()
             val detail =
                 "${report.added} added, ${report.moved} moved, ${report.changed} changed, " +

@@ -1,8 +1,6 @@
 package dev.npn.cli
 
 import dev.npn.core.app.DocListItem
-import dev.npn.core.app.LibraryFilter
-import dev.npn.core.app.LibrarySort
 import dev.npn.core.model.FieldDef
 import dev.npn.core.model.FieldKeys
 import dev.npn.core.model.FieldParse
@@ -21,9 +19,13 @@ internal const val STDIN = "-"
 
 private val hex = Regex("^[0-9a-f]+$")
 
+/** How many of the documents a prefix matches an ambiguous prefix's message names. */
+private const val NAMED = 5
+
 /**
- * The documents [refs] name, in their order: each a full id or a prefix of at least eight hex digits
- * that one document alone starts with, in the trash, missing its file or neither. `-` reads further
+ * The documents [refs] name, in their order and each once, however many ways it was named: each a
+ * full id or a prefix of at least eight hex digits that one document alone starts with, in the
+ * trash, missing its file or neither. A document deleted for good is no document. `-` reads further
  * references from stdin, one per line. Fails with [Exit.NO_DOCUMENT] on the first that names none or
  * several.
  */
@@ -38,49 +40,43 @@ internal suspend fun LibraryReads.resolve(
             .map { it.trim().lowercase() }
             .filter { it.isNotEmpty() }
     if (all.isEmpty()) throw CliFailure(Exit.USAGE, "No document given.")
-    // Every id the library knows, read once and only for a prefix: a full id is looked up alone.
-    var known: List<String>? = null
     return all
         .distinct()
-        .map { ref ->
-            val id =
-                if (ref.length == FULL_ID && hex.matches(ref)) {
-                    ref
-                } else {
-                    val ids =
-                        known
-                            ?: (
-                                documents(LibraryFilter(), LibrarySort()).map { it.doc.docId } +
-                                    trashed().map { it.doc.docId } +
-                                    missingIds()
-                            ).distinct().also { known = it }
-                    byPrefix(ref, ids)
-                }
-            document(id) ?: throw CliFailure(Exit.NO_DOCUMENT, "No document has the id $id.")
-        }
+        .map { resolveOne(it) }
+        .distinctBy { it.doc.docId }
 }
 
-private fun byPrefix(
-    ref: String,
-    ids: List<String>,
-): String {
-    if (ref.length < MIN_PREFIX || !hex.matches(ref)) {
-        throw CliFailure(
-            Exit.NO_DOCUMENT,
-            "\"$ref\" is not a document id: give the id, or at least its first $MIN_PREFIX hex digits.",
-        )
-    }
-    val matches = ids.filter { it.startsWith(ref) }
-    return matches.singleOrNull()
-        ?: throw CliFailure(
-            Exit.NO_DOCUMENT,
-            if (matches.isEmpty()) {
-                "No document's id starts with $ref."
-            } else {
-                "${matches.size} documents' ids start with $ref; give more digits."
-            },
-        )
+/** The document [ref] names: a full id and a prefix are looked up alike, by the index, never by listing it. */
+private suspend fun LibraryReads.resolveOne(ref: String): DocListItem {
+    val ids = if (ref.length in MIN_PREFIX..FULL_ID && hex.matches(ref)) docIdsWithPrefix(ref, NAMED) else null
+    val id = ids?.singleOrNull() ?: throw CliFailure(Exit.NO_DOCUMENT, unresolved(ref, ids))
+    return document(id)?.takeUnless { it.doc.deleted }
+        ?: throw CliFailure(Exit.NO_DOCUMENT, "No document has the id $id.")
 }
+
+/** Why [ref] names no one document: it is no id, or [ids] (the ones it starts) are none or several. */
+private fun unresolved(
+    ref: String,
+    ids: List<String>?,
+): String =
+    when {
+        ids == null -> {
+            "\"$ref\" is not a document id: give the id, or at least its first $MIN_PREFIX hex digits."
+        }
+
+        ids.isEmpty() && ref.length == FULL_ID -> {
+            "No document has the id $ref."
+        }
+
+        ids.isEmpty() -> {
+            "No document's id starts with $ref."
+        }
+
+        else -> {
+            val more = if (ids.size == NAMED) ", ..." else ""
+            "Several documents' ids start with $ref: ${ids.joinToString(", ")}$more. Give more digits."
+        }
+    }
 
 /** `key=value` as a pair; the value may be empty and may itself contain `=`. */
 internal fun assignment(text: String): Pair<String, String> {
@@ -123,3 +119,13 @@ internal fun fieldNamed(
             Exit.USAGE,
             "This library has no field \"$key\". Its fields: ${defs.joinToString(", ") { it.key }}.",
         )
+
+/**
+ * [typed] as the library spells the tag among [names]: the very spelling if it has it, else the one
+ * it has in another case, so a command never makes a case variant of a tag (`Invoice` beside
+ * `invoice`); [typed] itself for a new tag.
+ */
+internal fun tagSpelling(
+    typed: String,
+    names: List<String>,
+): String = names.firstOrNull { it == typed } ?: names.firstOrNull { it.equals(typed, ignoreCase = true) } ?: typed

@@ -1,14 +1,10 @@
 package dev.npn.cli
 
-import dev.npn.core.index.MetadataWriteBlocked
-import dev.npn.core.index.WriteBlock
 import dev.npn.core.settings.CliAccess
-import dev.npn.core.settings.SettingsRepositoryImpl
 import dev.npn.core.util.NpnJson
-import dev.npn.core.util.NpnLog
 import kotlinx.coroutines.runBlocking
-import kotlinx.serialization.DeserializationStrategy
 import java.nio.file.Files
+import java.nio.file.Path
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -18,30 +14,6 @@ import kotlin.test.assertTrue
 
 /** The commands end to end, in a process of their own over a real library (the app is closed). */
 class CliCommandsTest {
-    private fun <T> Ran.json(serializer: DeserializationStrategy<T>): T {
-        assertEquals(0, code, toString())
-        return NpnJson.Lenient.decodeFromString(serializer, out)
-    }
-
-    /** A library with two documents in it, imported by the command line itself. */
-    private suspend fun CliRig.twoDocuments(): Pair<String, String> {
-        allow(CliAccess.READ_WRITE)
-        val bill = outside("bill.pdf", CliRig.pdf("Water bill for March"))
-        val letter = outside("letter.pdf", CliRig.pdf("A letter from the dentist"))
-        val imported =
-            run(
-                "import",
-                bill.toString(),
-                "--tag",
-                "invoice",
-                "--set",
-                "correspondent=Acme",
-                "--json",
-            ).json(ResultsJson.serializer())
-        val second = run("import", letter.toString(), "--json").json(ResultsJson.serializer())
-        return checkNotNull(imported.results.single().id) to checkNotNull(second.results.single().id)
-    }
-
     @Test
     fun offRefusesEveryLibraryCommandAndWritesNoSettings() =
         runBlocking {
@@ -90,7 +62,7 @@ class CliCommandsTest {
                 val detail = rig.run("show", bill.take(10), "--text", "--json").json(ShowJson.serializer())
                 assertEquals(bill, detail.document.id)
                 // Imported while the app is closed: its text waits for the app's OCR queue.
-                assertEquals("", detail.text)
+                assertNull(detail.text)
                 val text = rig.run("text", bill)
                 assertEquals(Exit.FAILED.code, text.code)
                 assertEquals(NO_TEXT_YET, text.err.trim())
@@ -126,7 +98,7 @@ class CliCommandsTest {
                 val before = rig.libraryState()
                 val target = Files.createDirectories(rig.dir.resolve("out"))
 
-                val copied = rig.run("export", bill, "--to", target.toString())
+                val copied = rig.run("export", bill, "--dir", target.toString())
                 assertEquals(0, copied.code, copied.toString())
                 val file = Files.list(target).use { it.toList() }.single()
                 assertEquals(bill, CliRig.sha256(Files.readAllBytes(file)))
@@ -134,7 +106,7 @@ class CliCommandsTest {
                 val piped = rig.run("export", bill, "-o", "-")
                 assertEquals(bill, CliRig.sha256(piped.outBytes))
                 // A second copy does not overwrite the first.
-                assertEquals(Exit.FAILED.code, rig.run("export", bill, "--to", target.toString()).code)
+                assertEquals(Exit.FAILED.code, rig.run("export", bill, "--dir", target.toString()).code)
                 assertEquals(before, rig.libraryState())
             }
         }
@@ -146,13 +118,13 @@ class CliCommandsTest {
                 val (bill, _) = rig.twoDocuments()
                 rig.allow(CliAccess.READ_ONLY)
                 val before = rig.libraryState()
-                val intoFolder = rig.run("export", bill, "--baked", "--to", rig.library.toString())
+                val intoFolder = rig.run("export", bill, "--baked", "--dir", rig.library.toString())
                 assertEquals(Exit.USAGE.code, intoFolder.code, intoFolder.toString())
                 val intoFile = rig.run("export", bill, "-o", rig.library.resolve("copy.pdf").toString())
                 assertEquals(Exit.USAGE.code, intoFile.code, intoFile.toString())
                 // Through a link from outside it, too.
                 val link = Files.createSymbolicLink(rig.dir.resolve("shortcut"), rig.library)
-                val viaLink = rig.run("export", bill, "--to", link.toString())
+                val viaLink = rig.run("export", bill, "--dir", link.toString())
                 assertEquals(Exit.USAGE.code, viaLink.code, viaLink.toString())
                 assertEquals(before, rig.libraryState())
             }
@@ -171,7 +143,7 @@ class CliCommandsTest {
                         .document.fileName
                 Files.writeString(target.resolve(billName), "already here")
 
-                val ran = rig.run("export", bill, letter, "--to", target.toString())
+                val ran = rig.run("export", bill, letter, "--dir", target.toString())
                 assertEquals(Exit.PARTIAL.code, ran.code, ran.toString())
                 assertEquals("already here", Files.readString(target.resolve(billName)))
                 val copies =
@@ -208,73 +180,6 @@ class CliCommandsTest {
                 val shown = rig.run("show", bill.take(8), "--json").json(ShowJson.serializer())
                 assertEquals(bill, shown.document.id)
                 assertTrue(shown.document.missing)
-            }
-        }
-
-    @Test
-    fun aWriteThatFailsPartWaySaysWhatItDidAndWhatItDidNotTry() =
-        runBlocking {
-            CliRig().use { rig ->
-                val (bill, letter) = rig.twoDocuments()
-                val third =
-                    checkNotNull(
-                        rig
-                            .run("import", "--name", "third.pdf", "-", "--json", stdin = CliRig.pdf("A third one"))
-                            .json(ResultsJson.serializer())
-                            .results
-                            .single()
-                            .id,
-                    )
-                val settings = SettingsRepositoryImpl(NpnLog.None, rig.paths.settingsFile.toFile())
-                val host = OwnHost(rig.paths, settings, NpnLog.None)
-                // The library refuses changes from the second document on.
-                val refusing =
-                    object : LibraryGate {
-                        override suspend fun <T> reading(block: suspend (LibraryReads) -> T): T =
-                            host.gate.reading(block)
-
-                        override suspend fun <T> writing(block: suspend (LibraryWrites) -> T): T =
-                            host.gate.writing { real ->
-                                block(
-                                    object : LibraryWrites by real {
-                                        override suspend fun trash(docId: String): Boolean =
-                                            if (docId == bill) {
-                                                real.trash(docId)
-                                            } else {
-                                                throw MetadataWriteBlocked(WriteBlock.entries.first(), "refused")
-                                            }
-                                    },
-                                )
-                            }
-                    }
-                val out = java.io.ByteArrayOutputStream()
-                val io =
-                    CliIo(
-                        java.io.PrintStream(out, true),
-                        java.io.PrintStream(java.io.OutputStream.nullOutputStream()),
-                        ByteArray(0).inputStream(),
-                        rig.dir,
-                    )
-                val code =
-                    try {
-                        CliHost.execute(
-                            listOf("trash", bill, letter, third, "--json"),
-                            CliContext(io, CliAccess.READ_WRITE, rig.install, refusing, NpnLog.None, Host.COMMAND),
-                        )
-                    } finally {
-                        host.close()
-                    }
-
-                assertEquals(Exit.PARTIAL.code, code)
-                val results = NpnJson.Lenient.decodeFromString(ResultsJson.serializer(), out.toString()).results
-                assertEquals(
-                    listOf(ResultJson.DONE, ResultJson.FAILED, ResultJson.FAILED),
-                    listOf(bill, letter, third).map { id -> results.single { it.item == id }.outcome },
-                )
-                assertTrue(
-                    checkNotNull(results.single { it.item == third }.detail).startsWith("not tried"),
-                    results.toString(),
-                )
             }
         }
 
@@ -530,4 +435,246 @@ class CliCommandsTest {
                 SingleInstance.release()
             }
         }
+
+    @Test
+    fun exportToStdoutWritesNothingBeforeTheBytesAreChecked() =
+        runBlocking {
+            CliRig().use { rig ->
+                val (bill, _) = rig.twoDocuments()
+                // The bytes are streamed, and only then found not to be the document's own.
+                val ran =
+                    rig.runWrapped("export", bill, "-o", "-", reads = { real ->
+                        object : LibraryReads by real {
+                            override suspend fun streamDocument(
+                                docId: String,
+                                sink: (ByteArray, Int) -> Unit,
+                            ): Boolean {
+                                real.streamDocument(docId, sink)
+                                return false
+                            }
+                        }
+                    })
+                assertEquals(Exit.FAILED.code, ran.code, ran.toString())
+                assertEquals(0, ran.outBytes.size, ran.toString())
+            }
+        }
+
+    @Test
+    fun statusSaysWhyTheLibraryDoesNotOpen() =
+        runBlocking {
+            CliRig().use { rig ->
+                rig.allow(CliAccess.READ_ONLY)
+                rig.library.toFile().deleteRecursively()
+                val ran = rig.run("status", "--json")
+                assertEquals(Exit.NO_LIBRARY.code, ran.code, ran.toString())
+                val status = ran.parsed(StatusJson.serializer())
+                assertEquals("READ_ONLY", status.access)
+                assertTrue(checkNotNull(status.libraryError).isNotBlank(), status.toString())
+            }
+        }
+
+    @Test
+    fun theTrashListsItsDocumentsFields() =
+        runBlocking {
+            CliRig().use { rig ->
+                val (bill, _) = rig.twoDocuments()
+                assertEquals(0, rig.run("set", "docDate=2026-03-01", bill).code)
+                assertEquals(0, rig.run("trash", bill).code)
+                // A field the user defined shows too: DocumentFilterTest.theTrashShowsItsDocumentsFieldsAndTags.
+                val trashed = rig.listed("--trashed").getValue(bill)
+                assertEquals(mapOf("correspondent" to "Acme", "docDate" to "2026-03-01"), trashed.fields)
+                assertEquals(listOf("invoice"), trashed.tags)
+            }
+        }
+
+    @Test
+    fun searchSaysWhenTheLimitCutItShort() =
+        runBlocking {
+            CliRig().use { rig ->
+                val (bill, letter) = rig.twoDocuments()
+                assertEquals(0, rig.run("set", "notes=paperwork", bill, letter).code)
+                val cut = rig.run("search", "paperwork", "--limit", "1", "--json").json(DocumentsJson.serializer())
+                assertEquals(1, cut.documents.size, cut.toString())
+                assertTrue(cut.truncated, cut.toString())
+                assertNull(cut.total, cut.toString())
+                val all = rig.run("search", "paperwork", "--limit", "0", "--json").json(DocumentsJson.serializer())
+                assertEquals(2, all.documents.size, all.toString())
+                assertFalse(all.truncated, all.toString())
+                assertEquals(2, all.total)
+            }
+        }
+
+    @Test
+    fun aLimitOfZeroMeansAllEverywhere() =
+        runBlocking {
+            CliRig().use { rig ->
+                val (bill, letter) = rig.twoDocuments()
+                assertEquals(0, rig.run("set", "docType=Bill", bill).code)
+                assertEquals(0, rig.run("set", "docType=Letter", letter).code)
+                val values =
+                    rig
+                        .run(
+                            "fields",
+                            "--values",
+                            "docType",
+                            "--limit",
+                            "0",
+                            "--json",
+                        ).json(ValuesJson.serializer())
+                assertEquals(setOf("Bill", "Letter"), values.values.toSet())
+                assertEquals(
+                    2,
+                    rig
+                        .run("list", "--limit", "0", "--json")
+                        .json(DocumentsJson.serializer())
+                        .documents.size,
+                )
+            }
+        }
+
+    @Test
+    fun listPagesWithAnOffset() =
+        runBlocking {
+            CliRig().use { rig ->
+                rig.twoDocuments()
+                val first = rig.run("list", "--limit", "1", "--json").json(DocumentsJson.serializer())
+                val second = rig.run("list", "--limit", "1", "--offset", "1", "--json").json(DocumentsJson.serializer())
+                val past = rig.run("list", "--offset", "2", "--json").json(DocumentsJson.serializer())
+                assertTrue(first.truncated)
+                assertFalse(second.truncated)
+                assertEquals(2, second.total)
+                assertNotEquals(first.documents.single().id, second.documents.single().id)
+                assertEquals(emptyList(), past.documents)
+            }
+        }
+
+    @Test
+    fun contradictoryOptionsAreAUsageError() =
+        runBlocking {
+            CliRig().use { rig ->
+                rig.twoDocuments()
+                assertEquals(Exit.USAGE.code, rig.run("list", "--reviewed", "--unreviewed").code)
+                assertEquals(Exit.USAGE.code, rig.run("list", "--asc", "--desc").code)
+            }
+        }
+
+    @Test
+    fun pathReportsEachDocument() =
+        runBlocking {
+            CliRig().use { rig ->
+                val (bill, letter) = rig.twoDocuments()
+                Files.delete(Path.of(rig.run("path", letter).out.trim()))
+                assertEquals(0, rig.run("rescan").code)
+
+                val ran = rig.run("path", letter, bill)
+                assertEquals(Exit.PARTIAL.code, ran.code, ran.toString())
+                assertEquals(1, ran.lines.size, ran.toString())
+                assertTrue(ran.lines.single().endsWith(".pdf"), ran.toString())
+                val json = rig.run("path", letter, bill, "--json").parsed(PathsJson.serializer())
+                assertEquals(listOf(letter, bill), json.paths.map { it.id })
+                assertNull(json.paths.first().path)
+            }
+        }
+
+    @Test
+    fun exportPrintsItsResultsWithJson() =
+        runBlocking {
+            CliRig().use { rig ->
+                val (bill, letter) = rig.twoDocuments()
+                val out = Files.createDirectories(rig.dir.resolve("out"))
+                val ran =
+                    rig
+                        .run(
+                            "export",
+                            bill,
+                            letter,
+                            "--dir",
+                            out.toString(),
+                            "--json",
+                        ).json(ResultsJson.serializer())
+                assertEquals(listOf(bill, letter), ran.results.map { it.id })
+                assertTrue(ran.results.all { it.outcome == ResultJson.DONE }, ran.toString())
+                assertEquals(2, Files.list(out).use { it.count() })
+            }
+        }
+
+    @Test
+    fun exportRefusesTheLibraryThroughARelativePathOrDotDot() =
+        runBlocking {
+            CliRig().use { rig ->
+                val (bill, _) = rig.twoDocuments()
+                Files.createDirectories(rig.dir.resolve("out"))
+                val before = rig.libraryState()
+                assertEquals(Exit.USAGE.code, rig.run("export", bill, "--dir", "library").code)
+                assertEquals(Exit.USAGE.code, rig.run("export", bill, "--dir", "out/../library").code)
+                assertEquals(Exit.USAGE.code, rig.run("export", bill, "-o", "out/../library/copy.pdf").code)
+                assertEquals(Exit.USAGE.code, rig.run("export", bill, "-o", "copy.pdf", cwd = rig.library).code)
+                assertEquals(before, rig.libraryState())
+            }
+        }
+
+    @Test
+    fun aDeletedDocumentIsNoDocument() =
+        runBlocking {
+            CliRig().use { rig ->
+                val (bill, _) = rig.twoDocuments()
+                val deleted = { real: LibraryReads ->
+                    object : LibraryReads by real {
+                        override suspend fun document(docId: String) =
+                            real.document(docId)?.let { it.copy(doc = it.doc.copy(deleted = true)) }
+                    }
+                }
+                assertEquals(Exit.NO_DOCUMENT.code, rig.runWrapped("show", bill, reads = deleted).code)
+                assertEquals(Exit.NO_DOCUMENT.code, rig.runWrapped("show", bill.take(8), reads = deleted).code)
+            }
+        }
+
+    @Test
+    fun aPrefixSeveralDocumentsStartWithNamesThemAll() =
+        runBlocking {
+            CliRig().use { rig ->
+                val (bill, letter) = rig.twoDocuments()
+                // Two real ids that share eight digits are not to be had: the index is asked, and answers both.
+                val ran =
+                    rig.runWrapped("show", bill.take(8), reads = { real ->
+                        object : LibraryReads by real {
+                            override suspend fun docIdsWithPrefix(
+                                prefix: String,
+                                limit: Int,
+                            ) = listOf(bill, letter)
+                        }
+                    })
+                assertEquals(Exit.NO_DOCUMENT.code, ran.code, ran.toString())
+                assertTrue(bill in ran.err && letter in ran.err, ran.toString())
+            }
+        }
+
+    @Test
+    fun aViewIsPrintedAsListsOptionsNameIt() {
+        val view =
+            dev.npn.core.app.SavedView(
+                id = "v",
+                name = "Bills",
+                filter =
+                    dev.npn.core.app
+                        .LibraryFilter(tagsAll = listOf("invoice"), reviewed = false)
+                        .withFieldBounds("docDate", from = "2026-01-01"),
+                sort =
+                    dev.npn.core.app
+                        .LibrarySort(dev.npn.core.app.SortField.Created, ascending = true),
+            )
+        val json = view.toJson()
+        assertEquals("created", json.sort)
+        assertTrue(json.ascending)
+        assertEquals(listOf("invoice"), json.filter.tag)
+        assertEquals(false, json.filter.reviewed)
+        assertEquals(mapOf("docDate" to "2026-01-01"), json.filter.from)
+        assertEquals(emptyMap(), json.filter.to)
+        assertEquals(
+            "field:amount",
+            dev.npn.core.app.SortField
+                .Field("amount")
+                .listName(),
+        )
+    }
 }

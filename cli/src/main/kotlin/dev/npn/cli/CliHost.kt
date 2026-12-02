@@ -83,6 +83,14 @@ internal object CliHost {
         json: Boolean,
         exit: Exit,
         message: String,
+    ): Int = fail(context.io, json, exit, message)
+
+    /** [message] on [io]'s stderr, as JSON where [json], and [exit]'s code. */
+    fun fail(
+        io: CliIo,
+        json: Boolean,
+        exit: Exit,
+        message: String,
     ): Int {
         val text =
             if (json) {
@@ -93,7 +101,7 @@ internal object CliHost {
             } else {
                 message
             }
-        context.io.err.println(text)
+        io.err.println(text)
         return exit.code
     }
 }

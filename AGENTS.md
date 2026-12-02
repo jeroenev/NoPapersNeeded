@@ -29,8 +29,8 @@ module/package map and data flow; CONTEXT.md the domain glossary.
   which hands it out only when the device setting `cliAccess` is `READ_WRITE`; only
   `SessionLibrary.kt` and the hosts over a session (`AppCommandLine.kt`, `Headless.kt`) see a
   `LibrarySession` (`CommandBoundaryTest`). Output is English; `--json` is versioned (`SCHEMA`). `skill` is
-  generated from the command tree; a change to a command changes the committed copies in
-  `cli/src/test/resources/skill/` (`NPN_SKILL_GOLDEN=1 ./gradlew :cli:test --tests '*SkillTest'`).
+  generated from the command tree; a change to a command changes the committed copy,
+  `cli/src/test/resources/skill/SKILL.md` (`NPN_SKILL_GOLDEN=1 ./gradlew :cli:test --tests '*SkillTest'`).
 - `desktopApp` — desktop entrypoint + packaging (deb/rpm/AppImage/uber-jar, Flatpak
   `io.github.jeroenev.NoPapersNeeded` in `desktopApp/flatpak/`).
 - `baselineprofile` — generates androidApp's baseline profile on a device

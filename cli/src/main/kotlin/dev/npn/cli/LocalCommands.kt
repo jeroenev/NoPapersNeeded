@@ -6,11 +6,9 @@ import com.github.ajalt.clikt.core.PrintHelpMessage
 import com.github.ajalt.clikt.core.context
 import com.github.ajalt.clikt.core.obj
 import com.github.ajalt.clikt.core.subcommands
-import com.github.ajalt.clikt.parameters.options.flag
-import com.github.ajalt.clikt.parameters.options.option
 
 /** The name the command line goes by in its own help; a package may start it under another. */
-internal const val PROGRAM = "no-papers-needed"
+internal const val PROGRAM = CliInstall.PROGRAM
 
 /** The top of the command tree. Run without a command, it prints the help. */
 internal class RootCommand : CoreSuspendingCliktCommand(PROGRAM) {
@@ -28,14 +26,14 @@ internal class RootCommand : CoreSuspendingCliktCommand(PROGRAM) {
 internal class StatusCommand :
     LocalCommand(
         "status",
-        "Show whether command-line access is on, and the library's counts.",
+        "Show whether command-line access is on and may change the library, and the library's counts.",
         listOf(Example("status --json", "Check access and the library before anything else.")),
     ) {
     override val readsLibrary = true
 
     override suspend fun run() {
         val base = StatusJson(version = cli.install.version, access = cli.mode.name, host = cli.host.name)
-        var problem: String? = null
+        var problem: CliFailure? = null
         val status =
             if (!cli.mode.enabled) {
                 base
@@ -54,12 +52,13 @@ internal class StatusCommand :
                         )
                     }
                 } catch (e: CliFailure) {
-                    problem = e.message
-                    base
+                    problem = e
+                    base.copy(libraryError = e.message)
                 }
             }
         emit(StatusJson.serializer(), status) { printStatus(it) }
-        problem?.let { cli.io.err.println(it) }
+        // The status is printed all the same; the exit code and stderr say why the library is not in it.
+        problem?.let { throw it }
     }
 
     private fun java.io.PrintStream.printStatus(status: StatusJson) {
@@ -119,13 +118,8 @@ internal class SkillCommand :
         "Print a skill (SKILL.md) that teaches an AI agent to use this command line.",
         listOf(Example("skill > ~/.claude/skills/no-papers-needed/SKILL.md", "Install the skill for an agent.")),
     ) {
-    private val all by option(
-        "--all",
-        help = "Describe every command, also those the settings do not allow now.",
-    ).flag()
-
     override suspend fun run() {
-        cli.io.out.print(Skill.render(cli.mode, cli.install, all))
+        cli.io.out.print(Skill.render(cli.install))
     }
 }
 

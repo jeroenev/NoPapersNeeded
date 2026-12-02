@@ -156,4 +156,15 @@ class FakeDocumentRepository : DocumentRepository {
 
     override suspend fun liveDocuments(docIds: List<String>): List<DocListItem> =
         documents.value.filter { it.doc.docId in docIds }
+
+    /** The ids of [documents], [trashed] and [missing] that start with [prefix]. */
+    override suspend fun docIdsWithPrefix(
+        prefix: String,
+        limit: Int,
+    ): List<String> =
+        (documents.value.map { it.doc.docId } + trashed.value.map { it.doc.docId } + missing.value.map { it.docId })
+            .filter { it.startsWith(prefix) }
+            .distinct()
+            .sorted()
+            .take(limit.coerceAtLeast(0))
 }

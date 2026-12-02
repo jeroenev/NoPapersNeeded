@@ -39,13 +39,12 @@ internal class SessionReads(
 
     override suspend fun document(docId: String): DocListItem? = session.documents.observeDoc(docId).first()
 
-    override suspend fun trashed(): List<DocListItem> = session.documents.observeTrashed().first()
+    override suspend fun docIdsWithPrefix(
+        prefix: String,
+        limit: Int,
+    ): List<String> = session.documents.docIdsWithPrefix(prefix, limit)
 
-    override suspend fun missingIds(): List<String> =
-        session.documents
-            .observeMissing()
-            .first()
-            .map { it.docId }
+    override suspend fun trashed(): List<DocListItem> = session.documents.observeTrashed().first()
 
     override suspend fun history(docId: String): List<DocumentHistoryRecord> = session.documents.history(docId)
 
@@ -121,7 +120,7 @@ internal class SessionWrites(
 
     override suspend fun trash(docId: String): Boolean = session.docLifecycle.trashDoc(docId) != null
 
-    override suspend fun restore(docIds: List<String>): Int = session.docLifecycle.restoreDocs(docIds)
+    override suspend fun restore(docId: String) = session.docLifecycle.restoreDoc(docId)
 
     override suspend fun rescan(): ScanReport = session.ingest.rescan()
 }

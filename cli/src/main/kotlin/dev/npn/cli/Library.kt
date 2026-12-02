@@ -37,10 +37,17 @@ internal interface LibraryReads {
     /** The document with exactly this id, in the trash or not; null when the library has none. */
     suspend fun document(docId: String): DocListItem?
 
-    suspend fun trashed(): List<DocListItem>
+    /**
+     * The ids that start with [prefix] of the documents not deleted for good (live, in the trash, or
+     * missing their file), in order, at most [limit] of them.
+     */
+    suspend fun docIdsWithPrefix(
+        prefix: String,
+        limit: Int,
+    ): List<String>
 
-    /** The ids of the documents whose file is gone from the library folder. */
-    suspend fun missingIds(): List<String>
+    /** The documents in the trash, with their tags and fields. */
+    suspend fun trashed(): List<DocListItem>
 
     suspend fun history(docId: String): List<DocumentHistoryRecord>
 
@@ -121,8 +128,8 @@ internal interface LibraryWrites : LibraryReads {
     /** False when the document was in the trash already, deleted, or unknown. */
     suspend fun trash(docId: String): Boolean
 
-    /** How many of [docIds] could not be restored. */
-    suspend fun restore(docIds: List<String>): Int
+    /** Restore one document from the trash; a document not in the trash is left as it is. */
+    suspend fun restore(docId: String)
 
     suspend fun rescan(): ScanReport
 }

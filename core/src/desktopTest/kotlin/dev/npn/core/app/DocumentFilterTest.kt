@@ -226,6 +226,37 @@ class DocumentFilterTest {
         }
 
     @Test
+    fun theTrashShowsItsDocumentsFieldsAndTags() =
+        appSessionTest { rig ->
+            rig.writePdf("a.pdf", PdfFixtures.embeddedTextPdf("alpha"))
+            rig.session.rescan()
+            val a = rig.fs.sha256("a.pdf")
+            rig.session.meta.setField(a, "vendor", "Acme")
+            rig.session.meta.addTag(listOf(a), "x")
+            rig.session.docLifecycle.trashDoc(a)
+
+            val trashed = DocumentRepositoryImpl(rig.db).observeTrashed().first().single()
+
+            trashed.doc.fields["vendor"] shouldBe "Acme"
+            trashed.tags shouldContainExactly listOf("x")
+        }
+
+    @Test
+    fun idsByPrefixTakeThePrefixAsTextNotAsAPattern() =
+        appSessionTest { rig ->
+            rig.writePdf("a.pdf", PdfFixtures.embeddedTextPdf("alpha"))
+            rig.session.rescan()
+            val a = rig.fs.sha256("a.pdf")
+            val repo = DocumentRepositoryImpl(rig.db)
+
+            repo.docIdsWithPrefix(a.take(8), 5) shouldContainExactly listOf(a)
+            repo.docIdsWithPrefix(a, 5) shouldContainExactly listOf(a)
+            repo.docIdsWithPrefix("%", 5) shouldContainExactly emptyList()
+            repo.docIdsWithPrefix("_" + a.drop(1), 5) shouldContainExactly emptyList()
+            repo.docIdsWithPrefix(a, 0) shouldContainExactly emptyList()
+        }
+
+    @Test
     fun fieldRangeOnANumberFieldComparesNumericallyNotLexicographically() =
         appSessionTest { rig ->
             rig.writePdf("a.pdf", PdfFixtures.embeddedTextPdf("alpha"))

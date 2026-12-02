@@ -82,51 +82,39 @@ class SkillTest {
     }
 
     @Test
-    fun theSkillListsWhatTheModeAllows() {
-        val readOnly = Skill.render(CliAccess.READ_ONLY, install, all = false)
-        assertTrue("### `list`" in readOnly)
-        assertTrue("### `tag add`" !in readOnly)
-        assertTrue("`tag add`" in readOnly)
-        val all = Skill.render(CliAccess.READ_ONLY, install, all = true)
-        assertTrue("### `tag add`" in all)
-        val writes = Skill.render(CliAccess.READ_WRITE, install, all = false)
-        assertTrue("### `trash`" in writes)
-        assertTrue(writes.startsWith("---\nname: no-papers-needed\n"), writes.take(80))
+    fun theSkillDescribesEveryCommandAndTellsTheAgentToAskForTheMode() {
+        val skill = Skill.render(install)
+        assertTrue(skill.startsWith("---\nname: no-papers-needed\n"), skill.take(80))
+        for (entry in CommandCatalog.entries()) assertTrue("### `${entry.path}`" in skill, entry.path)
+        assertTrue("status --json" in skill)
+        for (mode in CliAccess.entries) assertTrue("`${mode.name}`" in skill, mode.name)
     }
 
     @Test
     fun theSkillTellsTheInvocationOfThisInstall() {
-        val flatpak =
-            Skill.render(
-                CliAccess.READ_ONLY,
-                CliInstall("1.2.3", "flatpak run io.github.jeroenev.NoPapersNeeded"),
-                all = false,
-            )
+        val flatpak = Skill.render(CliInstall("1.2.3", "flatpak run io.github.jeroenev.NoPapersNeeded"))
         assertTrue("`flatpak run io.github.jeroenev.NoPapersNeeded <command>`" in flatpak)
     }
 
     /**
-     * The skill as committed under `src/test/resources/skill/`, one file per mode, so a change to a
-     * command shows in review as a change to what an agent is told. `NPN_SKILL_GOLDEN=1` rewrites them.
+     * The skill as committed under `src/test/resources/skill/`, so a change to a command shows in
+     * review as a change to what an agent is told. `NPN_SKILL_GOLDEN=1` rewrites it.
      */
     @Test
-    fun theSkillMatchesTheCommittedOnes() {
+    fun theSkillMatchesTheCommittedOne() {
         val folder = File(System.getProperty("npn.cli.goldenDir") ?: "src/test/resources/skill")
-        val update = System.getenv("NPN_SKILL_GOLDEN") == "1"
-        for (mode in CliAccess.entries) {
-            val rendered = Skill.render(mode, install, all = false)
-            val file = File(folder, "${mode.name.lowercase()}.md")
-            if (update) {
-                Files.createDirectories(folder.toPath())
-                file.writeText(rendered)
-            } else {
-                assertTrue(file.isFile, "No ${file.path}: run with NPN_SKILL_GOLDEN=1 to write it")
-                assertEquals(
-                    file.readText(),
-                    rendered,
-                    "The skill for $mode changed: run with NPN_SKILL_GOLDEN=1 and review the diff",
-                )
-            }
+        val rendered = Skill.render(install)
+        val file = File(folder, "SKILL.md")
+        if (System.getenv("NPN_SKILL_GOLDEN") == "1") {
+            Files.createDirectories(folder.toPath())
+            file.writeText(rendered)
+        } else {
+            assertTrue(file.isFile, "No ${file.path}: run with NPN_SKILL_GOLDEN=1 to write it")
+            assertEquals(
+                file.readText(),
+                rendered,
+                "The skill changed: run with NPN_SKILL_GOLDEN=1 and review the diff",
+            )
         }
     }
 
