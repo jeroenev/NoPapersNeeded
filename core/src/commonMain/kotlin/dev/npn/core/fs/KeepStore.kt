@@ -18,7 +18,9 @@ internal data class KeepEntry(
  * The keep store, `.npn/keep/<xx>/<sha256>-<episode>.pdf` ([NpnPaths.Keep.path]): a copy of the bytes
  * of each document the app took from its path, which the journal alone never could keep. An entry
  * is a copy, never a state: whether its document is in the library is the journal's to say; the
- * folder then follows ([materialize], and the trash's own copy into it).
+ * folder then follows ([materialize], and the trash's own copy into it), but for a restore, whose
+ * copy is [stage]d and in place before its event: another device's purge may take an entry the
+ * moment that event is out.
  *
  * Published as a journal object is: copied to a staging file beside the entry, its bytes verified,
  * and published without replacement ([publishStagedOnce]). So an entry never holds bytes other than
@@ -98,23 +100,39 @@ internal class KeepStore(
         sha: String,
         to: String,
     ): Boolean {
-        val kept = entry(sha) ?: return false
         if (fs.exists(to)) return false
-        val staging = staging(sha)
+        val staged = stage(sha) ?: return false
         var placed = false
+        try {
+            if (fs.exists(to)) return false
+            fs.move(staged.relPath, to)
+            placed = true
+        } finally {
+            if (!placed) withContext(NonCancellable) { runCatchingCancellable { fs.delete(staged.relPath) } }
+        }
+        return true
+    }
+
+    /**
+     * A copy of the latest entry of [sha] in a staging file of the store, its bytes verified, for the
+     * caller to move into place or delete; its stat, or null when the store holds no such entry.
+     * Throws, with nothing left behind, when the copy fails.
+     */
+    suspend fun stage(sha: String): FileMeta? {
+        val kept = entry(sha) ?: return null
+        val staging = staging(sha)
+        var staged: FileMeta? = null
         try {
             fs.copyOnce(kept.path, staging)
             check(fs.sha256(staging) == sha) { "The keep store's copy of $sha holds other bytes" }
             // Put back as the file it was, mtime and all: no write a rescan waits out, and a stat
             // that tells it from a return the user made.
             keepModifiedTime(staging, kept.meta.mtimeMillis)
-            if (fs.exists(to)) return false
-            fs.move(staging, to)
-            placed = true
+            staged = checkNotNull(fs.stat(staging)) { "The staged copy of $sha is gone" }
         } finally {
-            if (!placed) withContext(NonCancellable) { runCatchingCancellable { fs.delete(staging) } }
+            if (staged == null) withContext(NonCancellable) { runCatchingCancellable { fs.delete(staging) } }
         }
-        return true
+        return staged
     }
 
     /** Delete [entry] for [authority] ([DeleteGate.reap]), while it is unchanged, else still hashes to its name. */

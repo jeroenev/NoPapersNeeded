@@ -25,6 +25,8 @@ import dev.npn.core.util.IdSource
 import dev.npn.core.util.NpnLog
 import dev.npn.core.util.runCatchingCancellable
 import dev.npn.core.util.warn
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 
 /**
  * Journal-backed [DocLifecycle]: a document's trash, restore, delete for good, rename and move.
@@ -166,6 +168,24 @@ internal class DocLifecycleImpl(
         // Hashed before the lock, which every write, import and rescan waits on; under it, those
         // entries are checked by a stat, and only one whose stat changed since is hashed again.
         val hashed = trashOps.hashCandidates(docId, listing)
+        var staged: String? = null
+        try {
+            restoreChange(docId, hashed, byTrash) { staged = it }
+        } finally {
+            // Left only when the change moved nothing, or moved it back: a copy, the store keeps its entry.
+            staged?.let { path ->
+                withContext(NonCancellable) { runCatchingCancellable { if (fs.exists(path)) fs.delete(path) } }
+            }
+        }
+    }
+
+    /** [restore]'s change, a copy it staged from the keep store handed to [staging] before it moves. */
+    private suspend fun restoreChange(
+        docId: String,
+        hashed: Map<FileMeta, Boolean>,
+        byTrash: (DocumentEntity) -> Boolean,
+        staging: (String) -> Unit,
+    ) {
         coordinator.changeLifecycle(docId) { doc ->
             if (doc == null || !LifecyclePlan.restores(doc) || !byTrash(doc)) return@changeLifecycle null
             val target = LifecyclePlan.restorePath(doc)
@@ -186,20 +206,19 @@ internal class DocLifecycleImpl(
             // The stat of the entry just confirmed as the document's, which the move keeps: the row's
             // proof from then on. A row the fold made for a trash it never saw the file of has none.
             val entryStat = entry?.let { fs.stat(it) }
-            // With no trash entry here, the keep store's copy: put back once the restore stands. Cut
-            // short, the document is shown missing until a rescan copies it back ([KeepStore]).
-            val kept = if (entry == null) keep?.entry(docId) else null
+            // With no trash entry here, a copy of the keep store's, staged and verified now, moves
+            // into place as an entry would, before the restore's event stands: another device's purge
+            // that has not seen this restore may take the store's copy, and the sync tool may carry
+            // that here as soon as the event is out, which would leave the document with no bytes.
+            val kept = if (entry == null) keep?.stage(docId)?.also { staging(it.relPath) } else null
+            val from = entry ?: kept?.relPath
             val finalPath =
-                if (entry != null || kept != null) {
+                if (from != null) {
                     trashOps.restoreTarget(target, docId, ::takenForRestore)
                 } else {
                     target.takeIf { freeFor(it, doc) } ?: trashOps.restoreTarget(target, docId, ::takenForRestore)
                 }
-            if (kept != null) {
-                LifecyclePlan.restoreKept(doc, finalPath) { keep?.materialize(docId, finalPath) }
-            } else {
-                LifecyclePlan.restore(doc, finalPath, entry, entryStat)
-            }
+            LifecyclePlan.restore(doc, finalPath, from, entryStat ?: kept)
         }
     }
 
