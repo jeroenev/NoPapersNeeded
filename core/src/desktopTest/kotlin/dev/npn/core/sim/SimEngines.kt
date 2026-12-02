@@ -314,10 +314,14 @@ internal class SimWatchedFolder(
 
     val root = "/sim-watched/$name"
 
+    /** [root] as a path; paths are compared as paths, since Windows prints them with `\`, not `/`. */
+    private val rootPath: Path = Path.of(root)
+
     val names: List<String> get() = files.keys.toList()
 
+    /** The bytes of the file [path] names directly in this folder, as [listPdfs] gives it. */
     fun bytesFor(path: Path): ByteArray? =
-        path.toString().takeIf { it.startsWith("$root/") }?.let { files[it.removePrefix("$root/")]?.bytes?.copyOf() }
+        path.takeIf { it.parent == rootPath }?.let { files[it.fileName.toString()]?.bytes?.copyOf() }
 
     fun write(
         file: String,
@@ -358,7 +362,7 @@ internal class SimWatchedFolder(
                 file,
                 entry.bytes.size.toLong(),
                 entry.mtime,
-                ExternalSource(Path.of(root, file)),
+                ExternalSource(rootPath.resolve(file)),
             )
         }
 

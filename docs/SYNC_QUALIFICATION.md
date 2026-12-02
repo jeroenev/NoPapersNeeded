@@ -52,7 +52,7 @@ expects conflicts).
 | `aTrashOnOneDeviceWinsOverAMetadataEditOnTheOtherAndRestoreBringsItBack` | S5 trash/restore |
 | `aDeleteForGoodRemovesEveryCopyAndSurvivesAReplicaThatWasOffline` | S6 delete for good |
 | `aPassKilledAfterAnUploadLandsAdoptsTheRemoteCopyWithoutADuplicate` | S7 process death after an upload |
-| `aTruncatedUploadIsKeptAsAForeignCopyAndTheDocumentSurvives` | S7 upload cut short (known limit) |
+| `aTruncatedUploadIsRemovedAndTheDocumentGoesUpWhole` | S7 upload cut short |
 | `SyncEngineTest.anInterruptedDownloadLeavesNothingInTheLibraryAndIsRetried` | S7 download cut short (the engine suite) |
 | `aMultiMegabyteDocumentTravelsIntact` | S8 large files (3 MiB) |
 | `aThirdReplicaJoiningGetsEverythingWithoutPushingAnythingBack` | S9 third device joining |
@@ -256,12 +256,13 @@ deviation is a failure unless the cell says otherwise.
 - **A failure means**: a corrupt document, a duplicate live copy of one document, or a pass that
   blocks on the partial object forever.
 - **Known limit**: a backend that writes in place can leave a truncated PDF at the final remote name.
-  The engine cannot distinguish those bytes from another tool's file, so it keeps them as a copy
-  document and uploads the real one beside it
-  (`aTruncatedUploadIsKeptAsAForeignCopyAndTheDocumentSurvives`); the
-  library's document is never lost, but the user must delete the stray copy. Staged-upload providers
-  (Dropbox upload sessions, Drive resumable uploads, S3 multipart, B2 large files) do not leave one.
-  Tracked as issue #38.
+  An upload that fails removes a file there smaller than its copy
+  (`aTruncatedUploadIsRemovedAndTheDocumentGoesUpWhole`). After a process death mid-upload, or when
+  the remote is still unreachable for that check, nothing removes it, and the next pass cannot tell
+  those bytes from another tool's file: it keeps them as a copy document and uploads the real one
+  beside it. The library's document is never lost, but the user must delete the stray copy.
+  Staged-upload providers (Dropbox upload sessions, Drive resumable uploads, S3 multipart, B2 large
+  files) do not leave one. Tracked as issue #38.
 - **Evidence**: the library listing after restart, the remote listing before and after the retry,
   the document's SHA-256, and the retry's sync report (plus the first report if the pass returned one).
 

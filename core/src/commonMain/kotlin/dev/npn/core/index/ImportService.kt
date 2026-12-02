@@ -248,16 +248,21 @@ internal class ImportService(
             if (row.deleted || row.trashed) return@serialize
             val checked = fs.stat(row.relPath)
             if (checked != null && fs.holds(row.relPath, imported.docId)) {
-                // Kept a while first, when it can be: the purge takes it once its tombstone is past
-                // the retention. One that cannot be kept is taken back all the same, as before the store.
-                keep?.takeIf { keepOn() }?.let { store ->
-                    // Before the tombstone: an episode no later than it.
-                    val episode = clock.nowMillis()
+                val store = keep?.takeIf { keepOn() }
+                // Taken before the tombstone: an episode no later than it.
+                val episode = clock.nowMillis()
+                // The tombstone first, as a trash publishes its event before its copy: a copy kept
+                // ahead of a tombstone that then failed would have no event behind it, and with the
+                // document's file deleted outside the app later, would hold the bytes of a document
+                // the library shows missing.
+                journal.recordTakenBack(imported.docId)
+                // Kept a while, when it can be: the purge takes it once its tombstone is past the
+                // retention. One that cannot be kept is taken back all the same, as before the store.
+                store?.let {
                     log.runLogged(
                         "Keeping a copy of the import taken back",
-                    ) { store.put(row.relPath, imported.docId, episode) }
+                    ) { it.put(row.relPath, imported.docId, episode) }
                 }
-                journal.recordTakenBack(imported.docId)
                 // A sync tool can rename another file over the path between the check and the
                 // delete: the file is claimed first, and only the claimed one goes.
                 val aside = NpnPaths.Temp.recoveryPath(beside = row.relPath, nonce = ids.next())

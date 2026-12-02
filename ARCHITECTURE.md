@@ -409,11 +409,11 @@ its own kind (`DOCUMENT_KNOWN_MISSING`: a loss, so the report is not clean, name
 path, never its internal sentinel), a misnamed file in one of this build's object buckets as
 orphaned, and an applied object that is gone with an event no other object holds as missing (as
 reconcile judges it; a newer build's store is no damage). It then checks the keep store, which a
-restore reads (each entry's bytes against the hash its name carries, `KEEP_HASH_MISMATCH`; a staging
-copy older than the temp sweep's cutoff, `KEEP_STAGING_LEFTOVER`; a PDF in it named as no entry,
-`KEEP_ORPHANED`; an entry the purge took during the walk is no finding), and the acknowledgment
-records (each `<device>/<n>.json` must read, decode and be the record its name says, else
-`ACK_INVALID`, as `AckRecords` would pass it over). The walk holds no lock and takes minutes,
+restore reads (each entry's bytes against the hash its name carries, `KEEP_HASH_MISMATCH`; a PDF in
+it named as no entry, `KEEP_ORPHANED`; an entry the purge took during the walk is no finding, nor
+is a staging copy, which carries the kept document's mtime and is the temp sweep's), and the
+acknowledgment records (each `<device>/<n>.json` must read, decode and be the record its name says,
+else `ACK_INVALID`, as `AckRecords` would pass it over). The walk holds no lock and takes minutes,
 so a document problem is reported only once it holds against a fresh read of the document and a
 fresh listing. It never writes, repairs or deletes, never puts document bytes in its report, skips
 symlinks with the library walk, and is cancellable with progress (between files, not within one).
@@ -614,8 +614,10 @@ Kept by `DocLifecycleImpl` (its plans in `LifecyclePlan`), `TrashOps`, `JournalC
   - a trash publishes its event first, with the stat of the file it proved the document's, and only
     then copies that file into the store and deletes it (`LifecycleChange.afterPublish`). Cut short
     in between, the file stays at its path with the recorded stat: in the trash, its file back;
-  - a restore with no trash entry here copies the document back out of the store once its events
-    stand; a rescan brings back a restored document whose file is gone (`StrandedTrashCopies`, its
+  - a restore with no trash entry here copies the document out of the store, verified, and moves
+    that copy into place before its events stand, as it would a trash entry: another device's purge
+    that has not seen the restore may take the store's copy, and a sync tool carry that delete here
+    the moment the events are out; a rescan brings back a restored document whose file is gone (`StrandedTrashCopies`, its
     first source), as the journal shows it and the store holds it; never one not restored, so a
     file the user deleted outside the app stays deleted;
   - a delete for good takes the store's copy with the rest; a bake's original and an import taken
@@ -639,7 +641,11 @@ Kept by `DocLifecycleImpl` (its plans in `LifecyclePlan`), `TrashOps`, `JournalC
   every rescan, what a crash or a failure left open is settled by what the journal says: a trash
   whose event stands has its file finished into the keep store, one whose event never stood leaves
   it; a bake whose relink stands has its original kept and deleted, one without gets its original
-  back at its path when that is free. A note of an operation still under way is left alone.
+  back at its path when that is free. A bake whose copy of its original into the keep store fails
+  (it throws, or the store does not take it, as when a sync tool carries another device's sweep of
+  the staging copy back) leaves the original aside and its note open, so the next rescan keeps it
+  then; until one does, no rescan deletes it as a superseded original. A note of an operation still
+  under way is left alone.
 
 ### 6.4 Rescan, settling and resurrection
 
@@ -703,10 +709,13 @@ Kept by `BakeService`, `BakeRelink`, `DocContentFacadeImpl` and `FoldedState`:
   (`Indexer.removeSupersededOriginals`): a file under a recovery name whose bytes a relink
   superseded, while the document they became is in the library with its bytes at its path, and
   only while the file still holds those bytes. Never another file of them, and never the
-  successor's, so no last copy of a document goes. Between the original's move aside and the
-  baked bytes' move in, the path is free for a moment; whoever takes it then, the bake's undo
-  leaves that file alone and the original under its recovery name (an accepted race, logged as a
-  warning). Bakes run one at a time, each whole, under the session's `BakeLock`; every bake of a
+  successor's, so no last copy of a document goes; and never one a bake of the session still holds
+  (`BakeAsides`), which the bake's own relink rescan would otherwise delete before the bake keeps it
+  in the keep store, nor one an open bake intent names (`PendingIntents.bakeAsides`), whose keep
+  into the store is still owed. Between the original's move aside and the baked bytes' move in, the path is
+  free for a moment; whoever takes it then, the bake's undo leaves that file alone and the original
+  under its recovery name (an accepted race, logged as a warning). Bakes run one at a time, each
+  whole, under the session's `BakeLock`; every bake of a
   path writes the same temporary file, and its relink must name the bytes it installed. A trash or delete for
   good holds that lock too, so it waits for a bake and then acts on the document the bake made
   (`changeLifecycle` follows the relink).
@@ -873,7 +882,9 @@ Kept by `FoldedState`, `MetadataAccumulator`, `FoldProjection`, `Indexer`:
   delete clears the marker; a rename moves it, a merge into a tag documents carry drops it, and the
   fold carries a marker along a 0.1.0 rename that left it behind, so a delete or rename clears
   every marker that keeps the name (`retentionKeysOf`), the old name's too. Creating a name that is
-  already a tag is refused (`TagCreateFailure.ALREADY_EXISTS`) with nothing written.
+  already a tag is refused (`TagCreateFailure.ALREADY_EXISTS`) with nothing written. A document
+  carries a name as the fold has it or as the index shows it (`TagDao.isCarried`): a rescan shows a
+  deleted document whose file is back before its return is recorded, with its tags.
 - A storage-path template that cannot expand says why with a `StoragePathError`; its context always
   carries the registry's field types, which decide which fields take a date pattern.
 - A watched inbox folder at or inside the library (`liesInLibrary`) is never swept, and Settings

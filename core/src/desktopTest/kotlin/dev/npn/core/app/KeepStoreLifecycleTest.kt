@@ -3,6 +3,7 @@ package dev.npn.core.app
 import dev.npn.core.fs.DeleteAuthority
 import dev.npn.core.fs.DocumentFacts
 import dev.npn.core.fs.KeepStore
+import dev.npn.core.fs.LibraryFileSystem
 import dev.npn.core.fs.NpnPaths
 import dev.npn.core.fs.trashEntries
 import dev.npn.core.index.IndexRig
@@ -27,7 +28,24 @@ import kotlin.test.Test
  * rescan copies back where the journal shows a restored document whose file is gone.
  */
 class KeepStoreLifecycleTest {
-    private val rig = IndexRig.create()
+    /** Runs once, right after the next journal object is published. */
+    private var afterNextJournalObject: (suspend () -> Unit)? = null
+
+    private val rig =
+        IndexRig.create { raw ->
+            object : LibraryFileSystem by raw {
+                override suspend fun publishVerifiedObjectOnce(
+                    stagingPath: String,
+                    canonicalPath: String,
+                    expectedHash: String,
+                ) {
+                    raw.publishVerifiedObjectOnce(stagingPath, canonicalPath, expectedHash)
+                    if (canonicalPath.startsWith("${NpnPaths.JOURNAL_DIR}/")) {
+                        afterNextJournalObject?.also { afterNextJournalObject = null }?.invoke()
+                    }
+                }
+            }
+        }
     private val coordinator = rig.coordinator()
     private val keep = KeepStore(rig.fs, "test-installation")
     private val lifecycle = rig.docLifecycle(coordinator, keepOn = true)
@@ -62,6 +80,33 @@ class KeepStoreLifecycleTest {
 
             rig.fs.sha256("inbox/a.pdf") shouldBe doc
             keep.entry(doc).shouldNotBeNull()
+            coordinator.rescan()
+            rowOf(doc).let {
+                it.trashed.shouldBeFalse()
+                it.missing.shouldBeFalse()
+                it.relPath shouldBe "inbox/a.pdf"
+            }
+        }
+
+    /**
+     * Another device's purge takes its keep-store copy of a document trashed past the retention, not
+     * having seen this device's restore of it yet, and the sync tool carries that delete here the
+     * moment the restore's event is published (#87). The restore holds the document's bytes in the
+     * library before its event stands, so the document comes back with its file.
+     */
+    @Test
+    fun aRestoreHoldsTheBytesBeforeAPeersPurgeOfTheStoreArrives() =
+        runTest {
+            val doc = indexed("inbox/a.pdf", "restored as a peer purges")
+            lifecycle.trashDoc(doc)
+            val kept = keep.entry(doc).shouldNotBeNull()
+            afterNextJournalObject = { Files.delete(rig.libRoot.resolve(kept.path)) }
+
+            lifecycle.restoreDoc(doc)
+
+            afterNextJournalObject.shouldBeNull()
+            keep.entry(doc).shouldBeNull()
+            rig.fs.sha256("inbox/a.pdf") shouldBe doc
             coordinator.rescan()
             rowOf(doc).let {
                 it.trashed.shouldBeFalse()

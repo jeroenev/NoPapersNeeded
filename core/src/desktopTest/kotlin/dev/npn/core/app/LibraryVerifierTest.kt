@@ -2,6 +2,7 @@ package dev.npn.core.app
 
 import dev.npn.core.db.DocumentEntity
 import dev.npn.core.db.missingSentinel
+import dev.npn.core.fs.KeepStore
 import dev.npn.core.fs.LibraryFileSystem
 import dev.npn.core.fs.NpnPaths
 import dev.npn.core.fs.TempFileSweep
@@ -11,12 +12,14 @@ import dev.npn.core.index.AckRecords
 import dev.npn.core.journal.JournalPaths
 import dev.npn.core.sim.FsMethod
 import dev.npn.core.sim.InMemoryLibraryFileSystem
+import dev.npn.core.sim.SimFaultException
 import dev.npn.core.sim.SimFaults
 import dev.npn.core.sync.JournalDocView
 import dev.npn.core.util.EpochClock
 import dev.npn.core.util.NpnJson
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContainExactly
+import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.test.runTest
@@ -556,9 +559,9 @@ class LibraryVerifierTest {
         }
 
     /**
-     * A copy into the keep store that never got published is reported once the sweep would have
-     * removed it, not while a copy may be under way; a PDF named as no entry is reported, and what
-     * another tool or the system puts there is not. Nothing is removed.
+     * A PDF in the keep store named as no entry is reported; a copy into it that never got published,
+     * however old, is the temporary-file sweep's, and what another tool or the system puts there is
+     * no finding either. Nothing is removed.
      */
     @Test
     fun keepStoreLeftoversAreReportedAndKept() =
@@ -586,12 +589,35 @@ class LibraryVerifierTest {
             val report = f.verifier.run(rows = emptyList())
 
             report.keepProblems.map { it.kind to it.relPath } shouldContainExactly
-                listOf(
-                    VerificationProblemKind.KEEP_STAGING_LEFTOVER to stale,
-                    VerificationProblemKind.KEEP_ORPHANED to misnamed,
-                ).sortedBy { it.second }
+                listOf(VerificationProblemKind.KEEP_ORPHANED to misnamed)
             report.keptChecked shouldBe 0
             f.everyFile() shouldBe before
+        }
+
+    /**
+     * A restore's copy out of the keep store that a failure left behind a moment ago is no finding,
+     * though it carries the kept document's old mtime (simulation seeds 20336 and 20395, issue #106).
+     */
+    @Test
+    fun aRestoresCopyLeftBehindJustNowIsNoFinding() =
+        runTest {
+            val faults = SimFaults()
+            val f = fixture(faults)
+            val bytes = "a trashed document".encodeToByteArray()
+            val sha = sha256Bytes(bytes)
+            // Kept two days ago, from a file older still.
+            f.fs.externalWriteAtomic("Invoice.pdf", bytes, mtime = NOW - 3 * TempFileSweep.STALE_AFTER_MS)
+            val store = KeepStore(f.fs, "installation")
+            store.put("Invoice.pdf", sha, episodeMillis = NOW - 2 * TempFileSweep.STALE_AFTER_MS).shouldNotBeNull()
+            // The restore's move into place fails, and so does the delete of its copy.
+            faults.arm(SimFaults.Rule(FsMethod.MOVE, "Restored.pdf", SimFaults.Point.BEFORE, 1))
+            faults.arm(SimFaults.Rule(FsMethod.DELETE, NpnPaths.Keep.dir(sha) + "/.", SimFaults.Point.BEFORE, 1))
+            assertFailsWith<SimFaultException> { store.materialize(sha, "Restored.pdf") }
+            f.fs.listAllUnder(NpnPaths.Keep.dir(sha)).count { it.name.endsWith(NpnPaths.Temp.PART) } shouldBe 1
+
+            val report = f.verifier.run(rows = emptyList())
+
+            report.keepProblems.shouldBeEmpty()
         }
 
     @Test
