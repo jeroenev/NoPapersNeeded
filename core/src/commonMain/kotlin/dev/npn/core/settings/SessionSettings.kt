@@ -14,6 +14,12 @@ class SessionSettings(
     /** What this device kept as settings for library behaviour, adopted by a library that has none. */
     val legacyLibrarySettings: suspend () -> LegacyLibrarySettings = { LegacyLibrarySettings() },
     val aiConfig: suspend () -> AiConfig = { AiConfig.DISABLED },
+    /**
+     * Whether this process spends nothing on AI that nobody asked it for here: no automatic vision
+     * OCR, no enrichment drain, no queued edit run, each waiting as for a reached spending limit.
+     * The desktop app run in the background for its command line holds it; the app does not.
+     */
+    val holdUnattendedAi: Boolean = false,
 ) {
     companion object {
         /**

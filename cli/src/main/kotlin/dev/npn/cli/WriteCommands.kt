@@ -448,17 +448,28 @@ internal class RestoreCommand :
 
     override fun size(plan: DocumentsPlan<Unit>) = plan.affected.size
 
+    /**
+     * All of them in one restore, as the app's trash screen restores a selection; then each is
+     * looked up again, since the count of those that failed does not say which.
+     */
     override suspend fun apply(
         library: LibraryWrites,
         plan: DocumentsPlan<Unit>,
-    ): List<ResultJson> =
-        each(plan.affected, docId) { item ->
-            if (library.restore(listOf(item.doc.docId)) == 0) {
-                done(item)
-            } else {
+    ): List<ResultJson> {
+        if (plan.affected.isEmpty()) return plan.unchangedResults()
+        val unrestored =
+            runCatchingCancellable { library.restore(plan.ids) }.getOrElse { failure ->
+                return plan.affected.map { failed(it.doc.docId, failure) } + plan.unchangedResults()
+            }
+        return plan.affected.map { item ->
+            val now = if (unrestored == 0) null else library.document(item.doc.docId)
+            if (now?.doc?.trashed == true) {
                 ResultJson(item.doc.docId, ResultJson.FAILED, "could not be restored")
+            } else {
+                done(item)
             }
         } + plan.unchangedResults()
+    }
 }
 
 /** `rescan`: look at the library folder again, for files changed outside the app. */

@@ -44,11 +44,16 @@ object AiSpendLimit {
  * not consult it on the device it was asked on; a replica that syncs the resulting engine pin was
  * asked nothing, so there it is unattended work like any other.
  *
+ * A process that runs the library with nobody at it ([held], the desktop app run in the background
+ * for its command line) is paused the same way, whatever the limit.
+ *
  * Every answer is read per call, so flipping a setting takes effect on the next document.
  */
 internal class UnattendedAiPolicy(
     /** This library's ledger totals over the last 30 days; nothing spent unless a session reads them. */
     private val spentLast30Days: suspend () -> List<AiUsageTotals> = { emptyList() },
+    /** Whether this process spends nothing unattended, as if the limit were reached. */
+    private val held: suspend () -> Boolean = { false },
     private val readConfig: suspend () -> AiConfig,
 ) {
     /**
@@ -56,7 +61,7 @@ internal class UnattendedAiPolicy(
      * availability (`OcrEngine.available`) is checked by the selector; this is purely the
      * permission to spend.
      */
-    suspend fun autoOcr(): Boolean = readConfig().let { it.configured && it.ocrAuto && !reached(it) }
+    suspend fun autoOcr(): Boolean = readConfig().let { it.configured && it.ocrAuto && !paused(it) }
 
     /**
      * Should a document this replica just OCR'd be queued for enrichment (tags, empty fields)
@@ -65,11 +70,11 @@ internal class UnattendedAiPolicy(
     suspend fun autoEnrich(): Boolean = readConfig().let { it.configured && it.autoOnOcr }
 
     /** May the enrichment queue spend now: [autoEnrich], and the limit not reached. */
-    suspend fun mayEnrichNow(): Boolean = readConfig().let { it.configured && it.autoOnOcr && !reached(it) }
+    suspend fun mayEnrichNow(): Boolean = readConfig().let { it.configured && it.autoOnOcr && !paused(it) }
 
-    /** Whether the spending limit holds automatic AI back right now. */
-    suspend fun paused(): Boolean = reached(readConfig())
+    /** Whether the spending limit, or a process that is [held], holds automatic AI back right now. */
+    suspend fun paused(): Boolean = paused(readConfig())
 
-    private suspend fun reached(config: AiConfig): Boolean =
-        AiSpendLimit.reached(spentLast30Days(), config.unattendedLimitUsd)
+    private suspend fun paused(config: AiConfig): Boolean =
+        held() || AiSpendLimit.reached(spentLast30Days(), config.unattendedLimitUsd)
 }

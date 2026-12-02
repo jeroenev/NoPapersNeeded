@@ -12,6 +12,7 @@ import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -420,7 +421,7 @@ class CliCommandsTest {
         }
 
     @Test
-    fun readOnlyRefusesEveryWriteCommandAndChangesNothing() =
+    fun readOnlyRefusesEveryWriteCommandButItsDryRunAndChangesNothing() =
         runBlocking {
             CliRig().use { rig ->
                 val (bill, _) = rig.twoDocuments()
@@ -430,9 +431,18 @@ class CliCommandsTest {
                 assertTrue(writes.size >= 9, writes.map { it.path }.toString())
                 for (entry in writes) {
                     for (example in entry.command.examples) {
-                        val argv = Examples.argv(example.args).map { if (it == EXAMPLE_ID) bill else it }
+                        val argv =
+                            Examples
+                                .argv(example.args)
+                                .map { if (it == EXAMPLE_ID) bill else it }
+                                .filter { it != "--dry-run" }
                         val ran = rig.run(*argv.toTypedArray())
                         assertEquals(Exit.NEEDS_WRITE.code, ran.code, "${example.args}\n$ran")
+                        // The same command looked at: a dry run only reads, so the mode lets it run (an
+                        // example's file that is not on this machine still fails it, as a usage error).
+                        val dry = rig.run(*(argv + "--dry-run").toTypedArray())
+                        assertNotEquals(Exit.NEEDS_WRITE.code, dry.code, "${example.args} --dry-run\n$dry")
+                        assertTrue(dry.code == Exit.OK.code || dry.code == Exit.USAGE.code, dry.toString())
                     }
                 }
                 assertEquals(before, rig.libraryState())

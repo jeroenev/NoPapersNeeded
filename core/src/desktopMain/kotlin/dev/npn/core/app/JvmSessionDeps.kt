@@ -6,7 +6,9 @@ import dev.npn.core.db.npnDatabase
 import dev.npn.core.fs.JvmLibraryFileSystem
 import dev.npn.core.fs.PathExternalIo
 import dev.npn.core.mail.JakartaMailTransport
+import dev.npn.core.mail.MailTransport
 import dev.npn.core.mail.PdfBoxMailPdfRenderer
+import dev.npn.core.mail.UnsupportedMailTransport
 import dev.npn.core.mail.desktopMailCredentials
 import dev.npn.core.ocr.OcrEngine
 import dev.npn.core.ocr.TesseractCliEngine
@@ -64,6 +66,8 @@ fun jvmSessionDeps(
     syncSetup: CloudSetup? = (syncTransport as? RcloneTransport)?.setup,
     /** Where current model prices come from; the app passes the network one, tests none. */
     priceSource: AiPriceSource? = null,
+    /** How email is fetched; [UnsupportedMailTransport] for a host that never polls the mailbox. */
+    mailTransport: MailTransport = JakartaMailTransport(),
 ): SessionDeps =
     SessionDeps(
         fs = JvmLibraryFileSystem(libraryRoot, PathExternalIo),
@@ -82,7 +86,7 @@ fun jvmSessionDeps(
         syncTransport = syncTransport,
         syncSetup = syncSetup,
         syncStaging = DirectoryStaging(Path.of(dirs.syncDir)),
-        mailTransport = JakartaMailTransport(),
+        mailTransport = mailTransport,
         mailCredentials = desktopMailCredentials(),
         mailPdfRenderer = PdfBoxMailPdfRenderer(),
         priceSource = priceSource,

@@ -1137,9 +1137,11 @@ queued). The debug build is a separate package, `io.github.jeroenev.NoPapersNeed
 **`desktopApp`** runs one instance per user: `SingleInstance` (in `cli`) holds a lock file in the app
 data directory, and a second launch only says so and exits. Started with arguments, the launcher is
 the command line instead (docs/CLI_MODE.md): it loads no window class, reads the device settings
-(`cliAccess`, off by default), and either hands the command to the running app over a Unix domain
-socket, where it runs on the app's own session, or, while the app is closed, takes the same lock and
-opens the library itself without starting it. A command reads through `LibraryReads` and writes only
+(`cliAccess`, off by default), and hands the command over a Unix domain socket to the running app,
+where it runs on the app's own session, or, while the app is closed, to the app in the background
+that the first such command starts (`HeadlessHost`; the Flatpak's command opens the library itself
+under the same lock instead). The app takes the lock through `AppStart`, which asks the app in the
+background to hand the library over. A command reads through `LibraryReads` and writes only
 through `LibraryWrites`, which the gate hands out only in read-write mode; both are calls on the
 session's facets, so every write goes through the journal coordinator as a screen's does. Closing the window closes the session,
 bounded by a timeout; `closeThenExit` exits even when the close fails, and logs it. `DesktopBridge`
@@ -1156,7 +1158,7 @@ DEVELOPMENT.md.
 | `core/src/desktopTest/.../sim` | The library simulation (docs/SIMULATION.md): two to four replicas of one library, real sessions over in-memory folders with a seeded sync tool between them, on virtual time, checked against invariants, a rebuild of each replica's index and each other. CI runs ten seeds in `:core:desktopTest`; `simulation.yml` runs a long run of fresh seeds on demand. |
 | `core/src/androidHostTest` | Tests of `androidMain`-only code that needs no framework implementation. |
 | `composeApp/src/commonTest` | Viewmodel tests over `core-testing`'s fakes, asserting on `UiText`. |
-| `cli/src/test` | The command line end to end over a real library in a temp folder: every command, the read-only guards (no read command changes a byte of the library; every write command is refused in read-only mode), the socket to a running app, the lock, and the skill against its committed copies (`NPN_SKILL_GOLDEN=1` rewrites them). |
+| `cli/src/test` | The command line end to end over a real library in a temp folder: every command, the read-only guards (no read command changes a byte of the library; every write command is refused in read-only mode), the socket to a running app, the app in the background (in this process, and as a process of its own that the app takes the library from), the locks, and the skill against its committed copies (`NPN_SKILL_GOLDEN=1` rewrites them). |
 | `desktopApp/src/test`, `buildSrc/src/test` | The desktop shell; the build guards. |
 
 Rigs and seams in `core/src/desktopTest`: `AppSessionRig` (`AppTestSupport.kt`) opens a real session

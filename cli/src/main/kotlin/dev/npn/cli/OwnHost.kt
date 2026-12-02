@@ -3,6 +3,7 @@ package dev.npn.cli
 import dev.npn.core.app.SessionDeps
 import dev.npn.core.app.jvmSessionDeps
 import dev.npn.core.app.openSession
+import dev.npn.core.mail.UnsupportedMailTransport
 import dev.npn.core.settings.AppDirs
 import dev.npn.core.settings.CliAccess
 import dev.npn.core.settings.PlatformDirs
@@ -21,10 +22,12 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.Path
 import java.security.MessageDigest
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
@@ -35,10 +38,13 @@ class CliPaths(
     val dataDir: Path,
     /** The device settings file, which names the library and holds the access mode. */
     val settingsFile: Path,
-    /** The user's runtime directory (`$XDG_RUNTIME_DIR`), for a socket the data directory has no room for. */
-    private val runtimeDir: String? = System.getenv("XDG_RUNTIME_DIR"),
+    /** The user's runtime directory, for a socket the data directory has no room for ([runtimeDir]). */
+    private val runtimeDir: String? = runtimeDir(),
 ) {
     val lockFile: Path get() = dataDir.resolve("instance.lock")
+
+    /** Held by whoever is starting the app in the background, or the app while it takes the library ([StartLock]). */
+    val startLock: Path get() = dataDir.resolve("start.lock")
 
     /**
      * Where the running app listens for commands, in a folder only the user can open: in the data
@@ -65,6 +71,32 @@ class CliPaths(
 
         private const val SOCKET = "cli.sock"
 
+        /**
+         * The user's runtime directory, the same for every process of the user's: `$XDG_RUNTIME_DIR`,
+         * or where that is unset (cron, `su`) the folder systemd makes for the user, `/run/user/<uid>`.
+         * In a Flatpak, the app's own folder in it, which every sandbox of the app shares; its root
+         * is each sandbox's own.
+         */
+        internal fun runtimeDir(env: (String) -> String? = System::getenv): String? {
+            val base =
+                env("XDG_RUNTIME_DIR")?.ifBlank { null }
+                    ?: userRuntimeDir()?.takeIf { Files.isDirectory(Path.of(it)) }
+                    ?: return null
+            return env("FLATPAK_ID")?.ifBlank { null }?.let { Path.of(base, "app", it).toString() } ?: base
+        }
+
+        /** `/run/user/<uid>`, this process's user's, read from what `/proc/self` belongs to. */
+        private fun userRuntimeDir(): String? =
+            try {
+                "/run/user/${Files.getAttribute(Path.of("/proc/self"), "unix:uid")}"
+            } catch (_: IOException) {
+                null
+            } catch (_: UnsupportedOperationException) {
+                null
+            } catch (_: IllegalArgumentException) {
+                null
+            }
+
         /** A Unix domain socket's path, in bytes, without the terminating zero Linux keeps room for. */
         private const val MAX_SOCKET_PATH = 107
         private const val DIGEST_BYTES = 8
@@ -90,24 +122,25 @@ internal class OwnHost(
     /** Where the session's own background work runs; it never starts any here, but the deps want a scope. */
     private val dispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) {
-    private var open: OwnSession? = null
+    private val open = AtomicReference<OwnSession?>(null)
 
     val gate: LibraryGate = SessionGate({ settings?.settings?.value?.cliAccess ?: CliAccess.OFF }) { library() }
 
     private suspend fun library(): OpenLibrary {
-        open?.let { return it.library }
+        open.get()?.let { return it.library }
         val (settings, location) = configured()
         val root = Path.of(location)
         if (!Files.isDirectory(root)) throw CliFailure(Exit.NO_LIBRARY, "The library folder $root is not there.")
         claimLock()
-        val opened =
-            try {
-                OwnSession.open(paths, settings, location, log, dispatcher)
-            } catch (e: CliFailure) {
-                SingleInstance.release()
-                throw e
-            }
-        open = opened
+        var opened: OwnSession? = null
+        try {
+            opened = OwnSession.open(paths, settings, location, log, dispatcher)
+        } finally {
+            // Not opened (it failed, or the command was stopped): the lock is nobody's again.
+            if (opened == null) SingleInstance.release()
+        }
+        open.set(opened)
+        current = this
         return opened.library
     }
 
@@ -128,19 +161,15 @@ internal class OwnHost(
      */
     private suspend fun claimLock() {
         var waited = Duration.ZERO
-        var unnamed = 0
-        while (!SingleInstance.claim(paths.lockFile, SingleInstance.Holder.COMMAND) { log.warn(it) }) {
-            val app =
-                when (SingleInstance.holder(paths.lockFile)) {
-                    SingleInstance.Holder.APP -> true
-
-                    // Starting or quitting in the background, or a command of its own: done soon.
-                    SingleInstance.Holder.HEADLESS, SingleInstance.Holder.COMMAND -> false.also { unnamed = 0 }
-
-                    // Just taken, or an older app's: look again before deciding it is the app.
-                    null -> ++unnamed >= SingleInstance.UNNAMED_LOOKS
-                }
-            if (app) throw CliFailure(Exit.APP_RUNNING, APP_RUNNING_MESSAGE)
+        val watch = LockWatch(paths.lockFile, SingleInstance.Holder.COMMAND) { log.warn(it) }
+        while (true) {
+            val seen = watch.look()
+            if (seen == LockWatch.Seen.Claimed) return
+            // The app has the library for as long as it runs; one in the background, or a command
+            // of its own, is done soon.
+            if (seen == LockWatch.Seen.HeldBy(SingleInstance.Holder.APP)) {
+                throw CliFailure(Exit.APP_RUNNING, APP_RUNNING_MESSAGE)
+            }
             if (waited >= lockWait) {
                 throw CliFailure(
                     Exit.APP_RUNNING,
@@ -152,19 +181,27 @@ internal class OwnHost(
         }
     }
 
-    /** Close what a command opened, and give the lock up. */
+    /** Close what a command opened, and give the lock up. Once, whoever calls it first. */
     suspend fun close() {
-        val opened = open ?: return
-        open = null
+        val opened = open.getAndSet(null) ?: return
         withContext(NonCancellable) {
             opened.close(log)
             SingleInstance.release()
+            if (current === this@OwnHost) current = null
         }
     }
 
-    private companion object {
-        val LOCK_POLL = 200.milliseconds
-        const val APP_RUNNING_MESSAGE =
+    companion object {
+        /**
+         * The host with a library open in this process, for the shutdown hook: a command stopped by
+         * Ctrl-C while it waits on stdin cannot be cancelled, so the hook closes its library under it.
+         */
+        @Volatile
+        internal var current: OwnHost? = null
+            private set
+
+        private val LOCK_POLL = 200.milliseconds
+        private const val APP_RUNNING_MESSAGE =
             "No Papers Needed is open, and has the library. Close the app, then run the command again."
     }
 }
@@ -172,7 +209,9 @@ internal class OwnHost(
 /**
  * A library this process opened, with the same data directories, installation id and settings as
  * the app, so to the library it is the app: by the command's own host, or by the app in the
- * background. Without cloud sync either way: neither runs a pass, nor starts an rclone process.
+ * background. Neither has anybody at it, so neither does what only the app the user opened does:
+ * no cloud sync pass or rclone process, no mail check, and no AI nobody asked for here (automatic
+ * vision OCR, enrichment, queued edit runs), which all wait for the app.
  */
 internal class OwnSession private constructor(
     val library: OpenLibrary,
@@ -207,19 +246,47 @@ internal class OwnSession private constructor(
                     libraryRoot = root,
                     dirs = AppDirs.forLibrary(location, paths.dataDir.toString()),
                     scope = scope,
-                    settings = SessionSettings.from(settings),
+                    settings = unattended(SessionSettings.from(settings)),
                     installationId = settings.settings.value.installationId,
                     log = log,
                     syncTransport = null,
+                    mailTransport = UnsupportedMailTransport,
                 )
-            val session =
-                runCatchingCancellable { openSession(deps) }.getOrElse { failure ->
-                    deps.closeDb()
-                    scope.cancel()
-                    log.warn("Command line: the library did not open", failure)
-                    throw CliFailure(Exit.NO_LIBRARY, "The library does not open: ${failure.reason()}")
-                }
-            return OwnSession(OpenLibrary(session, root), deps, scope)
+            var opened = false
+            try {
+                val session =
+                    runCatchingCancellable { openSession(deps) }.getOrElse { failure ->
+                        log.warn("Command line: the library did not open", failure)
+                        throw CliFailure(Exit.NO_LIBRARY, "The library does not open: ${failure.reason()}")
+                    }
+                opened = true
+                return OwnSession(OpenLibrary(session, root), deps, scope)
+            } finally {
+                // Failed, or stopped while opening (a handover, a kill): closed all the same.
+                @Suppress("SuspendFunInFinallySection") // closeUnopened does its work in NonCancellable itself.
+                if (!opened) closeUnopened(deps, scope)
+            }
+        }
+
+        /**
+         * [settings] for a library nobody is at: no AI that nobody asked for here, which waits for
+         * the app as for a reached spending limit (the documents OCR reads are still queued for
+         * enrichment).
+         */
+        private fun unattended(settings: SessionSettings) =
+            SessionSettings(
+                ocrLanguage = settings.ocrLanguage,
+                legacyLibrarySettings = settings.legacyLibrarySettings,
+                aiConfig = settings.aiConfig,
+                holdUnattendedAi = true,
+            )
+
+        private suspend fun closeUnopened(
+            deps: SessionDeps,
+            scope: CoroutineScope,
+        ) = withContext(NonCancellable) {
+            deps.closeDb()
+            scope.cancel()
         }
     }
 }

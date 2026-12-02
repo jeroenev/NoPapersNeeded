@@ -5,8 +5,8 @@ import dev.npn.core.settings.CliAccess
 import dev.npn.core.settings.SettingsRepository
 import dev.npn.core.settings.SettingsRepositoryImpl
 import dev.npn.core.util.NpnLog
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
 import java.nio.file.Files
@@ -50,14 +50,14 @@ internal suspend fun runCli(
         answered?.let { return it }
     }
     val host = OwnHost(paths, settings, log)
-    return try {
-        CliHost.execute(argv, CliContext(io, mode, install, host.gate, log, Host.COMMAND))
-    } finally {
-        @Suppress("SuspendFunInFinallySection") // OwnHost.close does its work in NonCancellable itself.
-        host.close()
-        io.out.flush()
-        io.err.flush()
-    }
+    val code =
+        try {
+            CliHost.execute(argv, CliContext(io, mode, install, host.gate, log, Host.COMMAND))
+        } finally {
+            @Suppress("SuspendFunInFinallySection") // OwnHost.close does its work in NonCancellable itself.
+            host.close()
+        }
+    return withOutputChecked(code, io).also { io.err.flush() }
 }
 
 /**
@@ -70,39 +70,58 @@ fun runCliBlocking(
     install: CliInstall,
 ): Int =
     runBlocking {
-        if (argv == listOf(HEADLESS_FLAG)) runHeadless(install) else runCli(argv, install)
+        val work = async { if (argv == listOf(HEADLESS_FLAG)) runHeadless(install) else runCli(argv, install) }
+        closingOnShutdown(work)
     }
 
 /**
- * The app in the background, until it quits; a `kill` (SIGTERM) closes the library first. It has no
- * window, and loads no window class.
+ * [work]'s result; meanwhile, a Ctrl-C or a `kill` (SIGINT, SIGTERM) stops it and closes the
+ * library this process has open before the JVM ends, as the end of the command would. A process
+ * with none open (a client the app answers) just ends.
  */
-private suspend fun runHeadless(install: CliInstall): Int {
-    System.setProperty("java.awt.headless", "true")
-    val paths = CliPaths.default()
-    val log = desktopFileLog(paths.dataDir.toString())
-    val settings = readSettings(paths, log) ?: return Exit.OK.code
-    coroutineScope {
-        val running = launch { HeadlessHost(paths, settings, install, log).run() }
-        val stop =
-            Thread({
-                running.cancel()
+private suspend fun closingOnShutdown(work: Deferred<Int>): Int {
+    val stop =
+        Thread({
+            if (SingleInstance.holding()) {
+                work.cancel()
                 // The JVM is shutting down: this hook is all that waits for the library to close.
                 @Suppress("ForbiddenMethodCall")
-                runBlocking { withTimeoutOrNull(STOP_WAIT) { running.join() } }
-            }, "npn-headless-stop")
-        Runtime.getRuntime().addShutdownHook(stop)
-        running.join()
+                runBlocking {
+                    if (withTimeoutOrNull(CANCEL_WAIT) { work.join() } == null) {
+                        // A command blocked reading stdin cannot be cancelled: its library is closed
+                        // under it. The app in the background is cancelled however it waits.
+                        val host = OwnHost.current
+                        withTimeoutOrNull(STOP_WAIT) { host?.close() ?: work.join() }
+                    }
+                }
+            }
+        }, "npn-cli-stop")
+    Runtime.getRuntime().addShutdownHook(stop)
+    return try {
+        work.await()
+    } finally {
         try {
             Runtime.getRuntime().removeShutdownHook(stop)
         } catch (_: IllegalStateException) {
             // Shutting down already: the hook runs.
         }
     }
+}
+
+/** The app in the background, until it quits. It has no window, and loads no window class. */
+private suspend fun runHeadless(install: CliInstall): Int {
+    System.setProperty("java.awt.headless", "true")
+    val paths = CliPaths.default()
+    val log = desktopFileLog(paths.dataDir.toString())
+    val settings = readSettings(paths, log) ?: return Exit.OK.code
+    HeadlessHost(paths, settings, install, log).run()
     return Exit.OK.code
 }
 
-/** How long a `kill` waits for the app in the background to close the library. */
+/** How long the shutdown hook waits for a stopped command to close its library itself. */
+private val CANCEL_WAIT = 1.seconds
+
+/** How long the shutdown hook waits for the library to close. */
 private val STOP_WAIT = 10.seconds
 
 /**

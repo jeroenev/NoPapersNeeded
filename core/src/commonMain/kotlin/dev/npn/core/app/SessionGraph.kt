@@ -123,6 +123,7 @@ internal class SessionGraph(
     private val policy =
         UnattendedAiPolicy(
             spentLast30Days = { aiLedger.totals(deps.clock.nowMillis() - AI_SPEND_WINDOW_MS) },
+            held = { deps.settings.holdUnattendedAi },
             readConfig = deps.settings.aiConfig,
         )
 
@@ -420,6 +421,7 @@ internal class SessionGraph(
                 onEnqueued = onEnqueued,
                 ownWrite = { lifetime.owned(it) },
                 newJobId = deps.ids::next,
+                held = deps.settings.holdUnattendedAi,
             )
         }, step = AiEditQueue::processNext)
 

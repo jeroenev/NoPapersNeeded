@@ -68,6 +68,16 @@ class CliRig : AutoCloseable {
         return Ran(code, out.toString(Charsets.UTF_8), err.toString(Charsets.UTF_8), out.toByteArray())
     }
 
+    /**
+     * Whether no process has the library: this one can take the lock (and gives it back), and the
+     * file names no holder.
+     */
+    fun libraryFree(): Boolean {
+        if (!SingleInstance.claim(paths.lockFile, SingleInstance.Holder.COMMAND) {}) return false
+        SingleInstance.release()
+        return SingleInstance.holder(paths.lockFile) == null
+    }
+
     /** A file outside the library, as a user's download is. */
     fun outside(
         name: String,

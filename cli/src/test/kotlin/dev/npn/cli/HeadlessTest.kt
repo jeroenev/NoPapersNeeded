@@ -7,6 +7,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -99,7 +100,7 @@ class HeadlessTest {
                     assertEquals(1, background.launches)
                     assertEquals(SingleInstance.Holder.HEADLESS, SingleInstance.holder(rig.paths.lockFile))
                 }
-                assertFalse(SingleInstance.isHeld(rig.paths.lockFile))
+                assertTrue(rig.libraryFree())
                 assertFalse(Files.exists(rig.paths.socket))
             }
         }
@@ -134,9 +135,11 @@ class HeadlessTest {
                         listOf("skill"),
                         listOf("--help"),
                         listOf("list", "--help"),
+                        // A group alone runs nothing: it prints its usage.
+                        listOf("tag"),
                     )) {
                         val ran = rig.run(*args.toTypedArray(), launcher = background)
-                        assertEquals(0, ran.code, ran.toString())
+                        assertTrue(ran.code == 0 || args == listOf("tag"), ran.toString())
                     }
                     assertEquals(0, background.launches)
                 }
@@ -151,7 +154,7 @@ class HeadlessTest {
                     assertEquals(0, rig.run("list", launcher = background).code)
                     val host = assertNotNull(background.host)
                     withTimeout(30.seconds) { host.join() }
-                    assertFalse(SingleInstance.isHeld(rig.paths.lockFile))
+                    assertTrue(rig.libraryFree())
                     assertFalse(Files.exists(rig.paths.socket))
 
                     // The next command starts it again.
@@ -174,6 +177,7 @@ class HeadlessTest {
                         val input = DataInputStream(Channels.newInputStream(channel))
                         val import = Request(PROTOCOL, listOf("import", "--name", "late.pdf", "-"), "/").encode()
                         Frame.write(out, Frame.REQUEST, import)
+                        assertEquals(Frame.ACCEPTED, Frame.read(input).first)
                         assertEquals(Frame.NEED_STDIN, Frame.read(input).first)
 
                         assertTrue(askBackgroundForLibrary(rig.paths))
@@ -195,6 +199,64 @@ class HeadlessTest {
                     withTimeout(30.seconds) { host.join() }
                     assertTrue(SingleInstance.claim(rig.paths.lockFile, SingleInstance.Holder.APP) {})
                     SingleInstance.release()
+                }
+            }
+        }
+
+    @Test
+    fun aCommandStartsNoneWhileTheAppTakesTheLibrary() =
+        runBlocking {
+            CliRig().use { rig ->
+                rig.withBackground(CliAccess.READ_ONLY) { background ->
+                    // The app waiting for the library holds the start lock: a handover frees the
+                    // library for a moment, which no command may take for a background process.
+                    val app = StartLock(rig.paths.startLock)
+                    assertEquals(StartLock.Take.TAKEN, app.take())
+                    val listed = async(Dispatchers.IO) { rig.run("list", launcher = background) }
+                    delay(1_000)
+                    assertEquals(0, background.launches)
+                    assertTrue(listed.isActive)
+
+                    app.release()
+                    assertEquals(0, withTimeout(60.seconds) { listed.await() }.code)
+                    assertEquals(1, background.launches)
+                }
+            }
+        }
+
+    @Test
+    fun theAppWaitsWhileACommandStartsOneAndThenTakesTheLibraryOver() =
+        runBlocking {
+            CliRig().use { rig ->
+                rig.withBackground(CliAccess.READ_ONLY) { background ->
+                    var asked = 0
+                    AppStart(rig.paths, log = {}, askForLibrary = {
+                        asked++
+                        askBackgroundForLibrary(rig.paths)
+                    }).use { app ->
+                        // A command is starting the app in the background: the app waits, and
+                        // takes nothing meanwhile.
+                        StartLock(rig.paths.startLock).use { command ->
+                            assertEquals(StartLock.Take.TAKEN, command.take())
+                            assertEquals(AppStart.Outcome.WAIT, app.look())
+                            assertTrue(rig.libraryFree())
+                        }
+
+                        assertEquals(0, rig.run("list", launcher = background).code)
+                        val outcome =
+                            withTimeout(60.seconds) {
+                                var seen = app.look()
+                                while (seen == AppStart.Outcome.WAIT) {
+                                    delay(SingleInstance.LOOK_MILLIS)
+                                    seen = app.look()
+                                }
+                                seen
+                            }
+                        assertEquals(AppStart.Outcome.TAKEN, outcome)
+                        assertTrue(asked > 0)
+                        assertEquals(SingleInstance.Holder.APP, SingleInstance.holder(rig.paths.lockFile))
+                        SingleInstance.release()
+                    }
                 }
             }
         }

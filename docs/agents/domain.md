@@ -7,9 +7,8 @@ codebase. Layout: single-context.
 
 - **`CONTEXT.md`** at the repo root — the domain glossary (Field, Edit Run, Review, ...).
 - **`ARCHITECTURE.md`** — module and package map, data flow, the facet contract.
-- **`docs/adr/`** — ADRs that touch the area you're about to work in. The folder does not exist
-  yet; the `/domain-modeling` skill creates it with the first recorded decision
-  (`docs/adr/0001-<slug>.md`). Until then, proceed silently.
+- **`docs/adr/`** — ADRs that touch the area you're about to work in, numbered
+  `docs/adr/NNNN-<slug>.md` (the first: `0001-command-line.md`).
 
 ## Use the glossary's vocabulary
 

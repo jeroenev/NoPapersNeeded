@@ -20,13 +20,15 @@ module/package map and data flow; CONTEXT.md the domain glossary.
   beside the release build). The release build is R8-minified: reflective code or
   native/reflection-heavy dependencies may need rules in `androidApp/proguard-rules.pro` and a
   device check with `installBenchmarkRelease` (DEVELOPMENT.md).
-- `cli` — the desktop command line (`dev.npn.cli`, JVM, over `core` alone; docs/CLI_MODE.md).
+- `cli` — the desktop command line (`dev.npn.cli`, JVM, over `core` alone; docs/CLI_MODE.md, why in
+  docs/adr/0001-command-line.md).
   Started as the desktop launcher with arguments; with the app closed, a command starts the
   launcher with `--headless` (`HeadlessHost`), which serves the commands after it until idle or the
-  window starts. Read commands get `LibraryReads`, write commands
-  `LibraryWrites` through the gate, which hands it out only when the device setting `cliAccess` is
-  `READ_WRITE`; only `SessionLibrary.kt` and `AppCommandLine.kt` see a `LibrarySession`
-  (`CommandBoundaryTest`). Output is English; `--json` is versioned (`SCHEMA`). `skill` is
+  window starts; the app and the commands keep to one lock rule (`LockWatch`, `StartLock`,
+  `AppStart`). Read commands get `LibraryReads`, write commands `LibraryWrites` through the gate,
+  which hands it out only when the device setting `cliAccess` is `READ_WRITE`; only
+  `SessionLibrary.kt` and the hosts over a session (`AppCommandLine.kt`, `Headless.kt`) see a
+  `LibrarySession` (`CommandBoundaryTest`). Output is English; `--json` is versioned (`SCHEMA`). `skill` is
   generated from the command tree; a change to a command changes the committed copies in
   `cli/src/test/resources/skill/` (`NPN_SKILL_GOLDEN=1 ./gradlew :cli:test --tests '*SkillTest'`).
 - `desktopApp` — desktop entrypoint + packaging (deb/rpm/AppImage/uber-jar, Flatpak

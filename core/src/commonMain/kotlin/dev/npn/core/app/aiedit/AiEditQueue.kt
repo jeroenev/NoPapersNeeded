@@ -175,6 +175,9 @@ internal class AiEditQueue(
     /** Runs the queue's writes as work the session owns, so closing it waits for them. */
     private val ownWrite: suspend (suspend () -> Unit) -> Unit = { it() },
     private val newJobId: () -> String = ::randomJobId,
+    /** Whether this process runs no queued run: they wait for the app
+     * ([dev.npn.core.settings.SessionSettings.holdUnattendedAi]). */
+    private val held: Boolean = false,
 ) : AiEditQueueFacade {
     private val projector = ReviewProjector(content, fieldRegistry, tags)
     private val runner = SuggestionRunner(ai)
@@ -304,10 +307,11 @@ internal class AiEditQueue(
 
     /**
      * The run to work on now, or null when there is nothing to do: the endpoint is unconfigured,
-     * a systemic failure is still being waited out, or no run has a document left to suggest.
+     * this process spends nothing on AI ([held]), a systemic failure is still being waited out, or
+     * no run has a document left to suggest.
      */
     private suspend fun dueJob(): AiEditJobEntity? {
-        if (!readConfig().configured) return null
+        if (held || !readConfig().configured) return null
         val now = clock.nowMillis()
         if (health.coolingDown(now)) return null
         return dao.nextDueJob(now)

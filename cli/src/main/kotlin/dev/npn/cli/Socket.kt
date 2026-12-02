@@ -19,14 +19,16 @@ import java.util.concurrent.LinkedBlockingQueue
 
 // How a command line reaches the running app: over a Unix domain socket in a folder only the user
 // can open, in frames of [type][length][bytes]. The client sends its arguments and working folder;
-// the app runs the command on its own session and sends back stdout, stderr and the exit code, and
-// asks for stdin only when a command reads it (an `import -`, ids on `-`), so a command that does not
-// never waits on a terminal. A client that goes away (Ctrl-C) closes the socket, which stops its
-// command in the app. The app that starts while it runs in the background sends a handover
-// instead of a request, and the background host then quits once its commands are done.
+// the app says when it starts the command (once the library is open), runs it on its own session and
+// sends back stdout, stderr and the exit code, and asks for stdin only when a command reads it (an
+// `import -`, ids on `-`), so a command that does not never waits on a terminal. A connection that
+// ends before the command started is one the client may try again: nothing ran. A client that goes
+// away (Ctrl-C) closes the socket, which stops its command in the app. The app that starts while
+// it runs in the background sends a handover instead of a request, and the background host then
+// quits once its commands are done.
 
 /** Raised with every change to the frames below; a client and an app that disagree say so and stop. */
-internal const val PROTOCOL = 1
+internal const val PROTOCOL = 2
 
 internal object Frame {
     /** Client to app: the request (protocol, arguments, working folder). */
@@ -37,6 +39,9 @@ internal object Frame {
 
     /** Client to app: stdin bytes; an empty one is the end of stdin. */
     const val STDIN: Byte = 'I'.code.toByte()
+
+    /** App to client: the command starts now; a connection that ends before this ran nothing. */
+    const val ACCEPTED: Byte = 'A'.code.toByte()
 
     /** App to client: bytes for stdout. */
     const val OUT: Byte = 'O'.code.toByte()
@@ -171,8 +176,9 @@ internal class FrameOutputStream(
 
 /**
  * The client half: hands [argv] to the app listening at [socket] and relays its answer onto [io].
- * Returns the command's exit code, or null when no app answers there, so the caller runs the command
- * itself.
+ * Returns the command's exit code, or null when no app took the command: none listens there, or the
+ * one there closed the connection before it started the command (it was handing the library over,
+ * or had more clients than it serves). The caller then asks again, or runs the command itself.
  */
 internal object CliClient {
     fun run(
@@ -193,36 +199,73 @@ internal object CliClient {
         return channel.use {
             val input = DataInputStream(Channels.newInputStream(channel).buffered())
             val out = DataOutputStream(Channels.newOutputStream(channel).buffered())
+            val relay = Relay(input, out, io)
             try {
                 Frame.write(out, Frame.REQUEST, Request(PROTOCOL, argv, io.cwd.toString()).encode())
-                relay(input, out, io)
+                relay.run()
             } catch (e: IOException) {
-                log.warn("Command line: the app's connection broke", e)
-                io.err.println("The connection to the app broke before the command finished: ${e.message}")
-                Exit.FAILED.code
+                if (!relay.started) {
+                    // Nothing ran: the app closed this connection before it took the command.
+                    null
+                } else {
+                    log.warn("Command line: the app's connection broke", e)
+                    io.err.println("The connection to the app broke before the command finished: ${e.message}")
+                    Exit.FAILED.code
+                }
             }
         }
     }
 
-    private fun relay(
-        input: DataInputStream,
-        out: DataOutputStream,
-        io: CliIo,
-    ): Int {
-        while (true) {
-            val (type, bytes) =
-                try {
-                    Frame.read(input)
-                } catch (_: EOFException) {
-                    io.err.println("The app closed the connection before the command finished.")
-                    return Exit.FAILED.code
+    /** The app's frames onto [io], until the command's exit code. */
+    private class Relay(
+        private val input: DataInputStream,
+        private val out: DataOutputStream,
+        private val io: CliIo,
+    ) {
+        /** Whether the app said it started the command, or answered it already. */
+        var started = false
+            private set
+
+        fun run(): Int {
+            while (true) {
+                val (type, bytes) =
+                    try {
+                        Frame.read(input)
+                    } catch (e: EOFException) {
+                        if (!started) throw e
+                        io.err.println("The app closed the connection before the command finished.")
+                        return Exit.FAILED.code
+                    }
+                when (type) {
+                    Frame.ACCEPTED -> {
+                        started = true
+                    }
+
+                    Frame.OUT -> {
+                        io.out.write(bytes)
+                        // Nobody reads what is left (`| head` ended): closing the connection stops
+                        // the command in the app.
+                        io.outFailure()?.let { return outputFailed(it, Exit.OK.code, io) }
+                    }
+
+                    Frame.ERR -> {
+                        io.err.write(bytes)
+                    }
+
+                    Frame.NEED_STDIN -> {
+                        sendStdin(io.stdin, out)
+                    }
+
+                    Frame.EXIT -> {
+                        started = true
+                        val code = DataInputStream(bytes.inputStream()).readInt()
+                        return withOutputChecked(code, io)
+                    }
+
+                    else -> {
+                        throw IOException("An unknown frame from the app")
+                    }
                 }
-            when (type) {
-                Frame.OUT -> io.out.write(bytes)
-                Frame.ERR -> io.err.write(bytes)
-                Frame.NEED_STDIN -> sendStdin(io.stdin, out)
-                Frame.EXIT -> return DataInputStream(bytes.inputStream()).readInt().also { io.out.flush() }
-                else -> throw IOException("An unknown frame from the app")
             }
         }
     }
@@ -280,7 +323,11 @@ internal class Connection(
 ) {
     val input = DataInputStream(Channels.newInputStream(channel).buffered())
     val out = DataOutputStream(Channels.newOutputStream(channel).buffered())
-    private val stdin = LinkedBlockingQueue<ByteArray>()
+
+    // Bounded: a client sends stdin faster than a command reads it (a large `import -` into a busy
+    // app), and what waits here is the app's memory. A full queue stops [listen] reading, so the
+    // client's writes wait instead.
+    private val stdin = LinkedBlockingQueue<ByteArray>(STDIN_FRAMES)
 
     /** The client's first frame: its request, or a handover. */
     fun opening(): Opening {
@@ -306,9 +353,14 @@ internal class Connection(
         } catch (_: IOException) {
             // The client went away.
         } finally {
+            // What it sent and the command has not read is nobody's now; the marker needs the room.
+            stdin.clear()
             stdin.put(GONE)
         }
     }
+
+    /** Tell the client its command starts now. */
+    fun accept() = Frame.write(out, Frame.ACCEPTED, ByteArray(0))
 
     fun io(cwd: Path): CliIo =
         CliIo(
@@ -370,6 +422,9 @@ internal class Connection(
 
     private companion object {
         const val BYTE_MASK = 0xFF
+
+        /** Stdin frames waiting for the command: at most this many client reads' worth. */
+        const val STDIN_FRAMES = 16
 
         /** Put on the stdin queue when the client is gone; compared by identity. */
         val GONE = ByteArray(0)

@@ -17,6 +17,24 @@ import kotlin.test.Test
 
 class AiEditQueueFailureTest {
     @Test
+    fun aHeldProcessRunsNoQueuedRunAndTheAppRunsItLater() =
+        runTest {
+            withQueue { rig ->
+                rig.ai.edit = suggestion()
+                val jobId = rig.enqueue("a")
+                val held = rig.newQueue(held = true)
+
+                held.processNext() shouldBe false
+                rig.ai.suggestEditsCalls shouldHaveSize 0
+
+                // The app, which holds nothing back, picks the run up where it waited.
+                rig.drainUntilSettled()
+                rig.ai.suggestEditsCalls shouldContainExactly listOf("a")
+                rig.rows(jobId).map { it.failed } shouldContainExactly listOf(false)
+            }
+        }
+
+    @Test
     fun aCallThatFailedBeforeAnyResponseDoesNotCountAgainstTheCap() =
         runTest {
             withQueue { rig ->

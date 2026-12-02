@@ -13,6 +13,7 @@ import dev.npn.core.util.NpnLog
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -132,6 +133,60 @@ class AppCommandLineTest {
         }
 
     @Test
+    fun aCommandDuringALibrarySwitchReadsTheLibraryItRunsOn() =
+        runBlocking {
+            CliRig().use { rig ->
+                rig.allow(CliAccess.READ_ONLY)
+                val other = Files.createDirectories(rig.dir.resolve("other library"))
+                val settings = SettingsRepositoryImpl(NpnLog.None, rig.paths.settingsFile.toFile())
+                val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+                val deps =
+                    jvmSessionDeps(
+                        libraryRoot = other,
+                        dirs = AppDirs.forLibrary(other.toString(), rig.paths.dataDir.toString()),
+                        scope = scope,
+                        settings = SessionSettings.from(settings),
+                        installationId = settings.settings.value.installationId,
+                        log = NpnLog.None,
+                        syncTransport = null,
+                    )
+                val switched = openSession(deps)
+                // Between two libraries: the first closed, the settings still naming it.
+                val session = MutableStateFlow<LibrarySession?>(null)
+                val listening =
+                    AppCommandLine(
+                        settings,
+                        session,
+                        rig.install,
+                        NpnLog.None,
+                        rig.paths,
+                        Dispatchers.IO,
+                        requestWait = 10.seconds,
+                        sessionWait = 30.seconds,
+                        host = Host.APP,
+                        onHandover = null,
+                    ).start(scope)
+                try {
+                    rig.awaitSocket(exists = true)
+                    val status = async(Dispatchers.IO) { rig.run("status", "--json") }
+                    delay(300)
+                    // As the app switches: the new location saved, then its session published.
+                    settings.edit { it.copy(libraryLocation = other.toString()) }
+                    session.value = switched
+                    val ran = withTimeout(30.seconds) { status.await() }
+                    assertEquals(0, ran.code, ran.toString())
+                    assertTrue(other.toString() in ran.out, ran.toString())
+                    assertFalse(rig.library.toString() + "\"" in ran.out, ran.toString())
+                } finally {
+                    listening.cancel()
+                    switched.close()
+                    deps.closeDb()
+                    scope.cancel()
+                }
+            }
+        }
+
+    @Test
     fun anotherProtocolIsToldToRestartTheApp() =
         runBlocking {
             CliRig().use { rig ->
@@ -156,6 +211,7 @@ class AppCommandLineTest {
         val out = DataOutputStream(Channels.newOutputStream(channel))
         val input = DataInputStream(Channels.newInputStream(channel))
         Frame.write(out, Frame.REQUEST, Request(PROTOCOL, listOf("import", "--name", "x.pdf", "-"), "/").encode())
+        assertEquals(Frame.ACCEPTED, Frame.read(input).first)
         assertEquals(Frame.NEED_STDIN, Frame.read(input).first)
         return input
     }

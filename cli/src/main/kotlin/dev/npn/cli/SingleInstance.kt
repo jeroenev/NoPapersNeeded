@@ -16,6 +16,11 @@ import java.nio.file.StandardOpenOption
  * process; they would also overwrite each other's settings. The first takes an exclusive lock on a
  * file in the app data directory and holds it until it exits or [release]s it; a second one finds
  * it taken, and reads from the file which kind of process holds it ([holder]).
+ *
+ * Nothing takes the lock only to see whether it is free: a look that took it for a moment would
+ * make a real claim at that moment fail. Who may start the app in the background is the
+ * [StartLock]'s to settle; a process that wants the library claims it, and reads [holder] when it
+ * cannot ([LockWatch]).
  */
 object SingleInstance {
     // Kept reachable while held: a collected channel closes and drops the lock. The app never
@@ -24,9 +29,17 @@ object SingleInstance {
     private var heldFile: Path? = null
 
     /**
+     * False once a [claim] ran unguarded on a filesystem that cannot lock: such a process may run
+     * beside another, so it must not start more of them (the app in the background never runs so).
+     */
+    @Volatile
+    var guarded: Boolean = true
+        private set
+
+    /**
      * Take the lock on [lockFile]; false when another running instance holds it. A filesystem
      * that cannot lock at all (some network home directories) does not keep the app from starting:
-     * it runs unguarded, as before this lock existed.
+     * it runs unguarded, as before this lock existed, and [guarded] says so.
      */
     @Synchronized
     fun claim(
@@ -62,6 +75,7 @@ object SingleInstance {
             } else {
                 held = lock
                 heldFile = lockFile
+                guarded = true
                 // Advisory: a lock on Linux does not keep another process from reading the file.
                 channel.truncate(0)
                 channel.write(ByteBuffer.wrap(holder.name.toByteArray()), 0)
@@ -70,14 +84,15 @@ object SingleInstance {
             lock != null
         } catch (e: IOException) {
             log("cannot lock $lockFile, starting without the single-instance guard: ${e.message}")
+            guarded = false
             true
         }
 
     /**
      * Which kind of process holds the lock on [lockFile], as its holder wrote it. Null while the file
      * names none: a holder that took the lock a moment ago and is about to write its name, or an app
-     * build from before holders were named, which never does. A caller looks again before it takes
-     * a null for [Holder.APP] ([UNNAMED_LOOKS]).
+     * build from before holders were named, which never does. [LockWatch] looks again before it
+     * takes a null for [Holder.APP].
      */
     fun holder(lockFile: Path): Holder? =
         try {
@@ -97,42 +112,19 @@ object SingleInstance {
      */
     enum class Holder { APP, HEADLESS, COMMAND }
 
-    /**
-     * Whether a process holds the lock on [lockFile] now, this one included. It takes the lock for a
-     * moment to tell, so a process that looks at the same moment may find it held, and looks again.
-     * A file that cannot be locked at all counts as free, as [claim] then runs unguarded.
-     */
+    /** Whether this process holds the lock now: it has the library open, or is about to. */
     @Synchronized
-    fun isHeld(lockFile: Path): Boolean =
-        // Never another channel on a file this process has locked: closing it would drop the lock.
-        if (held != null && heldFile == lockFile) {
-            true
-        } else {
-            probe(lockFile)
-        }
+    fun holding(): Boolean = held != null
 
-    private fun probe(lockFile: Path): Boolean =
-        try {
-            FileChannel.open(lockFile, StandardOpenOption.WRITE).use { channel ->
-                val lock =
-                    try {
-                        channel.tryLock()
-                    } catch (_: OverlappingFileLockException) {
-                        return true
-                    }
-                lock?.release()
-                lock == null
-            }
-        } catch (_: IOException) {
-            // No lock file yet, or one that cannot be locked.
-            false
-        }
-
-    /** Give the lock up before the process ends: a command that ran on its own is done with the library. */
+    /**
+     * Give the lock up before the process ends: a command that ran on its own is done with the
+     * library. The holder's name goes first, so the file names nobody while nobody holds it.
+     */
     @Synchronized
     fun release() {
         held?.let { lock ->
             try {
+                lock.channel().truncate(0)
                 lock.release()
                 lock.channel().close()
             } catch (_: IOException) {
@@ -142,4 +134,111 @@ object SingleInstance {
         held = null
         heldFile = null
     }
+}
+
+/**
+ * The one rule for a process that wants the library, look by look: it claims the lock as [holder],
+ * or learns who has it. A holder that has not written its name yet is looked at again, and taken
+ * for an app (an older build names none) only after [SingleInstance.UNNAMED_LOOKS] looks. The app,
+ * the app in the background and a command all decide by this.
+ */
+class LockWatch(
+    private val lockFile: Path,
+    private val holder: SingleInstance.Holder,
+    private val log: (String) -> Unit,
+) {
+    /** What one look found. */
+    sealed interface Seen {
+        /** This process has the lock now. */
+        data object Claimed : Seen
+
+        /** Another process has it, and said which kind it is. */
+        data class HeldBy(
+            val holder: SingleInstance.Holder,
+        ) : Seen
+
+        /** Another process has it and has not said which kind yet: look again. */
+        data object Unnamed : Seen
+    }
+
+    private var unnamed = 0
+
+    fun look(): Seen {
+        if (SingleInstance.claim(lockFile, holder, log)) return Seen.Claimed
+        val named = SingleInstance.holder(lockFile)
+        return when {
+            named != null -> Seen.HeldBy(named).also { unnamed = 0 }
+            ++unnamed >= SingleInstance.UNNAMED_LOOKS -> Seen.HeldBy(SingleInstance.Holder.APP)
+            else -> Seen.Unnamed
+        }
+    }
+}
+
+/**
+ * Who may start the app in the background now. A command holds it from deciding to start one until
+ * that process holds the library; the app holds it from its start until it has the library. So a
+ * command never starts one while another command is starting one, or while the app waits for the
+ * library (a handover above all, where the library is free for a moment), and the app never starts
+ * while a command is starting one. Its file is beside the instance lock.
+ *
+ * Not a singleton, unlike [SingleInstance]: each holder is its own, so a test can run several in
+ * one process, where a lock this process holds reads as held.
+ */
+class StartLock(
+    private val file: Path,
+) : AutoCloseable {
+    enum class Take {
+        /** This holder has it now (or had it already). */
+        TAKEN,
+
+        /** Another holder has it. */
+        BUSY,
+
+        /** The filesystem cannot lock: nothing here can be kept to one process. */
+        UNSUPPORTED,
+    }
+
+    private var lock: FileLock? = null
+
+    @get:Synchronized
+    val held: Boolean get() = lock != null
+
+    @Synchronized
+    fun take(): Take {
+        if (lock != null) return Take.TAKEN
+        return try {
+            Files.createDirectories(file.parent)
+            val channel = FileChannel.open(file, StandardOpenOption.CREATE, StandardOpenOption.WRITE)
+            val taken =
+                try {
+                    channel.tryLock()
+                } catch (_: OverlappingFileLockException) {
+                    null
+                }
+            if (taken == null) {
+                channel.close()
+                Take.BUSY
+            } else {
+                lock = taken
+                Take.TAKEN
+            }
+        } catch (_: IOException) {
+            Take.UNSUPPORTED
+        }
+    }
+
+    @Synchronized
+    fun release() {
+        lock?.let { taken ->
+            try {
+                taken.release()
+                taken.channel().close()
+            } catch (_: IOException) {
+                // Dropped with the process anyway.
+            }
+        }
+        lock = null
+    }
+
+    override fun close() = release()
 }

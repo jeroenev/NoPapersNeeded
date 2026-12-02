@@ -17,11 +17,11 @@ class CommandBoundaryTest {
      * file takes `dev.npn.core.app` whole, which would bring the session in unnamed.
      */
     @Test
-    fun onlyTheAdapterAndTheAppHostSeeASession() {
+    fun onlyTheAdapterAndTheHostsOverASessionSeeOne() {
         val files = sources.listFiles { file -> file.extension == "kt" }.orEmpty()
         assertTrue(files.size > 5, "No sources under ${sources.absolutePath}")
         val seeing = files.filter { "LibrarySession" in it.readText() }.map { it.name }.toSet()
-        assertEquals(setOf("SessionLibrary.kt", "AppCommandLine.kt"), seeing)
+        assertEquals(setOf("SessionLibrary.kt", "AppCommandLine.kt", "Headless.kt"), seeing)
         val wholePackage = files.filter { "import dev.npn.core.app.*" in it.readText() }.map { it.name }
         assertEquals(emptyList(), wholePackage)
     }

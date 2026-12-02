@@ -33,19 +33,20 @@ import dev.npn.app.App
 import dev.npn.app.BuildInfo
 import dev.npn.app.di.AppEnvironment
 import dev.npn.app.di.createAppEnvironment
+import dev.npn.app.platform.DesktopCommandLine
 import dev.npn.app.ui.common.AlreadyRunningNotice
 import dev.npn.app.ui.common.CommandRunningNotice
 import dev.npn.app.ui.common.DesktopBridge
 import dev.npn.app.ui.common.ImportImage
 import dev.npn.app.ui.common.ImportRequest
 import dev.npn.cli.AppCommandLine
+import dev.npn.cli.AppStart
 import dev.npn.cli.CliInstall
-import dev.npn.cli.CliPaths
 import dev.npn.cli.SingleInstance
-import dev.npn.cli.askBackgroundForLibrary
 import dev.npn.cli.runCliBlocking
 import dev.npn.core.app.DesktopLog
 import dev.npn.core.fs.ExternalSource
+import dev.npn.core.settings.PlatformDirs
 import dev.npn.core.settings.SettingsRepositoryImpl
 import dev.npn.core.util.error
 import dev.npn.core.util.info
@@ -95,9 +96,6 @@ private const val LOCK_IDLE_TICK_MILLIS = 5_000L
 
 private fun log(message: String) = DesktopLog.info(message)
 
-/** Held by the running instance; see [SingleInstance]. Per user, so beside every library's data. */
-private fun instanceLockFile(): Path = CliPaths.default().lockFile
-
 /**
  * The window icon, read from the classpath rather than Compose resources: jpackage installs this
  * same PNG as the desktop-entry icon, so it stays a plain resource at a fixed path.
@@ -119,72 +117,64 @@ private fun windowIcon(): Painter =
 fun main(args: Array<String>) {
     if (args.isNotEmpty()) exitProcess(runCliBlocking(args.toList(), CliInstall.detect(BuildInfo.VERSION)))
     installCrashHandler()
-    when (claimInstance()) {
-        Claim.TAKEN -> {
-            runApp()
-        }
+    if (!PlatformDirs.isWindows) DesktopCommandLine.invocation = CliInstall.detect(BuildInfo.VERSION).invocation
+    AppStart(log = ::log).use { start ->
+        when (claimInstance(start)) {
+            AppStart.Outcome.TAKEN -> {
+                runApp()
+            }
 
-        Claim.APP -> {
-            showAlreadyRunning()
-        }
+            AppStart.Outcome.APP -> {
+                showAlreadyRunning()
+            }
 
-        Claim.COMMAND -> {
-            when (waitForCommand()) {
-                Claim.TAKEN -> runApp()
+            AppStart.Outcome.WAIT -> {
+                when (waitForCommand(start)) {
+                    AppStart.Outcome.TAKEN -> runApp()
 
-                Claim.APP -> showAlreadyRunning()
+                    AppStart.Outcome.APP -> showAlreadyRunning()
 
-                // Cancelled: the user did not want to wait.
-                Claim.COMMAND -> Unit
+                    // Cancelled: the user did not want to wait.
+                    AppStart.Outcome.WAIT -> Unit
+                }
             }
         }
     }
 }
 
 /**
- * Who has the single-instance lock: this app now, another app, or the command line (a command, or
- * the app in the background that commands started).
+ * Take the library ([AppStart]), or say who has it. The app in the background is asked to hand it
+ * over, and quits once its commands are done; a command the command line runs on its own holds it
+ * only while it runs. So a short wait passes without a window; a longer one is [waitForCommand]'s.
  */
-private enum class Claim { TAKEN, APP, COMMAND }
-
-/**
- * Take the single-instance lock, or say who holds it. The app in the background is asked to hand
- * the library over, and quits once its commands are done; a command the command line runs on its
- * own holds the lock only while it runs. So a short wait passes without a window; a longer one is
- * [waitForCommand]'s. A holder that has not written its name yet is looked at again before it counts
- * as an app.
- */
-private fun claimInstance(): Claim {
-    val lockFile = instanceLockFile()
-    var unnamed = 0
+private fun claimInstance(start: AppStart): AppStart.Outcome {
     repeat(QUIET_WAIT_LOOKS) {
-        if (SingleInstance.claim(lockFile, SingleInstance.Holder.APP, ::log)) return Claim.TAKEN
-        when (SingleInstance.holder(lockFile)) {
-            SingleInstance.Holder.APP -> return Claim.APP
-            SingleInstance.Holder.HEADLESS -> askForLibrary().also { unnamed = 0 }
-            SingleInstance.Holder.COMMAND -> unnamed = 0
-            null -> if (++unnamed >= SingleInstance.UNNAMED_LOOKS) return Claim.APP
-        }
+        val outcome = start.look()
+        if (outcome != AppStart.Outcome.WAIT) return outcome
         // Before any window or coroutine exists: the app has nothing else to do meanwhile.
         @Suppress("ForbiddenMethodCall")
         Thread.sleep(SingleInstance.LOOK_MILLIS)
     }
-    return if (SingleInstance.claim(lockFile, SingleInstance.Holder.APP, ::log)) Claim.TAKEN else Claim.COMMAND
+    return start.look()
 }
 
 /** Looks, [SingleInstance.LOOK_MILLIS] apart, that a command may hold the lock before the app says it waits. */
 private const val QUIET_WAIT_LOOKS = 10
 
 /**
- * Say that a command has the library, and wait until it is done: [Claim.TAKEN] once the lock is the
- * app's, [Claim.APP] when another app took it meanwhile, [Claim.COMMAND] when the user gave up.
+ * Say that a command has the library, and wait until it is done: [AppStart.Outcome.TAKEN] once the
+ * lock is the app's, [AppStart.Outcome.APP] when another app took it meanwhile,
+ * [AppStart.Outcome.WAIT] when the user gave up.
  */
-private fun waitForCommand(io: CoroutineDispatcher = Dispatchers.IO): Claim {
-    var outcome = Claim.COMMAND
+private fun waitForCommand(
+    start: AppStart,
+    io: CoroutineDispatcher = Dispatchers.IO,
+): AppStart.Outcome {
+    var outcome = AppStart.Outcome.WAIT
     application(exitProcessOnExit = false) {
         val settings = remember { SettingsRepositoryImpl(DesktopLog) }
         LaunchedEffect(Unit) {
-            outcome = withContext(io) { awaitLock() }
+            outcome = withContext(io) { awaitLock(start) }
             exitApplication()
         }
         DialogWindow(
@@ -200,26 +190,13 @@ private fun waitForCommand(io: CoroutineDispatcher = Dispatchers.IO): Claim {
     return outcome
 }
 
-/** Look at the lock until this app has it, or another app took it. */
-private suspend fun awaitLock(): Claim {
-    val lockFile = instanceLockFile()
+/** Look until this app has the library, or another app took it. */
+private suspend fun awaitLock(start: AppStart): AppStart.Outcome {
     while (true) {
-        if (SingleInstance.claim(lockFile, SingleInstance.Holder.APP, ::log)) return Claim.TAKEN
-        when (SingleInstance.holder(lockFile)) {
-            SingleInstance.Holder.APP -> return Claim.APP
-
-            // Asked again on every look: it may still have been opening the library, with no socket yet.
-            SingleInstance.Holder.HEADLESS -> askForLibrary()
-
-            SingleInstance.Holder.COMMAND, null -> Unit
-        }
+        val outcome = start.look()
+        if (outcome != AppStart.Outcome.WAIT) return outcome
         delay(SingleInstance.LOOK_MILLIS)
     }
-}
-
-/** Ask the app in the background for the library; logged once it was asked. */
-private fun askForLibrary() {
-    if (askBackgroundForLibrary()) log("Asked the app in the background for the library")
 }
 
 /** Put an uncaught exception in `npn.log` before the JVM dies, then let the old handler have it. */

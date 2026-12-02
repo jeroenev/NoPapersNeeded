@@ -85,8 +85,6 @@ kotlin {
         }
         getByName("desktopMain") {
             dependencies {
-                // The command line's own idea of how this install is started, for the Settings line.
-                implementation(projects.cli)
                 implementation(libs.compose.desktop)
                 implementation(libs.kotlinx.coroutines.swing)
                 // Reminder notifications through GLib's D-Bus on Linux; core already ships JNA.

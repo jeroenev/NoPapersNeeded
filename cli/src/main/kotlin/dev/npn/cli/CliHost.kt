@@ -1,5 +1,6 @@
 package dev.npn.cli
 
+import com.github.ajalt.clikt.command.CoreSuspendingCliktCommand
 import com.github.ajalt.clikt.command.parse
 import com.github.ajalt.clikt.core.CliktError
 import com.github.ajalt.clikt.core.UsageError
@@ -67,8 +68,12 @@ internal object CliHost {
      */
     fun readsLibrary(argv: List<String>): Boolean {
         if (options(argv).any { it == "--help" || it == "-h" }) return false
-        val command = commandTree().registeredSubcommands().firstOrNull { it.commandName == argv.firstOrNull() }
-        return command != null && (command !is LocalCommand || command.readsLibrary)
+        var command: CoreSuspendingCliktCommand = commandTree()
+        // Down the words that name commands: `tag` alone names none that runs, `tag add` does.
+        for (word in argv) {
+            command = command.registeredSubcommands().firstOrNull { it.commandName == word } ?: break
+        }
+        return command is NpnCommand && (command !is LocalCommand || command.readsLibrary)
     }
 
     private fun options(argv: List<String>) = argv.takeWhile { it != "--" }

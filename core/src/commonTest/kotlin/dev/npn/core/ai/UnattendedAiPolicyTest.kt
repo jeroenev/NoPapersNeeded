@@ -60,6 +60,18 @@ class UnattendedAiPolicyTest {
         }
 
     @Test
+    fun aHeldProcessSpendsNothingUnattendedAndStillQueues() =
+        runTest {
+            val policy = UnattendedAiPolicy(spentLast30Days = { emptyList() }, held = { true }, readConfig = { config })
+
+            policy.paused() shouldBe true
+            policy.autoOcr() shouldBe false
+            policy.mayEnrichNow() shouldBe false
+            // What it OCRs is queued for the app, which enriches it when it next runs.
+            policy.autoEnrich() shouldBe true
+        }
+
+    @Test
     fun noLimitNeverPauses() =
         runTest {
             policy(config.copy(unattendedLimitUsd = 0), spent = listOf(spent(1_000.0))).paused() shouldBe false

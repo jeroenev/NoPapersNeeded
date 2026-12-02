@@ -69,8 +69,8 @@ internal abstract class ReadCommand(
 /**
  * A command that changes the library, in two steps. [plan] works out what to do from a
  * [LibraryReads] (which documents, which values, validated), and only [apply] gets a
- * [LibraryWrites]. `--dry-run` runs [plan] and prints its [preview], so a dry run has nothing to
- * write with either.
+ * [LibraryWrites]. `--dry-run` runs [plan] and prints its [preview]: it asks the gate only for
+ * reading, so it works where the settings allow reading only, and has nothing to write with.
  */
 internal abstract class WriteCommand<P>(
     name: String,
@@ -83,25 +83,36 @@ internal abstract class WriteCommand<P>(
     /** Set by [each] and [all] when the library refused a change: what the exit code then says. */
     private var refused: MetadataWriteBlocked? = null
 
-    final override suspend fun run() =
+    final override suspend fun run() {
+        if (dryRun) {
+            cli.gate.reading { library ->
+                val plan = plan(library)
+                try {
+                    report(preview(plan))
+                } finally {
+                    cleanUp(plan)
+                }
+            }
+        } else {
+            change()
+        }
+    }
+
+    private suspend fun change() =
         cli.gate.writing { library ->
             val plan = plan(library)
             try {
-                if (dryRun) {
-                    report(preview(plan))
-                } else {
-                    val size = size(plan)
-                    if (size > BULK_LIMIT && !yes) {
-                        throw CliFailure(
-                            Exit.USAGE,
-                            "This changes $size documents; pass --yes to go ahead, or --dry-run to look.",
-                        )
-                    }
-                    val results = apply(library, plan)
-                    // The command and how much it touched; never a name, a tag or a path.
-                    cli.log.info("Command line: $commandName on $size item(s), ${results.count { it.failed }} failed")
-                    report(results)
+                val size = size(plan)
+                if (size > BULK_LIMIT && !yes) {
+                    throw CliFailure(
+                        Exit.USAGE,
+                        "This changes $size documents; pass --yes to go ahead, or --dry-run to look.",
+                    )
                 }
+                val results = apply(library, plan)
+                // The command and how much it touched; never a name, a tag or a path.
+                cli.log.info("Command line: $commandName on $size item(s), ${results.count { it.failed }} failed")
+                report(results)
             } finally {
                 cleanUp(plan)
             }
