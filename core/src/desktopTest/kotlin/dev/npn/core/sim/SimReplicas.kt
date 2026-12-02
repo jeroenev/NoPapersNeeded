@@ -607,6 +607,18 @@ internal class SyncSimulation(
                 fail(member, "${member.name} blocks writes as JOURNAL_DAMAGED (the log says why)")
             }
         }
+        remote?.let { cloud -> members.forEach { checkManifest(it, cloud) } }
+    }
+
+    /** What a replica's cloud sync knows of the remote names the document each file holds ([wrongManifestEntry]). */
+    private fun checkManifest(
+        member: Member,
+        cloud: SimRemote,
+    ) {
+        if (member.replica.session == null) return
+        world
+            .read("the cloud manifest of ${member.name}") { cloud.wrongManifestEntry(member.replica.deviceDb) }
+            ?.let { fail(member, "${member.name}'s cloud manifest has $it") }
     }
 
     /** A replica deletes no journal object, and no sidecar or device marker but its own. */

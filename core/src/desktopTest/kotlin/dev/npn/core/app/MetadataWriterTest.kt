@@ -4,12 +4,14 @@ import dev.npn.core.fs.LibraryFileSystem
 import dev.npn.core.index.requireByDocId
 import dev.npn.core.index.requireDoc
 import dev.npn.core.journal.PendingOp
+import dev.npn.core.journal.TagRetention
 import dev.npn.core.model.FieldKeys
 import dev.npn.core.model.SystemProperty
 import dev.npn.core.ocr.OcrEngineId
 import dev.npn.core.ocr.OcrEngineRef
 import dev.npn.core.pathrules.StoragePathRule
 import dev.npn.core.pdf.PdfFixtures
+import dev.npn.core.sim.fold
 import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.collections.shouldNotContain
@@ -221,6 +223,66 @@ class MetadataWriterTest {
                 .first()
                 .map { it.name } shouldNotContain "Invoices"
         }
+
+    /**
+     * A document the journal deletes whose own bytes a rescan found back is shown, with its tags,
+     * before the return is recorded: its tag is listed, so creating it is refused as for any tag in
+     * use. A marker set then would keep the tag listed after the document lets go of it.
+     */
+    @Test
+    fun creatingATagADocumentShownAgainCarriesIsRefused() =
+        appSessionTest { rig ->
+            val id = rig.taggedDocumentShownAgain("Tax")
+
+            rig.session.tagAdmin.createTag("Tax") shouldBe TagCreateOutcome.Failed(TagCreateFailure.ALREADY_EXISTS)
+            rig.session.coordinator.setting(TagRetention.key("Tax")) shouldBe null
+
+            rig.session.meta.removeTag(listOf(id), "Tax")
+            rig.session.tags
+                .observeTags()
+                .first()
+                .map { it.name } shouldNotContain "Tax"
+        }
+
+    /** As for a create: a created tag renamed onto a name such a document carries leaves its marker. */
+    @Test
+    fun renamingACreatedTagOntoATagADocumentShownAgainCarriesDropsItsMarker() =
+        appSessionTest { rig ->
+            val id = rig.taggedDocumentShownAgain("Tax")
+            rig.session.tagAdmin.createTag("empty") shouldBe TagCreateOutcome.Created
+
+            rig.session.tagAdmin.renameTag("empty", "Tax")
+            rig.session.coordinator.setting(TagRetention.key("Tax")) shouldBe null
+
+            rig.session.meta.removeTag(listOf(id), "Tax")
+            rig.session.tags
+                .observeTags()
+                .first()
+                .map { it.name } shouldNotContain "Tax"
+        }
+
+    /**
+     * A document tagged [tag] that the journal trashes and then deletes for good while its file
+     * stays where it was: the next rescan shows it again ([dev.npn.core.index.FoldLifecycle]), its
+     * return not recorded yet, so the journal still has it deleted.
+     */
+    private suspend fun AppSessionRig.taggedDocumentShownAgain(tag: String): String {
+        writePdf("a.pdf", PdfFixtures.embeddedTextPdf("alpha"))
+        session.rescan()
+        val id = docId("a.pdf")
+        session.meta.addTag(listOf(id), tag)
+        session.coordinator.commitAndApply(listOf(PendingOp.docTrash(id, "a.pdf")))
+        session.coordinator.commitAndApply(listOf(PendingOp.docDelete(id)))
+        session.rescan()
+        db.fold().isDeleted(id) shouldBe true
+        db.documentDao().requireByDocId(id).deleted shouldBe false
+        session.tags
+            .observeTags()
+            .first()
+            .first { it.name == tag }
+            .count shouldBe 1
+        return id
+    }
 
     /** A created tag is one too: creating it again changes nothing. */
     @Test

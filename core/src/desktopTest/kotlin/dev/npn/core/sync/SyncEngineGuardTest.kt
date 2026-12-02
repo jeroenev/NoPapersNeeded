@@ -65,6 +65,72 @@ internal class SyncEngineGuardTest : SyncEngineTestBase() {
             pair.remote.fileBytesEqual("inbox/draft.pdf", pdf("guard-dest")).shouldBeTrue()
         }
 
+    /**
+     * Another device's upload lands on the destination between the move and the stat that records
+     * it: the file there is not the document, and recorded as it, B would take the document for one
+     * the remote holds for as long as that file kept its size and mtime, and delete every other copy
+     * there as an extra (issue #98).
+     */
+    @Test
+    fun aFileThatLandsOnAMovedDocumentIsNotRecordedAsIt() =
+        withPair { pair ->
+            val docId = pair.importOnA("draft.pdf", "guard-landed")
+            pair.a.session.syncCompleted()
+            pair.b.session.syncCompleted()
+            pair.b.session.docLifecycle
+                .renameFile(docId, "final.pdf")
+
+            val foreign = pdf("uploaded by another device right after the move")
+            // The first stat of the destination is the check that it is free; the next, after the move.
+            pair.remote.onceBeforeStat("inbox/final.pdf") {
+                pair.remote.onceBeforeStat("inbox/final.pdf") { pair.remote.put("inbox/final.pdf", foreign) }
+            }
+            val report = pair.b.session.syncCompleted()
+            report.conflicts.map { it.kind } shouldContain ConflictKind.REMOTE_CHANGED
+            pair.b.deviceDb
+                .syncRemoteDao()
+                .all()
+                .none { it.docId == docId }
+                .shouldBeTrue()
+
+            // The next pass identifies the file there and puts the document up beside it.
+            pair.b.session.syncCompleted()
+            pair.remote.bytes("inbox/final.pdf") shouldBe foreign
+            pair.remote
+                .paths()
+                .any { pair.remote.fileBytesEqual(it, pdf("guard-landed")) }
+                .shouldBeTrue()
+        }
+
+    /**
+     * A manifest row an earlier build recorded for the wrong document (issue #98): the file at its
+     * path keeps the size and mtime the row has, but the listing's SHA-256 names another document.
+     * The pass identifies the file again rather than take the row's word, which would have it delete
+     * that document's only remote copy as an extra of the one the row names, a document the journal
+     * has at a path of its own.
+     */
+    @Test
+    fun aManifestRowTheListingsHashContradictsIsNotTrusted() =
+        withPair(reportsHashes = true) { pair ->
+            val named = pair.importOnA("named.pdf", "guard-named")
+            val held = pair.importOnA("held.pdf", "guard-held by the file at the row's path")
+            pair.a.session.syncCompleted()
+            pair.b.session.syncCompleted()
+            pair.b.session.docLifecycle
+                .renameFile(named, "renamed.pdf")
+            pair.b.session.syncCompleted()
+
+            val dao = pair.b.deviceDb.syncRemoteDao()
+            val row = dao.all().single { it.remotePath == "inbox/held.pdf" }
+            row.docId shouldBe held
+            dao.upsertAll(listOf(row.copy(docId = named)))
+
+            pair.b.session.syncCompleted()
+            pair.remote.fileBytesEqual("inbox/held.pdf", pdf("guard-held by the file at the row's path")).shouldBeTrue()
+            pair.remote.fileBytesEqual("inbox/renamed.pdf", pdf("guard-named")).shouldBeTrue()
+            dao.all().single { it.remotePath == "inbox/held.pdf" }.docId shouldBe held
+        }
+
     @Test
     fun aRemoteFileChangedSinceListingIsNotDeleted() =
         withPair { pair ->
@@ -112,6 +178,50 @@ internal class SyncEngineGuardTest : SyncEngineTestBase() {
             pair.remote.bytes("inbox/x.pdf") shouldBe foreign
             // Only metadata went up; the lone PDF is the foreign one, untouched.
             pair.remote.paths().filter { it.endsWith(".pdf") } shouldContainExactly listOf("inbox/x.pdf")
+        }
+
+    /**
+     * Another device's upload lands on the name between this pass's upload and its check of what
+     * arrived (rclone's copy replaces). A file larger than the copy cannot be the copy cut short: it
+     * stays, and nothing records it as the document (issue #112).
+     */
+    @Test
+    fun aLargerFileThatLandsOnAnUploadIsNeitherDeletedNorRecorded() =
+        withPair { pair ->
+            pair.importOnA("x.pdf", "landed-on")
+            val foreign = pdf("another device's upload, landed on the same name a moment later")
+            pair.remote.putAfterTheUpload("inbox/x.pdf", foreign)
+
+            val report = pair.a.session.syncCompleted()
+            report.uploadedDocuments shouldBe 0
+            report.errors.shouldBeEmpty()
+            report.conflicts.map { it.kind } shouldContain ConflictKind.REMOTE_CHANGED
+            pair.remote.bytes("inbox/x.pdf") shouldBe foreign
+            pair.a.deviceDb
+                .syncRemoteDao()
+                .all()
+                .none { it.remotePath == "inbox/x.pdf" }
+                .shouldBeTrue()
+        }
+
+    /** An upload that returns but left fewer bytes than the copy (a backend writing in place) is removed. */
+    @Test
+    fun anUploadCutShortIsRemovedAndRetried() =
+        withPair { pair ->
+            val bytes = pdf("cut short on a backend that writes in place")
+            val docId = pair.importOnA("x.pdf", "cut short on a backend that writes in place")
+            pair.remote.putAfterTheUpload("inbox/x.pdf", bytes.copyOf(bytes.size / 2))
+
+            val report = pair.a.session.syncCompleted()
+            report.uploadedDocuments shouldBe 0
+            report.errors.map { it.path } shouldContain "inbox/x.pdf"
+            pair.remote.exists("inbox/x.pdf").shouldBeFalse()
+
+            pair.a.session
+                .syncCompleted()
+                .uploadedDocuments shouldBe 1
+            pair.remote.fileBytesEqual("inbox/x.pdf", bytes).shouldBeTrue()
+            pair.a.fs.sha256("inbox/x.pdf") shouldBe docId
         }
 
     @Test

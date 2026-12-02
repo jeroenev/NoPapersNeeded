@@ -228,11 +228,13 @@ internal class BakeService(
                             operations.done(intent)
                         }
                     }
+                    // Kept a while first: the purge takes it once the relink is past the retention. One
+                    // the store did not take stays under its recovery name with its intent open, which
+                    // the next rescan's recovery settles: it keeps the original, then deletes it.
+                    if (newSha != docId && !keptOriginal(norm, aside, docId, episode)) return@holding newSha
                     log.runLogged("Removing the original of ${sensitive(norm, DOCUMENT)} after its bake") {
                         // Superseded by the relink; or, a bake that changed no byte, the same bytes as in place.
                         val authority = if (newSha != docId) superseded else DeleteAuthority.ExtraCopy(norm)
-                        // Kept a while first: the purge takes it once the relink is past the retention.
-                        if (newSha != docId) keep?.takeIf { keepOn() }?.put(aside, docId, episode)
                         gate.reap(aside, docId, authority, read)
                     }
                     // An original left aside by a failure here is the rescan's, as before intents.
@@ -243,6 +245,29 @@ internal class BakeService(
                 }
             }
         }
+    }
+
+    /**
+     * Whether the original at [aside], the document [docId]'s bytes a bake at [norm] superseded, may
+     * go: the keep store holds it now, or it is not written ([keepOn]). A copy that failed, or that
+     * the store did not take (its staging copy gone before it was published, as when a sync tool
+     * carries another device's sweep of it back), leaves the original to its intent's recovery.
+     */
+    private suspend fun keptOriginal(
+        norm: String,
+        aside: String,
+        docId: String,
+        episode: Long,
+    ): Boolean {
+        val store = keep?.takeIf { keepOn() } ?: return true
+        val kept =
+            log.runLogged("Keeping the original of ${sensitive(norm, DOCUMENT)} in the keep store") {
+                store.put(aside, docId, episode)
+            }
+        if (kept == null) {
+            log.warn("The original of ${sensitive(norm, DOCUMENT)} stays aside until a rescan keeps it")
+        }
+        return kept != null
     }
 
     /**

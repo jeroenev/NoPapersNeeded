@@ -68,34 +68,6 @@ internal object LifecyclePlan {
         )
     }
 
-    /**
-     * Restore [doc] to [finalPath] from the keep store: the events and the row first, then
-     * [materialize] puts the copy there once they stand. The row keeps the stat it had; the rescan
-     * that finds the copy stores its own.
-     */
-    fun restoreKept(
-        doc: DocumentEntity,
-        finalPath: String,
-        materialize: suspend () -> Unit,
-    ): LifecycleChange =
-        LifecycleChange(
-            ops =
-                listOf(
-                    PendingOp.docRestore(doc.docId),
-                    PendingOp.propSet(doc.docId, SystemProperty.STORAGE_PATH, finalPath),
-                ),
-            row =
-                doc.copy(
-                    trashed = false,
-                    trashedOrigPath = null,
-                    trashedAt = null,
-                    relPath = finalPath,
-                    fileName = NpnPaths.fileName(finalPath),
-                    missing = false,
-                ),
-            afterPublish = materialize,
-        )
-
     /** Whether [doc] is in the trash, to be restored from it. */
     fun restores(doc: DocumentEntity): Boolean = doc.trashed
 
@@ -109,9 +81,10 @@ internal object LifecyclePlan {
             ?: "${NpnPaths.DEFAULT_INBOX}/${doc.fileName}"
 
     /**
-     * Restore [doc] to [finalPath], moving there the trash [entry] that holds its bytes, of stat
-     * [entryStat], which the row records as its proof from then on; with no entry, the row keeps the
-     * stat it had (none, for a row the fold made for a trash whose file it never saw).
+     * Restore [doc] to [finalPath], moving there the [entry] that holds its bytes (in the trash, or a
+     * copy staged from the keep store), of stat [entryStat], which the row records as its proof from
+     * then on; with no entry, the row keeps the stat it had (none, for a row the fold made for a
+     * trash whose file it never saw).
      */
     fun restore(
         doc: DocumentEntity,

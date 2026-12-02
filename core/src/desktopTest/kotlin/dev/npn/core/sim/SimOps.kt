@@ -9,6 +9,7 @@ import dev.npn.core.app.SplitOutcome
 import dev.npn.core.app.TrashReceipt
 import dev.npn.core.fs.NpnPaths
 import dev.npn.core.fs.sha256Bytes
+import dev.npn.core.index.WriteSettle
 import dev.npn.core.journal.PendingOp
 import dev.npn.core.journal.TagRetention
 import dev.npn.core.model.FieldDef
@@ -71,6 +72,7 @@ enum class OpKind(
     BAKE_RESCANNED(1),
     BAKE_RESTORE_REFUSED(1),
     BAKE_LEFTOVER_UNREADABLE(1),
+    BAKE_STALLED(1),
     IMPORT_MULTIPAGE(3),
     SPLIT(4),
     SPLIT_SEEN_FAILING(1),
@@ -254,10 +256,11 @@ internal class SimGenerator(
             OpKind.SAVED_VIEW -> savedView(s)
             OpKind.RESCAN -> rescan()
             OpKind.OCR_COMPLETE -> ocrComplete()
-            OpKind.BAKE -> s.live.pickOrNull()?.let(::bake)
+            OpKind.BAKE -> s.live.pickOrNull()?.let { bakeKeepingOriginal(sim, it, bake(it)) }
             OpKind.BAKE_RESCANNED -> s.live.pickOrNull()?.let { bakeRescanned(sim, it, bake(it)) }
             OpKind.BAKE_RESTORE_REFUSED -> s.live.pickOrNull()?.let { bakeRestoreRefused(sim, it, bake(it)) }
             OpKind.BAKE_LEFTOVER_UNREADABLE -> s.live.pickOrNull()?.let { bakeLeftoverUnreadable(sim, it, bake(it)) }
+            OpKind.BAKE_STALLED -> s.live.pickOrNull()?.let { bakeStalled(random, sim, it, bake(it)) }
             OpKind.IMPORT_MULTIPAGE -> importMultipage()
             OpKind.SPLIT -> splitAny(s)
             OpKind.SPLIT_SEEN_FAILING -> splitAny(s)?.let { splitSeenFailing(random, sim, syncScan, it) }
@@ -667,7 +670,7 @@ internal class SimGenerator(
     private fun bake(doc: SimDoc) =
         Planned.Act("bake ${doc.short()} in place") { session ->
             when (val outcome = session.content.bakeInPlace(doc.docId)) {
-                BakeOutcome.Baked -> "baked"
+                BakeOutcome.Baked -> BAKED
                 is BakeOutcome.Failed -> "failed: ${outcome.reason}"
             }
         }
@@ -879,6 +882,10 @@ private const val DAY_MILLIS = 25L * 60L * 60L * 1000L
 private const val CHUNKS = 6
 private const val CHUNK_INTERVAL_MILLIS = 2_500L
 private const val FAULT_TIMES = 4
+private const val BAKED = "baked"
+
+/** How much longer than a rescan's settle window a stalled bake's move may take. */
+private const val STALL_MAX_EXTRA_MILLIS = 5_000L
 private const val OCR_BURST = 4
 private const val CONCURRENCY = 3
 private const val DURING = 2
@@ -995,6 +1002,61 @@ private fun rescan() =
     }
 
 private val EMPTY_TAGS = List(3) { "empty-$it" }
+
+/**
+ * [bake] of [doc], after which its original is in the keep store when the bake relinked it and the
+ * app deleted the original from its recovery name, while the keep gate stood open and no fault was
+ * thrown in the folder: the bake keeps its original there before it deletes it. An original another
+ * hand took (a folder deleted meanwhile, the sync tool carrying such a delete) is no finding. One
+ * missing goes to [Simulation.unkeptOriginals], which the step's checks report.
+ */
+private fun bakeKeepingOriginal(
+    sim: Simulation,
+    doc: SimDoc,
+    bake: Planned.Act,
+): Planned.Act =
+    Planned.Act(bake.text) { session ->
+        val fs = sim.fs
+        val fired = fs.faults.fired
+        val taken = fs.losses.recordsOf(doc.docId).size
+        val gateOpen = session.keepGate.open
+        val outcome = bake.body(session)
+        val undisturbed = gateOpen && session.keepGate.open && fs.faults.fired == fired
+        if (outcome == BAKED && undisturbed) {
+            val reaped =
+                fs.losses.recordsOf(doc.docId).drop(taken).any {
+                    it.loss == Loss.APP && NpnPaths.Temp.isRecovery(it.path)
+                }
+            val state = sim.replica.indexDb.fold()
+            val relinked = state.resolveDocId(doc.docId) != doc.docId
+            val kept = fs.allFiles().keys.any { NpnPaths.Keep.parse(it)?.first == doc.docId }
+            if (reaped && relinked && !kept) sim.unkeptOriginals += doc.docId
+        }
+        outcome
+    }
+
+/**
+ * [bake] of [doc] on storage that stalls: the move of its baked bytes into place takes longer than a
+ * rescan waits for a file to settle ([WriteSettle.QUIET_MILLIS]), as on a network share or a slow
+ * SD card. The relink's own rescan then finds the baked file settled at the document's path, and the
+ * original under its recovery name, which is the bake's to keep in the keep store and delete
+ * ([bakeKeepingOriginal] checks that it did).
+ */
+private fun bakeStalled(
+    random: Random,
+    sim: Simulation,
+    doc: SimDoc,
+    bake: Planned.Act,
+): Planned.Group {
+    val millis = WriteSettle.QUIET_MILLIS + random.nextLong(1, STALL_MAX_EXTRA_MILLIS)
+    val stall = SimFaults.Stall(FsMethod.MOVE, doc.relPath, millis)
+    val slow =
+        Planned.Control("arm $stall", instant = true) {
+            sim.fs.faults.arm(stall)
+            "armed"
+        }
+    return Planned.Group(listOf(bakeKeepingOriginal(sim, doc, bake)), listOf(0L to slow))
+}
 
 /**
  * [bake] of [doc] whose move of the baked bytes into place fails, and so does the move of the

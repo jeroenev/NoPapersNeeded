@@ -3,7 +3,6 @@ package dev.npn.core.sync
 import dev.npn.core.app.AppSessionRig
 import dev.npn.core.app.ImportOutcome
 import dev.npn.core.fs.NpnPaths
-import dev.npn.core.fs.withNameToken
 import dev.npn.core.index.DeviceIdentity
 import dev.npn.core.model.FieldKeys
 import io.kotest.matchers.booleans.shouldBeFalse
@@ -328,26 +327,25 @@ internal class SyncScenarioTest : SyncEngineTestBase() {
         }
 
     @Test
-    fun aTruncatedUploadIsKeptAsAForeignCopyAndTheDocumentSurvives() =
+    fun aTruncatedUploadIsRemovedAndTheDocumentGoesUpWhole() =
         withCluster { cluster ->
             val doc = cluster.a.importPdf("cut.pdf", "cut-on-the-wire")
             cluster.remote.failUploads += "inbox/cut.pdf"
 
             val cut = cluster.a.session.syncCompleted()
             cut.errors.map { it.path } shouldContain "inbox/cut.pdf"
+            // A backend that writes in place left half a PDF at the final name; the pass removed it,
+            // so no replica takes those bytes for a new document (issue #38).
+            cluster.remote.exists("inbox/cut.pdf").shouldBeFalse()
 
             cluster.remote.failUploads.clear()
-            cluster.converge(allowConflicts = true)
+            cluster.converge()
 
-            // A backend that writes in place left half a PDF at the final name. The next pass cannot
-            // tell those bytes from a foreign document, so it keeps them as a copy and the library's
-            // own document goes up beside it (a known limit, issue #38). What must hold is that the
-            // document itself is never lost or overwritten.
-            cluster.remote.paths().filter { it.endsWith(".pdf") } shouldHaveSize 2
+            cluster.remote.paths().filter { it.endsWith(".pdf") } shouldContainExactlyInAnyOrder
+                listOf("inbox/cut.pdf")
             for (rig in listOf(cluster.a, cluster.b)) {
-                rig.fs.sha256(withNameToken("inbox/cut.pdf", doc)) shouldBe doc
-                rig.fs.sha256("inbox/cut.pdf") shouldNotBe doc
-                rig.exists("inbox/cut.pdf").shouldBeTrue()
+                rig.accountPdfs() shouldHaveSize 1
+                rig.fs.sha256("inbox/cut.pdf") shouldBe doc
             }
         }
 

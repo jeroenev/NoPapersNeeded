@@ -67,7 +67,6 @@
     <string name="common_settings_verify_hash">El contenido ya no coincide.</string>
     <string name="common_settings_verify_orphaned">Este no es un archivo del diario que esta app pueda leer.</string>
     <string name="common_settings_verify_store_unreadable">No se pudo leer esta parte de la biblioteca.</string>
-    <string name="common_settings_verify_keep_leftover">Aquí quedó una copia sin terminar.</string>
     <string name="common_settings_verify_keep_orphaned">Esta no es una copia guardada que esta app pueda leer.</string>
     <string name="common_settings_verify_ack_invalid">Este no es un registro de dispositivo que esta app pueda leer.</string>
     <string name="common_settings_verify_copy">Copiar informe</string>

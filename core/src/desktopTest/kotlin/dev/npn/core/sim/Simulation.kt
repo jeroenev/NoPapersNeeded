@@ -103,26 +103,8 @@ object KnownIssues {
      */
     const val CLOUD_NAMES_MAY_DIFFER = true
 
-    /**
-     * Each finding by the phrases its failure message holds, all of them.
-     *
-     * - A keep-store purge racing another device's restore (docs/SIMULATION.md, "Known issues"): with
-     *   a sync tool sharing `.npn/keep`, one device's purge takes a document's keep-store copy by the
-     *   retention while another device has just restored it, its restore not yet delivered (no
-     *   acknowledgment covers an event after the retention's cutoff). The restoring device copies the
-     *   document out of its own keep-store copy at once, before the sync tool carries the purge
-     *   there, so the document stays; the last-copy check counts no copy at the purged path, and
-     *   reports the purge (seed 6600248, #87). Off once a restore holds the document's bytes before its
-     *   event stands, or the purge leaves a keep-store copy another device may restore from.
-     */
-    val knownFailures: Map<List<String>, String> =
-        mapOf(
-            listOf(
-                "the app removed the last copy of a document no journal deleted or relinked",
-                "loss=APP_TRASH, path=.npn/keep/",
-                "doc-restore@",
-            ) to "KEEP_PURGE_RACES_A_RESTORE",
-        )
+    /** Each finding by the phrases its failure message holds, all of them. */
+    val knownFailures: Map<List<String>, String> = emptyMap()
 
     /** The finding [message] reports, or null for a new failure. */
     fun classify(message: String): String? = knownFailures.entries.firstOrNull { it.key.all(message::contains) }?.value
@@ -217,6 +199,13 @@ internal class Simulation(
                 "started"
             }
         }
+
+    /**
+     * The originals that a bake relinked and the app deleted, with the keep gate open and no fault
+     * thrown, whose bytes are not in the keep store after it ([SimGenerator]'s bake); [checkCheap]
+     * reports the first.
+     */
+    val unkeptOriginals = ArrayList<String>()
 
     /** Operations [Planned.Background] started, until [harvest] finds them done. */
     private val inFlight = ArrayList<Pair<String, Deferred<String>>>()
@@ -357,6 +346,7 @@ internal class Simulation(
         fs.deleteAuthority.violations
             .firstOrNull()
             ?.let { fail("a delete without authority: $it") }
+        checkKeptOriginals()
         checkLog()
         if (replica.session == null) return
         val problems =
@@ -396,6 +386,13 @@ internal class Simulation(
             }
         problems.firstOrNull()?.let {
             fail("index structure: $it" + problems.drop(1).joinToString("") { more -> "\n  $more" })
+        }
+    }
+
+    /** Every bake's original that [unkeptOriginals] lists is a finding: it never reached the keep store. */
+    private fun checkKeptOriginals() {
+        unkeptOriginals.firstOrNull()?.let {
+            fail("a bake relinked ${it.take(ID)} with the keep gate open, and its original is not in the keep store")
         }
     }
 
@@ -798,7 +795,7 @@ internal class Simulation(
                     "-Dnpn.sim.seed=${config.seed} -Dnpn.sim.steps=${config.steps}",
             )
             appendLine("Config: $config")
-            appendLine("Faults armed: ${fs.faults.pending}")
+            appendLine("Faults armed: ${fs.faults.armedText}")
             appendLine()
             appendLine("Trace (last $TRACE_LINES of ${trace.size}):")
             trace.takeLast(TRACE_LINES).forEach { appendLine("  $it") }

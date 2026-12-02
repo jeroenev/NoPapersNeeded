@@ -2,6 +2,7 @@ package dev.npn.core.sync
 
 import dev.npn.core.fs.LibraryFileSystem
 import dev.npn.core.fs.holds
+import dev.npn.core.util.runCatchingCancellable
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 
@@ -83,7 +84,10 @@ class RemotePusher(
 
     /** What an upload came to: the transfer touches nothing shared, its [settle] records it. */
     private sealed interface Uploaded {
-        /** Something is at the remote name already: the remote changed since the listing. */
+        /**
+         * Another file is at the remote name: the remote changed since the listing, before the upload or
+         * right after it.
+         */
         data object Occupied : Uploaded
 
         /** The library file no longer holds the document. */
@@ -111,14 +115,12 @@ class RemotePusher(
             action.formerRelPath
                 ?.takeIf { !fs.holds(action.relPath, action.docId) && fs.holds(it, action.docId) }
                 ?: action.relPath
-        val entry = uploadVerified(source, action.remotePath, action.docId) ?: return Uploaded.LocalChanged
-        return Uploaded.Done(entry, source)
+        return uploadVerified(source, action.remotePath, action.docId)
     }
 
     private suspend fun uploadTrash(action: SyncAction.UploadTrash): Uploaded {
         if (store.stat(action.relPath) != null) return Uploaded.Occupied
-        val entry = uploadVerified(action.relPath, action.relPath, action.docId) ?: return Uploaded.LocalChanged
-        return Uploaded.Done(entry, action.relPath)
+        return uploadVerified(action.relPath, action.relPath, action.docId)
     }
 
     private suspend fun settle(
@@ -157,7 +159,8 @@ class RemotePusher(
 
             is SyncAction.UploadTrash -> {
                 when (uploaded) {
-                    // Another device put the entry up first: it is there, which is all the trash needs.
+                    // Another device put the entry up first, which is all the trash needs; or a file landed on
+                    // its name since, which the next pass identifies.
                     Uploaded.Occupied -> {
                         report.settledUploads++
                     }
@@ -193,32 +196,55 @@ class RemotePusher(
 
     /**
      * Copy the library file out to staging chunk by chunk (a large scan never sits in memory whole),
-     * confirm the copy still is [docId] when one is expected, and upload it. Returns the remote's own
-     * view of the uploaded file (the size/mtime to guard by), or null when the local file no longer
-     * holds the document. A remote file of another size than the copy is an upload cut short on a
-     * backend that writes in place: it is removed, never left for another replica to take for a new
-     * document.
+     * confirm the copy still is [docId] when one is expected, and upload it. Done carries the remote's
+     * own view of the uploaded file (the size/mtime to guard by); LocalChanged means the local file no
+     * longer holds the document. A remote file smaller than the copy is taken for the upload cut short
+     * on a backend that writes in place: it is removed, never left for another replica to take for a new
+     * document. A larger one cannot be the copy: another device's upload or move landed on the name
+     * since (rclone's copy and move replace), so it stays for the next pass to identify.
      */
     private suspend fun uploadVerified(
         relPath: String,
         remotePath: String,
         docId: String?,
-    ): RemoteEntry? {
+    ): Uploaded {
         val scratch = staging.newPath(".pdf")
         try {
             staging.writeStreaming(scratch) { sink -> fs.readChunked(relPath, sink) }
-            if (docId != null && staging.sha256(scratch) != docId) return null
-            val size = staging.size(scratch)
-            store.upload(scratch, remotePath)
+            if (docId != null && staging.sha256(scratch) != docId) return Uploaded.LocalChanged
+            val size = checkNotNull(staging.size(scratch)) { "Staged copy gone before its upload: $scratch" }
+            uploadRemovingCutShort(scratch, remotePath, size)
             val uploaded =
                 store.stat(remotePath) ?: throw RemoteRaceException("Uploaded file not found on remote: $remotePath")
-            if (uploaded.size != size) {
+            if (uploaded.size > size) return Uploaded.Occupied
+            if (uploaded.size < size) {
                 store.delete(remotePath)
                 throw RemoteRaceException("Upload cut short: $remotePath has ${uploaded.size} of $size bytes")
             }
-            return uploaded
+            return Uploaded.Done(uploaded, relPath)
         } finally {
             withContext(NonCancellable) { staging.delete(scratch) }
+        }
+    }
+
+    /**
+     * Upload [scratch] to [remotePath]. An upload that fails on a backend that writes in place may
+     * have left part of the copy there, which the next pass would otherwise identify as a new
+     * document: a file there smaller than the copy's [size] is taken for it and removed, as
+     * [uploadVerified] removes one after an upload that returned; nothing else is touched. The
+     * upload's failure is rethrown, carrying what failed in that cleanup, if anything did.
+     */
+    private suspend fun uploadRemovingCutShort(
+        scratch: String,
+        remotePath: String,
+        size: Long,
+    ) {
+        runCatchingCancellable { store.upload(scratch, remotePath) }.onFailure { failed ->
+            runCatchingCancellable {
+                val left = store.stat(remotePath)
+                if (left != null && left.size < size) store.delete(remotePath)
+            }.onFailure(failed::addSuppressed)
+            throw failed
         }
     }
 
@@ -238,6 +264,14 @@ class RemotePusher(
         }
         store.move(action.from, action.to)
         val moved = store.stat(action.to) ?: throw RemoteRaceException("Moved file not found on remote: ${action.to}")
+        manifest.remove(action.from)
+        if (!moved.mayBe(action.expected, action.docId)) {
+            // Another device's upload or move landed on the destination since the check that it was
+            // free: the file there now is not the one moved, and recorded as it, every later pass
+            // would trust the name for as long as that file keeps its size and mtime.
+            report.conflicts += SyncConflict(action.docId, action.to, ConflictKind.REMOTE_CHANGED)
+            return
+        }
         val kind =
             if (SyncPaths.classify(action.to) ==
                 SyncPathClass.Trash
@@ -246,7 +280,6 @@ class RemotePusher(
             } else {
                 ManifestKind.DOCUMENT
             }
-        manifest.remove(action.from)
         manifest.record(
             ManifestEntry(action.to, kind, moved.size, moved.mtimeMillis, action.docId, action.localPath),
             nowMillis,
@@ -265,6 +298,23 @@ class RemotePusher(
         store.delete(action.path)
         manifest.remove(action.path)
         report.deletedRemote++
+    }
+
+    /**
+     * Whether this, the remote's view of a file a move just put in place, may still be the file the
+     * move took ([expected], the document [docId]): of its size, and of its content hashes where the
+     * remote reports them. Without a hash (rclone is asked for SHA-256 and Dropbox's only, so
+     * OneDrive, Box, S3 and WebDAV report neither), a file of the same size is taken for it: the
+     * mtime would tell more, but a backend whose server-side move sets it would fail every move.
+     */
+    private fun RemoteEntry.mayBe(
+        expected: RemoteEntry,
+        docId: String?,
+    ): Boolean {
+        val sha = expected.sha256 ?: docId
+        return size == expected.size &&
+            (sha256 == null || sha == null || sha256 == sha) &&
+            (dropboxHash == null || expected.dropboxHash == null || dropboxHash == expected.dropboxHash)
     }
 
     private suspend fun stillExpected(

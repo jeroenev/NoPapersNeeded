@@ -11,6 +11,7 @@ import dev.npn.core.index.DeviceIdentity
 import dev.npn.core.index.Indexer
 import dev.npn.core.index.JournalCoordinator
 import dev.npn.core.index.MetadataAccumulator
+import dev.npn.core.index.PendingIntents
 import dev.npn.core.journal.ContentAddressedJournalWriter
 import dev.npn.core.journal.HlcWatermarkAllocator
 import dev.npn.core.journal.JournalOp
@@ -58,6 +59,7 @@ internal suspend fun openSession(
                 hashing = deps.computation,
                 ids = deps.ids,
                 keep = KeepStore(deps.fs, deps.installationId, deps.ids),
+                openBakeAsides = { PendingIntents.bakeAsides(deps.deviceDb.pendingOpDao()) },
             )
         val coordinator = createCoordinator(deps, indexer, writeUndelete)
         // Waits out a write a caller started outside the lifetime, then refuses every later one.
