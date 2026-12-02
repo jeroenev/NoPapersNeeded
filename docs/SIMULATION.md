@@ -212,13 +212,15 @@ desktop tests job passes `-Dnpn.sim.seeds=0`, so the seeds do not run twice).
   document path, never under `.npn/` (every name another device writes there, a trash entry's
   included, holds the bytes the name says), nor at a recovery name the app put a file under here
   (its nonce is this device's alone: a bake moves its own original aside under one, and deletes it
-  there). And it lands over bytes this folder's journal has deleted for good or relinked, or that
-  another file here holds too. Over a document's only copy (a move's, or a trashed document's file
-  still at its path, which a restore takes back) it would be another device taking the document,
-  which the outside world's overwrites already do; it waits for the next removal instead. No
-  modelled replica sent it, so it is the outside world's change: what it replaces is not the app's
-  loss, and the sync tool's next scan carries it on as this device's file. The trace says where it
-  landed; at rest it is disarmed with the faults.
+  there). And it lands over bytes this folder's journal has deleted for good or relinked, has in the
+  trash while the trash or keep store here holds them too, or that another document path here
+  holds. Over a document's only file at a document path (a move's, a trashed document's file still
+  at its path, which a restore takes back, or a restored one, whose keep-store copy the purge takes
+  by the retention) it would be another device taking the document, which the outside world's
+  overwrites already do; it waits for the next removal instead. No modelled replica sent it, so it
+  is the outside world's change: what it replaces is not the app's loss, and the sync tool's next
+  scan carries it on as this device's file. The trace says where it landed; at rest it is disarmed
+  with the faults.
 - `SimNames` is the one place the outside world's names come from, derived from `NpnPaths` and
   `JournalPaths`: a sync tool's temporary name (checked against `NpnPaths.isSyncTemp`), what is a
   journal object, and what the library writes once. `LibraryFileSystemContractTest` runs one
