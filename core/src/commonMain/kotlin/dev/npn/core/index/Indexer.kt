@@ -73,6 +73,11 @@ internal class Indexer(
     private val ids: IdSource = IdSource.Random,
     /** The keep store a rescan brings a restored document's missing file back from. */
     keep: KeepStore? = null,
+    /**
+     * The recovery names under which this device's open bake intents keep their originals
+     * ([PendingIntents.bakeAsides]): their recovery keeps each in the keep store before it deletes it.
+     */
+    private val openBakeAsides: suspend () -> Set<String> = { emptySet() },
 ) {
     private val externalMoves = ExternalDocumentMoves(fs, db.keyValueDao())
 
@@ -313,7 +318,8 @@ internal class Indexer(
      * listed, else its hash; the file of the document it became is never touched, so this never
      * deletes the last copy of a document. One a bake of this session still holds ([bakeAsides]) is
      * its bake's: the bake's own relink rescans before the bake keeps the original in the keep store
-     * and deletes it, and would leave the store nothing to keep.
+     * and deletes it, and would leave the store nothing to keep. So is one whose bake's intent is still
+     * open ([openBakeAsides]): its keep into the store failed, and the intent's recovery tries again.
      */
     private suspend fun removeSupersededOriginals(
         present: List<FileMeta>,
@@ -330,8 +336,9 @@ internal class Indexer(
                 }
             }
         if (originals.isEmpty()) return
+        val owed = openBakeAsides()
         val successors = documentDao.getByDocIds(originals.map { it.third }.distinct()).associateBy { it.docId }
-        for ((meta, hash, successor) in originals) {
+        for ((meta, hash, successor) in originals.filter { it.first.relPath !in owed }) {
             successors[successor]?.takeIf { it.isLive && contentAt[it.relPath] == successor } ?: continue
             log.runLogged("Removing ${sensitive(meta.relPath, DOCUMENT)}, the original of a baked document") {
                 gate.reap(meta.relPath, hash, DeleteAuthority.Superseded(state.facts()), meta)
