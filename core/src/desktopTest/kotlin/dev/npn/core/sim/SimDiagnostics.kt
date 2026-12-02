@@ -196,3 +196,9 @@ internal fun <M> strandedInTrash(
     }
     return null
 }
+
+/** Each path the bytes hashing to [hash] were taken from here, with that path's history: what a failure shows. */
+internal fun InMemoryLibraryFileSystem.lossesAt(hash: String): List<String> =
+    losses.pathsOf(hash).map { path ->
+        "'$path': " + historyOf(path).joinToString("; ")
+    }

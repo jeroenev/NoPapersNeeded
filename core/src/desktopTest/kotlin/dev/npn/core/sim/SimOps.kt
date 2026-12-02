@@ -113,6 +113,10 @@ enum class OpKind(
     EXT_PUT_BACK_TRASHED(1),
     EXT_SYNC_TEMP(2),
 
+    // A sync tool's delivery of another device's file at the path the app next removes a file
+    // from, between its check of the file and the delete or claim (SimFaults.Landing).
+    DELIVERY_MID_REMOVAL(3),
+
     // Storage failures, and the process's own end: a crash cancels its scope, a hard crash kills it.
     FAULT(3),
     CRASH(1),
@@ -287,6 +291,7 @@ internal class SimGenerator(
             OpKind.EXT_PUT_BACK_TRASHED -> s.trashed.pickOrNull()?.let { putBackTrashed(sim.fs, it, random) }
             OpKind.EXT_SYNC_TEMP -> extSyncTemp(s)
             OpKind.FAULT -> fault()
+            OpKind.DELIVERY_MID_REMOVAL -> deliveryMidRemoval()
             OpKind.CRASH -> Planned.Control("crash and reopen") { sim.crashAndReopen() }
             OpKind.HARD_CRASH -> Planned.Control("hard crash (killed) and reopen") { sim.hardCrashAndReopen() }
             OpKind.CLOSE_REOPEN -> Planned.Control("close and reopen") { sim.closeAndReopen() }
@@ -843,6 +848,19 @@ internal class SimGenerator(
         }
     }
 
+    /**
+     * Arm a sync tool's delivery of a new file, another device's, at the path of the app's next
+     * delete, claim, or either: whatever removes a file there, a delete for good, an import taken
+     * back, a duplicate's removal, cloud sync's deletes or a bake's original, it lands after the check.
+     */
+    private fun deliveryMidRemoval(): Planned.Control {
+        val landing = SimFaults.Landing(random.pick(listOf(FsMethod.DELETE, FsMethod.CLAIM, null)), newPdf())
+        return Planned.Control("arm $landing", instant = true) {
+            sim.fs.faults.arm(landing)
+            "armed"
+        }
+    }
+
     // ---- helpers --------------------------------------------------------------------------------
 
     private fun pickName(): String = if (random.chance(60)) random.pick(NAMES) else "doc-${random.nextInt(NAMED)}.pdf"
@@ -944,6 +962,7 @@ private val DURING_KINDS =
         OpKind.EXT_PUT_BACK_TRASHED,
         OpKind.EXT_SYNC_TEMP,
         OpKind.FAULT,
+        OpKind.DELIVERY_MID_REMOVAL,
         OpKind.OCR_COMPLETE,
     )
 
