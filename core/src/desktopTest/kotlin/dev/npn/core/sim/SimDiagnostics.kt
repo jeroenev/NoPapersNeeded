@@ -197,6 +197,12 @@ internal fun <M> strandedInTrash(
     return null
 }
 
+/** Each path the bytes hashing to [hash] were taken from here, with that path's history: what a failure shows. */
+internal fun InMemoryLibraryFileSystem.lossesAt(hash: String): List<String> =
+    losses.pathsOf(hash).map { path ->
+        "'$path': " + historyOf(path).joinToString("; ")
+    }
+
 /**
  * After a full sync through [remote]: why its trash holds a copy of a document every one of [views]
  * shows live, or null. Such an entry is bytes the user can neither see nor purge from the app, and

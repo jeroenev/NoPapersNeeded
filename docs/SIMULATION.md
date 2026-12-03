@@ -42,7 +42,9 @@ pass.
 `core/build.gradle.kts` forwards `npn.sim.seed`, `npn.sim.seeds`, `npn.sim.firstSeed`,
 `npn.sim.steps`, `npn.sim.traceDir` and `npn.sim.maxReported` (per shard) to the test JVMs, given as
 `-D` or `-P`. A replay needs only the seed and the step count, which decide everything else; a
-failure's `Replay:` line names both. A changed value reruns the test task
+failure's `Replay:` line names both, on the harness it was found with: a new operation or weight
+draws other steps from the same seed, so a seed quoted from before one replays on that commit. A
+changed value reruns the test task
 instead of reusing its cached result. With `-Dnpn.sim.traceDir=<dir>`, every seed writes its whole
 trace to `<dir>/seed-<n>.txt`, whether it fails or not. Each shard prints its seeds' real time, and
 any step that took over a second.
@@ -91,10 +93,13 @@ a write-once name meeting in the sync tool, a replica deleting a journal object,
 object, and the app deleting a document's last copy (alone, after or before another process took
 the same bytes, in its trash for a document it never trashed, or while another replica holds the
 bytes at the same path) each fail the run, while the app deleting a copy another replica holds at
-another path, or a bake's temporary file, does not. Storage with no
-publication primitive refuses the library. They also check that relinked bytes count as held only
-with the relink chain's final target in the folder, that a replica joining late with an empty
-folder ends up showing what the others show, and that a seed replays the same virtual timeline.
+another path, or a bake's temporary file, does not. `DeliveryMidRemovalHarnessTest` checks, through
+the real delete gate, that a delivery mid-removal landing before a delete that unlinks the path it
+checked fails the run, while one before a claim stays, and that none lands over a document's only
+copy. Storage with no publication primitive refuses the library. They also check that relinked
+bytes count as held only with the relink chain's final target in the folder, that a replica joining
+late with an empty folder ends up showing what the others show, and that a seed replays the same
+virtual timeline.
 
 ## Long runs
 
@@ -195,6 +200,28 @@ desktop tests job passes `-Dnpn.sim.seeds=0`, so the seeds do not run twice).
 - `SimFaults` fails any filesystem method once or N times, at any path or under a prefix, before
   the call takes effect or after it landed. A `SimFaults.Stall` lets one call succeed, a while of
   virtual time late, as a network share or a slow SD card does.
+  It also arms a delivery mid-removal (`SimFaults.Landing`, the generator's
+  `DELIVERY_MID_REMOVAL`): the next time the app deletes a file, claims one away from its path, or
+  either, a sync tool renames another device's new file into place there first, after whatever check
+  the app made and before the unlink or the claim. It hooks the filesystem, not a caller, so it
+  reaches every removal at a document path: a delete for good, an import's undo or take-back, a
+  duplicate's removal, cloud sync's deletes, a bake's original another device's sync brought here,
+  and a move's claim. A run found that window only by chance before (#107, #115, #127): a delete
+  that unlinks the path it checked takes the newcomer, which the delete-authority invariant fails at
+  once, while a claim takes the newcomer aside, finds it is not the document's, and puts it back.
+  It lands only where another device writes and over a file the library can spare. So it lands at a
+  document path, never under `.npn/` (every name another device writes there, a trash entry's
+  included, holds the bytes the name says), nor at a recovery name the app put a file under here
+  (its nonce is this device's alone: a bake moves its own original aside under one, and deletes it
+  there). And it lands over bytes this folder's journal has deleted for good or relinked, has in the
+  trash while the trash or keep store here holds them too, or that another document path here
+  holds. Over a document's only file at a document path (a move's, a trashed document's file still
+  at its path, which a restore takes back, or a restored one, whose keep-store copy the purge takes
+  by the retention) it would be another device taking the document, which the outside world's
+  overwrites already do; it waits for the next removal instead. No modelled replica sent it, so it
+  is the outside world's change: what it replaces is not the app's loss, and the sync tool's next
+  scan carries it on as this device's file. The trace says where it landed; at rest it is disarmed
+  with the faults.
 - `SimNames` is the one place the outside world's names come from, derived from `NpnPaths` and
   `JournalPaths`: a sync tool's temporary name (checked against `NpnPaths.isSyncTemp`), what is a
   journal object, and what the library writes once. `LibraryFileSystemContractTest` runs one
@@ -234,9 +261,10 @@ desktop tests job passes `-Dnpn.sim.seeds=0`, so the seeds do not run twice).
   where the replica has one (new, slowly written, known, overwritten and removed files, and sweeps,
   beside the importer each session runs with delete-after-import on or off), several operations at
   once (with external events landing while they run), an operation left running in the background,
-  time steps, every external event, faults, crashes (a hard one included), close and reopen, and
-  dropping the index, and a restore of a trashed document whose file is still at its path
-  (`RESTORE_IN_PLACE`: one put back, or the copy the sync tool has yet to take away). Another
+  time steps, every external event, faults and deliveries mid-removal, crashes (a hard one
+  included), close and reopen, and dropping the index, and a restore of a trashed document whose
+  file is still at its path (`RESTORE_IN_PLACE`: one put back, or the copy the sync tool has yet to
+  take away). Another
   device's journal objects and OCR sidecars are the sync tool's to deliver.
 
 ## Invariants

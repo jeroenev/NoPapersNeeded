@@ -145,6 +145,7 @@ internal class Simulation(
 
     init {
         replica.onOpen = generator::startImporter
+        fs.faults.onLanding = { trace += "   at t=${world.scheduler.currentTime}: $label$it" }
     }
 
     private val session: LibrarySessionImpl get() = replica.session ?: throw SimFailure(report("no session is open"))

@@ -153,14 +153,20 @@ class InMemoryLibraryFileSystem(
 
     // ---- the app's view -------------------------------------------------------------------------
 
+    /**
+     * One call at [path]; [removing] is the file the call takes away from its path (a delete's, a
+     * claim's source), where an armed [SimFaults.Landing] may land first ([deliverBefore]).
+     */
     private suspend fun <T> io(
         method: FsMethod,
         path: String,
+        removing: String? = null,
         effect: () -> T,
     ): T {
         latency.pause()
         faults.stallOf(method, path).takeIf { it > 0 }?.let { delay(it) }
         faults.check(method, path, SimFaults.Point.BEFORE)
+        removing?.let { deliverBefore(method, it) }
         actor = method
         val result =
             try {
@@ -279,7 +285,7 @@ class InMemoryLibraryFileSystem(
     ) {
         val from = NpnPaths.normalize(fromRelPath)
         val to = NpnPaths.normalize(toRelPath)
-        io(FsMethod.CLAIM, to) {
+        io(FsMethod.CLAIM, to, removing = from) {
             // An exclusive rename replaces nothing and makes no folder: a claim stays within one.
             val refused =
                 when {
@@ -321,7 +327,7 @@ class InMemoryLibraryFileSystem(
 
     override suspend fun delete(relPath: String) {
         val norm = NpnPaths.normalize(relPath)
-        io(FsMethod.DELETE, norm) { remove(norm, byApp = true) }
+        io(FsMethod.DELETE, norm, removing = norm) { remove(norm, byApp = true) }
     }
 
     override suspend fun setModifiedTime(
@@ -840,12 +846,6 @@ class InMemoryLibraryFileSystem(
                 !syncPending.removing(path)
         } ||
             syncPending.bringing(hash, except)
-
-    /** Each path the bytes hashing to [hash] were taken from, with that path's history: what a failure shows. */
-    fun lossesAt(hash: String): List<String> =
-        losses.pathsOf(hash).map { path ->
-            "'$path': " + historyOf(path).joinToString("; ")
-        }
 
     /** The last changes at each path, and who made them: what a failure at a path shows. */
     private val history = HashMap<String, ArrayDeque<String>>()
