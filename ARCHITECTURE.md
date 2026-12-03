@@ -1139,8 +1139,8 @@ data directory, and a second launch only says so and exits. Started with argumen
 the command line instead (docs/CLI_MODE.md): it loads no window class, reads the device settings
 (`cliAccess`, off by default), and hands the command over a Unix domain socket to the running app,
 where it runs on the app's own session, or, while the app is closed, to the app in the background
-that the first such command starts (`HeadlessHost`; the Flatpak's command opens the library itself
-under the same lock instead). The app takes the lock through `AppStart`, which asks the app in the
+that the first such command starts (`HeadlessHost`; a command that cannot start one opens the
+library itself under the same lock instead). The app takes the lock through `AppStart`, which asks the app in the
 background to hand the library over. A command reads through `LibraryReads` and writes only
 through `LibraryWrites`, which the gate hands out only in read-write mode; both are calls on the
 session's facets, so every write goes through the journal coordinator as a screen's does. Closing the window closes the session,

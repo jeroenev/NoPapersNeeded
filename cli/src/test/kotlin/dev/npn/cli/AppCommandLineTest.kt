@@ -253,6 +253,8 @@ class AppCommandLineTest {
 
                     // And listens again once access is back.
                     settings.edit { it.copy(cliAccess = CliAccess.READ_ONLY) }
+                    // A command before the socket is back finds no app, and rightly runs itself.
+                    rig.awaitSocket(exists = true)
                     val status = rig.run("status", "--json")
                     assertTrue("\"host\":\"APP\"" in status.out.replace(" ", ""), status.toString())
                 }
@@ -394,6 +396,36 @@ class AppCommandLineTest {
                     } finally {
                         command.release.complete(Unit)
                         busy.forEach { it.close() }
+                    }
+                }
+            }
+        }
+
+    @Test
+    fun aCommandBeyondTheOpenAppsSlotsWaitsForItInsteadOfBeingToldToCloseIt() =
+        runBlocking {
+            CliRig().use { rig ->
+                val command = Blocking()
+                rig.withApp(CliAccess.READ_ONLY, execute = command::execute) { _, _ ->
+                    // The open app holds the library, as it does.
+                    check(SingleInstance.claim(rig.paths.lockFile, SingleInstance.Holder.APP) {})
+                    val busy = List(MAX_RUNNING) { SocketChannel.open(StandardProtocolFamily.UNIX) }
+                    try {
+                        busy.forEach { rig.started(it) }
+                        // An install that can start the app in the background (deb, rpm, AppImage).
+                        val ninth =
+                            async(Dispatchers.IO) {
+                                rig.run("list", launcher = { error("The app is open: nothing to start") })
+                            }
+                        // The eight end after the 10 s an app that does not answer is given.
+                        delay(11.seconds)
+                        command.release.complete(Unit)
+                        val ran = withTimeout(30.seconds) { ninth.await() }
+                        assertEquals(0, ran.code, ran.toString())
+                    } finally {
+                        command.release.complete(Unit)
+                        busy.forEach { it.close() }
+                        SingleInstance.release()
                     }
                 }
             }

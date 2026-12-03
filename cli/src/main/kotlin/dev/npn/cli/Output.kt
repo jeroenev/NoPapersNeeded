@@ -3,11 +3,15 @@ package dev.npn.cli
 import dev.npn.core.app.DocListItem
 import dev.npn.core.app.DocumentHistoryRecord
 import dev.npn.core.app.HistoryEntry
+import dev.npn.core.app.HistoryOrigin
 import dev.npn.core.app.SavedView
 import dev.npn.core.app.SortField
 import dev.npn.core.app.TagInfo
+import dev.npn.core.index.WriteBlock
 import dev.npn.core.model.FieldDef
 import dev.npn.core.model.FieldKeys
+import dev.npn.core.ocr.OcrState
+import dev.npn.core.settings.CliAccess
 import kotlinx.serialization.Serializable
 import java.nio.file.Path
 import java.time.Instant
@@ -164,9 +168,12 @@ internal data class ViewsJson(
 
 @Serializable
 internal data class PathJson(
+    /** The document's id; where no document was found, the id or prefix as given. */
     val id: String,
-    /** The file's absolute path; null for a document with no file in the library now. */
+    /** The file's absolute path; null for a document with no file in the library now, or none found. */
     val path: String?,
+    /** Why [path] is null: the document has no file now, or no document has the id given. */
+    val reason: String? = null,
 )
 
 @Serializable
@@ -201,7 +208,7 @@ internal data class StatusJson(
 /** One item of a write command: what was asked of it and what became of it. */
 @Serializable
 internal data class ResultJson(
-    /** The document's id, or the file an import was given. */
+    /** The document's id, the file an import was given, or an id no document was found for, as given. */
     val item: String,
     /** A stable word for the outcome: `done`, `would`, `unchanged`, `duplicate`, `failed`, ... */
     val outcome: String,
@@ -245,6 +252,70 @@ internal data class VersionJson(
     val version: String,
 )
 
+// Each enum a JSON value names, spelled here once: a constant renamed in core (or here) must not
+// change what a script parses. Schema 1's words are the constants' names when it shipped.
+
+internal val OcrState.wire: String
+    get() =
+        when (this) {
+            OcrState.NONE -> "NONE"
+            OcrState.PENDING -> "PENDING"
+            OcrState.DONE -> "DONE"
+            OcrState.FAILED -> "FAILED"
+            OcrState.ADOPTED -> "ADOPTED"
+        }
+
+internal val HistoryOrigin.wire: String
+    get() =
+        when (this) {
+            HistoryOrigin.THIS_DEVICE -> "THIS_DEVICE"
+            HistoryOrigin.ANOTHER_DEVICE -> "ANOTHER_DEVICE"
+            HistoryOrigin.UNKNOWN -> "UNKNOWN"
+        }
+
+internal val WriteBlock.wire: String
+    get() =
+        when (this) {
+            WriteBlock.NEWER_FORMAT -> "NEWER_FORMAT"
+            WriteBlock.JOURNAL_DAMAGED -> "JOURNAL_DAMAGED"
+            WriteBlock.RECONCILE_FAILED -> "RECONCILE_FAILED"
+        }
+
+internal val CliAccess.wire: String
+    get() =
+        when (this) {
+            CliAccess.OFF -> "OFF"
+            CliAccess.READ_ONLY -> "READ_ONLY"
+            CliAccess.READ_WRITE -> "READ_WRITE"
+        }
+
+internal val Host.wire: String
+    get() =
+        when (this) {
+            Host.APP -> "APP"
+            Host.HEADLESS -> "HEADLESS"
+            Host.COMMAND -> "COMMAND"
+        }
+
+/** An error's `code`. */
+internal val Exit.wire: String
+    get() =
+        when (this) {
+            Exit.OK -> "OK"
+            Exit.FAILED -> "FAILED"
+            Exit.USAGE -> "USAGE"
+            Exit.DISABLED -> "DISABLED"
+            Exit.NEEDS_WRITE -> "NEEDS_WRITE"
+            Exit.NO_LIBRARY -> "NO_LIBRARY"
+            Exit.NO_DOCUMENT -> "NO_DOCUMENT"
+            Exit.PARTIAL -> "PARTIAL"
+            Exit.WRITE_BLOCKED -> "WRITE_BLOCKED"
+            Exit.APP_RUNNING -> "APP_RUNNING"
+            Exit.BUSY -> "BUSY"
+            Exit.NEEDS_YES -> "NEEDS_YES"
+            Exit.BROKEN_PIPE -> "BROKEN_PIPE"
+        }
+
 internal fun isoTime(millis: Long): String = Instant.ofEpochMilli(millis).toString()
 
 internal fun DocListItem.toJson(root: Path): DocumentJson {
@@ -264,7 +335,7 @@ internal fun DocListItem.toJson(root: Path): DocumentJson {
         fields = doc.fields,
         trashed = doc.trashed,
         missing = doc.missing,
-        ocr = doc.ocrState.name,
+        ocr = doc.ocrState.wire,
         snippet = snippet?.replace(SNIPPET_START, "")?.replace(SNIPPET_END, ""),
     )
 }
@@ -328,7 +399,7 @@ internal fun SortField.listName(): String =
         is SortField.Field -> "field:$key"
     }
 
-internal fun DocumentHistoryRecord.toJson() = HistoryJson(isoTime(timeMillis), origin.name, entry.describe())
+internal fun DocumentHistoryRecord.toJson() = HistoryJson(isoTime(timeMillis), origin.wire, entry.describe())
 
 /** A history change in a few English words. A change this build cannot name is given by its operation. */
 private fun HistoryEntry.describe(): String =

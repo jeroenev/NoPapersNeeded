@@ -261,15 +261,18 @@ interface DocumentDao {
     fun observeMissing(): Flow<List<DocumentEntity>>
 
     /**
-     * The ids, in order, of the documents not deleted for good (live, trashed or missing) that start
-     * with [pattern], a `LIKE ... ESCAPE '\'` pattern; at most [limit] of them.
+     * The ids, in order, of the documents not deleted for good (live, trashed or missing) from [from]
+     * up to [until], [until] excluded; at most [limit] of them. A range on the key, which the primary
+     * key's index answers; a `LIKE` on it would read every row. `+deleted` keeps SQLite from reading
+     * the documents through the `deleted` index instead, which is every document not deleted.
      */
     @Query(
-        "SELECT docId FROM documents WHERE deleted = 0 AND docId LIKE :pattern ESCAPE '\\' " +
+        "SELECT docId FROM documents WHERE docId >= :from AND docId < :until AND +deleted = 0 " +
             "ORDER BY docId LIMIT :limit",
     )
-    suspend fun docIdsLike(
-        pattern: String,
+    suspend fun docIdsBetween(
+        from: String,
+        until: String,
         limit: Int,
     ): List<String>
 

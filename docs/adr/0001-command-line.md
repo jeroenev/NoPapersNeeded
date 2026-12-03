@@ -47,8 +47,9 @@ constraints that shape any answer:
    its holder and is cleared on release and at exit; `start.lock` is held by whoever starts the app
    in the background, and by the app while it takes the library, so a handover's free moment is
    never taken by a new background process. Only a command holding `start.lock` claims the library
-   for a moment to see it is free. All of them decide by one rule (`LockWatch`), and the app by
-   `AppStart`, which the tests run too. Each process opens each lock file once (`LockFiles`), as
+   for a moment to see it is free. All of them read the lock by one rule (`LockWatch`); the app
+   decides by `AppStart`, and a command by `ReachRule`, a pure function of what each look found,
+   which the tests run too. Each process opens each lock file once (`LockFiles`), as
    closing a second descriptor on Linux drops the process's lock.
 10. **A command starts on the host's word.** The host waits for the library, then sends
     `ACCEPTED`; a connection that ends before it ran nothing, so the client asks again, and one that
@@ -59,7 +60,7 @@ constraints that shape any answer:
 - **A command that reads `index.db` beside the running app.** A schema bump drops the index, and
   it would read tables that never leave `core`.
 - **Only while the app runs.** Useless from cron or over ssh.
-- **Every command opens the library itself.** Simplest, and kept for the Flatpak. But each
+- **Every command opens the library itself.** Simplest, and kept where no launcher is known. But each
   command pays about 0.8 s more (20 agent calls: 25 s instead of 8 s), and on an index the app has
   not filled (first use, an index dropped after an update) it lists nothing, since only the app's
   rescan and OCR fill the index from the folder.
@@ -72,7 +73,9 @@ constraints that shape any answer:
 
 ## Consequences
 
-- The Flatpak gets the slow path: its sandbox ends with the command that started a process in it.
+- The Flatpak starts the app in the background as every package does: a process the command starts
+  in a session of its own outlives the command's sandbox (checked on a Flatpak build, with the
+  command's `bwrap` gone).
 - A document imported while the app is closed is read by the local OCR engine even where the user
   set vision OCR to run automatically; its enrichment waits in the queue for the app.
 - A command can hold the library for as long as it runs (a large import); the app waits for it,

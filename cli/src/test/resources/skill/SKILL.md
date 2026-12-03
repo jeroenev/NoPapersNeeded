@@ -48,10 +48,11 @@ The user decides, in the app (Settings > Security > Command line), and can chang
    text output is for people and may change.
 3. Find documents with `list` (filters) or `search` (full text), then `show <id> --text` to read one.
 4. Before any command that changes the library, run it with `--dry-run` and check what it would
-   do; a dry run works in read-only mode too. A change to more than 25 documents needs `--yes`: ask
-   the user first.
+   do; a dry run works in read-only mode too. A change to more than 25 documents needs `--yes`
+   (without it, it exits with 11 and changes nothing): ask the user first.
 5. Give documents by id. To act on the result of a filter, look at the list first, then pass the ids
-   (or pipe `list ... --ids` into a command's `-`).
+   (or pipe `list ... --ids` into a command's `-`). An id among several that names no document is a
+   `failed` item (exit 7) and the others are done; `show`, `text`, `rename` and `move` take one.
 
 ## Rules
 
@@ -74,15 +75,16 @@ The user decides, in the app (Settings > Security > Command line), and can chang
 |---|---|
 | 0 | Done. |
 | 1 | Failed. The reason is on stderr (as `{"error": ...}` with `--json`). |
-| 2 | The command line is wrong: an unknown option, field or value. |
+| 2 | The command line is wrong: an unknown option, field or value, or something that is no document id. |
 | 3 | Command-line access is off. Only the user can turn it on, in the app: Settings > Security > Command line. |
 | 4 | The command changes the library and access is read-only. Only the user can allow changes, in the same place. |
 | 5 | No library is set up, or it cannot be opened now. |
-| 6 | No document has that id, or several start with it (the message names them). |
+| 6 | No document has that id, or several start with it (the message names them). Of several ids, only when none names a document. |
 | 7 | Some of the items failed; the others were done or unchanged. Each item's outcome is in the result. |
 | 8 | The library refuses changes now (it is damaged, or needs a newer app). The items it refused, and the ones after them (`not tried`), were not done; any before them were. Reading still works. |
 | 9 | The app is open but not taking commands (an older version, or it is still starting). Wait a moment, or ask the user to close the app. |
 | 10 | The library is busy for now: another command is using it, or the app is still opening it (a first open reads every file). Run the command again in a while. |
+| 11 | The change is to more than 25 documents and `--yes` was not given: nothing was changed. Look with `--dry-run`, ask the user, then run it again with `--yes`. |
 
 On 3 or 4, stop and tell the user what to turn on. Do not try to change the app's settings file.
 
@@ -107,7 +109,7 @@ Options:
 ```
 Usage: no-papers-needed list [<options>]
 
-  List documents, newest first, optionally filtered.
+  List documents, newest first (with -q, best match first), optionally filtered.
 
 Options:
   --json                 Print JSON instead of text.
@@ -125,8 +127,8 @@ Options:
   --missing-field=<key>  A field has no value.
   --folder=<text>        Lies in this folder of the library, or below it.
   --view=<name>          Start from a saved view's filter and sort.
-  --trashed              List the trash instead; the filters do not apply.
-  --sort=<text>          name, created, size, or field:<key>.
+  --trashed              List the trash instead, last trashed first. No filter or sort goes with it.
+  --sort=<text>          name, created, size, or field:<key>. Without it: newest first, or with -q best match first.
   --asc                  Smallest or earliest first.
   --desc                 Largest or latest first.
   --limit=<int>          At most this many (default 100; 0 for all).
@@ -138,7 +140,8 @@ Options:
 - `no-papers-needed list --json`: Every document (the first 100).
 - `no-papers-needed list --untagged --ids`: The ids of the documents with no tag.
 - `no-papers-needed list --tag invoice --from docDate=2026-01-01 --to docDate=2026-03-31`: Invoices of a quarter.
-- `no-papers-needed list -q "water bill" --sort name --limit 20`: Full-text search, by name.
+- `no-papers-needed list -q "water bill" --limit 20`: Full-text search, best match first.
+- `no-papers-needed list -q "water bill" --sort name`: The matches of a search, by name.
 
 ### `search`
 

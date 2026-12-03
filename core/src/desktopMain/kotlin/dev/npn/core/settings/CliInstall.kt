@@ -12,8 +12,9 @@ data class CliInstall(
     val invocation: String,
     /**
      * The command that starts this install again, word by word, for the app in the background; null
-     * where a process started from a command cannot outlive it (the Flatpak's sandbox ends with the
-     * command), so every command opens the library itself.
+     * where none is known (a build run some other way), so every command opens the library itself.
+     * In a Flatpak, the launcher inside the sandbox: a process the command starts in a session of its
+     * own outlives the command's sandbox, as it would outside one.
      */
     val relaunch: List<String>? = null,
 ) {
@@ -54,7 +55,7 @@ data class CliInstall(
                     ?: PROGRAM
             val relaunch =
                 when {
-                    flatpak != null -> null
+                    flatpak != null -> listOf(program ?: FLATPAK_LAUNCHER)
                     program != null -> listOf(program)
                     jar != null -> java()?.let { listOf(it, "-Duser.home=${property("user.home")}", "-jar", jar) }
                     else -> null
@@ -80,5 +81,8 @@ data class CliInstall(
         private const val LAUNCHER = "jpackage.app-path"
 
         private const val SAFE = "_-./+=:,@%"
+
+        /** Where the Flatpak manifest links the launcher, for a sandbox that does not name it. */
+        private const val FLATPAK_LAUNCHER = "/app/bin/$PROGRAM"
     }
 }

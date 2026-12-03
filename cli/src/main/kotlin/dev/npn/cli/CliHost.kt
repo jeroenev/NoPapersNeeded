@@ -44,7 +44,7 @@ internal object CliHost {
             }
 
             is MetadataWriteBlocked -> {
-                fail(context, json, Exit.WRITE_BLOCKED, "The library refuses changes now: ${failure.block.name}.")
+                fail(context, json, Exit.WRITE_BLOCKED, "The library refuses changes now: ${failure.block.wire}.")
             }
 
             is IllegalArgumentException -> {
@@ -96,7 +96,7 @@ internal object CliHost {
             if (json) {
                 NpnJson.Persisted.encodeToString(
                     ErrorJson.serializer(),
-                    ErrorJson(error = ErrorBody(exit.name, message)),
+                    ErrorJson(error = ErrorBody(exit.wire, message)),
                 )
             } else {
                 message

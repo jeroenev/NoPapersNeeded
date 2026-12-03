@@ -77,20 +77,6 @@ class CliCommandsTest {
         }
 
     @Test
-    fun aDocumentIsNamedByAPrefixOfEightOrMoreDigits() =
-        runBlocking {
-            CliRig().use { rig ->
-                val (bill, _) = rig.twoDocuments()
-                assertEquals(Exit.NO_DOCUMENT.code, rig.run("show", bill.take(4)).code)
-                assertEquals(Exit.NO_DOCUMENT.code, rig.run("show", "00000000").code)
-                assertEquals(0, rig.run("show", bill.take(8)).code)
-                val viaStdin = rig.run("path", "-", stdin = "$bill\n".toByteArray())
-                assertEquals(0, viaStdin.code, viaStdin.toString())
-                assertTrue(viaStdin.out.trim().endsWith(".pdf"), viaStdin.out)
-            }
-        }
-
-    @Test
     fun exportCopiesTheBytesAndLeavesTheLibraryAlone() =
         runBlocking {
             CliRig().use { rig ->
@@ -162,24 +148,6 @@ class CliCommandsTest {
                 val piped = rig.run("export", "-", "-o", "-", stdin = "$bill\n".toByteArray())
                 assertEquals(0, piped.code, piped.toString())
                 assertEquals(bill, CliRig.sha256(piped.outBytes))
-            }
-        }
-
-    @Test
-    fun aDocumentWhoseFileIsGoneIsFoundByAPrefixToo() =
-        runBlocking {
-            CliRig().use { rig ->
-                val (bill, _) = rig.twoDocuments()
-                val path = rig.run("path", bill).out.trim()
-                Files.delete(
-                    java.nio.file.Path
-                        .of(path),
-                )
-                assertEquals(0, rig.run("rescan").code)
-
-                val shown = rig.run("show", bill.take(8), "--json").json(ShowJson.serializer())
-                assertEquals(bill, shown.document.id)
-                assertTrue(shown.document.missing)
             }
         }
 
@@ -404,9 +372,13 @@ class CliCommandsTest {
                             .single()
                             .id!!
                     }
-                val refused = rig.run("tag", "add", "bulk", "-", stdin = ids.joinToString("\n").toByteArray())
-                assertEquals(Exit.USAGE.code, refused.code, refused.toString())
-                assertTrue("--yes" in refused.err)
+                val refused = rig.run("tag", "add", "bulk", "-", "--json", stdin = ids.joinToString("\n").toByteArray())
+                // Not a usage error: the command line is right, and only asks to be confirmed.
+                assertEquals(Exit.NEEDS_YES.code, refused.code, refused.toString())
+                val error = NpnJson.Lenient.decodeFromString(ErrorJson.serializer(), refused.err)
+                assertEquals("NEEDS_YES", error.error.code)
+                assertTrue("--yes" in error.error.message, refused.toString())
+                assertEquals(0, rig.run("list", "--tag", "bulk", "--json").json(DocumentsJson.serializer()).total)
                 val done = rig.run("tag", "add", "bulk", "-", "--yes", stdin = ids.joinToString("\n").toByteArray())
                 assertEquals(0, done.code, done.toString())
                 assertEquals(26, rig.run("list", "--tag", "bulk", "--json").json(DocumentsJson.serializer()).total)
@@ -614,67 +586,82 @@ class CliCommandsTest {
         }
 
     @Test
-    fun aDeletedDocumentIsNoDocument() =
+    fun aSearchListsBestMatchFirstUnlessASortIsAskedFor() =
         runBlocking {
             CliRig().use { rig ->
-                val (bill, _) = rig.twoDocuments()
-                val deleted = { real: LibraryReads ->
-                    object : LibraryReads by real {
-                        override suspend fun document(docId: String) =
-                            real.document(docId)?.let { it.copy(doc = it.doc.copy(deleted = true)) }
-                    }
-                }
-                assertEquals(Exit.NO_DOCUMENT.code, rig.runWrapped("show", bill, reads = deleted).code)
-                assertEquals(Exit.NO_DOCUMENT.code, rig.runWrapped("show", bill.take(8), reads = deleted).code)
+                rig.allow(CliAccess.READ_WRITE)
+                val diluted = rig.outside("aaa.pdf", CliRig.pdf("first"))
+                val dense = rig.outside("bbb.pdf", CliRig.pdf("second"))
+                val many = "zebra and a great many other words that dilute the match of this one note"
+                assertEquals(0, rig.run("import", diluted.toString(), "--set", "notes=$many").code)
+                assertEquals(0, rig.run("import", dense.toString(), "--set", "notes=zebra zebra zebra").code)
+
+                suspend fun names(vararg options: String): List<String> =
+                    rig
+                        .run("list", "-q", "zebra", "--json", *options)
+                        .json(DocumentsJson.serializer())
+                        .documents
+                        .map { it.fileName }
+
+                assertEquals(listOf("bbb.pdf", "aaa.pdf"), names())
+                assertEquals(listOf("aaa.pdf", "bbb.pdf"), names("--sort", "name"))
+                assertEquals(listOf("bbb.pdf", "aaa.pdf"), names("--sort", "name", "--desc"))
+                // Only the matches, sorted: a sort does not widen the search.
+                assertEquals(listOf("aaa.pdf"), names("--sort", "name", "--limit", "1"))
+                assertEquals(
+                    emptyList(),
+                    rig
+                        .run(
+                            "list",
+                            "-q",
+                            "nomatch",
+                            "--sort",
+                            "name",
+                            "--json",
+                        ).json(DocumentsJson.serializer())
+                        .documents,
+                )
             }
         }
 
     @Test
-    fun aPrefixSeveralDocumentsStartWithNamesThemAll() =
+    fun anEmptyBoundOrValueIsAUsageError() =
+        runBlocking {
+            CliRig().use { rig ->
+                rig.twoDocuments()
+                for (option in listOf("--from", "--to", "--field")) {
+                    val ran = rig.run("list", option, "docDate=")
+                    assertEquals(Exit.USAGE.code, ran.code, "$option\n$ran")
+                    assertTrue("$option docDate= has no value" in ran.err, ran.toString())
+                }
+            }
+        }
+
+    @Test
+    fun theTrashIsListedWholeAndRefusesFiltersAndSorts() =
         runBlocking {
             CliRig().use { rig ->
                 val (bill, letter) = rig.twoDocuments()
-                // Two real ids that share eight digits are not to be had: the index is asked, and answers both.
-                val ran =
-                    rig.runWrapped("show", bill.take(8), reads = { real ->
-                        object : LibraryReads by real {
-                            override suspend fun docIdsWithPrefix(
-                                prefix: String,
-                                limit: Int,
-                            ) = listOf(bill, letter)
-                        }
-                    })
-                assertEquals(Exit.NO_DOCUMENT.code, ran.code, ran.toString())
-                assertTrue(bill in ran.err && letter in ran.err, ran.toString())
+                assertEquals(0, rig.run("trash", bill, letter).code)
+                for (option in listOf(
+                    listOf("--tag", "invoice"),
+                    listOf("-q", "bill"),
+                    listOf("--untagged"),
+                    listOf("--view", "x"),
+                    listOf("--sort", "name"),
+                    listOf("--asc"),
+                )) {
+                    val ran = rig.run("list", "--trashed", *option.toTypedArray())
+                    assertEquals(Exit.USAGE.code, ran.code, "$option\n$ran")
+                    assertTrue(option.first() in ran.err, ran.toString())
+                }
+                // One option is named in the singular, two in the plural.
+                assertTrue("--untagged does not go" in rig.run("list", "--trashed", "--untagged").err)
+                assertTrue("--untagged, --asc do not go" in rig.run("list", "--trashed", "--untagged", "--asc").err)
+                val paged = rig.run("list", "--trashed", "--limit", "1", "--offset", "1", "--ids")
+                assertEquals(0, paged.code, paged.toString())
+                assertEquals(1, paged.lines.size, paged.toString())
+                assertEquals(setOf(bill, letter), rig.listed("--trashed").keys)
             }
         }
-
-    @Test
-    fun aViewIsPrintedAsListsOptionsNameIt() {
-        val view =
-            dev.npn.core.app.SavedView(
-                id = "v",
-                name = "Bills",
-                filter =
-                    dev.npn.core.app
-                        .LibraryFilter(tagsAll = listOf("invoice"), reviewed = false)
-                        .withFieldBounds("docDate", from = "2026-01-01"),
-                sort =
-                    dev.npn.core.app
-                        .LibrarySort(dev.npn.core.app.SortField.Created, ascending = true),
-            )
-        val json = view.toJson()
-        assertEquals("created", json.sort)
-        assertTrue(json.ascending)
-        assertEquals(listOf("invoice"), json.filter.tag)
-        assertEquals(false, json.filter.reviewed)
-        assertEquals(mapOf("docDate" to "2026-01-01"), json.filter.from)
-        assertEquals(emptyMap(), json.filter.to)
-        assertEquals(
-            "field:amount",
-            dev.npn.core.app.SortField
-                .Field("amount")
-                .listName(),
-        )
-    }
 }

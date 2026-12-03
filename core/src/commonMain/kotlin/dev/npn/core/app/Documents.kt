@@ -153,7 +153,7 @@ interface DocumentRepository {
     /**
      * The ids that start with [prefix] of documents not deleted for good (live, in the trash, or
      * missing their file), in order and at most [limit] of them: how a document named by the first
-     * digits of its id is found without reading the library.
+     * digits of its id is found, as a range of the index's key rather than a pass over every row.
      */
     suspend fun docIdsWithPrefix(
         prefix: String,

@@ -362,6 +362,27 @@ class HeadlessTest {
         }
     }
 
+    @Test
+    fun aLaunchedProcessGetsNoneOfWhatTheLauncherSetForItself() {
+        val dir = Files.createTempDirectory("npn-launch")
+        try {
+            // What jpackage's launcher sets in the command's process: a launcher started with it
+            // passes `--headless` to the JVM, which quits at once ("Unrecognized option").
+            val inherited = System.getenv() + ("_JPACKAGE_LAUNCHER" to "set") + ("NPN_KEPT" to "kept")
+            val launcher =
+                ProcessLauncher(
+                    listOf("/bin/sh", "-c", "echo \"${'$'}{_JPACKAGE_LAUNCHER-none} ${'$'}NPN_KEPT\" > env"),
+                    dir,
+                    inherited = inherited,
+                )
+            val alive = launcher.launch()
+            runBlocking { withTimeout(10.seconds) { while (alive()) delay(20) } }
+            assertEquals("none kept", read(dir, "env"))
+        } finally {
+            dir.toFile().deleteRecursively()
+        }
+    }
+
     private companion object {
         const val HOUR_MILLIS = 3_600_000L
     }

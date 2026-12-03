@@ -190,10 +190,10 @@ app. It quits after 5 minutes with no command and no OCR running, or when the ap
 for the library over the socket (the app waits, and says so after 2 s, while a command still runs
 there). A second lock, `start.lock`, keeps two commands from starting it at once, and the app's
 start from racing one. It runs in a session of its own (`setsid`), with no terminal, logs to
-`npn.log` and shows in `status` as `run by: the app in the background`. The Flatpak cannot keep a
-process past the command that started it, so there each command opens the library itself under the
-lock, without starting it (no OCR, sync or folder watch), as does a command whose background process
-could not start. Ctrl-C or a `kill` closes whatever library the command's process has open.
+`npn.log` and shows in `status` as `run by: the app in the background`. The Flatpak starts it the same
+way, inside the sandbox, which leaves it running after the command ends. A command whose
+background process could not start opens the library itself under the lock, without starting it
+(no OCR, sync or folder watch). Ctrl-C or a `kill` closes whatever library the command's process has open.
 
 ```
 no-papers-needed status                                    # deb/rpm launcher: /opt/no-papers-needed/bin/

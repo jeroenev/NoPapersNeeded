@@ -6,6 +6,7 @@ import com.github.ajalt.clikt.core.PrintHelpMessage
 import com.github.ajalt.clikt.core.context
 import com.github.ajalt.clikt.core.obj
 import com.github.ajalt.clikt.core.subcommands
+import dev.npn.core.settings.CliAccess
 
 /** The name the command line goes by in its own help; a package may start it under another. */
 internal const val PROGRAM = CliInstall.PROGRAM
@@ -32,7 +33,7 @@ internal class StatusCommand :
     override val readsLibrary = true
 
     override suspend fun run() {
-        val base = StatusJson(version = cli.install.version, access = cli.mode.name, host = cli.host.name)
+        val base = StatusJson(version = cli.install.version, access = cli.mode.wire, host = cli.host.wire)
         var problem: CliFailure? = null
         val status =
             if (!cli.mode.enabled) {
@@ -43,7 +44,7 @@ internal class StatusCommand :
                         val counts = library.counts()
                         base.copy(
                             library = library.root.toString(),
-                            writeBlock = library.writeBlock()?.name,
+                            writeBlock = library.writeBlock()?.wire,
                             documents = counts.liveDocuments,
                             trashed = counts.trashedDocuments,
                             missing = counts.missingDocuments,
@@ -77,11 +78,11 @@ internal class StatusCommand :
 
     private fun hostText(host: String): String =
         when (host) {
-            Host.APP.name -> {
+            Host.APP.wire -> {
                 "the open app"
             }
 
-            Host.HEADLESS.name -> {
+            Host.HEADLESS.wire -> {
                 "the app in the background (it quits after ${HeadlessHost.IDLE.inWholeMinutes} minutes without a command)"
             }
 
@@ -92,8 +93,8 @@ internal class StatusCommand :
 
     private fun accessText(access: String): String =
         when (access) {
-            "READ_WRITE" -> "on, may change the library"
-            "READ_ONLY" -> "on, read-only"
+            CliAccess.READ_WRITE.wire -> "on, may change the library"
+            CliAccess.READ_ONLY.wire -> "on, read-only"
             else -> "off (turn it on in the app: Settings > Security > Command line)"
         }
 }

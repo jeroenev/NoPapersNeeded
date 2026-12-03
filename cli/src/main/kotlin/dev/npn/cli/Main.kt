@@ -7,13 +7,10 @@ import dev.npn.core.settings.SettingsRepositoryImpl
 import dev.npn.core.util.NpnLog
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
 import java.nio.file.Files
 import java.util.concurrent.atomic.AtomicBoolean
-import kotlin.time.Duration
-import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -44,15 +41,7 @@ internal suspend fun runCli(
 ): Int {
     val settings = readSettings(paths, log)
     val mode = settings?.settings?.value?.cliAccess ?: CliAccess.OFF
-    if (mode.enabled) {
-        val answered =
-            if (launcher != null && CliHost.readsLibrary(argv)) {
-                runInBackground(argv, paths, launcher, io, log)
-            } else {
-                runOnApp(argv, paths, io, log)
-            }
-        answered?.let { return it }
-    }
+    if (mode.enabled) reachHost(argv, paths, launcher, io, log)?.let { return it }
     val host = OwnHost(paths, settings, log)
     val code =
         try {
@@ -63,35 +52,6 @@ internal suspend fun runCli(
         }
     return withOutputChecked(code, io).also { io.err.flush() }
 }
-
-/**
- * Run [argv] on the app listening, asking again while it takes no more commands for now; null when
- * none listens, or it stopped listening meanwhile (it handed the library over).
- */
-private suspend fun runOnApp(
-    argv: List<String>,
-    paths: CliPaths,
-    io: CliIo,
-    log: NpnLog,
-): Int? {
-    var waited = Duration.ZERO
-    while (true) {
-        when (val answer = CliClient.ask(paths.socket, argv, io, log)) {
-            is Answer.Ran -> return answer.code
-            Answer.NoHost -> return null
-            Answer.Later -> Unit
-        }
-        if (waited >= APP_WAIT) {
-            io.err.println("The app did not take the command in time. Run it again in a moment.")
-            return Exit.BUSY.code
-        }
-        delay(SingleInstance.LOOK)
-        waited += SingleInstance.LOOK
-    }
-}
-
-/** How long a command asks again of an app that runs as many commands as it runs at once. */
-private val APP_WAIT = 3.minutes
 
 /**
  * [runCli] for a `main`, which is not a coroutine; with [HEADLESS_FLAG] alone, the app in the
@@ -109,16 +69,8 @@ internal fun runCliBlocking(
     paths: CliPaths,
 ): Int =
     runBlocking {
-        val work =
-            async {
-                if (argv ==
-                    listOf(HEADLESS_FLAG)
-                ) {
-                    runHeadless(install, paths)
-                } else {
-                    runCli(argv, install, paths)
-                }
-            }
+        val headless = argv == listOf(HEADLESS_FLAG)
+        val work = async { if (headless) runHeadless(install, paths) else runCli(argv, install, paths) }
         closingOnShutdown(work)
     }
 

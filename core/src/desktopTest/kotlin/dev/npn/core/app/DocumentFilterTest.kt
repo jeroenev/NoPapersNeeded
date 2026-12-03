@@ -2,6 +2,8 @@ package dev.npn.core.app
 
 import dev.npn.core.db.BIND_CHUNK
 import dev.npn.core.db.StatementLog
+import dev.npn.core.db.TempIndexDb
+import dev.npn.core.db.documentEntity
 import dev.npn.core.db.queryPlan
 import dev.npn.core.index.IndexRig
 import dev.npn.core.index.rowAtPath
@@ -254,6 +256,22 @@ class DocumentFilterTest {
             repo.docIdsWithPrefix("%", 5) shouldContainExactly emptyList()
             repo.docIdsWithPrefix("_" + a.drop(1), 5) shouldContainExactly emptyList()
             repo.docIdsWithPrefix(a, 0) shouldContainExactly emptyList()
+            repo.docIdsWithPrefix("", 5) shouldContainExactly listOf(a)
+        }
+
+    @Test
+    fun aPrefixEndingInTheHighestDigitTakesInItsIdsAndNoOthers() =
+        runTest {
+            TempIndexDb("npn-prefix").use { temp ->
+                val ids = listOf("abe", "abf", "abff", "ac0", "b").map { it + "0".repeat(64 - it.length) }
+                temp.db.documentDao().upsertAll(ids.map { documentEntity(it) })
+                val repo = DocumentRepositoryImpl(temp.db)
+
+                repo.docIdsWithPrefix("abf", 10) shouldContainExactly listOf(ids[1], ids[2])
+                repo.docIdsWithPrefix("abff", 10) shouldContainExactly listOf(ids[2])
+                repo.docIdsWithPrefix("ab", 10) shouldContainExactly ids.take(3)
+                repo.docIdsWithPrefix("f", 10) shouldContainExactly emptyList()
+            }
         }
 
     @Test

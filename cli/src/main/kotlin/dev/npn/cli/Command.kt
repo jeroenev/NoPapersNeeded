@@ -153,7 +153,7 @@ internal abstract class WriteCommand<P>(
                 val size = size(plan)
                 if (size > BULK_LIMIT && !yes) {
                     throw CliFailure(
-                        Exit.USAGE,
+                        Exit.NEEDS_YES,
                         "This changes $size documents; pass --yes to go ahead, or --dry-run to look.",
                     )
                 }
@@ -227,7 +227,7 @@ internal abstract class WriteCommand<P>(
             when (failure) {
                 is MetadataWriteBlocked -> {
                     refused = failure
-                    "the library refuses changes now (${failure.block.name})"
+                    "the library refuses changes now (${failure.block.wire})"
                 }
 
                 is CliFailure, is IllegalArgumentException -> {
@@ -243,7 +243,7 @@ internal abstract class WriteCommand<P>(
     }
 
     private fun notTried(block: MetadataWriteBlocked) =
-        "not tried: the library refuses changes now (${block.block.name})"
+        "not tried: the library refuses changes now (${block.block.wire})"
 
     /**
      * Print [results] and end with their exit code. An item the library refused, or did not let the
@@ -258,7 +258,7 @@ internal abstract class WriteCommand<P>(
                 val undone = results.count { it.failed }
                 CliFailure(
                     Exit.WRITE_BLOCKED,
-                    "The library refuses changes now (${blocked.block.name}): " +
+                    "The library refuses changes now (${blocked.block.wire}): " +
                         "$undone of ${results.size} were not done.",
                 )
             } else {

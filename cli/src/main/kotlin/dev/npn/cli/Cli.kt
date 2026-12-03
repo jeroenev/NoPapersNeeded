@@ -48,6 +48,12 @@ enum class Exit(
     BUSY(10),
 
     /**
+     * The command would change more documents than it changes without `--yes`, and was not given it:
+     * nothing was changed. Look with `--dry-run`, and pass `--yes` once the change is meant.
+     */
+    NEEDS_YES(11),
+
+    /**
      * Stdout was closed before the output was written (its reader, such as `head`, ended): what a
      * process that SIGPIPE ends exits with, and as silently.
      */

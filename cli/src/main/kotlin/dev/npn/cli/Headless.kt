@@ -128,12 +128,8 @@ internal class HeadlessHost(
                     sessionWait = OPEN_WAIT,
                     host = Host.HEADLESS,
                     onHandover = {
-                        if (stop.complete(
-                                Unit,
-                            )
-                        ) {
-                            log.info("Command line: the app asked for the library; handing it over")
-                        }
+                        val first = stop.complete(Unit)
+                        if (first) log.info("Command line: the app asked for the library; handing it over")
                     },
                 )
             val listening = async { commandLine.listen(stop) }
@@ -224,11 +220,18 @@ internal class ProcessLauncher(
     private val command: List<String>,
     private val workDir: Path,
     private val setsid: String? = SETSID.firstOrNull { File(it).canExecute() },
+    /** The environment this process has, which the one it starts gets, less [OWN_ONLY]. */
+    private val inherited: Map<String, String> = System.getenv(),
 ) : HeadlessLauncher {
     override fun launch(): () -> Boolean {
         Files.createDirectories(workDir)
+        val builder = ProcessBuilder(listOfNotNull(setsid) + command + HEADLESS_FLAG)
+        builder.environment().apply {
+            clear()
+            putAll(inherited - OWN_ONLY)
+        }
         val process =
-            ProcessBuilder(listOfNotNull(setsid) + command + HEADLESS_FLAG)
+            builder
                 .directory(workDir.toFile())
                 .redirectInput(ProcessBuilder.Redirect.from(File(NULL_DEVICE)))
                 .redirectOutput(ProcessBuilder.Redirect.DISCARD)
@@ -237,147 +240,17 @@ internal class ProcessLauncher(
         return process::isAlive
     }
 
-    private companion object {
-        val SETSID = listOf("/usr/bin/setsid", "/bin/setsid")
-        const val NULL_DEVICE = "/dev/null"
+    internal companion object {
+        private val SETSID = listOf("/usr/bin/setsid", "/bin/setsid")
+        private const val NULL_DEVICE = "/dev/null"
+
+        /**
+         * What this process's own launcher set for itself alone. jpackage's launcher marks the JVM it
+         * starts with `_JPACKAGE_LAUNCHER`; a launcher that finds it set takes itself for that JVM's
+         * start and hands its arguments to the JVM, which refuses `--headless` as an option of its own.
+         */
+        val OWN_ONLY = setOf("_JPACKAGE_LAUNCHER")
     }
-}
-
-/**
- * Run [argv] on the app in the background: the one there is, or one this starts and waits for. Null
- * where none will run it (it could not start, or ended before it answered; the filesystem cannot
- * lock) or another process has the library (the open app, which does not answer, or a command
- * that opened it itself): the caller then runs the command itself, which waits for that process or
- * says why it cannot.
- */
-internal suspend fun runInBackground(
-    argv: List<String>,
-    paths: CliPaths,
-    launcher: HeadlessLauncher,
-    io: CliIo,
-    log: NpnLog,
-    startWait: Duration = START_WAIT,
-): Int? {
-    val start = BackgroundStart(paths, launcher, log)
-    try {
-        var waited = Duration.ZERO
-        var told = false
-        while (true) {
-            CliClient.run(paths.socket, argv, io, log)?.let { return it }
-            if (!start.worthWaiting()) return null
-            if (waited >= startWait) {
-                io.err.println("The app did not answer in time. Run the command again in a moment.")
-                return Exit.FAILED.code
-            }
-            if (!told && waited >= NOTICE_AFTER && !CliHost.wantsJson(argv)) {
-                io.err.println(
-                    if (start.launched) "Starting the app in the background..." else "Waiting for the app...",
-                )
-                told = true
-            }
-            delay(SingleInstance.LOOK)
-            waited += SingleInstance.LOOK
-        }
-    } finally {
-        start.close()
-    }
-}
-
-/**
- * What a command that waits for the app in the background makes of the locks, look by look. It
- * starts one only while it holds the [StartLock] and has found the library free, and holds that
- * lock until the process it started holds the library: so no two commands start one, and none
- * starts one while the app takes the library over.
- */
-private class BackgroundStart(
-    private val paths: CliPaths,
-    private val launcher: HeadlessLauncher,
-    private val log: NpnLog,
-) : AutoCloseable {
-    private val start = StartLock(paths.startLock)
-    private val watch = LockWatch(paths.lockFile, SingleInstance.Holder.COMMAND) { log.warn(it) }
-    private var running: (() -> Boolean)? = null
-    private var appLooks = 0
-
-    /** Whether this command started the app in the background. */
-    var launched = false
-        private set
-
-    /**
-     * Whether the app will answer soon: in the background, started or starting, or the app that
-     * has just started. False where the command had better be run by its own process.
-     */
-    fun worthWaiting(): Boolean {
-        running?.let { alive ->
-            if (alive()) {
-                // It holds the library: another command, or the app, may look at it now.
-                if (start.held && SingleInstance.holder(paths.lockFile) == SingleInstance.Holder.HEADLESS) {
-                    start.release()
-                }
-                return true
-            }
-            // Ended: it quit for the app, which then has the library, or could not start.
-            running = null
-            start.release()
-        }
-        return when (start.take()) {
-            StartLock.Take.UNSUPPORTED -> false
-
-            // Another command starts the app in the background, or the app takes the library.
-            StartLock.Take.BUSY -> true
-
-            StartLock.Take.TAKEN -> look()
-        }
-    }
-
-    private fun look(): Boolean =
-        when (val seen = watch.look()) {
-            LockWatch.Seen.Claimed -> {
-                SingleInstance.release()
-                if (launched) {
-                    // The one it started ended, and nothing took the library since.
-                    log.warn("Command line: the app in the background ended before it answered")
-                    start.release()
-                    false
-                } else {
-                    launch()
-                }
-            }
-
-            is LockWatch.Seen.HeldBy -> {
-                start.release()
-                heldBy(seen.holder)
-            }
-
-            LockWatch.Seen.Unnamed -> {
-                start.release()
-                true
-            }
-        }
-
-    private fun heldBy(holder: SingleInstance.Holder): Boolean =
-        when (holder) {
-            // An app that has just started listens in a moment; one that does not is the caller's to report.
-            SingleInstance.Holder.APP -> ++appLooks < APP_LOOKS
-
-            SingleInstance.Holder.HEADLESS -> true
-
-            SingleInstance.Holder.COMMAND -> false
-        }
-
-    /** Start it, holding on to the start lock until it holds the library. */
-    private fun launch(): Boolean =
-        try {
-            running = launcher.launch()
-            launched = true
-            true
-        } catch (e: IOException) {
-            log.warn("Command line: the app did not start in the background", e)
-            start.release()
-            false
-        }
-
-    override fun close() = start.release()
 }
 
 /**
@@ -386,12 +259,3 @@ private class BackgroundStart(
  * False when nothing listens (it is still opening the library, or quitting already).
  */
 fun askBackgroundForLibrary(paths: CliPaths = CliPaths.default()): Boolean = CliClient.handover(paths.socket)
-
-/** How long a command waits for the app to take it: the app in the background to start, or a handover. */
-private val START_WAIT = 3.minutes
-
-/** When a command that waits for the app, or for the library in it, says so. */
-internal val NOTICE_AFTER = 1.5.seconds
-
-/** Looks, [SingleInstance.LOOK] apart, at an app that holds the lock and does not answer yet: 10 s. */
-private const val APP_LOOKS = 50

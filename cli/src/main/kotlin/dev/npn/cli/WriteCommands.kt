@@ -10,6 +10,7 @@ import dev.npn.core.app.DocListItem
 import dev.npn.core.app.ImportFailure
 import dev.npn.core.app.ImportOutcome
 import dev.npn.core.app.RelocationOutcome
+import dev.npn.core.fs.NpnPaths
 import dev.npn.core.model.FieldKeys
 import dev.npn.core.util.runCatchingCancellable
 import java.nio.file.Files
@@ -26,13 +27,17 @@ internal class DocumentsPlan<T>(
     val planned: List<Pair<DocListItem, T>>,
     /** The documents it leaves as they are, each with why. */
     val skipped: List<Pair<DocListItem, String>> = emptyList(),
+    /** The references given that name no document, or several: failed items, the rest done all the same. */
+    val unresolved: List<Unresolved> = emptyList(),
 ) {
-    fun unchangedResults(): List<ResultJson> = skipped.map { (item, why) -> item.result(ResultJson.UNCHANGED, why) }
+    /** The results of the items the change does nothing to: the documents [skipped], then the [unresolved]. */
+    fun untouchedResults(): List<ResultJson> =
+        skipped.map { (item, why) -> item.result(ResultJson.UNCHANGED, why) } + unresolved.map { it.result() }
 }
 
-/** [items] with the ones in the trash set apart, each with why a metadata write leaves it alone. */
-private fun List<DocListItem>.outOfTrash(): Pair<List<DocListItem>, List<Pair<DocListItem, String>>> {
-    val (trashed, shown) = partition { it.doc.trashed }
+/** [Resolution.documents] with the ones in the trash set apart, each with why a metadata write leaves it alone. */
+private fun Resolution.outOfTrash(): Pair<List<DocListItem>, List<Pair<DocListItem, String>>> {
+    val (trashed, shown) = documents.partition { it.doc.trashed }
     return shown to trashed.map { it to IN_TRASH }
 }
 
@@ -59,14 +64,14 @@ internal abstract class DocumentsWriteCommand<T>(
 
     final override fun preview(plan: DocumentsPlan<T>): List<ResultJson> =
         plan.planned.map { (item, change) -> item.result(ResultJson.WOULD, describe(item, change)) } +
-            plan.unchangedResults()
+            plan.untouchedResults()
 
     final override fun size(plan: DocumentsPlan<T>): Int = plan.planned.size
 
     final override suspend fun apply(
         library: LibraryWrites,
         plan: DocumentsPlan<T>,
-    ): List<ResultJson> = change(library, plan.planned) + plan.unchangedResults()
+    ): List<ResultJson> = change(library, plan.planned) + plan.untouchedResults()
 
     /**
      * [planned] grouped by what they get, each group written at once by [write] (one journal
@@ -249,9 +254,14 @@ internal class TagAddCommand :
     override suspend fun plan(library: LibraryReads): DocumentsPlan<String> {
         val typed = tag.trim().ifEmpty { throw CliFailure(Exit.USAGE, "The tag is blank.") }
         val name = tagSpelling(typed, library.tags().map { it.name })
-        val (shown, trashed) = library.resolve(refs, cli.io).outOfTrash()
+        val found = library.resolveEach(refs, cli.io)
+        val (shown, trashed) = found.outOfTrash()
         val (has, lacks) = shown.partition { item -> item.tags.any { it.equals(name, ignoreCase = true) } }
-        return DocumentsPlan(lacks.map { it to name }, trashed + has.map { it to "has the tag already" })
+        return DocumentsPlan(
+            lacks.map { it to name },
+            trashed + has.map { it to "has the tag already" },
+            found.unresolved,
+        )
     }
 
     override fun describe(
@@ -277,11 +287,19 @@ internal class TagRemoveCommand :
 
     override suspend fun plan(library: LibraryReads): DocumentsPlan<Set<String>> {
         val typed = tag.trim().ifEmpty { throw CliFailure(Exit.USAGE, "The tag is blank.") }
-        val (shown, trashed) = library.resolve(refs, cli.io).outOfTrash()
+        val found = library.resolveEach(refs, cli.io)
+        val (shown, trashed) = found.outOfTrash()
         // Each document's own spelling: the library removes a tag only as it is spelled.
         val spelled = shown.map { item -> item to item.tags.filter { it.equals(typed, ignoreCase = true) }.toSet() }
         val (has, lacks) = spelled.partition { (_, spellings) -> spellings.isNotEmpty() }
-        return DocumentsPlan(has, trashed + lacks.map { (item, _) -> item to "does not have the tag" })
+        return DocumentsPlan(
+            has,
+            trashed +
+                lacks.map { (item, _) ->
+                    item to "does not have the tag"
+                },
+            found.unresolved,
+        )
     }
 
     override fun describe(
@@ -319,10 +337,22 @@ internal class SetCommand :
         val (assignments, refs) = arguments.partition { '=' in it }
         if (assignments.isEmpty()) throw CliFailure(Exit.USAGE, "Give at least one key=value.")
         val edits = fieldEdits(assignments, library.fields())
-        val (shown, trashed) = library.resolve(refs, cli.io).outOfTrash()
-        if (!fillOnly) return DocumentsPlan(shown.map { it to edits }, trashed)
-        val (lacking, filled) = shown.map { it to fillable(it, edits) }.partition { (_, values) -> values.isNotEmpty() }
-        return DocumentsPlan(lacking, trashed + filled.map { (item, _) -> item to ALREADY_FILLED })
+        val clears = edits.filterValues { it == null }.keys
+        if (fillOnly && clears.isNotEmpty()) {
+            throw CliFailure(
+                Exit.USAGE,
+                "--fill-only never clears a field: leave out ${clears.joinToString(" ") { "$it=" }}, or --fill-only.",
+            )
+        }
+        val found = library.resolveEach(refs, cli.io)
+        val (shown, trashed) = found.outOfTrash()
+        // What each document gets: only the values it does not have, so a value it has already is not written again.
+        val (changing, same) =
+            shown
+                .map { item -> item to if (fillOnly) fillable(item, edits) else differing(item, edits) }
+                .partition { (_, values) -> values.isNotEmpty() }
+        val why = if (fillOnly) ALREADY_FILLED else "is so already"
+        return DocumentsPlan(changing, trashed + same.map { (item, _) -> item to why }, found.unresolved)
     }
 
     /** The part of [edits] `--fill-only` writes to [item], as core decides it: values for fields it has none for. */
@@ -330,6 +360,12 @@ internal class SetCommand :
         item: DocListItem,
         edits: Map<String, String?>,
     ): Map<String, String?> = edits.filter { (key, value) -> value != null && item.valueOf(key) == null }
+
+    /** The part of [edits] that changes [item]: values it lacks (both canonical), and clears of values it has. */
+    private fun differing(
+        item: DocListItem,
+        edits: Map<String, String?>,
+    ): Map<String, String?> = edits.filter { (key, value) -> item.valueOf(key) != value }
 
     private fun DocListItem.valueOf(key: String): String? =
         doc.fields.entries
@@ -378,9 +414,10 @@ internal class MarkCommand :
     private val refs by argument("doc", help = DOCS_HELP).multiple(required = true)
 
     override suspend fun plan(library: LibraryReads): DocumentsPlan<Boolean> {
-        val (shown, trashed) = library.resolve(refs, cli.io).outOfTrash()
+        val found = library.resolveEach(refs, cli.io)
+        val (shown, trashed) = found.outOfTrash()
         val (same, other) = shown.partition { it.doc.reviewed == state }
-        return DocumentsPlan(other.map { it to state }, trashed + same.map { it to "is so already" })
+        return DocumentsPlan(other.map { it to state }, trashed + same.map { it to "is so already" }, found.unresolved)
     }
 
     override fun describe(
@@ -400,13 +437,16 @@ internal class RelocateCommand(
     summary: String,
     examples: List<Example>,
     private val targetHelp: String,
+    /** Why [target] is no target at all, a mistake in the command line; null for one worth trying. */
+    private val misuse: (target: String) -> String? = { null },
     private val relocate: suspend LibraryWrites.(docId: String, target: String) -> RelocationOutcome,
 ) : DocumentsWriteCommand<String>(name, summary, examples) {
     private val ref by argument("doc", help = "A document id, or its first 8 or more hex digits.")
     private val target by argument("target", help = targetHelp)
 
     override suspend fun plan(library: LibraryReads): DocumentsPlan<String> {
-        val item = library.resolve(listOf(ref), cli.io).single()
+        misuse(target)?.let { throw CliFailure(Exit.USAGE, it) }
+        val item = library.resolveSingle(listOf(ref), cli.io, oneDocument(commandName))
         return if (item.doc.trashed || item.doc.missing) {
             DocumentsPlan(emptyList(), listOf(item to "has no file in the library now"))
         } else {
@@ -440,6 +480,10 @@ internal fun renameCommand() =
         "Give a document's file a new name, in its folder.",
         listOf(Example("rename 7f3a9c12 \"2026-03 water bill.pdf\"", "Rename the file; .pdf is added when missing.")),
         "The new file name.",
+        misuse = { target ->
+            // As the library makes a file name of it: one that keeps nothing is no name.
+            if (NpnPaths.sanitizeFileName(target.trim()).isEmpty()) "The new file name is blank." else null
+        },
     ) { docId, target -> rename(docId, target) }
 
 internal fun moveCommand() =
@@ -460,8 +504,9 @@ internal class TrashCommand :
     private val refs by argument("doc", help = DOCS_HELP).multiple(required = true)
 
     override suspend fun plan(library: LibraryReads): DocumentsPlan<Unit> {
-        val (trashed, shown) = library.resolve(refs, cli.io).partition { it.doc.trashed }
-        return DocumentsPlan(shown.map { it to Unit }, trashed.map { it to "in the trash already" })
+        val found = library.resolveEach(refs, cli.io)
+        val (trashed, shown) = found.documents.partition { it.doc.trashed }
+        return DocumentsPlan(shown.map { it to Unit }, trashed.map { it to "in the trash already" }, found.unresolved)
     }
 
     override fun describe(
@@ -491,8 +536,9 @@ internal class RestoreCommand :
     private val refs by argument("doc", help = DOCS_HELP).multiple(required = true)
 
     override suspend fun plan(library: LibraryReads): DocumentsPlan<Unit> {
-        val (trashed, others) = library.resolve(refs, cli.io).partition { it.doc.trashed }
-        return DocumentsPlan(trashed.map { it to Unit }, others.map { it to "not in the trash" })
+        val found = library.resolveEach(refs, cli.io)
+        val (trashed, others) = found.documents.partition { it.doc.trashed }
+        return DocumentsPlan(trashed.map { it to Unit }, others.map { it to "not in the trash" }, found.unresolved)
     }
 
     override fun describe(

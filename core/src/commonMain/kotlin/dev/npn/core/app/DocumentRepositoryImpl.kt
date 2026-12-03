@@ -228,8 +228,13 @@ internal class DocumentRepositoryImpl(
     override suspend fun docIdsWithPrefix(
         prefix: String,
         limit: Int,
-    ): List<String> =
-        if (limit <= 0) emptyList() else documentDao.docIdsLike(LibraryQuerySql.escapeLike(prefix) + "%", limit)
+    ): List<String> {
+        if (limit <= 0) return emptyList()
+        // What starts with the prefix sorts from it up to the prefix with its last character one
+        // higher. An id is hex, so that character is never the highest there is.
+        val last = prefix.lastOrNull() ?: return documentDao.docIdsBetween("", Char.MAX_VALUE.toString(), limit)
+        return documentDao.docIdsBetween(prefix, prefix.dropLast(1) + (last + 1), limit)
+    }
 
     override fun observeMissing(): Flow<List<Doc>> =
         documentDao.observeMissing().map { docs -> docs.map { it.toDoc() } }

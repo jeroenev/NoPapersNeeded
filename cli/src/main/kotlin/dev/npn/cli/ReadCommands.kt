@@ -22,18 +22,22 @@ import java.nio.file.StandardOpenOption
 internal const val NO_TEXT_YET =
     "The document has no text yet: the app reads it while it runs, or the next time it starts."
 
+/** What [command], which takes one document, says when given several. */
+internal fun oneDocument(command: String) = "$command takes one document; give one id."
+
 private const val DOC_HELP = "A document id, or its first 8 or more hex digits. \"-\" reads ids from stdin."
 
 /** `list`: the documents a filter matches. Its options are `LibraryFilter`, so it means what the app's filter means. */
 internal class ListCommand :
     ReadCommand(
         "list",
-        "List documents, newest first, optionally filtered.",
+        "List documents, newest first (with -q, best match first), optionally filtered.",
         listOf(
             Example("list --json", "Every document (the first 100)."),
             Example("list --untagged --ids", "The ids of the documents with no tag."),
             Example("list --tag invoice --from docDate=2026-01-01 --to docDate=2026-03-31", "Invoices of a quarter."),
-            Example("list -q \"water bill\" --sort name --limit 20", "Full-text search, by name."),
+            Example("list -q \"water bill\" --limit 20", "Full-text search, best match first."),
+            Example("list -q \"water bill\" --sort name", "The matches of a search, by name."),
         ),
     ) {
     private val query by option("-q", "--query", help = "Full-text search: text, file names and metadata.")
@@ -50,8 +54,14 @@ internal class ListCommand :
     private val missingFields by option("--missing-field", metavar = "key", help = "A field has no value.").multiple()
     private val folder by option("--folder", help = "Lies in this folder of the library, or below it.")
     private val view by option("--view", metavar = "name", help = "Start from a saved view's filter and sort.")
-    private val trashed by option("--trashed", help = "List the trash instead; the filters do not apply.").flag()
-    private val sort by option("--sort", help = "name, created, size, or field:<key>.")
+    private val trashed by option(
+        "--trashed",
+        help = "List the trash instead, last trashed first. No filter or sort goes with it.",
+    ).flag()
+    private val sort by option(
+        "--sort",
+        help = "name, created, size, or field:<key>. Without it: newest first, or with -q best match first.",
+    )
     private val ascending by option("--asc", help = "Smallest or earliest first.").flag()
     private val descending by option("--desc", help = "Largest or latest first.").flag()
     private val limit by option("--limit", help = "At most this many (default $DEFAULT_LIMIT; 0 for all).")
@@ -65,10 +75,27 @@ internal class ListCommand :
     override suspend fun read(library: LibraryReads) {
         val contradiction =
             when {
-                reviewed && unreviewed -> "--reviewed and --unreviewed exclude each other."
-                ascending && descending -> "--asc and --desc exclude each other."
-                limit < 0 || offset < 0 -> "--limit and --offset take 0 or more."
-                else -> null
+                reviewed && unreviewed -> {
+                    "--reviewed and --unreviewed exclude each other."
+                }
+
+                ascending && descending -> {
+                    "--asc and --desc exclude each other."
+                }
+
+                limit < 0 || offset < 0 -> {
+                    "--limit and --offset take 0 or more."
+                }
+
+                trashed && filtersOrSorts().isNotEmpty() -> {
+                    val refused = filtersOrSorts()
+                    "--trashed lists the whole trash, last trashed first: " +
+                        "${refused.joinToString(", ")} ${if (refused.size == 1) "does" else "do"} not go with it."
+                }
+
+                else -> {
+                    null
+                }
             }
         contradiction?.let { throw CliFailure(Exit.USAGE, it) }
         val all = if (trashed) library.trashed() else matching(library)
@@ -89,12 +116,34 @@ internal class ListCommand :
         }
     }
 
+    /** The options given that filter or sort the documents, which the trash's list has neither of. */
+    private fun filtersOrSorts(): List<String> =
+        listOfNotNull(
+            "-q".takeIf { query != null },
+            "--tag".takeIf { tags.isNotEmpty() },
+            "--any-tag".takeIf { anyTags.isNotEmpty() },
+            "--not-tag".takeIf { notTags.isNotEmpty() },
+            "--untagged".takeIf { untagged },
+            "--inbox".takeIf { inbox },
+            "--reviewed".takeIf { reviewed },
+            "--unreviewed".takeIf { unreviewed },
+            "--field".takeIf { equal.isNotEmpty() },
+            "--from".takeIf { from.isNotEmpty() },
+            "--to".takeIf { to.isNotEmpty() },
+            "--missing-field".takeIf { missingFields.isNotEmpty() },
+            "--folder".takeIf { folder != null },
+            "--view".takeIf { view != null },
+            "--sort".takeIf { sort != null },
+            "--asc".takeIf { ascending },
+            "--desc".takeIf { descending },
+        )
+
     private fun countLine(
         shown: Int,
         total: Int,
     ): String =
         when {
-            offset == 0 && shown == total -> "$total documents"
+            offset == 0 && shown == total -> documents(total)
             shown == 0 -> "None of $total documents past --offset $offset"
             else -> "${offset + 1} to ${offset + shown} of $total documents (--limit, --offset)"
         }
@@ -123,7 +172,13 @@ internal class ListCommand :
                 untaggedOnly = base.untaggedOnly || untagged || queue.untaggedOnly,
                 unreviewedOrUntagged = base.unreviewedOrUntagged || queue.unreviewedOrUntagged,
             )
-        return library.documents(filter, sortOrder(saved?.sort, defs))
+        val order = sortOrder(saved?.sort, defs)
+        val sorted = sort != null || ascending || descending || saved != null
+        if (filter.query.isNullOrBlank() || !sorted) return library.documents(filter, order)
+        // A search lists best match first, whatever the sort; a sort asked for orders its matches.
+        val matched = library.documents(filter, order).map { it.doc.docId }
+        if (matched.isEmpty()) return emptyList()
+        return library.documents(filter.copy(query = null, docIds = matched), order)
     }
 
     private fun reviewedFilter(): Boolean? =
@@ -138,13 +193,9 @@ internal class ListCommand :
         base: LibraryFilter,
         defs: List<FieldDef>,
     ): LibraryFilter {
-        val equals =
-            fieldEdits(equal, defs).mapValues { (key, value) ->
-                value
-                    ?: throw CliFailure(Exit.USAGE, "--field $key= has no value.")
-            }
-        val lower = fieldEdits(from, defs)
-        val upper = fieldEdits(to, defs)
+        val equals = bounds("--field", equal, defs)
+        val lower = bounds("--from", from, defs)
+        val upper = bounds("--to", to, defs)
         val ranged =
             (lower.keys + upper.keys).fold(base) { filter, key ->
                 filter.withFieldBounds(
@@ -158,6 +209,16 @@ internal class ListCommand :
             missingFields = ranged.missingFields + missingFields.map { fieldNamed(it, defs).key },
         )
     }
+
+    /** [assignments] of [option] as canonical values by key; an empty value is no value, a usage error. */
+    private fun bounds(
+        option: String,
+        assignments: List<String>,
+        defs: List<FieldDef>,
+    ): Map<String, String> =
+        fieldEdits(assignments, defs).mapValues { (key, value) ->
+            value ?: throw CliFailure(Exit.USAGE, "$option $key= has no value.")
+        }
 
     private fun sortOrder(
         saved: LibrarySort?,
@@ -223,7 +284,7 @@ internal class SearchCommand :
                 document.snippet?.let { println("    " + it.replace('\n', ' ').trim()) }
             }
             println(
-                listed.total?.let { "$it documents" }
+                listed.total?.let(::documents)
                     ?: "The best ${listed.documents.size}; more match (--limit 0 for all)",
             )
         }
@@ -249,7 +310,7 @@ internal class ShowCommand :
     private val withHistory by option("--history", help = "Include the document's history.").flag()
 
     override suspend fun read(library: LibraryReads) {
-        val item = library.resolve(listOf(ref), cli.io).single()
+        val item = library.resolveSingle(listOf(ref), cli.io, oneDocument(commandName))
         val id = item.doc.docId
         val shown =
             ShowJson(
@@ -303,11 +364,7 @@ internal class TextCommand :
     private val ref by argument("doc", help = DOC_HELP)
 
     override suspend fun read(library: LibraryReads) {
-        val id =
-            library
-                .resolve(listOf(ref), cli.io)
-                .single()
-                .doc.docId
+        val id = library.resolveSingle(listOf(ref), cli.io, oneDocument(commandName)).doc.docId
         val text = library.text(id) ?: throw CliFailure(Exit.FAILED, NO_TEXT_YET)
         if (json) emit(ShowTextJson.serializer(), ShowTextJson(id = id, text = text)) {} else cli.io.out.println(text)
     }
@@ -323,13 +380,19 @@ internal class PathCommand :
     private val refs by argument("doc", help = DOC_HELP).multiple(required = true)
 
     override suspend fun read(library: LibraryReads) {
-        val paths = library.resolve(refs, cli.io).map { PathJson(it.doc.docId, it.toJson(library.root).absolutePath) }
+        val found = library.resolveEach(refs, cli.io)
+        val paths =
+            found.documents.map { item ->
+                val path = item.toJson(library.root).absolutePath
+                PathJson(item.doc.docId, path, reason = if (path == null) NO_FILE else null)
+            } + found.unresolved.map { PathJson(it.ref, null, reason = it.why) }
         emit(PathsJson.serializer(), PathsJson(paths = paths)) { all ->
-            all.paths.forEach { found ->
-                if (found.path != null) {
-                    println(found.path)
+            all.paths.forEach { each ->
+                if (each.path != null) {
+                    println(each.path)
                 } else {
-                    cli.io.err.println("${found.id.take(SHORT_ID)} has no file in the library now.")
+                    val named = if (each.id.length > SHORT_ID) each.id.take(SHORT_ID) else each.id
+                    cli.io.err.println("$named: ${each.reason}")
                 }
             }
         }
@@ -343,6 +406,8 @@ internal class PathCommand :
         failure?.let { throw it }
     }
 }
+
+private const val NO_FILE = "has no file in the library now"
 
 /** `export`: copies of documents outside the library. The library's files are only read. */
 internal class ExportCommand :
@@ -376,25 +441,25 @@ internal class ExportCommand :
                 else -> null
             }
         misuse?.let { throw CliFailure(Exit.USAGE, it) }
-        val items = library.resolve(refs, cli.io)
         when (val single = output) {
             null -> {
-                report(toFolder(library, items))
+                val found = library.resolveEach(refs, cli.io)
+                report(toFolder(library, found.documents) + found.unresolvedResults())
             }
 
             STDIN -> {
-                toStdout(library, one(items))
+                toStdout(library, one(library))
             }
 
             else -> {
-                val item = one(items)
+                val item = one(library)
                 report(listOf(copied(library, item, outside(library, cli.io.cwd.resolve(single)))))
             }
         }
     }
 
-    private fun one(items: List<DocListItem>): DocListItem =
-        items.singleOrNull() ?: throw CliFailure(Exit.USAGE, "-o takes one document; use --dir <dir> for several.")
+    private suspend fun one(library: LibraryReads): DocListItem =
+        library.resolveSingle(refs, cli.io, "-o takes one document; use --dir <dir> for several.")
 
     /** Every copy that can be made, each failure (a name taken, an unreadable file) its own item's result. */
     private suspend fun toFolder(
@@ -575,21 +640,8 @@ internal class FieldsCommand :
         val defs = library.fields()
         val key = valuesOf?.let { fieldNamed(it, defs).key }
         if (key != null) {
-            val values =
-                ValuesJson(
-                    key = key,
-                    values =
-                        library.fieldValues(
-                            key,
-                            if (limit ==
-                                0
-                            ) {
-                                Int.MAX_VALUE
-                            } else {
-                                limit
-                            },
-                        ),
-                )
+            val most = if (limit == 0) Int.MAX_VALUE else limit
+            val values = ValuesJson(key = key, values = library.fieldValues(key, most))
             emit(ValuesJson.serializer(), values) { all -> all.values.forEach { println(it) } }
         } else {
             emit(FieldsJson.serializer(), FieldsJson(fields = defs.map { it.toJson() })) { all ->
@@ -616,3 +668,6 @@ internal class ViewsCommand :
         }
     }
 }
+
+/** "1 document", "3 documents". */
+internal fun documents(count: Int): String = if (count == 1) "1 document" else "$count documents"

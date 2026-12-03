@@ -52,15 +52,18 @@ that answers:
 |---|---|---|
 | The open app (`AppCommandLine`) | The app runs and access is on: it listens on the socket. | `APP` |
 | The app in the background (`HeadlessHost`) | The app is closed: the first command that needs the library starts it. | `HEADLESS` |
-| The command itself (`OwnHost`) | Where no background process can run (the Flatpak), or one could not start. | `COMMAND` |
+| The command itself (`OwnHost`) | Where this install cannot start one (no launcher known), or one could not start. | `COMMAND` |
 
 `version`, `skill` and help never start anything (`CliHost.readsLibrary`).
 
 **The app in the background** is this install started again with `--headless`: the AppImage file
-(`$APPIMAGE`, not the launcher inside the command's own mount), the jpackage launcher, or
-`java -jar` for the jar. It runs in a session of its own (`setsid`), with stdin, stdout and stderr
-on `/dev/null` and the data folder as its working folder, so neither Ctrl-C in the terminal nor a
-pipe the command writes to reaches it. It logs to `npn.log`.
+(`$APPIMAGE`, not the launcher inside the command's own mount), the jpackage launcher, `java -jar`
+for the jar, or the launcher inside the Flatpak's sandbox (`/app/bin`), which leaves a process
+running when the command ends. It runs in a session of its own (`setsid`), with stdin, stdout and
+stderr on `/dev/null` and the data folder as its working folder, so neither Ctrl-C in the terminal
+nor a pipe the command writes to reaches it. It gets the command's environment without
+`_JPACKAGE_LAUNCHER`, which jpackage's launcher sets for its own JVM: a launcher started with it
+passes `--headless` to the JVM, which refuses it (`ProcessLauncher`). It logs to `npn.log`.
 
 - It takes the lock, listens on the socket at once, then opens and starts the library as the app
   does and waits for the initial rescan, so a command reads the folder as it is (a fresh index
@@ -112,10 +115,15 @@ What each process does with what it finds:
 | Process | Library free | `APP` | `HEADLESS` | `COMMAND` |
 |---|---|---|---|---|
 | The app (`AppStart`) | Takes it. | Says it is already open, and quits. | Asks for a handover on every look, and waits. | Waits: 2 s quietly, then with a window that says a command has the library (Cancel quits). |
-| A command (`runInBackground`) | Starts the app in the background, holding `start.lock`. | Waits up to 10 s for it to answer, then runs itself (exit 9). | Waits for its socket. | Runs itself, which waits up to 10 s for that command (then exit 10). |
+| A command (`ReachRule`) | Starts the app in the background, holding `start.lock`. | Waits up to 10 s for it to answer, then runs itself (exit 9). | Waits for its socket. | Runs itself, which waits up to 10 s for that command (then exit 10). |
 | The app in the background | Takes it. | Quits. | Quits. | Quits. |
 
-A command waits up to 3 minutes for an answer in all (`The app did not answer in time`, exit 1).
+A host that takes the connection and closes it before it starts the command (it runs 8 already, or
+hands the library over) is waited for, whoever holds the library. A command waits up to 3 minutes
+in all: then `The app did not take the command in time` (exit 10) after a busy host, else `The app
+did not answer in time` (exit 1). The command's whole row is one rule, `ReachRule` (`Reach.kt`),
+which `ReachRuleTest` checks look by look; `reachHost` is the one loop that looks, asks the socket
+and does what it says.
 Every process waits 200 ms between looks (`SingleInstance.LOOK`). On a filesystem that cannot lock,
 a command never starts the app in the background or opens the library itself, and the background
 process refuses to run.
@@ -151,14 +159,23 @@ end. A host of another protocol tells the client to restart the app.
 
 Document arguments are a full id (SHA-256) or a prefix of at least 8 hex digits that one document
 alone has (an index query, `LibraryReads.docIdsWithPrefix`; a prefix several have is refused with
-their ids); `-` reads ids from stdin, one per line. A document given twice is one item. A deleted
-document is no document (exit 6); the metadata writes leave a trashed one as it is ("in the trash").
+their ids, by a range on the index's primary key); `-` reads ids from stdin, one per line. A document
+given twice is one item. A deleted document is no document; the metadata writes leave a trashed one
+as it is ("in the trash"). An argument that is no id at all (not hex, under 8 digits) is a usage
+error before anything runs. `show`, `text`, `rename`, `move` and `export -o` take one document: more
+(`-` reading several) is a usage error, an id that names none exit 6. A command over several
+documents (the writes, `path`, `export --dir`) reports an id that names none, or several, as a
+`failed` item, with the id as given, and does the rest (exit 7); exit 6 only when none was found.
 
 Reads: `status`, `list`, `search`, `show`, `text`, `path`, `export`, `tags`, `fields`, `views`.
 `list` options are `LibraryFilter` one to one (`--tag`, `--any-tag`, `--not-tag`, `--untagged`,
 `--inbox`, `--reviewed`, `--unreviewed`, `--field`, `--from`, `--to`, `--missing-field`, `--folder`,
 `--view`, `--trashed`, `--sort`, `--asc`, `--desc`, `--limit`, `--offset`, `--ids`); opposite flags
-together are a usage error, and `--limit 0` is everything, in `search` and `fields` too. `export`
+together, an empty `--field`, `--from` or `--to` value, and a filter or sort with `--trashed` (the
+trash lists whole, last trashed first) are usage errors, and `--limit 0` is everything, in `search`
+and `fields` too. With `-q`, `list` lists best match first; a sort asked for (`--sort`, `--asc`,
+`--desc`, or a `--view`'s) orders the matches instead: `list` asks for the matches, then for those
+ids sorted, since core orders a query's results by rank whatever the sort. `export`
 writes one document to `-o <file>` or stdout (`-o -`), or several to `--dir`, never into the
 library folder (any existing folder on the target's path that is the library's, however reached).
 `status` names the access mode, and why a library that is set does not open (`libraryError`,
@@ -166,7 +183,7 @@ exit 5). `views --json` names a view's filter and sort as `list`'s options do.
 
 Writes (read-write mode): `import`, `tag add`, `tag remove`, `set`, `mark`, `rename`, `move`,
 `trash`, `restore`, `rescan`. Each takes explicit documents, `--dry-run`, and `--yes` above 25
-documents. A dry run asks only to read, so it works in read-only mode too. Not offered: delete for
+documents (counted as the documents it would change; without `--yes`, exit 11). A dry run asks only to read, so it works in read-only mode too. Not offered: delete for
 good, bake in place, tag and field administration, library settings, anything that spends on AI
 (ADR 0001).
 
@@ -176,16 +193,21 @@ a `LibrarySession` (`CommandBoundaryTest`). Tests run every read command over a 
 are hashed before and after, and every write command in read-only mode.
 
 Output is English. `--json` prints one object with `"schema": 1` (`Output.kt`), errors as
-`{"error": {"code", "message"}}` on stderr. Exit codes (`Exit`): 0 done, 1 failed, 2 usage, 3 access
-off, 4 needs read-write, 5 no library, 6 no such document, 7 some failed, 8 the library refuses
-writes, 9 the app has the library and does not answer, 10 the library is busy for now (another
-command has it, or the app is still opening it: run the command again), 141 stdout's reader ended.
+`{"error": {"code", "message"}}` on stderr. An enum's value on the wire (`ocr`, a history `origin`,
+`access`, `host`, `writeBlock`, an error's `code`) is spelled in `Output.kt` (`wire`), one `when`
+over the constants, so a rename in core does not change it. Exit codes (`Exit`): 0 done, 1 failed,
+2 usage, 3 access off, 4 needs read-write, 5 no library, 6 no such document, 7 some failed, 8 the
+library refuses writes, 9 the app has the library and does not answer, 10 the library is busy for
+now (another command has it, or the app is still opening it: run the command again), 11 more than
+25 documents without `--yes`, 141 stdout's reader ended.
 
 A write reports every item by its `id` (done, unchanged, failed, or not tried once the library
 refuses changes) and logs the command and its counts, never a name. Any item the library refused,
 or did not let the command try, makes the exit 8, whatever the others did. `tag add` keeps the
-library's spelling of a tag, and `tag remove` takes off each document's own; `--fill-only` plans
-and reports only the fields a document lacks.
+library's spelling of a tag, and `tag remove` takes off each document's own. `set` writes only the
+values a document does not have (one it has already is `unchanged`, "is so already", and writes no
+event); `--fill-only` plans and reports only the fields a document lacks, and refuses a clear
+(`key=`) as a usage error. `rename` to a name that keeps nothing is a usage error.
 
 ## 7. The skill
 
@@ -217,4 +239,3 @@ adds about 0.8 s, and on an index the app has not filled it shows nothing.
 - A `PATH` link for deb and rpm.
 - The Windows console launcher.
 - `verify`, `sync now`, and OCR commands.
-- A check on a real Flatpak build: the socket shared between two `flatpak run` sandboxes.

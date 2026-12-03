@@ -108,6 +108,82 @@ class CliWritesTest {
         }
 
     @Test
+    fun fillOnlyRefusesAClear() =
+        runBlocking {
+            CliRig().use { rig ->
+                val (bill, letter) = rig.twoDocuments()
+                val before = rig.libraryState()
+                // --fill-only never clears: a clear with it is a mistake, not a document that has its fields.
+                for (dryRun in listOf(emptyList(), listOf("--dry-run"))) {
+                    val ran =
+                        rig.run(
+                            "set",
+                            "notes=",
+                            "docDate=2026-01-01",
+                            letter,
+                            "--fill-only",
+                            *dryRun.toTypedArray(),
+                        )
+                    assertEquals(Exit.USAGE.code, ran.code, ran.toString())
+                    assertTrue("notes=" in ran.err, ran.toString())
+                }
+                assertEquals(before, rig.libraryState())
+                assertEquals(mapOf("correspondent" to "Acme"), rig.listed().getValue(bill).fields)
+            }
+        }
+
+    @Test
+    fun setOfAValueADocumentHasAlreadyIsUnchangedAndWritesNothing() =
+        runBlocking {
+            CliRig().use { rig ->
+                val (bill, letter) = rig.twoDocuments()
+
+                suspend fun history(id: String) =
+                    rig
+                        .run("show", id, "--history", "--json")
+                        .json(ShowJson.serializer())
+                        .history
+                        .orEmpty()
+                val before = history(bill)
+
+                val again =
+                    rig
+                        .run(
+                            "set",
+                            "correspondent=Acme",
+                            "notes=",
+                            bill,
+                            letter,
+                            "--json",
+                        ).json(ResultsJson.serializer())
+                assertEquals(mapOf(bill to ResultJson.UNCHANGED, letter to ResultJson.DONE), again.outcomes())
+                assertEquals("is so already", again.detail(bill))
+                assertEquals(before, history(bill))
+                // Only what changes is written, and said: the letter had no notes to clear.
+                assertEquals("correspondent = Acme", again.detail(letter))
+                assertEquals(1, history(letter).count { "field" in it.change }, history(letter).toString())
+
+                // Of several fields, the ones it has are left out.
+                val partly = rig.run("set", "correspondent=Acme", "docDate=2026-02-01", bill, "--dry-run", "--json")
+                assertEquals("docDate = 2026-02-01", partly.json(ResultsJson.serializer()).detail(bill))
+            }
+        }
+
+    @Test
+    fun renameToABlankNameIsAUsageError() =
+        runBlocking {
+            CliRig().use { rig ->
+                val (bill, _) = rig.twoDocuments()
+                val before = rig.libraryState()
+                for (blank in listOf("", "   ")) {
+                    val ran = rig.run("rename", bill, blank, "--json")
+                    assertEquals(Exit.USAGE.code, ran.code, ran.toString())
+                }
+                assertEquals(before, rig.libraryState())
+            }
+        }
+
+    @Test
     fun aDocumentGivenTwiceIsOneItem() =
         runBlocking {
             CliRig().use { rig ->

@@ -66,10 +66,24 @@ class DocumentDaoTest {
                     documentEntity("c".repeat(64)),
                 ),
             )
-            dao.docIdsLike("ab%", 10) shouldContainExactly listOf(live, trashed, missing)
-            dao.docIdsLike("ab%", 2) shouldContainExactly listOf(live, trashed)
-            dao.docIdsLike("$live%", 10) shouldContainExactly listOf(live)
-            dao.docIdsLike("$deleted%", 10) shouldContainExactly emptyList()
+            dao.docIdsBetween("ab", "ac", 10) shouldContainExactly listOf(live, trashed, missing)
+            dao.docIdsBetween("ab", "ac", 2) shouldContainExactly listOf(live, trashed)
+            dao.docIdsBetween(live, live.dropLast(1) + "1", 10) shouldContainExactly listOf(live)
+            dao.docIdsBetween(deleted, deleted.dropLast(1) + "1", 10) shouldContainExactly emptyList()
+            // The upper bound is left out, the lower one taken in.
+            dao.docIdsBetween("ab2", "ab4", 10) shouldContainExactly listOf(trashed)
+        }
+
+    @Test
+    fun idsByPrefixAreARangeOnThePrimaryKey() =
+        runTest {
+            val statements = StatementLog()
+            TempIndexDb("npn-db-plan") { recordingDatabase(it, statements) }.use { temp ->
+                temp.db.documentDao().docIdsBetween("ab", "ac", 5)
+                val sql = statements.statements.single { it.startsWith("SELECT docId FROM documents") }
+                temp.db.queryPlan(sql) shouldContainExactly
+                    listOf("SEARCH documents USING INDEX sqlite_autoindex_documents_1 (docId>? AND docId<?)")
+            }
         }
 
     @Test
