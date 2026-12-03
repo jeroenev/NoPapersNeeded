@@ -6,6 +6,9 @@ import dev.npn.core.settings.SettingsRepositoryImpl
 import dev.npn.core.util.NpnJson
 import dev.npn.core.util.NpnLog
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runInterruptible
+import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.DeserializationStrategy
 import org.apache.pdfbox.pdmodel.PDDocument
 import org.apache.pdfbox.pdmodel.PDPage
@@ -14,7 +17,15 @@ import org.apache.pdfbox.pdmodel.common.PDRectangle
 import org.apache.pdfbox.pdmodel.font.PDType1Font
 import org.apache.pdfbox.pdmodel.font.Standard14Fonts
 import java.io.ByteArrayOutputStream
+import java.io.DataInputStream
+import java.io.DataOutputStream
+import java.io.EOFException
+import java.io.InputStream
 import java.io.PrintStream
+import java.net.StandardProtocolFamily
+import java.net.UnixDomainSocketAddress
+import java.nio.channels.Channels
+import java.nio.channels.SocketChannel
 import java.nio.file.Files
 import java.nio.file.Path
 import java.security.MessageDigest
@@ -23,6 +34,9 @@ import kotlin.io.path.readBytes
 import kotlin.io.path.relativeTo
 import kotlin.streams.asSequence
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
 
 /** What one command line printed and how it ended. */
 class Ran(
@@ -44,7 +58,104 @@ class Ran(
 
     /** The lines stdout holds, blank ones left out. */
     val lines: List<String> get() = out.lines().filter { it.isNotBlank() }
+
+    /** The documents a `--json` read printed, once it succeeded. */
+    internal fun documents(): DocumentsJson = json(DocumentsJson.serializer())
+
+    /** What a `--json` command printed of each item, once it ended with [exit]. */
+    internal fun results(exit: Exit = Exit.OK): ResultsJson {
+        assertEquals(exit.code, code, toString())
+        return parsed(ResultsJson.serializer())
+    }
+
+    /** The error a `--json` command printed on stderr, once it ended with [exit], which the error names. */
+    internal fun error(exit: Exit): ErrorJson {
+        assertEquals(exit.code, code, toString())
+        val error = NpnJson.Lenient.decodeFromString(ErrorJson.serializer(), err)
+        assertEquals(exit.wire, error.error.code, toString())
+        return error
+    }
 }
+
+/** A command's streams in memory, [stdin] its input: what it printed comes back as a [Ran]. */
+internal class Captured(
+    cwd: Path,
+    stdin: InputStream = ByteArray(0).inputStream(),
+) {
+    private val out = ByteArrayOutputStream()
+    private val err = ByteArrayOutputStream()
+    val io = CliIo(PrintStream(out, true, Charsets.UTF_8), PrintStream(err, true, Charsets.UTF_8), stdin, cwd)
+
+    fun ran(code: Int) = Ran(code, out.toString(Charsets.UTF_8), err.toString(Charsets.UTF_8), out.toByteArray())
+}
+
+/**
+ * A client of the host that listens on a socket, speaking the frames itself rather than through
+ * [CliClient]: for a test that stops partway, or says what no client says.
+ */
+internal class RawClient private constructor(
+    private val channel: SocketChannel,
+) : AutoCloseable {
+    private val input = DataInputStream(Channels.newInputStream(channel))
+    private val output = DataOutputStream(Channels.newOutputStream(channel))
+
+    /** Ask for [argv], in [protocol]. */
+    fun request(
+        argv: List<String>,
+        protocol: Int = PROTOCOL,
+    ) = Frame.write(output, Frame.REQUEST, Request(protocol, argv, "/").encode())
+
+    /** The next frame the host sends: its type and body. */
+    fun read(): Pair<Byte, ByteArray> = Frame.read(input)
+
+    /** Read the next frames, which must be of [types], in order. */
+    fun expect(vararg types: Byte) = types.forEach { assertEquals(it, read().first) }
+
+    fun stdin(bytes: ByteArray) = Frame.write(output, Frame.STDIN, bytes)
+
+    /** Read frames up to the command's exit: its code. */
+    fun exitCode(): Int {
+        while (true) {
+            val (type, body) = read()
+            if (type == Frame.EXIT) return DataInputStream(body.inputStream()).readInt()
+        }
+    }
+
+    /** What the client reads next: the host closing the connection. */
+    suspend fun closedByTheHost() =
+        assertFailsWith<EOFException> {
+            withTimeout(10.seconds) { runInterruptible(Dispatchers.IO) { read() } }
+        }
+
+    override fun close() = channel.close()
+
+    companion object {
+        fun connect(socket: Path): RawClient {
+            val channel = SocketChannel.open(StandardProtocolFamily.UNIX)
+            var connected = false
+            try {
+                channel.connect(UnixDomainSocketAddress.of(socket))
+                connected = true
+            } finally {
+                if (!connected) channel.close()
+            }
+            return RawClient(channel)
+        }
+    }
+}
+
+/** The command line that runs [main]'s `main` in a JVM of its own, on this one's class path, with [args]. */
+internal fun javaCommand(
+    main: Class<*>,
+    vararg args: String,
+): List<String> =
+    listOf(
+        Path.of(System.getProperty("java.home"), "bin", "java").toString(),
+        "-cp",
+        System.getProperty("java.class.path"),
+        main.name,
+        *args,
+    )
 
 /**
  * A device for the command line to run on, in a temp folder: the app's data folder, its settings
@@ -79,26 +190,24 @@ class CliRig : AutoCloseable {
         /** False: as the real command line does without a [launcher], never opening the library here. */
         direct: Boolean = launcher == null,
     ): Ran {
-        val out = ByteArrayOutputStream()
-        val err = ByteArrayOutputStream()
-        val io =
-            CliIo(
-                PrintStream(out, true, Charsets.UTF_8),
-                PrintStream(err, true, Charsets.UTF_8),
-                stdin.inputStream(),
-                cwd,
-            )
+        val captured = Captured(cwd, stdin.inputStream())
         val code =
             if (!direct) {
-                runCli(args.toList(), install, paths, io, NpnLog.None, launcher)
+                runCli(args.toList(), install, paths, captured.io, NpnLog.None, launcher)
             } else {
-                runCli(args.toList(), install, paths, io, NpnLog.None, null) { argv, streams ->
+                runCli(args.toList(), install, paths, captured.io, NpnLog.None, null) { argv, streams ->
                     (CliClient.ask(paths.socket, argv, streams, NpnLog.None) as? Answer.Ran)?.code
                         ?: direct(argv, streams)
                 }
             }
-        return Ran(code, out.toString(Charsets.UTF_8), err.toString(Charsets.UTF_8), out.toByteArray())
+        return captured.ran(code)
     }
+
+    /** `import -` of [bytes] named [name], with `--json`. */
+    internal suspend fun importStdin(
+        name: String,
+        bytes: ByteArray,
+    ): Ran = run("import", "--name", name, "-", "--json", stdin = bytes)
 
     /** [argv] on the library opened in this process for it, and closed again. */
     private suspend fun direct(
@@ -136,17 +245,8 @@ class CliRig : AutoCloseable {
         reads: (LibraryReads) -> LibraryReads = { it },
         writes: (LibraryWrites) -> LibraryWrites = { it },
     ): Ran {
-        val out = ByteArrayOutputStream()
-        val err = ByteArrayOutputStream()
-        val io =
-            CliIo(
-                PrintStream(out, true, Charsets.UTF_8),
-                PrintStream(err, true, Charsets.UTF_8),
-                stdin.inputStream(),
-                dir,
-            )
-        val code = direct(args.toList(), io, reads, writes)
-        return Ran(code, out.toString(Charsets.UTF_8), err.toString(Charsets.UTF_8), out.toByteArray())
+        val captured = Captured(dir, stdin.inputStream())
+        return captured.ran(direct(args.toList(), captured.io, reads, writes))
     }
 
     /** [block] on the library as a write command gets it, for a test to set up what no command makes. */
@@ -158,6 +258,33 @@ class CliRig : AutoCloseable {
             host.close()
         }
     }
+
+    /** Wait until the socket a host listens on is there, or until it is gone. */
+    suspend fun awaitSocket(
+        exists: Boolean = true,
+        timeout: Duration = 10.seconds,
+    ) = withTimeout(timeout) { while (Files.exists(paths.socket) != exists) delay(20) }
+
+    /** A raw client of the host that listens. */
+    internal fun connect(): RawClient = RawClient.connect(paths.socket)
+
+    /** A raw client of the host that listens, which asked for [argv] and was told it started (closed where not). */
+    internal fun started(vararg argv: String): RawClient {
+        val client = connect()
+        var started = false
+        try {
+            client.request(argv.toList())
+            client.expect(Frame.ACCEPTED)
+            started = true
+        } finally {
+            if (!started) client.close()
+        }
+        return client
+    }
+
+    /** A raw client of the host that listens, whose `import -` named [name] waits for its stdin. */
+    internal fun importWaitingForStdin(name: String): RawClient =
+        started("import", "--name", name, "-").also { it.expect(Frame.NEED_STDIN) }
 
     /** Whether no process has the library: a holder of this process can take the lock (and gives it back). */
     fun libraryFree(): Boolean {
@@ -176,15 +303,14 @@ class CliRig : AutoCloseable {
         val bill = outside("bill.pdf", pdf("Water bill for March"))
         val letter = outside("letter.pdf", pdf("A letter from the dentist"))
         val imported =
-            run("import", bill.toString(), "--tag", "invoice", "--set", "correspondent=Acme", "--json")
-                .json(ResultsJson.serializer())
-        val second = run("import", letter.toString(), "--json").json(ResultsJson.serializer())
+            run("import", bill.toString(), "--tag", "invoice", "--set", "correspondent=Acme", "--json").results()
+        val second = run("import", letter.toString(), "--json").results()
         return checkNotNull(imported.results.single().id) to checkNotNull(second.results.single().id)
     }
 
     /** The documents `list --json` shows now, by id. */
     internal suspend fun listed(vararg options: String): Map<String, DocumentJson> =
-        run("list", "--json", *options).json(DocumentsJson.serializer()).documents.associateBy { it.id }
+        run("list", "--json", *options).documents().documents.associateBy { it.id }
 
     /** A file outside the library, as a user's download is. */
     fun outside(

@@ -28,7 +28,7 @@ class CliWritesTest {
                 // Spelled another way on the letter, as another device may have written it.
                 rig.withLibrary { it.addTag(listOf(letter), "Invoice") }
 
-                val removed = rig.run("tag", "remove", "INVOICE", bill, letter, "--json").json(ResultsJson.serializer())
+                val removed = rig.run("tag", "remove", "INVOICE", bill, letter, "--json").results()
                 assertEquals(mapOf(bill to ResultJson.DONE, letter to ResultJson.DONE), removed.outcomes())
                 val listed = rig.listed()
                 assertEquals(emptyList(), listed.getValue(bill).tags)
@@ -41,7 +41,7 @@ class CliWritesTest {
         runBlocking {
             CliRig().use { rig ->
                 val (bill, letter) = rig.twoDocuments()
-                val added = rig.run("tag", "add", "INVOICE", bill, letter, "--json").json(ResultsJson.serializer())
+                val added = rig.run("tag", "add", "INVOICE", bill, letter, "--json").results()
                 assertEquals(mapOf(bill to ResultJson.UNCHANGED, letter to ResultJson.DONE), added.outcomes())
                 assertEquals(listOf("invoice"), rig.listed().getValue(letter).tags)
                 val tags = rig.run("tags", "--json").json(TagsJson.serializer())
@@ -55,18 +55,8 @@ class CliWritesTest {
             CliRig().use { rig ->
                 val (bill, letter) = rig.twoDocuments()
                 val before = rig.libraryState()
-                val dry =
-                    rig
-                        .run(
-                            "set",
-                            "correspondent=Other",
-                            "docDate=2026-01-01",
-                            bill,
-                            letter,
-                            "--fill-only",
-                            "--dry-run",
-                            "--json",
-                        ).json(ResultsJson.serializer())
+                val both = arrayOf("correspondent=Other", "docDate=2026-01-01", bill, letter)
+                val dry = rig.run("set", *both, "--fill-only", "--dry-run", "--json").results()
                 assertEquals(mapOf(bill to ResultJson.WOULD, letter to ResultJson.WOULD), dry.outcomes())
                 assertFalse("correspondent" in dry.detail(bill), dry.toString())
                 assertTrue("docDate" in dry.detail(bill), dry.toString())
@@ -80,24 +70,13 @@ class CliWritesTest {
                             "--fill-only",
                             "--dry-run",
                             "--json",
-                        ).json(ResultsJson.serializer())
+                        ).results()
                 assertEquals(mapOf(bill to ResultJson.UNCHANGED), nothing.outcomes())
                 assertEquals(before, rig.libraryState())
 
-                val unchanged =
-                    rig
-                        .run(
-                            "set",
-                            "correspondent=Other",
-                            bill,
-                            "--fill-only",
-                            "--json",
-                        ).json(ResultsJson.serializer())
+                val unchanged = rig.run("set", "correspondent=Other", bill, "--fill-only", "--json").results()
                 assertEquals(mapOf(bill to ResultJson.UNCHANGED), unchanged.outcomes())
-                val filled =
-                    rig
-                        .run("set", "correspondent=Other", "docDate=2026-01-01", bill, letter, "--fill-only", "--json")
-                        .json(ResultsJson.serializer())
+                val filled = rig.run("set", *both, "--fill-only", "--json").results()
                 assertEquals(mapOf(bill to ResultJson.DONE, letter to ResultJson.DONE), filled.outcomes())
                 assertFalse("correspondent" in filled.detail(bill), filled.toString())
                 val listed = rig.listed()
@@ -148,16 +127,7 @@ class CliWritesTest {
                         .orEmpty()
                 val before = history(bill)
 
-                val again =
-                    rig
-                        .run(
-                            "set",
-                            "correspondent=Acme",
-                            "notes=",
-                            bill,
-                            letter,
-                            "--json",
-                        ).json(ResultsJson.serializer())
+                val again = rig.run("set", "correspondent=Acme", "notes=", bill, letter, "--json").results()
                 assertEquals(mapOf(bill to ResultJson.UNCHANGED, letter to ResultJson.DONE), again.outcomes())
                 assertEquals("is so already", again.detail(bill))
                 assertEquals(before, history(bill))
@@ -167,7 +137,7 @@ class CliWritesTest {
 
                 // Of several fields, the ones it has are left out.
                 val partly = rig.run("set", "correspondent=Acme", "docDate=2026-02-01", bill, "--dry-run", "--json")
-                assertEquals("docDate = 2026-02-01", partly.json(ResultsJson.serializer()).detail(bill))
+                assertEquals("docDate = 2026-02-01", partly.results().detail(bill))
             }
         }
 
@@ -202,7 +172,7 @@ class CliWritesTest {
                         "--json",
                         stdin = "$bill\n".toByteArray(),
                     )
-                assertEquals(1, dry.json(ResultsJson.serializer()).results.size, dry.toString())
+                assertEquals(1, dry.results().results.size, dry.toString())
                 val out = Files.createDirectories(rig.dir.resolve("out"))
                 val exported = rig.run("export", bill, bill.take(9), "--dir", out.toString())
                 assertEquals(0, exported.code, exported.toString())
@@ -225,7 +195,7 @@ class CliWritesTest {
                     listOf("set", "notes=hello", bill, letter),
                 )
                 ) {
-                    val ran = rig.run(*(argv + "--json").toTypedArray()).parsed(ResultsJson.serializer())
+                    val ran = rig.run(*(argv + "--json").toTypedArray()).results()
                     val trashed = ran.results.single { (it.id ?: it.item) == bill }
                     assertEquals(ResultJson.UNCHANGED, trashed.outcome, "$argv: $ran")
                     assertEquals("in the trash", trashed.detail, "$argv: $ran")
@@ -239,15 +209,8 @@ class CliWritesTest {
         runBlocking {
             CliRig().use { rig ->
                 val (bill, letter) = rig.twoDocuments()
-                val third =
-                    checkNotNull(
-                        rig
-                            .run("import", "--name", "third.pdf", "-", "--json", stdin = CliRig.pdf("A third one"))
-                            .json(ResultsJson.serializer())
-                            .results
-                            .single()
-                            .id,
-                    )
+                val imported = rig.importStdin("third.pdf", CliRig.pdf("A third one")).results()
+                val third = checkNotNull(imported.results.single().id)
                 // The library refuses changes from the second document on.
                 val ran =
                     rig.runWrapped("trash", bill, letter, third, "--json", writes = { real ->
@@ -262,8 +225,7 @@ class CliWritesTest {
                                 }
                         }
                     })
-                assertEquals(Exit.WRITE_BLOCKED.code, ran.code, ran.toString())
-                val results = ran.parsed(ResultsJson.serializer())
+                val results = ran.results(Exit.WRITE_BLOCKED)
                 assertEquals(
                     mapOf(bill to ResultJson.DONE, letter to ResultJson.FAILED, third to ResultJson.FAILED),
                     results.outcomes(),
@@ -290,8 +252,7 @@ class CliWritesTest {
                 // Two changes, each its own transaction: the bill has the correspondent, so it gets only the notes.
                 val set =
                     rig.runWrapped("set", "correspondent=Acme", "notes=x", bill, letter, "--json", writes = refusing)
-                assertEquals(Exit.WRITE_BLOCKED.code, set.code, set.toString())
-                val results = set.parsed(ResultsJson.serializer())
+                val results = set.results(Exit.WRITE_BLOCKED)
                 assertEquals(mapOf(bill to ResultJson.FAILED, letter to ResultJson.FAILED), results.outcomes())
                 assertEquals(1, results.results.count { it.detail.orEmpty().startsWith("not tried") }, set.toString())
 
@@ -308,8 +269,7 @@ class CliWritesTest {
                         "--json",
                         writes = refusing,
                     )
-                assertEquals(Exit.WRITE_BLOCKED.code, imported.code, imported.toString())
-                val outcomes = imported.parsed(ResultsJson.serializer()).results
+                val outcomes = imported.results(Exit.WRITE_BLOCKED).results
                 assertEquals(listOf(ResultJson.FAILED, ResultJson.FAILED), outcomes.map { it.outcome })
                 assertTrue(outcomes[0].detail.orEmpty().startsWith("imported as"), imported.toString())
                 assertTrue(outcomes[1].detail.orEmpty().startsWith("not tried"), imported.toString())
@@ -322,7 +282,7 @@ class CliWritesTest {
             CliRig().use { rig ->
                 rig.twoDocuments()
                 val again = rig.run("import", rig.dir.resolve("bill.pdf").toString(), "--tag", "todo", "--json")
-                val result = again.json(ResultsJson.serializer()).results.single()
+                val result = again.results().results.single()
                 assertEquals(ResultJson.DUPLICATE, result.outcome)
                 assertTrue(
                     result.detail.orEmpty().let { "not" in it && "tags" in it },
@@ -338,15 +298,8 @@ class CliWritesTest {
                 rig.allow(dev.npn.core.settings.CliAccess.READ_ONLY)
                 // Bytes no other test has, so a copy of them is this run's own.
                 val bytes = CliRig.pdf("Dry run ${System.nanoTime()}")
-                val dry = rig.run("import", "--name", "scan.pdf", "-", "--dry-run", "--json", stdin = bytes)
-                assertEquals(
-                    ResultJson.WOULD,
-                    dry
-                        .json(ResultsJson.serializer())
-                        .results
-                        .single()
-                        .outcome,
-                )
+                val dry = rig.run("import", "--name", "scan.pdf", "-", "--dry-run", "--json", stdin = bytes).results()
+                assertEquals(ResultJson.WOULD, dry.results.single().outcome)
                 val tmp = Path.of(System.getProperty("java.io.tmpdir"))
                 val left =
                     Files.list(tmp).use { files ->
@@ -372,8 +325,7 @@ class CliWritesTest {
                                 throw MetadataWriteBlocked(WriteBlock.entries.first(), "refused")
                         }
                     })
-                assertEquals(Exit.WRITE_BLOCKED.code, ran.code, ran.toString())
-                val results = ran.parsed(ResultsJson.serializer())
+                val results = ran.results(Exit.WRITE_BLOCKED)
                 assertEquals(mapOf(bill to ResultJson.FAILED, letter to ResultJson.FAILED), results.outcomes())
                 assertTrue(results.detail(letter).startsWith("not tried"), results.toString())
                 assertEquals(setOf(bill, letter), rig.listed("--trashed").keys)
@@ -395,10 +347,9 @@ class CliWritesTest {
                             }
                         }
                     })
-                assertEquals(Exit.PARTIAL.code, partial.code, partial.toString())
                 assertEquals(
                     mapOf(bill to ResultJson.DONE, letter to ResultJson.FAILED),
-                    partial.parsed(ResultsJson.serializer()).outcomes(),
+                    partial.results(Exit.PARTIAL).outcomes(),
                 )
                 assertEquals(setOf(bill), rig.listed().keys)
 
@@ -416,11 +367,10 @@ class CliWritesTest {
                             override suspend fun document(docId: String) = if (restored) null else real.document(docId)
                         }
                     })
-                assertEquals(Exit.FAILED.code, vanished.code, vanished.toString())
                 assertEquals(
                     ResultJson.FAILED,
                     vanished
-                        .parsed(ResultsJson.serializer())
+                        .results(Exit.FAILED)
                         .results
                         .single()
                         .outcome,

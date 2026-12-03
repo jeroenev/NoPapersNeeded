@@ -5,9 +5,7 @@ import dev.npn.core.util.NpnJson
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import java.io.ByteArrayOutputStream
 import java.io.File
-import java.io.PrintStream
 import java.nio.file.Path
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -142,7 +140,7 @@ class CliOutputTest {
             CliRig().use { rig ->
                 rig.twoDocuments()
                 val cut = rig.run("list", "--ids", "--json", "--limit", "1")
-                assertEquals(1, cut.json(DocumentsJson.serializer()).documents.size, cut.toString())
+                assertEquals(1, cut.documents().documents.size, cut.toString())
                 assertEquals("", cut.err, cut.toString())
                 val skill = rig.run("skill", "--json")
                 assertEquals(0, skill.code, skill.toString())
@@ -187,16 +185,9 @@ class CliOutputTest {
 
     @Test
     fun anErrorMessageReachesTheTerminalWithItsControlCharactersShown() {
-        val err = ByteArrayOutputStream()
-        val io =
-            CliIo(
-                PrintStream(ByteArrayOutputStream()),
-                PrintStream(err, true, Charsets.UTF_8),
-                ByteArray(0).inputStream(),
-                Path.of("/"),
-            )
+        val captured = Captured(Path.of("/"))
         // A saved view's name, as "No saved view" quotes it, from a library another device wrote.
-        CliHost.fail(io, json = false, Exit.USAGE, "No saved view \"\u001b]0;owned\u0007\".")
-        assertEquals("No saved view \"\\x1b]0;owned\\x07\".\n", err.toString(Charsets.UTF_8))
+        CliHost.fail(captured.io, json = false, Exit.USAGE, "No saved view \"\u001b]0;owned\u0007\".")
+        assertEquals("No saved view \"\\x1b]0;owned\\x07\".\n", captured.ran(Exit.USAGE.code).err)
     }
 }

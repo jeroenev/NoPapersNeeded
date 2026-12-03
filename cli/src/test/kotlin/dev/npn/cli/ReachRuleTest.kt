@@ -51,15 +51,11 @@ class ReachRuleTest {
     }
 
     @Test
-    fun aHostRunningAsManyCommandsAsItRunsIsWaitedForNotToldToClose() {
-        val rule = ReachRule(canLaunch = true)
-        // Longer than a held library is given: a full host answers once a command ends.
-        repeat(ReachRule.HELD_LOOKS * 3) { assertEquals(Step.Wait, rule.next(HostLook.HOST_BUSY)) }
-    }
-
-    @Test
     fun aCommandWaitsForAHostOnlySoLong() {
         val looks = (ReachRule.REACH_WAIT / ProcessLock.LOOK).toInt()
+        // A host running as many commands as it runs is waited for, not told to close: longer than a
+        // held library is given, as a full host answers once a command ends.
+        assertTrue(looks > ReachRule.HELD_LOOKS * 3, "$looks looks")
         val busy = ReachRule(canLaunch = true)
         repeat(looks) { assertEquals(Step.Wait, busy.next(HostLook.HOST_BUSY)) }
         assertEquals(Exit.BUSY, busy.next(HostLook.HOST_BUSY).exit())

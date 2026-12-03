@@ -33,15 +33,8 @@ class BackgroundProcessTest {
                 rig.allow(CliAccess.READ_ONLY)
                 val process =
                     ProcessLauncher(
-                        listOf(
-                            ProcessHandle
-                                .current()
-                                .info()
-                                .command()
-                                .get(),
-                            "-cp",
-                            System.getProperty("java.class.path"),
-                            BackgroundMain::class.java.name,
+                        javaCommand(
+                            BackgroundMain::class.java,
                             rig.paths.dataDir.toString(),
                             rig.paths.settingsFile.toString(),
                         ),
@@ -66,20 +59,15 @@ class BackgroundProcessTest {
                 // Held by that process, which this one cannot take it from.
                 assertFalse(rig.libraryFree())
 
-                // The app starts: it asks for the library, and has it once the process has quit.
-                AppStart(rig.paths, log = {}).use { app ->
-                    val outcome =
-                        withTimeout(60.seconds) {
-                            var seen = app.look()
-                            while (seen == AppStart.Outcome.WAIT) {
-                                delay(ProcessLock.LOOK)
-                                seen = app.look()
-                            }
-                            seen
-                        }
-                    assertEquals(AppStart.Outcome.TAKEN, outcome)
-                    app.lock.release()
-                }
+                // The app starts: it asks for the library, which the process says it has and hands over,
+                // and has it once the process has quit.
+                val answers = mutableListOf<Holder>()
+                AppStart(rig.paths, log = {}, askForLibrary = { askForLibrary(rig.paths).also { answers += it } })
+                    .use { app ->
+                        assertEquals(AppStart.Outcome.TAKEN, withTimeout(60.seconds) { app.await() })
+                        assertTrue(Holder.HEADLESS in answers, answers.toString())
+                        app.lock.release()
+                    }
             }
         }
 
@@ -90,25 +78,17 @@ class BackgroundProcessTest {
                 rig.allow(CliAccess.READ_ONLY)
                 val background =
                     ProcessBuilder(
-                        ProcessHandle
-                            .current()
-                            .info()
-                            .command()
-                            .get(),
-                        "-cp",
-                        System.getProperty("java.class.path"),
-                        SignalledBackgroundMain::class.java.name,
-                        rig.paths.dataDir.toString(),
-                        rig.paths.settingsFile.toString(),
-                        CLOSE_MILLIS.toString(),
+                        javaCommand(
+                            SignalledBackgroundMain::class.java,
+                            rig.paths.dataDir.toString(),
+                            rig.paths.settingsFile.toString(),
+                            CLOSE_MILLIS.toString(),
+                        ),
                     ).redirectError(ProcessBuilder.Redirect.INHERIT).start()
                 try {
-                    val listed =
-                        withTimeout(60.seconds) {
-                            // Listening: it has the library.
-                            while (!Files.exists(rig.paths.socket)) delay(50)
-                            rig.run("list", "--ids", launcher = { error("It runs already") })
-                        }
+                    // Listening: it has the library.
+                    rig.awaitSocket(timeout = 60.seconds)
+                    val listed = rig.run("list", "--ids", launcher = { error("It runs already") })
                     assertEquals(0, listed.code, listed.toString())
 
                     // SIGTERM, as a logout sends it: its library takes a while to close.

@@ -9,7 +9,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-/** The two locks, held in this process. */
+/** A lock held in this process; [LockProcessTest] holds it in another. */
 class LocksTest {
     private val dir = Files.createTempDirectory("npn-locks")
     private val lockFile = dir.resolve("instance.lock")
@@ -20,57 +20,16 @@ class LocksTest {
     }
 
     @Test
-    fun aSecondProcessFindsTheLockTaken() {
-        // A lock is per process, so the second one must be a process of its own.
-        val lock = ProcessLock(lockFile)
-        assertEquals(ProcessLock.Claim.TAKEN, lock.claim())
-        try {
-            // Claimed again where it is held, as a holder that looks again does: still this one's.
-            assertEquals(ProcessLock.Claim.TAKEN, lock.claim())
-            val second =
-                ProcessBuilder(
-                    Path.of(System.getProperty("java.home"), "bin", "java").toString(),
-                    "-cp",
-                    System.getProperty("java.class.path"),
-                    SecondInstance::class.java.name,
-                    lockFile.toString(),
-                ).redirectErrorStream(true).start()
-            assertTrue(second.waitFor(60, TimeUnit.SECONDS), "second instance did not finish")
-            assertEquals(
-                "HELD",
-                second.inputStream
-                    .bufferedReader()
-                    .readText()
-                    .trim(),
-            )
-        } finally {
-            lock.release()
-        }
-    }
-
-    @Test
     fun eachHolderInOneProcessIsItsOwn() {
-        val first = ProcessLock(lockFile)
-        val second = ProcessLock(lockFile)
-        assertEquals(ProcessLock.Claim.TAKEN, first.claim())
-        assertEquals(ProcessLock.Claim.HELD, second.claim())
-        first.release()
-        assertFalse(first.held)
-        assertEquals(ProcessLock.Claim.TAKEN, second.claim())
-        second.release()
-    }
-
-    @Test
-    fun theStartLockHasOneHolderAtATime() {
-        val file = dir.resolve("start.lock")
-        ProcessLock(file).use { first ->
-            ProcessLock(file).use { second ->
+        ProcessLock(lockFile).use { first ->
+            ProcessLock(lockFile).use { second ->
                 assertEquals(ProcessLock.Claim.TAKEN, first.claim())
+                // Claimed again where it is held, as a holder that looks again does: still this one's.
                 assertEquals(ProcessLock.Claim.TAKEN, first.claim())
                 assertEquals(ProcessLock.Claim.HELD, second.claim())
                 first.release()
-                assertEquals(ProcessLock.Claim.TAKEN, second.claim())
                 assertFalse(first.held)
+                assertEquals(ProcessLock.Claim.TAKEN, second.claim())
             }
         }
     }
@@ -92,14 +51,9 @@ class LockProcessTest {
     /** [LockHolder] holding [what], once it says so. */
     private fun holding(what: String): Process {
         val process =
-            ProcessBuilder(
-                Path.of(System.getProperty("java.home"), "bin", "java").toString(),
-                "-cp",
-                System.getProperty("java.class.path"),
-                LockHolder::class.java.name,
-                what,
-                paths.dataDir.toString(),
-            ).redirectError(ProcessBuilder.Redirect.INHERIT).start()
+            ProcessBuilder(javaCommand(LockHolder::class.java, what, paths.dataDir.toString()))
+                .redirectError(ProcessBuilder.Redirect.INHERIT)
+                .start()
         val said = process.inputStream.bufferedReader().readLine()
         assertEquals("held", said)
         return process
@@ -125,6 +79,8 @@ class LockProcessTest {
         val holder = holding("start")
         AppStart(paths, log = {}, askForLibrary = { error("Nothing holds the library") }).use { app ->
             assertEquals(AppStart.Outcome.WAIT, app.look())
+            // It takes nothing meanwhile.
+            assertFalse(app.lock.held)
             holder.end()
             assertEquals(AppStart.Outcome.TAKEN, app.look())
             app.lock.release()
@@ -186,13 +142,5 @@ object LockHolder {
         println("held")
         System.out.flush()
         System.`in`.read()
-    }
-}
-
-/** Entry point of the second process in [LocksTest]. */
-object SecondInstance {
-    @JvmStatic
-    fun main(args: Array<String>) {
-        println(ProcessLock(Path.of(args.single())).claim())
     }
 }

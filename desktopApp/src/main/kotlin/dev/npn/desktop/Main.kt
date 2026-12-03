@@ -121,7 +121,7 @@ fun main(args: Array<String>) {
         // in a moment. A longer one is for the commands it still runs, which the app says it waits for.
         // runBlocking: before any window or coroutine exists, the app has nothing else to do.
         @Suppress("ForbiddenMethodCall")
-        val quick = runBlocking { lookUntilDone(start, QUIET_WAIT_LOOKS) }
+        val quick = runBlocking { start.await(QUIET_WAIT_LOOKS) }
         when (if (quick == AppStart.Outcome.WAIT) waitForCommand(start) else quick) {
             AppStart.Outcome.TAKEN -> runApp()
 
@@ -131,22 +131,6 @@ fun main(args: Array<String>) {
             AppStart.Outcome.WAIT -> Unit
         }
     }
-}
-
-/**
- * Look ([AppStart]) until this app has the library or another app has it, at most [looks] times;
- * [AppStart.Outcome.WAIT] when it still waits after them.
- */
-private suspend fun lookUntilDone(
-    start: AppStart,
-    looks: Int = Int.MAX_VALUE,
-): AppStart.Outcome {
-    repeat(looks) {
-        val outcome = start.look()
-        if (outcome != AppStart.Outcome.WAIT) return outcome
-        delay(ProcessLock.LOOK)
-    }
-    return AppStart.Outcome.WAIT
 }
 
 /** Looks, [ProcessLock.LOOK] apart, that the app waits for the library before it says it waits. */
@@ -165,7 +149,7 @@ private fun waitForCommand(
     application(exitProcessOnExit = false) {
         val settings = remember { SettingsRepositoryImpl(DesktopLog) }
         LaunchedEffect(Unit) {
-            outcome = withContext(io) { lookUntilDone(start) }
+            outcome = withContext(io) { start.await() }
             exitApplication()
         }
         DialogWindow(

@@ -1,6 +1,5 @@
 package dev.npn.cli
 
-import dev.npn.core.util.NpnJson
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -9,91 +8,55 @@ import kotlin.test.assertTrue
 /** What the command line refuses as a mistake in it (exit 2), and that it does so before it looks anything up. */
 class CliUsageTest {
     @Test
-    fun aBlankSearchIsAUsageErrorNotTheWholeLibrary() =
-        runBlocking {
-            CliRig().use { rig ->
-                rig.twoDocuments()
-                for (argv in listOf(
-                    listOf("search", " "),
-                    listOf("search", " ", "--limit", "0"),
-                    listOf("search", "", "\t"),
-                    listOf("list", "-q", " "),
-                )) {
-                    val ran = rig.run(*argv.toTypedArray(), "--json")
-                    assertEquals(Exit.USAGE.code, ran.code, "$argv\n$ran")
-                    assertEquals("", ran.out, "$argv\n$ran")
-                }
-            }
-        }
-
-    @Test
-    fun anOptionIsNeverTakenAsTheValueOfAnother() =
-        runBlocking {
-            CliRig().use { rig ->
-                rig.twoDocuments()
-                val before = rig.libraryState()
-                for (argv in listOf(
-                    listOf("list", "--tag", "--json"),
-                    listOf("list", "--not-tag", "--ids", "--json"),
-                    listOf("list", "--any-tag", "--untagged", "--json"),
-                    listOf("list", "-q", "--json"),
-                    listOf("list", "--folder", "--json"),
-                    listOf("list", "--sort", "--asc", "--json"),
-                    listOf("list", "--field", "--json"),
-                    listOf("list", "--view", "--json"),
-                    listOf("fields", "--values", "--json"),
-                    listOf("import", rig.dir.resolve("bill.pdf").toString(), "--tag", "--dry-run", "--json"),
-                )) {
-                    val ran = rig.run(*argv.toTypedArray())
-                    assertEquals(Exit.USAGE.code, ran.code, "$argv\n$ran")
-                    val error = NpnJson.Lenient.decodeFromString(ErrorJson.serializer(), ran.err)
-                    assertEquals("USAGE", error.error.code, "$argv\n$ran")
-                }
-                assertEquals(before, rig.libraryState())
-            }
-        }
-
-    @Test
-    fun aFieldGivenTwiceIsAUsageError() =
-        runBlocking {
-            CliRig().use { rig ->
-                val (bill, _) = rig.twoDocuments()
-                val before = rig.libraryState()
-                for (argv in listOf(
-                    listOf("set", "notes=a", "notes=b", bill),
-                    listOf("set", "notes=a", "NOTES=b", bill),
-                    listOf("import", rig.dir.resolve("letter.pdf").toString(), "--set", "notes=a", "--set", "notes=b"),
-                    listOf("list", "--field", "correspondent=Acme", "--field", "correspondent=Other"),
-                    listOf("list", "--from", "docDate=2026-01-01", "--from", "docDate=2026-02-01"),
-                )) {
-                    val ran = rig.run(*argv.toTypedArray())
-                    assertEquals(Exit.USAGE.code, ran.code, "$argv\n$ran")
-                    assertTrue("twice" in ran.err, "$argv\n$ran")
-                }
-                assertEquals(before, rig.libraryState())
-                assertEquals(emptyMap(), rig.listed().getValue(bill).fields - "correspondent")
-            }
-        }
-
-    @Test
     fun aMistakeInTheCommandLineIsFoundBeforeTheLibraryIsAsked() =
         runBlocking {
             CliRig().use { rig ->
-                // Access is off: a command that got as far as asking for the library would exit 3.
-                for (argv in listOf(
-                    listOf("list", "--limit", "-1"),
-                    listOf("list", "--offset", "-1"),
-                    listOf("search", "bill", "--limit", "-1"),
-                    listOf("fields", "--limit", "-1"),
-                    listOf("set", "notes=a", "notes=b", "00000000"),
-                    listOf("set", "=a", "00000000"),
-                    listOf("list", "--field", "notes=a", "--field", "notes=b"),
-                    listOf("list", "--tag", "--json"),
-                    listOf("search", " "),
-                )) {
-                    val ran = rig.run(*argv.toTypedArray())
-                    assertEquals(Exit.USAGE.code, ran.code, "$argv\n$ran")
+                // Access is off: a command that got as far as asking for the library would exit 3. So
+                // a mistake changes nothing, and lists nothing, whatever the library holds.
+                suspend fun refused(
+                    vararg argv: String,
+                    says: String = "",
+                ) {
+                    val ran = rig.run(*argv)
+                    val context = "${argv.toList()}\n$ran"
+                    assertEquals(Exit.USAGE.code, ran.code, context)
+                    assertEquals("", ran.out, context)
+                    assertTrue(says in ran.err, context)
+                    if ("--json" in argv) ran.error(Exit.USAGE)
                 }
+                refused("list", "--limit", "-1")
+                refused("list", "--offset", "-1")
+                refused("search", "bill", "--limit", "-1")
+                refused("fields", "--limit", "-1")
+                refused("set", "=a", "00000000")
+
+                // A blank search, which is not the whole library.
+                refused("search", " ")
+                refused("search", " ", "--json")
+                refused("search", " ", "--limit", "0", "--json")
+                refused("search", "", "\t", "--json")
+                refused("list", "-q", " ", "--json")
+
+                // An option, which is never taken as the value of another.
+                refused("list", "--tag", "--json")
+                refused("list", "--not-tag", "--ids", "--json")
+                refused("list", "--any-tag", "--untagged", "--json")
+                refused("list", "-q", "--json")
+                refused("list", "--folder", "--json")
+                refused("list", "--sort", "--asc", "--json")
+                refused("list", "--field", "--json")
+                refused("list", "--view", "--json")
+                refused("fields", "--values", "--json")
+                val bill = rig.outside("bill.pdf", CliRig.pdf("A bill")).toString()
+                refused("import", bill, "--tag", "--dry-run", "--json")
+
+                // A field given twice.
+                refused("set", "notes=a", "notes=b", "00000000", says = "twice")
+                refused("set", "notes=a", "NOTES=b", "00000000", says = "twice")
+                val letter = rig.outside("letter.pdf", CliRig.pdf("A letter")).toString()
+                refused("import", letter, "--set", "notes=a", "--set", "notes=b", says = "twice")
+                refused("list", "--field", "correspondent=Acme", "--field", "correspondent=Other", says = "twice")
+                refused("list", "--from", "docDate=2026-01-01", "--from", "docDate=2026-02-01", says = "twice")
             }
         }
 

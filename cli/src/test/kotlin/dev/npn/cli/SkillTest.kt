@@ -129,13 +129,13 @@ class SkillTest {
 
                 override suspend fun <T> writing(block: suspend (LibraryWrites) -> T): T = throw ParsedOnly()
             }
-        val io =
-            CliIo(
-                java.io.PrintStream(java.io.OutputStream.nullOutputStream()),
-                java.io.PrintStream(java.io.OutputStream.nullOutputStream()),
-                ByteArray(0).inputStream(),
-                Path.of(""),
-            )
-        return CliContext(io, CliAccess.READ_WRITE, install, gate, dev.npn.core.util.NpnLog.None, Host.COMMAND)
+        return CliContext(
+            Captured(Path.of("")).io,
+            CliAccess.READ_WRITE,
+            install,
+            gate,
+            dev.npn.core.util.NpnLog.None,
+            Host.COMMAND,
+        )
     }
 }

@@ -1,7 +1,6 @@
 package dev.npn.cli
 
 import dev.npn.core.app.DocListItem
-import dev.npn.core.util.NpnJson
 import kotlinx.coroutines.runBlocking
 import java.nio.file.Files
 import java.nio.file.Path
@@ -146,8 +145,7 @@ class CliDocumentArgumentsTest {
                 val (bill, letter) = rig.twoDocuments()
                 val gone = "0".repeat(64)
                 val tagged = rig.run("tag", "add", "todo", bill, "00000000", letter, gone, "--json")
-                assertEquals(Exit.PARTIAL.code, tagged.code, tagged.toString())
-                val results = tagged.parsed(ResultsJson.serializer()).results
+                val results = tagged.results(Exit.PARTIAL).results
                 assertEquals(
                     listOf(
                         bill to ResultJson.DONE,
@@ -165,14 +163,7 @@ class CliDocumentArgumentsTest {
                 assertEquals(listOf("invoice", "todo"), rig.listed().getValue(bill).tags)
 
                 // Only unknown ids: no document, as for one.
-                val none = rig.run("tag", "add", "todo", "00000000", gone, "--json")
-                assertEquals(Exit.NO_DOCUMENT.code, none.code, none.toString())
-                assertEquals(
-                    "NO_DOCUMENT",
-                    NpnJson.Lenient
-                        .decodeFromString(ErrorJson.serializer(), none.err)
-                        .error.code,
-                )
+                rig.run("tag", "add", "todo", "00000000", gone, "--json").error(Exit.NO_DOCUMENT)
 
                 // Something that is no id at all is a mistake in the command line: nothing is done.
                 val before = rig.libraryState()
@@ -181,12 +172,8 @@ class CliDocumentArgumentsTest {
                 assertEquals(before, rig.libraryState())
 
                 // A dry run says the same, and the bulk count is of the documents found.
-                val dry = rig.run("trash", bill, gone, "--dry-run", "--json")
-                assertEquals(Exit.PARTIAL.code, dry.code, dry.toString())
-                assertEquals(
-                    listOf(ResultJson.WOULD, ResultJson.FAILED),
-                    dry.parsed(ResultsJson.serializer()).results.map { it.outcome },
-                )
+                val dry = rig.run("trash", bill, gone, "--dry-run", "--json").results(Exit.PARTIAL)
+                assertEquals(listOf(ResultJson.WOULD, ResultJson.FAILED), dry.results.map { it.outcome })
             }
         }
 
@@ -202,12 +189,17 @@ class CliDocumentArgumentsTest {
                 assertEquals(listOf(null, "no document's id starts with this"), paths.map { it.reason })
 
                 val out = Files.createDirectories(rig.dir.resolve("out"))
-                val exported = rig.run("export", bill, "00000000", "--dir", out.toString(), "--json")
-                assertEquals(Exit.PARTIAL.code, exported.code, exported.toString())
-                assertEquals(
-                    listOf(ResultJson.DONE, ResultJson.FAILED),
-                    exported.parsed(ResultsJson.serializer()).results.map { it.outcome },
-                )
+                val exported =
+                    rig
+                        .run(
+                            "export",
+                            bill,
+                            "00000000",
+                            "--dir",
+                            out.toString(),
+                            "--json",
+                        ).results(Exit.PARTIAL)
+                assertEquals(listOf(ResultJson.DONE, ResultJson.FAILED), exported.results.map { it.outcome })
                 assertEquals(1, Files.list(out).use { it.count() })
                 // One document to one file: an unknown id is no document.
                 assertEquals(Exit.NO_DOCUMENT.code, rig.run("export", "00000000", "-o", "-").code)

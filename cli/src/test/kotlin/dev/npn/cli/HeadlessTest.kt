@@ -14,24 +14,14 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
-import java.io.ByteArrayOutputStream
-import java.io.DataInputStream
-import java.io.DataOutputStream
-import java.io.EOFException
 import java.io.IOException
 import java.io.PipedInputStream
 import java.io.PipedOutputStream
-import java.io.PrintStream
-import java.net.StandardProtocolFamily
-import java.net.UnixDomainSocketAddress
-import java.nio.channels.Channels
-import java.nio.channels.SocketChannel
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.attribute.FileTime
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
@@ -183,31 +173,20 @@ class HeadlessTest {
                 rig.withBackground(CliAccess.READ_WRITE) { background ->
                     assertEquals(0, rig.run("list", launcher = background).code)
                     val host = assertNotNull(background.host)
-                    SocketChannel.open(StandardProtocolFamily.UNIX).use { channel ->
-                        channel.connect(UnixDomainSocketAddress.of(rig.paths.socket))
-                        val out = DataOutputStream(Channels.newOutputStream(channel))
-                        val input = DataInputStream(Channels.newInputStream(channel))
-                        val import = Request(PROTOCOL, listOf("import", "--name", "late.pdf", "-"), "/").encode()
-                        Frame.write(out, Frame.REQUEST, import)
-                        assertEquals(Frame.ACCEPTED, Frame.read(input).first)
-                        assertEquals(Frame.NEED_STDIN, Frame.read(input).first)
-
+                    rig.importWaitingForStdin("late.pdf").use { client ->
                         assertEquals(Holder.HEADLESS, askForLibrary(rig.paths))
                         // It takes no more commands, and finishes the one it runs, answering meanwhile.
-                        assertEquals(Answer.Later, ask(rig, "list"))
+                        assertEquals(
+                            Answer.Later,
+                            CliClient.ask(rig.paths.socket, listOf("list"), Captured(rig.dir).io, NpnLog.None),
+                        )
                         delay(300)
                         assertTrue(host.isActive)
                         assertEquals(Holder.HEADLESS, askForLibrary(rig.paths))
 
-                        val bytes = CliRig.pdf("Finished during the handover")
-                        Frame.write(out, Frame.STDIN, bytes)
-                        Frame.write(out, Frame.STDIN, ByteArray(0))
-                        var exit: Int? = null
-                        while (exit == null) {
-                            val (type, body) = Frame.read(input)
-                            if (type == Frame.EXIT) exit = DataInputStream(body.inputStream()).readInt()
-                        }
-                        assertEquals(0, exit)
+                        client.stdin(CliRig.pdf("Finished during the handover"))
+                        client.stdin(ByteArray(0))
+                        assertEquals(0, client.exitCode())
                     }
                     withTimeout(30.seconds) { host.join() }
                     assertTrue(rig.libraryFree())
@@ -223,24 +202,11 @@ class HeadlessTest {
                 rig.withBackground(CliAccess.READ_WRITE) { background ->
                     assertEquals(0, rig.run("list", launcher = background).code)
                     val host = assertNotNull(background.host)
-                    SocketChannel.open(StandardProtocolFamily.UNIX).use { channel ->
-                        channel.connect(UnixDomainSocketAddress.of(rig.paths.socket))
-                        val out = DataOutputStream(Channels.newOutputStream(channel))
-                        val input = DataInputStream(Channels.newInputStream(channel))
-                        val import = Request(PROTOCOL, listOf("import", "--name", "never.pdf", "-"), "/").encode()
-                        Frame.write(out, Frame.REQUEST, import)
-                        assertEquals(Frame.ACCEPTED, Frame.read(input).first)
-                        assertEquals(Frame.NEED_STDIN, Frame.read(input).first)
-
+                    rig.importWaitingForStdin("never.pdf").use { client ->
                         // Stdin left at a terminal: the handover waits for it only so long.
                         assertEquals(Holder.HEADLESS, askForLibrary(rig.paths))
                         withTimeout(60.seconds) { host.join() }
-                        var exit: Int? = null
-                        while (exit == null) {
-                            val (type, body) = Frame.read(input)
-                            if (type == Frame.EXIT) exit = DataInputStream(body.inputStream()).readInt()
-                        }
-                        assertEquals(Exit.FAILED.code, exit)
+                        assertEquals(Exit.FAILED.code, client.exitCode())
                     }
                     assertTrue(rig.libraryFree())
                 }
@@ -278,43 +244,6 @@ class HeadlessTest {
                     app.release()
                     assertEquals(0, withTimeout(60.seconds) { listed.await() }.code)
                     assertEquals(1, background.launches)
-                }
-            }
-        }
-
-    @Test
-    fun theAppWaitsWhileACommandStartsOneAndThenTakesTheLibraryOver() =
-        runBlocking {
-            CliRig().use { rig ->
-                rig.withBackground(CliAccess.READ_ONLY) { background ->
-                    var asked = 0
-                    AppStart(rig.paths, log = {}, askForLibrary = {
-                        asked++
-                        askForLibrary(rig.paths)
-                    }).use { app ->
-                        // A command is starting the app in the background: the app waits, and
-                        // takes nothing meanwhile.
-                        ProcessLock(rig.paths.startLock).use { command ->
-                            assertEquals(ProcessLock.Claim.TAKEN, command.claim())
-                            assertEquals(AppStart.Outcome.WAIT, app.look())
-                            assertTrue(rig.libraryFree())
-                        }
-
-                        assertEquals(0, rig.run("list", launcher = background).code)
-                        val outcome =
-                            withTimeout(60.seconds) {
-                                var seen = app.look()
-                                while (seen == AppStart.Outcome.WAIT) {
-                                    delay(ProcessLock.LOOK)
-                                    seen = app.look()
-                                }
-                                seen
-                            }
-                        assertEquals(AppStart.Outcome.TAKEN, outcome)
-                        assertTrue(asked > 0)
-                        assertTrue(app.lock.held)
-                        app.lock.release()
-                    }
                 }
             }
         }
@@ -384,8 +313,7 @@ class HeadlessTest {
                     val input = PipedInputStream(stdin)
                     val importing =
                         async(Dispatchers.IO) {
-                            val out = ByteArrayOutputStream()
-                            val io = CliIo(PrintStream(out), PrintStream(ByteArrayOutputStream()), input, rig.dir)
+                            val io = Captured(rig.dir, input).io
                             runCli(
                                 listOf("import", "--name", "slow.pdf", "-"),
                                 rig.install,
@@ -396,7 +324,7 @@ class HeadlessTest {
                             )
                         }
                     // Listening: it has the library, and the command reaches it in a moment.
-                    withTimeout(30.seconds) { while (!Files.exists(rig.paths.socket)) delay(20) }
+                    rig.awaitSocket(timeout = 30.seconds)
                     // The app that starts now may take the start lock, and ask for the library at once.
                     val app = ProcessLock(rig.paths.startLock)
                     try {
@@ -419,12 +347,9 @@ class HeadlessTest {
                     assertEquals(0, rig.run("list", launcher = background).code)
                     val host = assertNotNull(background.host)
                     // A command of a build installed since: told nothing ran, it asks again.
-                    SocketChannel.open(StandardProtocolFamily.UNIX).use { channel ->
-                        channel.connect(UnixDomainSocketAddress.of(rig.paths.socket))
-                        val out = DataOutputStream(Channels.newOutputStream(channel))
-                        val input = DataInputStream(Channels.newInputStream(channel))
-                        Frame.write(out, Frame.REQUEST, Request(PROTOCOL + 1, listOf("list"), "/").encode())
-                        assertFailsWith<EOFException> { Frame.read(input) }
+                    rig.connect().use { client ->
+                        client.request(listOf("list"), protocol = PROTOCOL + 1)
+                        client.closedByTheHost()
                     }
                     // This one quits, for the command to start its own build's.
                     withTimeout(30.seconds) { host.join() }
@@ -527,21 +452,6 @@ class HeadlessTest {
 
     private companion object {
         const val HOUR_MILLIS = 3_600_000L
-    }
-
-    /** [args] asked of the host that listens, as a client asks it once. */
-    private fun ask(
-        rig: CliRig,
-        vararg args: String,
-    ): Answer {
-        val io =
-            CliIo(
-                PrintStream(ByteArrayOutputStream()),
-                PrintStream(ByteArrayOutputStream()),
-                ByteArray(0).inputStream(),
-                rig.dir,
-            )
-        return CliClient.ask(rig.paths.socket, args.toList(), io, NpnLog.None)
     }
 
     private fun read(

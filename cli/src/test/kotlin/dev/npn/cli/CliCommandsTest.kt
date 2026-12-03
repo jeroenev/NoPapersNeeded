@@ -1,7 +1,6 @@
 package dev.npn.cli
 
 import dev.npn.core.settings.CliAccess
-import dev.npn.core.util.NpnJson
 import kotlinx.coroutines.runBlocking
 import java.nio.file.Files
 import java.nio.file.Path
@@ -38,26 +37,16 @@ class CliCommandsTest {
             CliRig().use { rig ->
                 val (bill, letter) = rig.twoDocuments()
 
-                val listed = rig.run("list", "--json").json(DocumentsJson.serializer())
-                assertEquals(setOf(bill, letter), listed.documents.map { it.id }.toSet())
-                val shown = listed.documents.single { it.id == bill }
+                val listed = rig.listed()
+                assertEquals(setOf(bill, letter), listed.keys)
+                val shown = listed.getValue(bill)
                 assertEquals(listOf("invoice"), shown.tags)
                 assertEquals("Acme", shown.fields["correspondent"])
                 assertEquals(rig.library.resolve(checkNotNull(shown.path)).toString(), shown.absolutePath)
 
-                val tagged = rig.run("list", "--tag", "invoice", "--ids")
-                assertEquals(listOf(bill), tagged.out.lines().filter { it.isNotBlank() })
-                val untagged = rig.run("list", "--untagged", "--ids")
-                assertEquals(listOf(letter), untagged.out.lines().filter { it.isNotBlank() })
-                val byField =
-                    rig
-                        .run(
-                            "list",
-                            "--field",
-                            "correspondent=Acme",
-                            "--json",
-                        ).json(DocumentsJson.serializer())
-                assertEquals(listOf(bill), byField.documents.map { it.id })
+                assertEquals(listOf(bill), rig.run("list", "--tag", "invoice", "--ids").lines)
+                assertEquals(listOf(letter), rig.run("list", "--untagged", "--ids").lines)
+                assertEquals(setOf(bill), rig.listed("--field", "correspondent=Acme").keys)
 
                 val detail = rig.run("show", bill.take(10), "--text", "--json").json(ShowJson.serializer())
                 assertEquals(bill, detail.document.id)
@@ -152,16 +141,14 @@ class CliCommandsTest {
         }
 
     @Test
-    fun usageErrorsAndTheVersionAreJsonWithJson() =
+    fun errorsAndTheVersionAreJsonWithJson() =
         runBlocking {
             CliRig().use { rig ->
                 rig.allow(CliAccess.READ_ONLY)
-                val wrong = rig.run("list", "--no-such-option", "--json")
-                assertEquals(Exit.USAGE.code, wrong.code, wrong.toString())
-                val error = NpnJson.Lenient.decodeFromString(ErrorJson.serializer(), wrong.err)
-                assertEquals("USAGE", error.error.code)
+                val error = rig.run("list", "--no-such-option", "--json").error(Exit.USAGE)
                 assertEquals(SCHEMA, error.schema)
                 assertTrue("--no-such-option" in error.error.message, error.toString())
+                rig.run("show", "deadbeefdeadbeef", "--json").error(Exit.NO_DOCUMENT)
 
                 assertEquals("1.2.3", rig.run("version", "--json").json(VersionJson.serializer()).version)
                 // After "--" it is an argument, not the option.
@@ -182,12 +169,7 @@ class CliCommandsTest {
                 assertEquals(0, rig.run("mark", "reviewed", bill).code)
                 assertEquals(0, rig.run("move", letter, "Health").code)
 
-                val listed =
-                    rig
-                        .run("list", "--json")
-                        .json(DocumentsJson.serializer())
-                        .documents
-                        .associateBy { it.id }
+                val listed = rig.listed()
                 assertEquals(listOf("todo"), listed.getValue(bill).tags)
                 assertTrue(listed.getValue(bill).reviewed)
                 assertEquals("2026-03-01", listed.getValue(letter).fields["docDate"])
@@ -198,24 +180,10 @@ class CliCommandsTest {
                 )
 
                 assertEquals(0, rig.run("trash", letter).code)
-                assertEquals(
-                    listOf(bill),
-                    rig
-                        .run("list", "--ids")
-                        .out
-                        .lines()
-                        .filter { it.isNotBlank() },
-                )
-                assertEquals(
-                    listOf(letter),
-                    rig
-                        .run("list", "--trashed", "--ids")
-                        .out
-                        .lines()
-                        .filter { it.isNotBlank() },
-                )
+                assertEquals(listOf(bill), rig.run("list", "--ids").lines)
+                assertEquals(listOf(letter), rig.run("list", "--trashed", "--ids").lines)
                 assertEquals(0, rig.run("restore", letter).code)
-                assertEquals(2, rig.run("list", "--json").json(DocumentsJson.serializer()).total)
+                assertEquals(2, rig.run("list", "--json").documents().total)
             }
         }
 
@@ -239,17 +207,7 @@ class CliCommandsTest {
             CliRig().use { rig ->
                 val (bill, letter) = rig.twoDocuments()
                 val before = rig.libraryState()
-                val dry =
-                    rig
-                        .run(
-                            "tag",
-                            "add",
-                            "invoice",
-                            bill,
-                            letter,
-                            "--dry-run",
-                            "--json",
-                        ).json(ResultsJson.serializer())
+                val dry = rig.run("tag", "add", "invoice", bill, letter, "--dry-run", "--json").results()
                 assertTrue(dry.dryRun)
                 assertEquals(
                     mapOf(bill to ResultJson.UNCHANGED, letter to ResultJson.WOULD),
@@ -257,7 +215,7 @@ class CliCommandsTest {
                 )
                 assertEquals(0, rig.run("trash", bill, "--dry-run").code)
                 assertEquals(before, rig.libraryState())
-                assertEquals(2, rig.run("list", "--json").json(DocumentsJson.serializer()).total)
+                assertEquals(2, rig.run("list", "--json").documents().total)
             }
         }
 
@@ -267,28 +225,10 @@ class CliCommandsTest {
             CliRig().use { rig ->
                 rig.allow(CliAccess.READ_WRITE)
                 val bytes = CliRig.pdf("Scanned on another machine")
-                val first =
-                    rig
-                        .run(
-                            "import",
-                            "--name",
-                            "scan.pdf",
-                            "-",
-                            "--json",
-                            stdin = bytes,
-                        ).json(ResultsJson.serializer())
+                val first = rig.importStdin("scan.pdf", bytes).results()
                 assertEquals(ResultJson.DONE, first.results.single().outcome)
                 assertEquals(CliRig.sha256(bytes), first.results.single().id)
-                val again =
-                    rig
-                        .run(
-                            "import",
-                            "--name",
-                            "again.pdf",
-                            "-",
-                            "--json",
-                            stdin = bytes,
-                        ).json(ResultsJson.serializer())
+                val again = rig.importStdin("again.pdf", bytes).results()
                 assertEquals(ResultJson.DUPLICATE, again.results.single().outcome)
             }
         }
@@ -360,40 +300,20 @@ class CliCommandsTest {
                 val ids =
                     (1..26).map { n ->
                         rig
-                            .run(
-                                "import",
-                                "--name",
-                                "n$n.pdf",
-                                "-",
-                                "--json",
-                                stdin = CliRig.pdf("Page $n"),
-                            ).json(ResultsJson.serializer())
+                            .importStdin("n$n.pdf", CliRig.pdf("Page $n"))
+                            .results()
                             .results
                             .single()
                             .id!!
                     }
                 val refused = rig.run("tag", "add", "bulk", "-", "--json", stdin = ids.joinToString("\n").toByteArray())
                 // Not a usage error: the command line is right, and only asks to be confirmed.
-                assertEquals(Exit.NEEDS_YES.code, refused.code, refused.toString())
-                val error = NpnJson.Lenient.decodeFromString(ErrorJson.serializer(), refused.err)
-                assertEquals("NEEDS_YES", error.error.code)
+                val error = refused.error(Exit.NEEDS_YES)
                 assertTrue("--yes" in error.error.message, refused.toString())
-                assertEquals(0, rig.run("list", "--tag", "bulk", "--json").json(DocumentsJson.serializer()).total)
+                assertEquals(0, rig.run("list", "--tag", "bulk", "--json").documents().total)
                 val done = rig.run("tag", "add", "bulk", "-", "--yes", stdin = ids.joinToString("\n").toByteArray())
                 assertEquals(0, done.code, done.toString())
-                assertEquals(26, rig.run("list", "--tag", "bulk", "--json").json(DocumentsJson.serializer()).total)
-            }
-        }
-
-    @Test
-    fun errorsAreJsonWithJson() =
-        runBlocking {
-            CliRig().use { rig ->
-                rig.allow(CliAccess.READ_ONLY)
-                val ran = rig.run("show", "deadbeefdeadbeef", "--json")
-                assertEquals(Exit.NO_DOCUMENT.code, ran.code)
-                val error = NpnJson.Lenient.decodeFromString(ErrorJson.serializer(), ran.err)
-                assertEquals("NO_DOCUMENT", error.error.code)
+                assertEquals(26, rig.run("list", "--tag", "bulk", "--json").documents().total)
             }
         }
 
@@ -454,17 +374,17 @@ class CliCommandsTest {
             CliRig().use { rig ->
                 val (bill, letter) = rig.twoDocuments()
                 assertEquals(0, rig.run("set", "notes=paperwork", bill, letter).code)
-                val cut = rig.run("search", "paperwork", "--limit", "1", "--json").json(DocumentsJson.serializer())
+                val cut = rig.run("search", "paperwork", "--limit", "1", "--json").documents()
                 assertEquals(1, cut.documents.size, cut.toString())
                 assertTrue(cut.truncated, cut.toString())
                 assertNull(cut.total, cut.toString())
-                val all = rig.run("search", "paperwork", "--limit", "0", "--json").json(DocumentsJson.serializer())
+                val all = rig.run("search", "paperwork", "--limit", "0", "--json").documents()
                 assertEquals(2, all.documents.size, all.toString())
                 assertFalse(all.truncated, all.toString())
                 assertEquals(2, all.total)
                 // The largest limit there is: every match, not none.
                 val most = rig.run("search", "paperwork", "--limit", "${Int.MAX_VALUE}", "--json")
-                assertEquals(all, most.json(DocumentsJson.serializer()), most.toString())
+                assertEquals(all, most.documents(), most.toString())
             }
         }
 
@@ -486,13 +406,7 @@ class CliCommandsTest {
                             "--json",
                         ).json(ValuesJson.serializer())
                 assertEquals(setOf("Bill", "Letter"), values.values.toSet())
-                assertEquals(
-                    2,
-                    rig
-                        .run("list", "--limit", "0", "--json")
-                        .json(DocumentsJson.serializer())
-                        .documents.size,
-                )
+                assertEquals(2, rig.listed("--limit", "0").size)
             }
         }
 
@@ -501,9 +415,9 @@ class CliCommandsTest {
         runBlocking {
             CliRig().use { rig ->
                 rig.twoDocuments()
-                val first = rig.run("list", "--limit", "1", "--json").json(DocumentsJson.serializer())
-                val second = rig.run("list", "--limit", "1", "--offset", "1", "--json").json(DocumentsJson.serializer())
-                val past = rig.run("list", "--offset", "2", "--json").json(DocumentsJson.serializer())
+                val first = rig.run("list", "--limit", "1", "--json").documents()
+                val second = rig.run("list", "--limit", "1", "--offset", "1", "--json").documents()
+                val past = rig.run("list", "--offset", "2", "--json").documents()
                 assertTrue(first.truncated)
                 assertFalse(second.truncated)
                 assertEquals(2, second.total)
@@ -546,16 +460,7 @@ class CliCommandsTest {
             CliRig().use { rig ->
                 val (bill, letter) = rig.twoDocuments()
                 val out = Files.createDirectories(rig.dir.resolve("out"))
-                val ran =
-                    rig
-                        .run(
-                            "export",
-                            bill,
-                            letter,
-                            "--dir",
-                            out.toString(),
-                            "--json",
-                        ).json(ResultsJson.serializer())
+                val ran = rig.run("export", bill, letter, "--dir", out.toString(), "--json").results()
                 assertEquals(listOf(bill, letter), ran.results.map { it.id })
                 assertTrue(ran.results.all { it.outcome == ResultJson.DONE }, ran.toString())
                 assertEquals(2, Files.list(out).use { it.count() })
@@ -588,31 +493,22 @@ class CliCommandsTest {
                 assertEquals(0, rig.run("import", diluted.toString(), "--set", "notes=$many").code)
                 assertEquals(0, rig.run("import", dense.toString(), "--set", "notes=zebra zebra zebra").code)
 
-                suspend fun names(vararg options: String): List<String> =
+                suspend fun names(
+                    query: String,
+                    vararg options: String,
+                ): List<String> =
                     rig
-                        .run("list", "-q", "zebra", "--json", *options)
-                        .json(DocumentsJson.serializer())
+                        .run("list", "-q", query, "--json", *options)
+                        .documents()
                         .documents
                         .map { it.fileName }
 
-                assertEquals(listOf("bbb.pdf", "aaa.pdf"), names())
-                assertEquals(listOf("aaa.pdf", "bbb.pdf"), names("--sort", "name"))
-                assertEquals(listOf("bbb.pdf", "aaa.pdf"), names("--sort", "name", "--desc"))
+                assertEquals(listOf("bbb.pdf", "aaa.pdf"), names("zebra"))
+                assertEquals(listOf("aaa.pdf", "bbb.pdf"), names("zebra", "--sort", "name"))
+                assertEquals(listOf("bbb.pdf", "aaa.pdf"), names("zebra", "--sort", "name", "--desc"))
                 // Only the matches, sorted: a sort does not widen the search.
-                assertEquals(listOf("aaa.pdf"), names("--sort", "name", "--limit", "1"))
-                assertEquals(
-                    emptyList(),
-                    rig
-                        .run(
-                            "list",
-                            "-q",
-                            "nomatch",
-                            "--sort",
-                            "name",
-                            "--json",
-                        ).json(DocumentsJson.serializer())
-                        .documents,
-                )
+                assertEquals(listOf("aaa.pdf"), names("zebra", "--sort", "name", "--limit", "1"))
+                assertEquals(emptyList(), names("nomatch", "--sort", "name"))
             }
         }
 

@@ -1,5 +1,7 @@
 package dev.npn.cli
 
+import kotlinx.coroutines.delay
+
 /**
  * How the app takes the library when it starts, one look at a time; the app waits between looks
  * (without a window first, then with one that says a command has the library).
@@ -57,6 +59,19 @@ class AppStart(
                 heldBy(askForLibrary())
             }
         }
+    }
+
+    /**
+     * [look] until the app has the library or another app has it, at most [looks] times,
+     * [ProcessLock.LOOK] apart; [Outcome.WAIT] when it still waits after them.
+     */
+    suspend fun await(looks: Int = Int.MAX_VALUE): Outcome {
+        repeat(looks) {
+            val outcome = look()
+            if (outcome != Outcome.WAIT) return outcome
+            delay(ProcessLock.LOOK)
+        }
+        return Outcome.WAIT
     }
 
     private fun heldBy(holder: Holder): Outcome =
