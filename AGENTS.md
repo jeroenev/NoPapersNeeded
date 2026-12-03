@@ -181,9 +181,16 @@ Details and the code that enforces each: ARCHITECTURE.md.
 - A bug found in the session, index, journal or lifecycle code first becomes a generator
   operation, a fault or an invariant in the library simulation. Add an example test only when the
   simulation cannot express it.
-- Stability over churn in `core.app`, `core.index` and `core.journal`: a change there is a bug fix,
-  a new operation, or a refactor the long simulation is already green on. A review round there
-  reports what the simulation or an invariant would have caught, not style.
+- Stability over churn in `core.app`, `core.index` and `core.journal`: bugs there show up in
+  interleavings and crashes that review and unit tests miss, so the library simulation is the
+  check. A refactor there is welcome when it makes the code easier to reason about, and lands under
+  these conditions:
+  - it sits on its own branch, with no behaviour change mixed in;
+  - a long simulation run on fresh seeds passes on the base before you start, and again on the
+    branch;
+  - the mutation score of those packages doesn't drop.
+
+  A review round there reports what the simulation or an invariant would have caught, not style.
 - A review finding becomes a commit only with a reproducer: a failing test, a simulation operation
   or invariant, or a user-reachable path with steps; otherwise it is an issue. Review the diff
   since a fixed point.
