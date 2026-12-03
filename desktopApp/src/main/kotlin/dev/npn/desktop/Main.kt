@@ -40,11 +40,11 @@ import dev.npn.app.ui.common.ImportImage
 import dev.npn.app.ui.common.ImportRequest
 import dev.npn.cli.AppCommandLine
 import dev.npn.cli.AppStart
-import dev.npn.cli.CliInstall
-import dev.npn.cli.InstanceLock
+import dev.npn.cli.ProcessLock
 import dev.npn.cli.runCliBlocking
 import dev.npn.core.app.DesktopLog
 import dev.npn.core.fs.ExternalSource
+import dev.npn.core.settings.CliInstall
 import dev.npn.core.settings.SettingsRepositoryImpl
 import dev.npn.core.util.error
 import dev.npn.core.util.info
@@ -144,12 +144,12 @@ private suspend fun lookUntilDone(
     repeat(looks) {
         val outcome = start.look()
         if (outcome != AppStart.Outcome.WAIT) return outcome
-        delay(InstanceLock.LOOK)
+        delay(ProcessLock.LOOK)
     }
     return AppStart.Outcome.WAIT
 }
 
-/** Looks, [InstanceLock.LOOK] apart, that the app waits for the library before it says it waits. */
+/** Looks, [ProcessLock.LOOK] apart, that the app waits for the library before it says it waits. */
 private const val QUIET_WAIT_LOOKS = 10
 
 /**

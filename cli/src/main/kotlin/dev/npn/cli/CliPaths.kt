@@ -1,12 +1,11 @@
 package dev.npn.cli
 
+import dev.npn.core.fs.sha256Bytes
 import dev.npn.core.settings.PlatformDirs
 import dev.npn.core.settings.SettingsRepositoryImpl
 import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.Path
-import java.security.MessageDigest
-import java.util.Locale
 
 /** Where the app keeps what the command line shares with it; a test points them at a temp directory. */
 class CliPaths(
@@ -19,7 +18,7 @@ class CliPaths(
 ) {
     val lockFile: Path get() = dataDir.resolve("instance.lock")
 
-    /** Held by whoever is starting the app in the background, or the app while it takes the library ([StartLock]). */
+    /** Held by whoever is starting the app in the background, or the app while it takes the library. */
     val startLock: Path get() = dataDir.resolve("start.lock")
 
     /**
@@ -32,10 +31,8 @@ class CliPaths(
             val inData = dataDir.resolve("cli").resolve(SOCKET)
             val runtime = runtimeDir?.ifBlank { null }
             if (fits(inData) || runtime == null) return inData
-            val digest = MessageDigest.getInstance("SHA-256").digest(dataDir.toString().encodeToByteArray())
-            val hex = digest.take(DIGEST_BYTES).joinToString("") { "%02x".format(Locale.ROOT, it) }
-            val name = "no-papers-needed-$hex"
-            return Path.of(runtime, name, SOCKET)
+            val hex = sha256Bytes(dataDir.toString().encodeToByteArray()).take(DIGEST_HEX)
+            return Path.of(runtime, "no-papers-needed-$hex", SOCKET)
         }
 
     private fun fits(socket: Path) = socket.toString().encodeToByteArray().size <= MAX_SOCKET_PATH
@@ -75,6 +72,6 @@ class CliPaths(
 
         /** A Unix domain socket's path, in bytes, without the terminating zero Linux keeps room for. */
         private const val MAX_SOCKET_PATH = 107
-        private const val DIGEST_BYTES = 8
+        private const val DIGEST_HEX = 16
     }
 }

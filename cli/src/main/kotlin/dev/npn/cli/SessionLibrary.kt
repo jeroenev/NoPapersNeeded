@@ -32,12 +32,20 @@ internal class SessionReads(
         sort: LibrarySort,
     ): List<DocListItem> = session.documents.observeDocuments(filter, sort).first()
 
+    override suspend fun sortedDocuments(
+        filter: LibraryFilter,
+        sort: LibrarySort,
+    ): List<DocListItem> = session.documents.sortedDocuments(filter, sort)
+
     override suspend fun search(
         query: String,
         limit: Int,
     ): List<DocListItem> = session.documents.searchDocuments(query, limit)
 
     override suspend fun document(docId: String): DocListItem? = session.documents.observeDoc(docId).first()
+
+    override suspend fun liveDocuments(docIds: List<String>): List<DocListItem> =
+        session.documents.liveDocuments(docIds)
 
     override suspend fun docIdsWithPrefix(
         prefix: String,
@@ -70,7 +78,7 @@ internal class SessionReads(
 
     override suspend fun bakedCopy(docId: String): ByteArray? = session.content.bakedCopyBytes(docId)
 
-    override suspend fun counts(): LibraryDiagnostics = session.maintenance.diagnostics()
+    override suspend fun counts(): LibraryDiagnostics = session.maintenance.counts()
 
     override suspend fun writeBlock(): WriteBlock? = session.writeBlock.value
 }
@@ -155,9 +163,9 @@ internal class SessionGate(
 
     private companion object {
         const val DISABLED_MESSAGE =
-            "Command-line access is off. Turn it on in the app: Settings > Security > Command line."
+            "Command-line access is off. Turn it on in the app: $ACCESS_SETTING."
         const val READ_ONLY_MESSAGE =
             "The command line may only read this library. To let it make changes, turn on " +
-                "\"Allow changes\" in the app: Settings > Security > Command line."
+                "\"Allow changes\" in the app: $ACCESS_SETTING."
     }
 }

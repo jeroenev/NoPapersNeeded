@@ -2,6 +2,7 @@ package dev.npn.cli
 
 import dev.npn.core.app.LibrarySession
 import dev.npn.core.settings.CliAccess
+import dev.npn.core.settings.CliInstall
 import dev.npn.core.settings.SettingsRepository
 import dev.npn.core.util.NpnLog
 import dev.npn.core.util.Sensitive.Kind.PATH

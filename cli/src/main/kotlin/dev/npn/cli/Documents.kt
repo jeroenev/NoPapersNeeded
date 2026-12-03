@@ -1,15 +1,13 @@
 package dev.npn.cli
 
 import dev.npn.core.app.DocListItem
+import dev.npn.core.fs.NpnPaths
 import dev.npn.core.model.FieldDef
 import dev.npn.core.model.FieldKeys
 import dev.npn.core.model.FieldParse
 import dev.npn.core.model.FieldValues
 
 // How a command's arguments name documents and field values, shared by the read and write commands.
-
-/** A full document id: the SHA-256 of its bytes, in hex. */
-private const val FULL_ID = 64
 
 /** The shortest prefix accepted for a document id. */
 private const val MIN_PREFIX = 8
@@ -55,7 +53,12 @@ internal suspend fun LibraryReads.resolveEach(
     refs: List<String>,
     io: CliIo,
 ): Resolution {
-    val found = refs(refs, io).map { lookUp(it) }
+    val all = refs(refs, io)
+    // Whole ids of live documents, the usual case (`list --ids | tag add x -`), are read in one pass;
+    // the rest one by one, as the index finds each.
+    val live =
+        liveDocuments(all.filter { it.length == NpnPaths.SHA256_HEX_LENGTH }).associateBy { it.doc.docId }
+    val found = all.map { ref -> live[ref]?.let(::Found) ?: lookUp(ref) }
     val documents = found.filterIsInstance<Found>().map { it.item }.distinctBy { it.doc.docId }
     val unresolved = found.filterIsInstance<Unresolved>()
     if (documents.isEmpty()) throw CliFailure(Exit.NO_DOCUMENT, unresolved.joinToString(" ") { it.sentence })
@@ -90,7 +93,7 @@ private fun refs(
             .filter { it.isNotEmpty() }
             .distinct()
     if (all.isEmpty()) throw CliFailure(Exit.USAGE, "No document given.")
-    all.firstOrNull { it.length !in MIN_PREFIX..FULL_ID || !hex.matches(it) }?.let { ref ->
+    all.firstOrNull { it.length !in MIN_PREFIX..NpnPaths.SHA256_HEX_LENGTH || !hex.matches(it) }?.let { ref ->
         throw CliFailure(
             Exit.USAGE,
             "\"$ref\" is not a document id: give the id, or at least its first $MIN_PREFIX hex digits.",
@@ -121,7 +124,7 @@ private fun unresolved(
 ): Unresolved =
     when {
         // One id that is no document now (deleted for good), or a whole id no document has.
-        ids.size == 1 || (ids.isEmpty() && ref.length == FULL_ID) -> {
+        ids.size == 1 || (ids.isEmpty() && ref.length == NpnPaths.SHA256_HEX_LENGTH) -> {
             Unresolved(ref, "no document has this id", "No document has the id ${ids.singleOrNull() ?: ref}.")
         }
 

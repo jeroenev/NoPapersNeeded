@@ -239,16 +239,21 @@ internal class MaintenanceFacadeImpl(
                 fs
                     .listAllUnder(NpnPaths.JOURNAL_DIR)
                     .count { JournalPaths.classify(it.relPath) is JournalPath.ObjectV2 }
-            LibraryDiagnostics(
-                liveDocuments = db.documentDao().countLive(),
-                trashedDocuments = db.documentDao().countTrashed(),
-                missingDocuments = db.documentDao().countMissing(),
-                tags = db.tagDao().names().size,
-                fields = db.fieldDefDao().all().size,
-                journalObjects = journalObjects,
-                ocrQueue = deviceDb.ocrQueueDao().countActive().first(),
-                enrichmentQueue = deviceDb.aiEnrichQueueDao().count(),
-                editRuns = deviceDb.aiEditJobDao().countJobs(),
-            )
+            indexCounts().copy(journalObjects = journalObjects)
         }
+
+    override suspend fun counts(): LibraryDiagnostics = lifetime.owned { indexCounts() }
+
+    /** The counts the index and the device's queues hold; [LibraryDiagnostics.journalObjects] is left 0. */
+    private suspend fun indexCounts() =
+        LibraryDiagnostics(
+            liveDocuments = db.documentDao().countLive(),
+            trashedDocuments = db.documentDao().countTrashed(),
+            missingDocuments = db.documentDao().countMissing(),
+            tags = db.tagDao().names().size,
+            fields = db.fieldDefDao().all().size,
+            ocrQueue = deviceDb.ocrQueueDao().countActive().first(),
+            enrichmentQueue = deviceDb.aiEnrichQueueDao().count(),
+            editRuns = deviceDb.aiEditJobDao().countJobs(),
+        )
 }

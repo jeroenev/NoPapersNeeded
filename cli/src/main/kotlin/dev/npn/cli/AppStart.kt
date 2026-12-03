@@ -4,7 +4,7 @@ package dev.npn.cli
  * How the app takes the library when it starts, one look at a time; the app waits between looks
  * (without a window first, then with one that says a command has the library).
  *
- * It holds the [StartLock] from its first look until it has the library or gives up, so no command
+ * It holds the start lock from its first look until it has the library or gives up, so no command
  * starts the app in the background meanwhile: above all not in the moment a handover frees the
  * library. Where another process has the library, it asks that one which it is ([askForLibrary]) on
  * every look: the app in the background hands the library over, and is waited for; another app keeps
@@ -30,30 +30,30 @@ class AppStart(
         WAIT,
     }
 
-    private val start = StartLock(paths.startLock)
+    private val start = ProcessLock(paths.startLock)
 
     /** The app's hold on the library, once [look] has taken it: for as long as the app runs. */
-    val lock = InstanceLock(paths.lockFile)
+    val lock = ProcessLock(paths.lockFile)
 
     private var unanswered = 0
     private var asked = false
 
     fun look(): Outcome {
         // Unsupported: a filesystem that cannot lock, where the instance lock is not kept either.
-        if (start.take() == StartLock.Take.BUSY) return Outcome.WAIT
+        if (start.claim() == ProcessLock.Claim.HELD) return Outcome.WAIT
         return when (lock.claim()) {
-            InstanceLock.Claim.TAKEN -> {
+            ProcessLock.Claim.TAKEN -> {
                 start.release()
                 Outcome.TAKEN
             }
 
-            InstanceLock.Claim.UNSUPPORTED -> {
+            ProcessLock.Claim.UNSUPPORTED -> {
                 log("cannot lock the app's data folder: starting without the single-instance guard")
                 start.release()
                 Outcome.TAKEN
             }
 
-            InstanceLock.Claim.HELD -> {
+            ProcessLock.Claim.HELD -> {
                 heldBy(askForLibrary())
             }
         }
@@ -95,7 +95,7 @@ class AppStart(
     override fun close() = start.release()
 
     companion object {
-        /** Looks, [InstanceLock.LOOK] apart, that find the library held and nobody listening: then it is an app's. */
+        /** Looks, [ProcessLock.LOOK] apart, that find the library held and nobody listening: then it is an app's. */
         const val UNANSWERED_LOOKS = 5
     }
 }

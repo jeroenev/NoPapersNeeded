@@ -1,6 +1,7 @@
 package dev.npn.cli
 
 import dev.npn.core.settings.CliAccess
+import dev.npn.core.settings.CliInstall
 import dev.npn.core.settings.SettingsRepositoryImpl
 import dev.npn.core.util.NpnJson
 import dev.npn.core.util.NpnLog
@@ -160,8 +161,8 @@ class CliRig : AutoCloseable {
 
     /** Whether no process has the library: a holder of this process can take the lock (and gives it back). */
     fun libraryFree(): Boolean {
-        val lock = InstanceLock(paths.lockFile)
-        if (lock.claim() != InstanceLock.Claim.TAKEN) return false
+        val lock = ProcessLock(paths.lockFile)
+        if (lock.claim() != ProcessLock.Claim.TAKEN) return false
         lock.release()
         return true
     }

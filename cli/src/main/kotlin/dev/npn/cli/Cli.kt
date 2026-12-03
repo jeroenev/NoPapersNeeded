@@ -1,6 +1,7 @@
 package dev.npn.cli
 
 import dev.npn.core.settings.CliAccess
+import dev.npn.core.settings.CliInstall
 import dev.npn.core.util.NpnLog
 import java.io.FileDescriptor
 import java.io.FileOutputStream
@@ -169,11 +170,8 @@ internal fun outputFailed(
 /** How the C library words EPIPE in English. */
 private const val BROKEN_PIPE = "Broken pipe"
 
-/**
- * This install as the command line names it: [dev.npn.core.settings.CliInstall], which the
- * Settings screen reads too.
- */
-typealias CliInstall = dev.npn.core.settings.CliInstall
+/** Where in the app the command line's access is turned on, as its messages name it. */
+internal const val ACCESS_SETTING = "Settings > Security > Command line"
 
 /** Which process runs a command, on the library it has open. */
 internal enum class Host {

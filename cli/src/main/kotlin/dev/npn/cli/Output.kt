@@ -7,6 +7,7 @@ import dev.npn.core.app.HistoryOrigin
 import dev.npn.core.app.SavedView
 import dev.npn.core.app.SortField
 import dev.npn.core.app.TagInfo
+import dev.npn.core.db.FtsQuery
 import dev.npn.core.index.WriteBlock
 import dev.npn.core.model.FieldDef
 import dev.npn.core.model.FieldKeys
@@ -367,17 +368,18 @@ internal fun DocListItem.toJson(root: Path): DocumentJson {
         created = isoTime(doc.createdAt),
         reviewed = doc.reviewed,
         tags = tags,
-        fields = doc.fields,
+        // By key, as the app lists them: the index reads them in no particular order.
+        fields =
+            doc.fields.entries
+                .sortedWith(
+                    compareBy(String.CASE_INSENSITIVE_ORDER) { it.key },
+                ).associate { it.toPair() },
         trashed = doc.trashed,
         missing = doc.missing,
         ocr = doc.ocrState.wire,
-        snippet = snippet?.replace(SNIPPET_START, "")?.replace(SNIPPET_END, ""),
+        snippet = snippet?.let(FtsQuery::plainSnippet),
     )
 }
-
-// The index marks a snippet's matched words with these control characters.
-private const val SNIPPET_START = "\u0001"
-private const val SNIPPET_END = "\u0002"
 
 /** One line for a list: short id, the document's date (or the day it was created), title, tags. */
 internal fun DocumentJson.line(): String {
@@ -424,6 +426,9 @@ internal fun SavedView.toJson() =
         sort = sort.field.listName(),
         ascending = sort.ascending,
     )
+
+/** The sorts `list --sort` names by a word ([listName]); a field's is `field:<key>`. */
+internal val NAMED_SORTS = listOf(SortField.Name, SortField.Created, SortField.Size)
 
 /** [SortField] as `list --sort` names it: core calls the creation sort `added` on its own wire. */
 internal fun SortField.listName(): String =

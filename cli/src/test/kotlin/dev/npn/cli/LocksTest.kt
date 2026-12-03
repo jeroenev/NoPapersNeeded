@@ -22,11 +22,11 @@ class LocksTest {
     @Test
     fun aSecondProcessFindsTheLockTaken() {
         // A lock is per process, so the second one must be a process of its own.
-        val lock = InstanceLock(lockFile)
-        assertEquals(InstanceLock.Claim.TAKEN, lock.claim())
+        val lock = ProcessLock(lockFile)
+        assertEquals(ProcessLock.Claim.TAKEN, lock.claim())
         try {
             // Claimed again where it is held, as a holder that looks again does: still this one's.
-            assertEquals(InstanceLock.Claim.TAKEN, lock.claim())
+            assertEquals(ProcessLock.Claim.TAKEN, lock.claim())
             val second =
                 ProcessBuilder(
                     Path.of(System.getProperty("java.home"), "bin", "java").toString(),
@@ -50,26 +50,26 @@ class LocksTest {
 
     @Test
     fun eachHolderInOneProcessIsItsOwn() {
-        val first = InstanceLock(lockFile)
-        val second = InstanceLock(lockFile)
-        assertEquals(InstanceLock.Claim.TAKEN, first.claim())
-        assertEquals(InstanceLock.Claim.HELD, second.claim())
+        val first = ProcessLock(lockFile)
+        val second = ProcessLock(lockFile)
+        assertEquals(ProcessLock.Claim.TAKEN, first.claim())
+        assertEquals(ProcessLock.Claim.HELD, second.claim())
         first.release()
         assertFalse(first.held)
-        assertEquals(InstanceLock.Claim.TAKEN, second.claim())
+        assertEquals(ProcessLock.Claim.TAKEN, second.claim())
         second.release()
     }
 
     @Test
     fun theStartLockHasOneHolderAtATime() {
         val file = dir.resolve("start.lock")
-        StartLock(file).use { first ->
-            StartLock(file).use { second ->
-                assertEquals(StartLock.Take.TAKEN, first.take())
-                assertEquals(StartLock.Take.TAKEN, first.take())
-                assertEquals(StartLock.Take.BUSY, second.take())
+        ProcessLock(file).use { first ->
+            ProcessLock(file).use { second ->
+                assertEquals(ProcessLock.Claim.TAKEN, first.claim())
+                assertEquals(ProcessLock.Claim.TAKEN, first.claim())
+                assertEquals(ProcessLock.Claim.HELD, second.claim())
                 first.release()
-                assertEquals(StartLock.Take.TAKEN, second.take())
+                assertEquals(ProcessLock.Claim.TAKEN, second.claim())
                 assertFalse(first.held)
             }
         }
@@ -113,10 +113,10 @@ class LockProcessTest {
     @Test
     fun theStartLockAnotherProcessHoldsIsBusyUntilItEnds() {
         val holder = holding("start")
-        StartLock(paths.startLock).use { lock ->
-            assertEquals(StartLock.Take.BUSY, lock.take())
+        ProcessLock(paths.startLock).use { lock ->
+            assertEquals(ProcessLock.Claim.HELD, lock.claim())
             holder.end()
-            assertEquals(StartLock.Take.TAKEN, lock.take())
+            assertEquals(ProcessLock.Claim.TAKEN, lock.claim())
         }
     }
 
@@ -180,8 +180,8 @@ object LockHolder {
     fun main(args: Array<String>) {
         val paths = CliPaths(Path.of(args[1]), Path.of(args[1], "settings.properties"))
         when (args[0]) {
-            "start" -> check(StartLock(paths.startLock).take() == StartLock.Take.TAKEN)
-            "instance" -> check(InstanceLock(paths.lockFile).claim() == InstanceLock.Claim.TAKEN)
+            "start" -> check(ProcessLock(paths.startLock).claim() == ProcessLock.Claim.TAKEN)
+            "instance" -> check(ProcessLock(paths.lockFile).claim() == ProcessLock.Claim.TAKEN)
         }
         println("held")
         System.out.flush()
@@ -193,6 +193,6 @@ object LockHolder {
 object SecondInstance {
     @JvmStatic
     fun main(args: Array<String>) {
-        println(InstanceLock(Path.of(args.single())).claim())
+        println(ProcessLock(Path.of(args.single())).claim())
     }
 }

@@ -1134,7 +1134,7 @@ when a process death cut that import short, see `LaunchImports`); `NpnWork` (Wor
 periodic watched-folder sweep, rescan and queue drains, and the one-time drain of what a share import
 queued). The debug build is a separate package, `io.github.jeroenev.NoPapersNeeded.debug`.
 
-**`desktopApp`** runs one instance per user: `InstanceLock` (in `cli`) holds a lock file in the app
+**`desktopApp`** runs one instance per user: `ProcessLock` (in `cli`) holds a lock file in the app
 data directory, and a second launch only says so and exits. Started with arguments, the launcher is
 the command line instead (docs/CLI_MODE.md): it loads no window class, reads the device settings
 (`cliAccess`, off by default), and hands the command over a Unix domain socket to the running app,

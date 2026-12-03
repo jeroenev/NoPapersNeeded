@@ -391,10 +391,12 @@ internal class SetCommand :
         if (!fillOnly) return results
         // Core decides what to fill under its lock, against the document as it is then: say what it filled.
         val values = planned.associate { (item, change) -> item.doc.docId to change }
+        val live = library.liveDocuments(values.keys.toList()).associateBy { it.doc.docId }
         return results.map { result ->
             val id = result.id
             if (result.outcome != ResultJson.DONE || id == null) return@map result
-            val now = library.document(id) ?: return@map result
+            // Trashed meanwhile, it is no longer among the live ones.
+            val now = live[id] ?: library.document(id) ?: return@map result
             val wrote = values.getValue(id).filter { (key, value) -> now.valueOf(key) == value }
             if (wrote.isEmpty()) {
                 now.result(ResultJson.UNCHANGED, ALREADY_FILLED)

@@ -1,5 +1,6 @@
 package dev.npn.core.ai
 
+import dev.npn.core.db.FtsQuery
 import dev.npn.core.db.documentEntity
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
@@ -54,7 +55,7 @@ class LibraryAiToolsTest {
 
     @Test
     fun stripSnippetMarkersRemovesControlChars() {
-        LibraryAiTools.stripSnippetMarkers("a\u0001b\u0002c") shouldBe "abc"
+        FtsQuery.plainSnippet("a\u0001b\u0002c") shouldBe "abc"
     }
 
     @Test

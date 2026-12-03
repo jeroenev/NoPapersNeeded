@@ -1,5 +1,6 @@
 package dev.npn.cli
 
+import dev.npn.core.app.DocListItem
 import dev.npn.core.util.NpnJson
 import kotlinx.coroutines.runBlocking
 import java.nio.file.Files
@@ -53,6 +54,9 @@ class CliDocumentArgumentsTest {
                     object : LibraryReads by real {
                         override suspend fun document(docId: String) =
                             real.document(docId)?.let { it.copy(doc = it.doc.copy(deleted = true)) }
+
+                        // A document deleted for good is not live either.
+                        override suspend fun liveDocuments(docIds: List<String>) = emptyList<DocListItem>()
                     }
                 }
                 assertEquals(Exit.NO_DOCUMENT.code, rig.runWrapped("show", bill, reads = deleted).code)

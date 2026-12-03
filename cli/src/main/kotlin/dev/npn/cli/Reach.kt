@@ -29,7 +29,7 @@ internal enum class HostLook {
     /** The filesystem cannot lock: nothing here can be kept to one process. */
     UNSUPPORTED,
 
-    /** Another command starts the app in the background, or the app takes the library ([StartLock]). */
+    /** Another command starts the app in the background, or the app takes the library (the start lock). */
     STARTING,
 
     /** Nobody has the library. */
@@ -44,7 +44,7 @@ internal enum class HostLook {
 
 /** What a command does after a look, as [ReachRule] decides it. */
 internal sealed interface Step {
-    /** Look again in [InstanceLock.LOOK]. */
+    /** Look again in [ProcessLock.LOOK]. */
     data object Wait : Step
 
     /** Start the app in the background, then look again. */
@@ -65,21 +65,22 @@ internal sealed interface Step {
  */
 internal class ReachRule(
     private val canLaunch: Boolean,
-    /** How long a command waits for a host in all. */
-    private val patience: Duration = REACH_WAIT,
 ) {
     /** Whether this command started the app in the background. */
     var launched = false
         private set
 
     private var heldLooks = 0
-    private var waited = Duration.ZERO
+
+    /** How long this command has waited, look by look. */
+    var waited = Duration.ZERO
+        private set
 
     fun next(found: HostLook): Step {
         val step = decide(found)
         if (step != Step.Wait) return step
-        if (waited >= patience) return giveUp(found)
-        waited += InstanceLock.LOOK
+        if (waited >= REACH_WAIT) return giveUp(found)
+        waited += ProcessLock.LOOK
         return step
     }
 
@@ -123,12 +124,12 @@ internal class ReachRule(
         /** How long a command waits for a host: the app in the background to start and open, or a handover. */
         val REACH_WAIT = 3.minutes
 
-        /** Looks, [InstanceLock.LOOK] apart, at a library held by a process nobody answers for: 10 s. */
-        val HELD_LOOKS = (10.seconds / InstanceLock.LOOK).toInt()
+        /** Looks, [ProcessLock.LOOK] apart, at a library held by a process nobody answers for: 10 s. */
+        val HELD_LOOKS = (10.seconds / ProcessLock.LOOK).toInt()
 
         const val APP_RUNNING_MESSAGE =
             "No Papers Needed is open and has the library, and its command line is off. Turn it on in the " +
-                "app (Settings > Security > Command line), or close the app, then run the command again."
+                "app ($ACCESS_SETTING), or close the app, then run the command again."
 
         const val UNGUARDED_MESSAGE =
             "The app's data folder is on a filesystem that cannot lock files, where nothing keeps two " +
@@ -145,15 +146,15 @@ internal class ReachRule(
 
 /**
  * What a command finds when it looks at the locks, and what it holds meanwhile. It looks at the
- * library only while it holds the [StartLock], and holds that lock from finding the library free,
+ * library only while it holds the start lock, and holds that lock from finding the library free,
  * through starting the app in the background, until that process answers on the socket or ends: so
  * no two commands start one, and none starts one while the app takes the library over.
  */
 private class Looks(
     paths: CliPaths,
 ) : AutoCloseable {
-    private val start = StartLock(paths.startLock)
-    private val instance = InstanceLock(paths.lockFile)
+    private val start = ProcessLock(paths.startLock)
+    private val instance = ProcessLock(paths.lockFile)
     private var running: (() -> Boolean)? = null
 
     fun look(answer: Answer): HostLook {
@@ -164,27 +165,27 @@ private class Looks(
             running = null
             start.release()
         }
-        return when (start.take()) {
-            StartLock.Take.UNSUPPORTED -> HostLook.UNSUPPORTED
-            StartLock.Take.BUSY -> HostLook.STARTING
-            StartLock.Take.TAKEN -> library()
+        return when (start.claim()) {
+            ProcessLock.Claim.UNSUPPORTED -> HostLook.UNSUPPORTED
+            ProcessLock.Claim.HELD -> HostLook.STARTING
+            ProcessLock.Claim.TAKEN -> library()
         }
     }
 
     private fun library(): HostLook =
         when (instance.claim()) {
             // Let go at once: the start lock, still held, keeps it free for the process a launch starts.
-            InstanceLock.Claim.TAKEN -> {
+            ProcessLock.Claim.TAKEN -> {
                 instance.release()
                 HostLook.FREE
             }
 
-            InstanceLock.Claim.HELD -> {
+            ProcessLock.Claim.HELD -> {
                 start.release()
                 HostLook.HELD
             }
 
-            InstanceLock.Claim.UNSUPPORTED -> {
+            ProcessLock.Claim.UNSUPPORTED -> {
                 start.release()
                 HostLook.UNSUPPORTED
             }
@@ -218,23 +219,22 @@ internal suspend fun reachHost(
     launcher: HeadlessLauncher?,
     io: CliIo,
     log: NpnLog,
-    rule: ReachRule = ReachRule(canLaunch = launcher != null),
 ): Int {
+    val rule = ReachRule(canLaunch = launcher != null)
     val looks = Looks(paths)
     try {
-        var waited = Duration.ZERO
         var told = false
         while (true) {
             val answer = CliClient.ask(paths.socket, argv, io, log, onConnected = looks::answered)
             if (answer is Answer.Ran) return answer.code
             when (val step = rule.next(looks.look(answer))) {
                 Step.Wait -> {
-                    if (!told && waited >= NOTICE_AFTER && !CliHost.wantsJson(argv)) {
+                    // The rule counted this look already.
+                    if (!told && rule.waited - ProcessLock.LOOK >= NOTICE_AFTER && !CliHost.wantsJson(argv)) {
                         io.err.println(waitingNotice(rule.launched))
                         told = true
                     }
-                    delay(InstanceLock.LOOK)
-                    waited += InstanceLock.LOOK
+                    delay(ProcessLock.LOOK)
                 }
 
                 Step.Launch -> {

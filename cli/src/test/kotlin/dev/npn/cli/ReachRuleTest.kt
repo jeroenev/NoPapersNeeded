@@ -59,7 +59,7 @@ class ReachRuleTest {
 
     @Test
     fun aCommandWaitsForAHostOnlySoLong() {
-        val looks = (ReachRule.REACH_WAIT / InstanceLock.LOOK).toInt()
+        val looks = (ReachRule.REACH_WAIT / ProcessLock.LOOK).toInt()
         val busy = ReachRule(canLaunch = true)
         repeat(looks) { assertEquals(Step.Wait, busy.next(HostLook.HOST_BUSY)) }
         assertEquals(Exit.BUSY, busy.next(HostLook.HOST_BUSY).exit())

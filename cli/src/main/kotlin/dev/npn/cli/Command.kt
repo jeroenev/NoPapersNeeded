@@ -13,6 +13,7 @@ import com.github.ajalt.clikt.parameters.options.multiple
 import com.github.ajalt.clikt.parameters.options.option
 import com.github.ajalt.clikt.parameters.options.validate
 import dev.npn.core.app.DocListItem
+import dev.npn.core.fs.NpnPaths
 import dev.npn.core.index.MetadataWriteBlocked
 import dev.npn.core.index.WriteBlock
 import dev.npn.core.model.FieldKeys
@@ -102,7 +103,7 @@ internal abstract class NpnCommand(
         dryRun: Boolean,
     ) = emit(ResultsJson.serializer(), ResultsJson(dryRun = dryRun, results = results)) { all ->
         all.results.forEach { result ->
-            val item = if (result.item.length == FULL_ID_LENGTH) result.item.take(SHORT_ID) else result.item
+            val item = if (result.item.length == NpnPaths.SHA256_HEX_LENGTH) result.item.take(SHORT_ID) else result.item
             line(listOfNotNull(item, result.outcome, result.detail).joinToString("  "))
         }
     }
@@ -115,10 +116,6 @@ internal abstract class NpnCommand(
             failed < results.size -> CliFailure(Exit.PARTIAL, "$failed of ${results.size} failed.")
             else -> CliFailure(Exit.FAILED, "Nothing was done: $failed failed.")
         }
-    }
-
-    private companion object {
-        const val FULL_ID_LENGTH = 64
     }
 }
 
@@ -165,7 +162,7 @@ internal abstract class LocalCommand(
 internal abstract class ReadCommand(
     name: String,
     summary: String,
-    examples: List<Example> = emptyList(),
+    examples: List<Example>,
 ) : NpnCommand(name, summary, examples) {
     final override suspend fun run() = cli.gate.reading { read(it) }
 
@@ -210,7 +207,7 @@ internal fun DocListItem.result(
 internal abstract class WriteCommand<P>(
     name: String,
     summary: String,
-    examples: List<Example> = emptyList(),
+    examples: List<Example>,
 ) : NpnCommand(name, summary, examples) {
     private val dryRun by option(
         "--dry-run",

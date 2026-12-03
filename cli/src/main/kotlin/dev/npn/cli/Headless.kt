@@ -1,6 +1,7 @@
 package dev.npn.cli
 
 import dev.npn.core.app.LibrarySession
+import dev.npn.core.settings.CliInstall
 import dev.npn.core.settings.SettingsRepository
 import dev.npn.core.util.NpnLog
 import dev.npn.core.util.info
@@ -66,7 +67,7 @@ internal class HeadlessHost(
     /** Runs before the library closes; a test's stand-in for a close that takes a while. */
     private val beforeClose: suspend () -> Unit = {},
 ) {
-    private val lock = InstanceLock(paths.lockFile)
+    private val lock = ProcessLock(paths.lockFile)
 
     /** Run until idle or handed over; returns at once when another process has the library. */
     suspend fun run() {
@@ -95,16 +96,16 @@ internal class HeadlessHost(
      */
     private fun claim(): Boolean =
         when (lock.claim()) {
-            InstanceLock.Claim.TAKEN -> {
+            ProcessLock.Claim.TAKEN -> {
                 true
             }
 
-            InstanceLock.Claim.HELD -> {
+            ProcessLock.Claim.HELD -> {
                 log.info("Command line: another process has the library, so the app does not run in the background")
                 false
             }
 
-            InstanceLock.Claim.UNSUPPORTED -> {
+            ProcessLock.Claim.UNSUPPORTED -> {
                 log.warn("Command line: this filesystem cannot lock, so the app does not run in the background")
                 false
             }

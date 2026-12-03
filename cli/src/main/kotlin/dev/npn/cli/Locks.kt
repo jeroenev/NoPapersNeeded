@@ -11,10 +11,10 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 
 // The two locks the app and the command line keep to, both `fcntl` locks in the app data folder that
-// the OS drops with the process. `instance.lock` ([InstanceLock]) is who has the library: the app or
-// the app in the background, for as long as it runs. It says nothing about its holder: the holder
-// listens on the socket, which says which it is (docs/CLI_MODE.md, "The locks"). `start.lock`
-// ([StartLock]) is who may take the library, or start a process that takes it, now.
+// the OS drops with the process, each held through a [ProcessLock]. `instance.lock` is who has the
+// library: the app or the app in the background, for as long as it runs. It says nothing about its
+// holder: the holder listens on the socket, which says which it is (docs/CLI_MODE.md, "The locks").
+// `start.lock` is who may take the library, or start a process that takes it, now.
 
 /**
  * The lock files, each opened once for the life of the process and never closed. On Linux, closing
@@ -48,24 +48,32 @@ internal object LockFiles {
 }
 
 /**
- * One process per user on the app's data: the running app, or the app running in the background
- * for the command line ([HeadlessHost]). Two would open the same index databases and drain the same
- * queues, which assume a single process; they would also overwrite each other's settings. The first
- * takes an exclusive lock on a file in the app data directory and holds it until it exits or
- * [release]s it.
+ * One of the two locks, `instance.lock` or `start.lock` ([CliPaths]), as one holder holds it until it
+ * [release]s it or its process ends.
  *
- * Only a process holding the [StartLock] claims it: the app, the app in the background (which a
- * command holding the start lock started), and a command that holds the start lock and claims it for
- * a moment to see that the library is free. So a look never takes it from under a real claim.
+ * `instance.lock` keeps one process per user on the app's data: the running app, or the app running
+ * in the background for the command line ([HeadlessHost]). Two would open the same index databases
+ * and drain the same queues, which assume a single process; they would also overwrite each other's
+ * settings. Only a process holding the start lock claims it: the app, the app in the background
+ * (which a command holding the start lock started), and a command that holds the start lock and
+ * claims it for a moment to see that the library is free. So a look never takes it from under a real
+ * claim.
+ *
+ * `start.lock` says who may take the library, or start a process that takes it, now. A command holds
+ * it from finding the library free until the app in the background it started answers on the socket;
+ * the app holds it from its start until it has the library. So a command never starts one while
+ * another command is starting one, or while the app waits for the library (a handover above all,
+ * where the library is free for a moment), and the app never takes the library from a process a
+ * command is starting.
  *
  * Not a singleton: each holder is its own, so a test can run several in one process, where a lock
  * another holder in this process has reads as held.
  */
-class InstanceLock(
+class ProcessLock(
     private val file: Path,
-) {
+) : AutoCloseable {
     enum class Claim {
-        /** This holder has it now. */
+        /** This holder has it now (or had it already). */
         TAKEN,
 
         /** Another holder has it. */
@@ -78,7 +86,7 @@ class InstanceLock(
         UNSUPPORTED,
     }
 
-    // The app never releases it by hand; the OS drops it when the process ends, however it ends.
+    // The app never releases the instance lock by hand; the OS drops it when the process ends.
     private var lock: FileLock? = null
 
     @get:Synchronized
@@ -106,60 +114,10 @@ class InstanceLock(
         lock = null
     }
 
+    override fun close() = release()
+
     companion object {
         /** How long every process that waits for a lock, or for the app to answer, waits between looks. */
         val LOOK: Duration = 200.milliseconds
     }
-}
-
-/**
- * Who may take the library, or start a process that takes it, now. A command holds it from finding
- * the library free until the app in the background it started answers on the socket; the app holds
- * it from its start until it has the library. So a command never starts one while another command is
- * starting one, or while the app waits for the library (a handover above all, where the library is
- * free for a moment), and the app never takes the library from a process a command is starting.
- *
- * Each holder is its own, as for [InstanceLock].
- */
-class StartLock(
-    private val file: Path,
-) : AutoCloseable {
-    enum class Take {
-        /** This holder has it now (or had it already). */
-        TAKEN,
-
-        /** Another holder has it. */
-        BUSY,
-
-        /** The filesystem cannot lock: nothing here can be kept to one process. */
-        UNSUPPORTED,
-    }
-
-    private var lock: FileLock? = null
-
-    @get:Synchronized
-    val held: Boolean get() = lock != null
-
-    @Synchronized
-    fun take(): Take {
-        if (lock != null) return Take.TAKEN
-        return try {
-            lock = LockFiles.tryLock(file) ?: return Take.BUSY
-            Take.TAKEN
-        } catch (_: IOException) {
-            Take.UNSUPPORTED
-        }
-    }
-
-    @Synchronized
-    fun release() {
-        try {
-            lock?.release()
-        } catch (_: IOException) {
-            // Dropped with the process anyway.
-        }
-        lock = null
-    }
-
-    override fun close() = release()
 }

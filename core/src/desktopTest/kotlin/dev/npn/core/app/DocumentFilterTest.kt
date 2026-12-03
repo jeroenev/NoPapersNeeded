@@ -484,6 +484,28 @@ class DocumentFilterTest {
                 .size shouldBe 3
         }
 
+    /** A sorted search: the query's live matches alone, in the sort's order rather than best match first. */
+    @Test
+    fun sortedDocumentsListsTheMatchesInTheSortOrder() =
+        appSessionTest { rig ->
+            listOf("charlie", "alpha", "delta", "bravo").forEach {
+                rig.writePdf("$it.pdf", PdfFixtures.embeddedTextPdf("invoice $it"))
+            }
+            rig.writePdf("letter.pdf", PdfFixtures.embeddedTextPdf("a letter"))
+            rig.session.rescan()
+            drainOcr(rig)
+            rig.session.docLifecycle.trashDoc(rig.fs.sha256("delta.pdf"))
+
+            val sorted =
+                rig.session.documents.sortedDocuments(
+                    LibraryFilter(query = "invoice"),
+                    LibrarySort(SortField.Name, ascending = false),
+                )
+
+            sorted.map { it.doc.fileName } shouldContainExactly listOf("charlie.pdf", "bravo.pdf", "alpha.pdf")
+            sorted.all { it.snippet == null } shouldBe true
+        }
+
     /** An id list too long to bind in one statement narrows the result like a short one does. */
     @Test
     fun aLongIdListNarrowsAlongsideTheRestOfTheFilter() =

@@ -32,11 +32,13 @@ class SessionSettings(
         fun from(
             settings: SettingsRepository,
             systemLanguage: () -> String = ::systemLanguage,
+            holdUnattendedAi: Boolean = false,
         ): SessionSettings =
             SessionSettings(
                 ocrLanguage = { OcrLanguages.effective(settings.settings.value.ocrLanguage, systemLanguage()) },
                 legacyLibrarySettings = settings::legacyLibrarySettings,
                 aiConfig = { settings.settings.value.toAiConfig(systemLanguage()) },
+                holdUnattendedAi = holdUnattendedAi,
             )
     }
 }

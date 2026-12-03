@@ -405,8 +405,8 @@ class AppCommandLineTest {
                 val command = Blocking()
                 rig.withApp(CliAccess.READ_ONLY, execute = command::execute) { _, _ ->
                     // The open app holds the library, as it does.
-                    val app = InstanceLock(rig.paths.lockFile)
-                    check(app.claim() == InstanceLock.Claim.TAKEN)
+                    val app = ProcessLock(rig.paths.lockFile)
+                    check(app.claim() == ProcessLock.Claim.TAKEN)
                     val busy = List(MAX_RUNNING) { SocketChannel.open(StandardProtocolFamily.UNIX) }
                     try {
                         busy.forEach { rig.started(it) }

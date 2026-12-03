@@ -2,6 +2,7 @@ package dev.npn.cli
 
 import com.github.ajalt.clikt.command.parse
 import dev.npn.core.settings.CliAccess
+import dev.npn.core.settings.CliInstall
 import kotlinx.coroutines.runBlocking
 import java.io.File
 import java.nio.file.Files

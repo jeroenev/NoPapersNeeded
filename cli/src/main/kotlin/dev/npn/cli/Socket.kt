@@ -19,7 +19,6 @@ import java.nio.file.Path
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
-import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
 // How a command line reaches the running app: over a Unix domain socket in a folder only the user
@@ -366,12 +365,9 @@ internal object CliClient {
     /**
      * Ask whoever listens at [socket] which it is, and the app in the background to hand the library
      * over: it takes no more commands, and quits once those it runs are done. It answers at once;
-     * one that does not within [wait] is [Holder.SILENT].
+     * one that does not within [HOLDER_WAIT] is [Holder.SILENT].
      */
-    fun handover(
-        socket: Path,
-        wait: Duration = HOLDER_WAIT,
-    ): Holder {
+    fun handover(socket: Path): Holder {
         val channel =
             try {
                 connect(socket)
@@ -395,7 +391,7 @@ internal object CliClient {
                     }, "npn-cli-holder")
                 reader.isDaemon = true
                 reader.start()
-                reader.join(wait.inWholeMilliseconds)
+                reader.join(HOLDER_WAIT.inWholeMilliseconds)
             } catch (_: IOException) {
                 // Gone before it was asked.
             }
@@ -492,7 +488,7 @@ internal class ChannelOutput(
 internal class Connection(
     private val channel: SocketChannel,
     /** Whether the host handed the library over: a command then waits for its client only so long. */
-    private val handedOver: () -> Boolean = { false },
+    private val handedOver: () -> Boolean,
 ) {
     val input = DataInputStream(ChannelInput(channel).buffered())
     private val sink = ChannelOutput(channel)

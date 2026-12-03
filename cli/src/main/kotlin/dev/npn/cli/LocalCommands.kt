@@ -7,6 +7,7 @@ import com.github.ajalt.clikt.core.context
 import com.github.ajalt.clikt.core.obj
 import com.github.ajalt.clikt.core.subcommands
 import dev.npn.core.settings.CliAccess
+import dev.npn.core.settings.CliInstall
 
 /** The name the command line goes by in its own help; a package may start it under another. */
 internal const val PROGRAM = CliInstall.PROGRAM
@@ -17,7 +18,7 @@ internal class RootCommand : CoreSuspendingCliktCommand(PROGRAM) {
 
     override fun help(context: Context): String =
         "Read, and when the app's settings allow it change, your No Papers Needed library.\n\n" +
-            "Off until turned on in the app (Settings > Security > Command line). " +
+            "Off until turned on in the app ($ACCESS_SETTING). " +
             "Run \"$PROGRAM skill\" for a guide written for an AI agent."
 
     override suspend fun run() = Unit
@@ -64,9 +65,9 @@ internal class StatusCommand :
 
     private fun TextOutput.printStatus(status: StatusJson) {
         line("No Papers Needed ${status.version}")
-        line("  command-line access: ${accessText(status.access)}")
+        line("  command-line access: ${accessText()}")
         status.library?.let { line("  library: $it") }
-        line("  run by: ${hostText(status.host)}")
+        line("  run by: ${hostText()}")
         status.documents?.let {
             line(
                 "  documents: $it (${status.trashed} in the trash, ${status.missing} missing, " +
@@ -76,26 +77,26 @@ internal class StatusCommand :
         status.writeBlock?.let { line("  the library refuses changes now: $it") }
     }
 
-    private fun hostText(host: String): String =
-        when (host) {
-            Host.APP.wire -> {
+    private fun hostText(): String =
+        when (cli.host) {
+            Host.APP -> {
                 "the open app"
             }
 
-            Host.HEADLESS.wire -> {
+            Host.HEADLESS -> {
                 "the app in the background (it quits after ${HeadlessHost.IDLE.inWholeMinutes} minutes without a command)"
             }
 
-            else -> {
+            Host.COMMAND -> {
                 "this command, without the library"
             }
         }
 
-    private fun accessText(access: String): String =
-        when (access) {
-            CliAccess.READ_WRITE.wire -> "on, may change the library"
-            CliAccess.READ_ONLY.wire -> "on, read-only"
-            else -> "off (turn it on in the app: Settings > Security > Command line)"
+    private fun accessText(): String =
+        when (cli.mode) {
+            CliAccess.READ_WRITE -> "on, may change the library"
+            CliAccess.READ_ONLY -> "on, read-only"
+            CliAccess.OFF -> "off (turn it on in the app: $ACCESS_SETTING)"
         }
 }
 

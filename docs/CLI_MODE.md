@@ -96,14 +96,14 @@ Two lock files in the app data folder, both `fcntl` locks the OS drops with the 
 process opens each file once and never closes it (`LockFiles`): on Linux, closing any descriptor of
 a file drops every lock the process holds on it.
 
-- **`instance.lock`**: who has the library (`InstanceLock`): the app, or the app in the background.
+- **`instance.lock`**: who has the library (`ProcessLock`): the app, or the app in the background.
   It says nothing about its holder. The holder listens on the socket from the moment it has the lock
   until it lets go (the app while its command line is on), and answers a `HANDOVER` with which it
   is. Only a process that holds `start.lock` claims it: the app, the app in the background a
   command started, and that command, for a moment, to see that the library is free before it starts
   one; nothing else takes it just to look.
 - **`start.lock`**: who may take the library, or start the app in the background, now
-  (`StartLock`). A command holds it from finding the library free, through starting the app in the
+  (a `ProcessLock` too). A command holds it from finding the library free, through starting the app in the
   background, until that process answers on the socket (or ends). The app holds it from its first
   look until it has the library (`AppStart`). So no two commands start one, none starts one in the
   moment a handover frees the library, and the app does not claim while a command is starting one.
@@ -121,7 +121,7 @@ over) is waited for. A command waits up to 3 minutes in all: then `The app did n
 in time` (exit 10) after a busy host, else `The app did not answer in time` (exit 1). The command's
 whole row is one rule, `ReachRule` (`Reach.kt`), which `ReachRuleTest` checks look by look;
 `reachHost` is the one loop that asks the socket, looks and does what it says.
-Every process waits 200 ms between looks (`InstanceLock.LOOK`). On a filesystem that cannot lock,
+Every process waits 200 ms between looks (`ProcessLock.LOOK`). On a filesystem that cannot lock,
 a command never starts the app in the background, and the background process refuses to run; the
 app runs unguarded, as it did before the lock.
 

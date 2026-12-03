@@ -2,6 +2,7 @@ package dev.npn.cli
 
 import dev.npn.core.app.desktopFileLog
 import dev.npn.core.settings.CliAccess
+import dev.npn.core.settings.CliInstall
 import dev.npn.core.settings.SettingsRepository
 import dev.npn.core.settings.SettingsRepositoryImpl
 import dev.npn.core.settings.SettingsSnapshot
@@ -26,14 +27,6 @@ import kotlin.time.Duration.Companion.seconds
  * It reads the device settings and never writes them: only the app changes what the command line
  * may do.
  */
-suspend fun runCli(
-    argv: List<String>,
-    install: CliInstall,
-    paths: CliPaths = CliPaths.default(),
-    io: CliIo = CliIo.system(),
-    log: NpnLog = desktopFileLog(paths.dataDir.toString()),
-): Int = runCli(argv, install, paths, io, log, install.relaunch?.let { ProcessLauncher(it, paths.dataDir) })
-
 internal suspend fun runCli(
     argv: List<String>,
     install: CliInstall,
@@ -86,7 +79,8 @@ internal fun runCliBlocking(
             closingOnShutdown(async { runHeadless(install, paths, beforeClose) })
         } else {
             // A client: Ctrl-C ends it, and its connection with it, which stops the command in the app.
-            runCli(argv, install, paths)
+            val launcher = install.relaunch?.let { ProcessLauncher(it, paths.dataDir) }
+            runCli(argv, install, paths, CliIo.system(), desktopFileLog(paths.dataDir.toString()), launcher)
         }
     }
 

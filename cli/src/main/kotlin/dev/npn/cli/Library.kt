@@ -29,6 +29,12 @@ internal interface LibraryReads {
         sort: LibrarySort,
     ): List<DocListItem>
 
+    /** As [documents], but in [sort]'s order where [filter] has a query too, not best match first. */
+    suspend fun sortedDocuments(
+        filter: LibraryFilter,
+        sort: LibrarySort,
+    ): List<DocListItem>
+
     suspend fun search(
         query: String,
         limit: Int,
@@ -36,6 +42,9 @@ internal interface LibraryReads {
 
     /** The document with exactly this id, in the trash or not; null when the library has none. */
     suspend fun document(docId: String): DocListItem?
+
+    /** The live documents among [docIds], read in one pass and in no particular order. */
+    suspend fun liveDocuments(docIds: List<String>): List<DocListItem>
 
     /**
      * The ids that start with [prefix] of the documents not deleted for good (live, in the trash, or

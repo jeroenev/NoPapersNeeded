@@ -109,6 +109,11 @@ class FakeDocumentRepository : DocumentRepository {
     val searches = mutableListOf<Pair<String, Int>>()
 
     /** [documents] up to the limit, whatever the query: a test chooses what a search finds. */
+    override suspend fun sortedDocuments(
+        filter: LibraryFilter,
+        sort: LibrarySort,
+    ): List<DocListItem> = documents.value.filter { filter.docIds.isEmpty() || it.doc.docId in filter.docIds }
+
     override suspend fun searchDocuments(
         query: String,
         limit: Int,

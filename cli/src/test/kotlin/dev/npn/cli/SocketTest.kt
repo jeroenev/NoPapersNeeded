@@ -1,5 +1,6 @@
 package dev.npn.cli
 
+import dev.npn.core.settings.CliInstall
 import dev.npn.core.util.NpnLog
 import java.io.ByteArrayOutputStream
 import java.io.DataInputStream

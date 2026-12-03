@@ -1,5 +1,7 @@
 package dev.npn.cli
 
+import dev.npn.core.settings.CliInstall
+
 /**
  * The agent skill `skill` prints: a hand-written preamble (what a library is, how to work, the
  * rules), then a reference generated from the command tree, each command with the very text its

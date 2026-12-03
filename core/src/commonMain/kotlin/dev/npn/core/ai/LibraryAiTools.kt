@@ -206,7 +206,7 @@ internal object LibraryAiTools {
                 append(" status=").append(statuses.joinToString("+"))
             }
             snippet?.takeIf { it.isNotBlank() }?.let {
-                append(" snippet=\"").append(escapeQuoted(stripSnippetMarkers(it))).append('"')
+                append(" snippet=\"").append(escapeQuoted(FtsQuery.plainSnippet(it))).append('"')
             }
         }
 
@@ -261,9 +261,6 @@ internal object LibraryAiTools {
                 }
             }
         }
-
-    /** FTS snippets mark matches with control chars \u0001/\u0002; the model needs plain text. */
-    internal fun stripSnippetMarkers(snippet: String): String = snippet.replace("\u0001", "").replace("\u0002", "")
 
     /** The file name: a document column, searchable like a field but not a registry entry. */
     const val FILE_NAME_FIELD = "fileName"

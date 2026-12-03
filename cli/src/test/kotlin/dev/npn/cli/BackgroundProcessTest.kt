@@ -1,6 +1,7 @@
 package dev.npn.cli
 
 import dev.npn.core.settings.CliAccess
+import dev.npn.core.settings.CliInstall
 import dev.npn.core.settings.SettingsRepositoryImpl
 import dev.npn.core.util.NpnLog
 import kotlinx.coroutines.Dispatchers
@@ -71,7 +72,7 @@ class BackgroundProcessTest {
                         withTimeout(60.seconds) {
                             var seen = app.look()
                             while (seen == AppStart.Outcome.WAIT) {
-                                delay(InstanceLock.LOOK)
+                                delay(ProcessLock.LOOK)
                                 seen = app.look()
                             }
                             seen
@@ -117,7 +118,7 @@ class BackgroundProcessTest {
                         withTimeout(60.seconds) {
                             while (seen.lastOrNull() != AppStart.Outcome.TAKEN) {
                                 seen += app.look()
-                                delay(InstanceLock.LOOK)
+                                delay(ProcessLock.LOOK)
                             }
                         }
                         // Never taken for an app that keeps the library, however long the close took.

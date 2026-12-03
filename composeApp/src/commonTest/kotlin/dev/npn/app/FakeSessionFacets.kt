@@ -417,6 +417,8 @@ class FakeMaintenanceFacade : MaintenanceFacade {
         return diagnosticsValue
     }
 
+    override suspend fun counts(): LibraryDiagnostics = diagnostics()
+
     /** What [verifyLibrary] returns; [verifyProgress] is fed as it "walks". */
     var verificationReport: LibraryVerificationReport = emptyVerificationReport()
     var verifyProgress: List<LibraryVerificationProgress> = emptyList()

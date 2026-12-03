@@ -76,6 +76,12 @@ interface MaintenanceFacade {
      * document. On demand only, never on a hot path.
      */
     suspend fun diagnostics(): LibraryDiagnostics
+
+    /**
+     * [diagnostics] from the index and the device's queues alone, without its walk over the journal
+     * folder ([LibraryDiagnostics.journalObjects] is 0): cheap enough for every look at the library.
+     */
+    suspend fun counts(): LibraryDiagnostics
 }
 
 /**

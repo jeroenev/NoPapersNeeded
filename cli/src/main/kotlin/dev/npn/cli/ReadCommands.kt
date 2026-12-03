@@ -194,11 +194,8 @@ internal class ListCommand :
             )
         val order = sortOrder(saved?.sort, defs)
         val sorted = sort != null || ascending || descending || saved != null
-        if (filter.query.isNullOrBlank() || !sorted) return library.documents(filter, order)
         // A search lists best match first, whatever the sort; a sort asked for orders its matches.
-        val matched = library.documents(filter, order).map { it.doc.docId }
-        if (matched.isEmpty()) return emptyList()
-        return library.documents(filter.copy(query = null, docIds = matched), order)
+        return if (sorted) library.sortedDocuments(filter, order) else library.documents(filter, order)
     }
 
     private fun reviewedFilter(): Boolean? =
@@ -246,11 +243,14 @@ internal class ListCommand :
     ): LibrarySort {
         val field =
             when (val name = sort) {
-                null -> saved?.field ?: SortField.Created
-                "name" -> SortField.Name
-                "created" -> SortField.Created
-                "size" -> SortField.Size
-                else -> SortField.Field(fieldNamed(name.removePrefix("field:"), defs).key)
+                null -> {
+                    saved?.field ?: SortField.Created
+                }
+
+                else -> {
+                    NAMED_SORTS.firstOrNull { it.listName() == name }
+                        ?: SortField.Field(fieldNamed(name.removePrefix("field:"), defs).key)
+                }
             }
         val up =
             when {
@@ -419,7 +419,7 @@ internal class PathCommand :
                 if (each.path != null) {
                     line(each.path)
                 } else {
-                    val named = if (each.id.length > SHORT_ID) each.id.take(SHORT_ID) else each.id
+                    val named = each.id.take(SHORT_ID)
                     note("$named: ${each.reason}")
                 }
             }
@@ -587,11 +587,8 @@ internal class ExportCommand :
         library: LibraryReads,
         item: DocListItem,
     ) {
-        if (baked) {
-            fileOut.write(library.bakedCopy(item.doc.docId) ?: throw unreadable(item))
-            fileOut.flush()
-            return
-        }
+        // A baked copy is whole once it is read: it is never streamed.
+        if (baked) return copy(library, item, fileOut)
         val temp = Files.createTempFile("npn-export-", ".pdf")
         try {
             Files.newOutputStream(temp).use { copy(library, item, it) }

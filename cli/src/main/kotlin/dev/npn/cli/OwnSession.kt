@@ -35,8 +35,7 @@ internal class OwnSession private constructor(
         withContext(NonCancellable) {
             runCatchingCancellable { library.session.close() }
                 .onFailure { log.warn("Command line: closing the library failed", it) }
-            deps.closeDb()
-            scope.cancel()
+            closeUnopened(deps, scope)
         }
 
     companion object {
@@ -58,7 +57,9 @@ internal class OwnSession private constructor(
                     libraryRoot = root,
                     dirs = AppDirs.forLibrary(location, paths.dataDir.toString()),
                     scope = scope,
-                    settings = unattended(SessionSettings.from(settings)),
+                    // No AI nobody asked for here: it waits for the app as for a reached spending
+                    // limit (the documents OCR reads are still queued for enrichment).
+                    settings = SessionSettings.from(settings, holdUnattendedAi = true),
                     installationId = settings.settings.value.installationId,
                     log = log,
                     syncTransport = null,
@@ -79,19 +80,6 @@ internal class OwnSession private constructor(
                 if (!opened) closeUnopened(deps, scope)
             }
         }
-
-        /**
-         * [settings] for a library nobody is at: no AI that nobody asked for here, which waits for
-         * the app as for a reached spending limit (the documents OCR reads are still queued for
-         * enrichment).
-         */
-        private fun unattended(settings: SessionSettings) =
-            SessionSettings(
-                ocrLanguage = settings.ocrLanguage,
-                legacyLibrarySettings = settings.legacyLibrarySettings,
-                aiConfig = settings.aiConfig,
-                holdUnattendedAi = true,
-            )
 
         private suspend fun closeUnopened(
             deps: SessionDeps,

@@ -19,6 +19,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
@@ -120,6 +121,17 @@ internal class DocumentRepositoryImpl(
                 }
             }.flowOn(mapping)
     }
+
+    override suspend fun sortedDocuments(
+        filter: LibraryFilter,
+        sort: LibrarySort,
+    ): List<DocListItem> =
+        withContext(mapping) {
+            val docs = documentDao.observeLibraryRaw(LibraryQuerySql.build(filter, sort)).first()
+            val queryText = filter.query?.takeIf { it.isNotBlank() } ?: return@withContext listItems(docs)
+            val matches = ftsDao.search(FtsQuery.sanitize(queryText)).toHashSet()
+            listItems(docs.filter { it.docId in matches })
+        }
 
     override suspend fun searchDocuments(
         query: String,

@@ -268,8 +268,8 @@ class HeadlessTest {
                 rig.withBackground(CliAccess.READ_ONLY) { background ->
                     // The app waiting for the library holds the start lock: a handover frees the
                     // library for a moment, which no command may take for a background process.
-                    val app = StartLock(rig.paths.startLock)
-                    assertEquals(StartLock.Take.TAKEN, app.take())
+                    val app = ProcessLock(rig.paths.startLock)
+                    assertEquals(ProcessLock.Claim.TAKEN, app.claim())
                     val listed = async(Dispatchers.IO) { rig.run("list", launcher = background) }
                     delay(1_000)
                     assertEquals(0, background.launches)
@@ -294,8 +294,8 @@ class HeadlessTest {
                     }).use { app ->
                         // A command is starting the app in the background: the app waits, and
                         // takes nothing meanwhile.
-                        StartLock(rig.paths.startLock).use { command ->
-                            assertEquals(StartLock.Take.TAKEN, command.take())
+                        ProcessLock(rig.paths.startLock).use { command ->
+                            assertEquals(ProcessLock.Claim.TAKEN, command.claim())
                             assertEquals(AppStart.Outcome.WAIT, app.look())
                             assertTrue(rig.libraryFree())
                         }
@@ -305,7 +305,7 @@ class HeadlessTest {
                             withTimeout(60.seconds) {
                                 var seen = app.look()
                                 while (seen == AppStart.Outcome.WAIT) {
-                                    delay(InstanceLock.LOOK)
+                                    delay(ProcessLock.LOOK)
                                     seen = app.look()
                                 }
                                 seen
@@ -398,9 +398,9 @@ class HeadlessTest {
                     // Listening: it has the library, and the command reaches it in a moment.
                     withTimeout(30.seconds) { while (!Files.exists(rig.paths.socket)) delay(20) }
                     // The app that starts now may take the start lock, and ask for the library at once.
-                    val app = StartLock(rig.paths.startLock)
+                    val app = ProcessLock(rig.paths.startLock)
                     try {
-                        withTimeout(5.seconds) { while (app.take() != StartLock.Take.TAKEN) delay(20) }
+                        withTimeout(5.seconds) { while (app.claim() != ProcessLock.Claim.TAKEN) delay(20) }
                     } finally {
                         app.release()
                     }
@@ -453,7 +453,7 @@ class HeadlessTest {
                     AppStart(rig.paths, log = {}).use { app ->
                         repeat(AppStart.UNANSWERED_LOOKS * 2) {
                             assertEquals(AppStart.Outcome.WAIT, app.look())
-                            delay(InstanceLock.LOOK)
+                            delay(ProcessLock.LOOK)
                         }
                         closed.complete(Unit)
                         withTimeout(30.seconds) { host.join() }
@@ -469,8 +469,8 @@ class HeadlessTest {
         runBlocking {
             CliRig().use { rig ->
                 rig.allow(CliAccess.READ_ONLY)
-                val app = InstanceLock(rig.paths.lockFile)
-                assertEquals(InstanceLock.Claim.TAKEN, app.claim())
+                val app = ProcessLock(rig.paths.lockFile)
+                assertEquals(ProcessLock.Claim.TAKEN, app.claim())
                 try {
                     val settings = SettingsRepositoryImpl(NpnLog.None, rig.paths.settingsFile.toFile())
                     withTimeout(10.seconds) { HeadlessHost(rig.paths, settings, rig.install, NpnLog.None).run() }

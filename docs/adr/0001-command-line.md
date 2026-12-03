@@ -8,7 +8,7 @@ Scripts and AI agents want to read the library, and sometimes change it, without
 constraints that shape any answer:
 
 - **One process per user on the app's data.** Two processes would open the same index databases
-  and drain the same queues, which assume a single process (`InstanceLock`).
+  and drain the same queues, which assume a single process (`ProcessLock`).
 - **Opening a library writes to it.** `DeviceIdentity` publishes a probe at every open, and the
   fold may seed or upgrade field definitions. A "read-only" command cannot mean "the process
   writes no byte" without a second way to open a library in `core.app`.

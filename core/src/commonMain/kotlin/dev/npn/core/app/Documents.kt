@@ -101,6 +101,15 @@ interface DocumentRepository {
     fun observeDoc(docId: String): Flow<DocListItem?>
 
     /**
+     * The documents [filter] selects, read once and in [sort]'s order even where it has a query:
+     * the query narrows the list as [observeDocuments] narrows it, and ranks nothing (no snippets).
+     */
+    suspend fun sortedDocuments(
+        filter: LibraryFilter,
+        sort: LibrarySort,
+    ): List<DocListItem>
+
+    /**
      * The live documents [query] finds (full text, file names and metadata, as [observeDocuments]
      * searches them), best match first, read once and at most [limit] of them: tags, fields and a
      * snippet are read for those alone, so it costs what it returns rather than the whole match.
