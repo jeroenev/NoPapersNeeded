@@ -1,10 +1,10 @@
 package dev.npn.cli
 
 import com.github.ajalt.clikt.command.CoreSuspendingCliktCommand
+import com.github.ajalt.clikt.command.CoreSuspendingNoOpCliktCommand
 import com.github.ajalt.clikt.core.Context
 import com.github.ajalt.clikt.core.requireObject
 import com.github.ajalt.clikt.parameters.options.NullableOption
-import com.github.ajalt.clikt.parameters.options.OptionCallTransformContext
 import com.github.ajalt.clikt.parameters.options.OptionDelegate
 import com.github.ajalt.clikt.parameters.options.RawOption
 import com.github.ajalt.clikt.parameters.options.convert
@@ -108,13 +108,20 @@ internal abstract class NpnCommand(
         }
     }
 
-    /** What [results] make the exit code: [Exit.PARTIAL] when some failed, [Exit.FAILED] when all did. */
-    protected fun failureOf(results: List<ResultJson>): CliFailure? {
+    /**
+     * Print [results], then end with what they make the exit code: [Exit.PARTIAL] when some failed,
+     * [Exit.FAILED] when all did.
+     */
+    protected fun report(
+        results: List<ResultJson>,
+        dryRun: Boolean = false,
+    ) {
+        printResults(results, dryRun)
         val failed = results.count { it.failed }
-        return when {
-            failed == 0 -> null
-            failed < results.size -> CliFailure(Exit.PARTIAL, "$failed of ${results.size} failed.")
-            else -> CliFailure(Exit.FAILED, "Nothing was done: $failed failed.")
+        when {
+            failed == 0 -> Unit
+            failed < results.size -> throw CliFailure(Exit.PARTIAL, "$failed of ${results.size} failed.")
+            else -> throw CliFailure(Exit.FAILED, "Nothing was done: $failed failed.")
         }
     }
 }
@@ -127,12 +134,10 @@ internal abstract class NpnCommand(
  * next option is no value for it ("--json" as a tag, with JSON never asked for).
  */
 internal fun RawOption.textValue(): NullableOption<String, String> =
-    convert({ localization.stringMetavar() }) { text -> notAnOption(text) }
-
-private fun OptionCallTransformContext.notAnOption(text: String): String {
-    if (text.startsWith("--")) fail("\"$text\" is an option, not a value; a value cannot start with \"--\".")
-    return text
-}
+    convert({ localization.stringMetavar() }) { text ->
+        if (text.startsWith("--")) fail("\"$text\" is an option, not a value; a value cannot start with \"--\".")
+        text
+    }
 
 /** `key=value` options, each value a pair; one that is no `key=value`, or names a field named before, is refused. */
 internal fun RawOption.assignments(): OptionDelegate<List<Pair<String, String>>> =
@@ -147,16 +152,13 @@ internal fun repeatedKey(keys: List<String>): String? =
 
 internal fun givenTwice(key: String) = "$key is given twice; give each field once."
 
-/** A command that needs no library, or reads it only when access is on: works while access is off. */
+/** A command that needs no library: it runs in the command's own process, and while access is off. */
 @Suppress("AbstractClassCanBeConcreteClass") // A kind of command: each subclass implements Clikt's run().
 internal abstract class LocalCommand(
     name: String,
     summary: String,
     examples: List<Example> = emptyList(),
-) : NpnCommand(name, summary, examples) {
-    /** Whether it reads the library when access is on, so it is run where the library is open. */
-    open val readsLibrary: Boolean = false
-}
+) : NpnCommand(name, summary, examples)
 
 /** A command that reads the library. It is handed a [LibraryReads], which has nothing to write with. */
 internal abstract class ReadCommand(
@@ -216,24 +218,12 @@ internal abstract class WriteCommand<P>(
     private val yes by option("--yes", help = "Go ahead with a change to more than $BULK_LIMIT documents.").flag()
 
     final override suspend fun run() {
-        if (dryRun) {
-            cli.gate.reading { library ->
-                val plan = plan(library)
-                try {
-                    report(preview(plan))
-                } finally {
-                    cleanUp(plan)
-                }
-            }
-        } else {
-            change()
-        }
+        if (dryRun) cli.gate.reading { library -> withPlan(library) { finish(preview(it)) } } else change()
     }
 
     private suspend fun change() =
         cli.gate.writing { library ->
-            val plan = plan(library)
-            try {
+            withPlan(library) { plan ->
                 val size = size(plan)
                 if (size > BULK_LIMIT && !yes) {
                     throw CliFailure(
@@ -244,11 +234,22 @@ internal abstract class WriteCommand<P>(
                 val results = apply(library, plan)
                 // The command and how much it touched; never a name, a tag or a path.
                 cli.log.info("Command line: $commandName on $size item(s), ${results.count { it.failed }} failed")
-                report(results)
-            } finally {
-                cleanUp(plan)
+                finish(results)
             }
         }
+
+    /** [block] on the plan made from [library], let go of ([cleanUp]) however it ends. */
+    private suspend fun withPlan(
+        library: LibraryReads,
+        block: suspend (P) -> Unit,
+    ) {
+        val plan = plan(library)
+        try {
+            block(plan)
+        } finally {
+            cleanUp(plan)
+        }
+    }
 
     protected abstract suspend fun plan(library: LibraryReads): P
 
@@ -257,7 +258,7 @@ internal abstract class WriteCommand<P>(
 
     /**
      * Carry [plan] out: one result per item, a failed item included, so what was done is reported
-     * however far the command got. [each] and [all] turn a failure into its items' results; one the
+     * however far the command got. [each] and [failed] turn a failure into its items' results; one the
      * library refused carries the refusal ([ResultJson.refusedBy]), which the exit code reads.
      */
     protected abstract suspend fun apply(
@@ -287,25 +288,6 @@ internal abstract class WriteCommand<P>(
                     ?: runCatchingCancellable { change(item) }.getOrElse { failed(subject(item), it) }
         }
         return results
-    }
-
-    /**
-     * [change] over all of [items] at once, as one journal transaction: done for each, or failed for
-     * each. Not tried when the library refused a change already, as [before] (the results of the
-     * changes before this one) say.
-     */
-    protected suspend fun <T> all(
-        items: List<T>,
-        subject: (T) -> Subject,
-        before: List<ResultJson> = emptyList(),
-        change: suspend () -> Unit,
-    ): List<ResultJson> {
-        if (items.isEmpty()) return emptyList()
-        before.refusal()?.let { block -> return items.map { subject(it).notTried(block) } }
-        return runCatchingCancellable { change() }.fold(
-            onSuccess = { items.map { item -> subject(item).result(ResultJson.DONE) } },
-            onFailure = { failure -> items.map { item -> failed(subject(item), failure) } },
-        )
     }
 
     /** [failure] as [subject]'s result, in the few words a user can act on; a refusal is carried in it. */
@@ -338,20 +320,14 @@ internal abstract class WriteCommand<P>(
      * command try, makes it [Exit.WRITE_BLOCKED] whatever became of the others: the one exit code that
      * says to stop writing.
      */
-    private fun report(results: List<ResultJson>) {
+    private fun finish(results: List<ResultJson>) {
+        val blocked = results.refusal() ?: return report(results, dryRun)
         printResults(results, dryRun)
-        val blocked = results.refusal()
-        val failure =
-            if (blocked != null) {
-                val undone = results.count { it.failed }
-                CliFailure(
-                    Exit.WRITE_BLOCKED,
-                    "The library refuses changes now (${blocked.wire}): $undone of ${results.size} were not done.",
-                )
-            } else {
-                failureOf(results)
-            }
-        failure?.let { throw it }
+        val undone = results.count { it.failed }
+        throw CliFailure(
+            Exit.WRITE_BLOCKED,
+            "The library refuses changes now (${blocked.wire}): $undone of ${results.size} were not done.",
+        )
     }
 
     private companion object {
@@ -364,8 +340,6 @@ internal abstract class WriteCommand<P>(
 internal class GroupCommand(
     name: String,
     private val summary: String,
-) : CoreSuspendingCliktCommand(name) {
+) : CoreSuspendingNoOpCliktCommand(name) {
     override fun help(context: Context): String = summary
-
-    override suspend fun run() = Unit
 }

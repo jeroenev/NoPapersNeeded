@@ -73,7 +73,7 @@ internal object CliHost {
         for (word in argv) {
             command = command.registeredSubcommands().firstOrNull { it.commandName == word } ?: break
         }
-        return command is NpnCommand && (command !is LocalCommand || command.readsLibrary)
+        return command is NpnCommand && command !is LocalCommand
     }
 
     private fun options(argv: List<String>) = argv.takeWhile { it != "--" }

@@ -1,6 +1,7 @@
 package dev.npn.cli
 
 import com.github.ajalt.clikt.command.CoreSuspendingCliktCommand
+import com.github.ajalt.clikt.command.CoreSuspendingNoOpCliktCommand
 import com.github.ajalt.clikt.core.Context
 import com.github.ajalt.clikt.core.PrintHelpMessage
 import com.github.ajalt.clikt.core.context
@@ -13,26 +14,25 @@ import dev.npn.core.settings.CliInstall
 internal const val PROGRAM = CliInstall.PROGRAM
 
 /** The top of the command tree. Run without a command, it prints the help. */
-internal class RootCommand : CoreSuspendingCliktCommand(PROGRAM) {
+internal class RootCommand : CoreSuspendingNoOpCliktCommand(PROGRAM) {
     override val printHelpOnEmptyArgs = true
 
     override fun help(context: Context): String =
         "Read, and when the app's settings allow it change, your No Papers Needed library.\n\n" +
             "Off until turned on in the app ($ACCESS_SETTING). " +
             "Run \"$PROGRAM skill\" for a guide written for an AI agent."
-
-    override suspend fun run() = Unit
 }
 
-/** `status`: what the command line may do here, and how the library is doing. Works while access is off. */
+/**
+ * `status`: what the command line may do here, and how the library is doing. While access is off, or
+ * no library is set up, it runs in the command's own process ([runCli]) and says so.
+ */
 internal class StatusCommand :
-    LocalCommand(
+    NpnCommand(
         "status",
         "Show whether command-line access is on and may change the library, and the library's counts.",
         listOf(Example("status --json", "Check access and the library before anything else.")),
     ) {
-    override val readsLibrary = true
-
     override suspend fun run() {
         val base = StatusJson(version = cli.install.version, access = cli.mode.wire, host = cli.host.wire)
         var problem: CliFailure? = null

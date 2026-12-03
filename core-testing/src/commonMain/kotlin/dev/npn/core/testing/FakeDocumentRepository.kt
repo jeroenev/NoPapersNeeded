@@ -105,15 +105,16 @@ class FakeDocumentRepository : DocumentRepository {
 
     override fun observeDoc(docId: String): Flow<DocListItem?> = singleDoc
 
-    /** Every (query, limit) [searchDocuments] was called with. */
-    val searches = mutableListOf<Pair<String, Int>>()
-
-    /** [documents] up to the limit, whatever the query: a test chooses what a search finds. */
+    /** [documents], as [observeDocuments] narrows them by id; the sort and any query are left alone. */
     override suspend fun sortedDocuments(
         filter: LibraryFilter,
         sort: LibrarySort,
     ): List<DocListItem> = documents.value.filter { filter.docIds.isEmpty() || it.doc.docId in filter.docIds }
 
+    /** Every (query, limit) [searchDocuments] was called with. */
+    val searches = mutableListOf<Pair<String, Int>>()
+
+    /** [documents] up to the limit, whatever the query: a test chooses what a search finds. */
     override suspend fun searchDocuments(
         query: String,
         limit: Int,

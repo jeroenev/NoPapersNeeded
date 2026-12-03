@@ -26,6 +26,15 @@ import java.nio.file.StandardOpenOption
 internal const val NO_TEXT_YET =
     "The document has no text yet: the app reads it while it runs, or the next time it starts."
 
+/** `--limit`: at most this many [what], [default] unless given; 0 for all. */
+private fun NpnCommand.limitOption(
+    default: Int,
+    what: String = "",
+) = option("--limit", help = "At most this many$what (default $default; 0 for all).")
+    .int()
+    .restrictTo(min = 0)
+    .default(default)
+
 /** What [command], which takes one document, says when given several. */
 internal fun oneDocument(command: String) = "$command takes one document; give one id."
 
@@ -79,10 +88,7 @@ internal class ListCommand :
     ).textValue()
     private val ascending by option("--asc", help = "Smallest or earliest first.").flag()
     private val descending by option("--desc", help = "Largest or latest first.").flag()
-    private val limit by option("--limit", help = "At most this many (default $DEFAULT_LIMIT; 0 for all).")
-        .int()
-        .restrictTo(min = 0)
-        .default(DEFAULT_LIMIT)
+    private val limit by limitOption(default = 100)
     private val offset by option("--offset", help = "Skip this many first, to page through a long list.")
         .int()
         .restrictTo(min = 0)
@@ -261,10 +267,6 @@ internal class ListCommand :
             }
         return LibrarySort(field, up)
     }
-
-    private companion object {
-        const val DEFAULT_LIMIT = 100
-    }
 }
 
 private const val BLANK_QUERY = "The search is blank: give the words to search for."
@@ -279,33 +281,20 @@ internal class SearchCommand :
     private val words by argument("query", help = "What to search for.")
         .multiple(required = true)
         .validate { if (it.all(String::isBlank)) fail(BLANK_QUERY) }
-    private val limit by option(
-        "--limit",
-        help = "At most this many (default $DEFAULT_LIMIT; 0 for all).",
-    ).int().restrictTo(min = 0).default(DEFAULT_LIMIT)
+    private val limit by limitOption(default = 20)
 
     override suspend fun read(library: LibraryReads) {
         val query = words.joinToString(" ")
+        // One more than asked for says whether there are more, without reading every match.
+        val asked = if (limit == 0) Int.MAX_VALUE else limit.coerceAtMost(Int.MAX_VALUE - 1) + 1
+        val found = library.search(query, asked).map { it.toJson(library.root) }
+        val truncated = limit != 0 && found.size > limit
         val result =
-            if (limit == 0) {
-                // Every match, ranked as the search ranks them (the list's search), counted whole.
-                val all = library.documents(LibraryFilter(query = query), LibrarySort()).map { it.toJson(library.root) }
-                DocumentsJson(documents = all, total = all.size, truncated = false)
-            } else {
-                // One more than asked for says whether there are more, without reading every match.
-                val found =
-                    library
-                        .search(
-                            query,
-                            limit.coerceAtMost(Int.MAX_VALUE - 1) + 1,
-                        ).map { it.toJson(library.root) }
-                val truncated = found.size > limit
-                DocumentsJson(
-                    documents = found.take(limit),
-                    total = found.size.takeUnless { truncated },
-                    truncated = truncated,
-                )
-            }
+            DocumentsJson(
+                documents = if (truncated) found.take(limit) else found,
+                total = found.size.takeUnless { truncated },
+                truncated = truncated,
+            )
         emit(DocumentsJson.serializer(), result) { listed ->
             listed.documents.forEach { document ->
                 line(document.line())
@@ -316,10 +305,6 @@ internal class SearchCommand :
                     ?: "The best ${listed.documents.size}; more match (--limit 0 for all)",
             )
         }
-    }
-
-    private companion object {
-        const val DEFAULT_LIMIT = 20
     }
 }
 
@@ -501,11 +486,6 @@ internal class ExportCommand :
         return outside(library, dir)
     }
 
-    private fun report(results: List<ResultJson>) {
-        printResults(results, dryRun = false)
-        failureOf(results)?.let { throw it }
-    }
-
     /**
      * [target], refused when it is the library folder or lies in it, by whatever way it is reached: a
      * relative path, `..`, a link, a bind mount, or another case on a filesystem that ignores case. A
@@ -658,10 +638,7 @@ internal class FieldsCommand :
     ) {
     private val valuesOf by option("--values", metavar = "key", help = "List the values this field has, instead.")
         .textValue()
-    private val limit by option(
-        "--limit",
-        help = "At most this many values (default $DEFAULT_LIMIT; 0 for all).",
-    ).int().restrictTo(min = 0).default(DEFAULT_LIMIT)
+    private val limit by limitOption(default = 200, what = " values")
 
     override suspend fun read(library: LibraryReads) {
         val defs = library.fields()
@@ -675,10 +652,6 @@ internal class FieldsCommand :
                 all.fields.forEach { line("${it.key}  ${it.type}  ${it.label}") }
             }
         }
-    }
-
-    private companion object {
-        const val DEFAULT_LIMIT = 200
     }
 }
 

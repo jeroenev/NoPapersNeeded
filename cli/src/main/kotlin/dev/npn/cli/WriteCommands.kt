@@ -83,19 +83,24 @@ internal abstract class DocumentsWriteCommand<T>(
         write: suspend (ids: List<String>, change: T) -> Unit,
     ): List<ResultJson> {
         val results = ArrayList<ResultJson>(planned.size)
-        // Each group after one the library refused is not tried: the results so far carry the refusal.
         for ((change, items) in planned.groupBy({ it.second }, { it.first })) {
-            val written = all(items, { it.subject }, before = results) { write(items.map { it.doc.docId }, change) }
+            // Each group after one the library refused is not tried: the results so far carry the refusal.
+            val refused = results.refusal()
             results +=
-                items.zip(written) { item, result ->
-                    if (result.outcome == ResultJson.DONE) result.copy(detail = describe(item, change)) else result
+                if (refused != null) {
+                    items.map { it.subject.notTried(refused) }
+                } else {
+                    runCatchingCancellable { write(items.map { it.doc.docId }, change) }.fold(
+                        onSuccess = { items.map { item -> item.result(ResultJson.DONE, describe(item, change)) } },
+                        onFailure = { failure -> items.map { failed(it.subject, failure) } },
+                    )
                 }
         }
         return results
     }
 
     /** [planned] one document at a time, as [WriteCommand.each] does. */
-    protected suspend fun eachDocument(
+    protected suspend fun each(
         planned: List<Pair<DocListItem, T>>,
         change: suspend (DocListItem, T) -> ResultJson,
     ): List<ResultJson> = each(planned, { it.first.subject }) { (item, value) -> change(item, value) }
@@ -470,7 +475,7 @@ internal class RelocateCommand(
     override suspend fun change(
         library: LibraryWrites,
         planned: List<Pair<DocListItem, String>>,
-    ) = eachDocument(planned) { item, target ->
+    ) = each(planned) { item, target ->
         when (library.relocate(item.doc.docId, target)) {
             RelocationOutcome.MOVED -> item.result(ResultJson.DONE, describe(item, target))
             RelocationOutcome.UNCHANGED -> item.result(ResultJson.UNCHANGED, "is there already")
@@ -525,7 +530,7 @@ internal class TrashCommand :
     override suspend fun change(
         library: LibraryWrites,
         planned: List<Pair<DocListItem, Unit>>,
-    ) = eachDocument(planned) { item, _ ->
+    ) = each(planned) { item, _ ->
         if (library.trash(item.doc.docId)) {
             item.result(ResultJson.DONE, describe(item, Unit))
         } else {
@@ -558,7 +563,7 @@ internal class RestoreCommand :
     override suspend fun change(
         library: LibraryWrites,
         planned: List<Pair<DocListItem, Unit>>,
-    ) = eachDocument(planned) { item, _ ->
+    ) = each(planned) { item, _ ->
         library.restore(item.doc.docId)
         val now = library.document(item.doc.docId)?.takeUnless { it.doc.deleted }
         when {

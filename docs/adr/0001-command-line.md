@@ -43,16 +43,12 @@ constraints that shape any answer:
    for here (automatic vision OCR, enrichment, queued edit runs) wait for the app the user opens: a
    `list` must not reach the user's mailbox or spend on their AI budget. The hold reuses the
    paused state of a reached spending limit (`UnattendedAiPolicy`), so the queues keep their work.
-9. **Processes coordinate through two locks and the socket.** `instance.lock` is held by whoever
-   has the library, the app or the app in the background, and says nothing more: the holder
-   listens on the socket from taking it until letting it go, and answers a handover with which it
-   is, so a holder nobody answers for is an app whose command line is off. `start.lock` is held by
-   a command from finding the library free until the app in the background it started answers, and
-   by the app while it takes the library, so a handover's free moment is never taken by a new
-   background process. Only a process holding `start.lock` claims the library. The app decides by
-   `AppStart`, a command by `ReachRule`, a pure function of what each look found, which the tests
-   run too. Each process opens each lock file once (`LockFiles`), as closing a second descriptor on
-   Linux drops the process's lock.
+9. **Processes coordinate through two locks and the socket** (docs/CLI_MODE.md, "The locks").
+   `instance.lock` says only that a process has the library; the socket says which (its holder
+   listens for as long as it holds the lock), so a holder nobody answers for is an app whose command
+   line is off. `start.lock` keeps a new background process off the library's free moment in a
+   handover. A command decides by `ReachRule`, the app by `AppStart`: pure rules over what each look
+   found, which the tests run too.
 10. **A command starts on the host's word.** The host waits for the library, then sends
     `ACCEPTED`; a connection that ends before it ran nothing, so the client asks again, and one that
     ends after it fails the command, which is never run twice.

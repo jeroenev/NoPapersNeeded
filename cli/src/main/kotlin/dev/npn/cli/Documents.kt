@@ -185,24 +185,20 @@ internal fun fieldNamed(
         )
 
 /**
- * [typed] as the library spells the tag among [names]: the very spelling if it has it, else the one
- * it has in another case, so a command never makes a case variant of a tag (`Invoice` beside
- * `invoice`); [typed] itself for a new tag.
- */
-private fun tagSpelling(
-    typed: String,
-    names: List<String>,
-): String = names.firstOrNull { it == typed } ?: names.firstOrNull { it.equals(typed, ignoreCase = true) } ?: typed
-
-/**
- * The library's tags, to spell each tag a command is given as the library does ([tagSpelling]): the
- * one way a command reads or writes by a tag, so `list --not-tag Invoice` leaves out the documents
- * tagged `invoice`, which `tag add` and `tag remove` would take `Invoice` to name too.
+ * The library's tags, to spell each tag a command is given as the library does ([spell]): the one way
+ * a command reads or writes by a tag, so `list --not-tag Invoice` leaves out the documents tagged
+ * `invoice`, which `tag add` and `tag remove` would take `Invoice` to name too.
  */
 internal class TagNames(
     private val names: List<String>,
 ) {
-    fun spell(typed: String): String = tagSpelling(typed, names)
+    /**
+     * [typed] as the library spells the tag: the very spelling if it has it, else the one it has in
+     * another case, so a command never makes a case variant of a tag (`Invoice` beside `invoice`);
+     * [typed] itself for a new tag.
+     */
+    fun spell(typed: String): String =
+        names.firstOrNull { it == typed } ?: names.firstOrNull { it.equals(typed, ignoreCase = true) } ?: typed
 
     fun spell(typed: List<String>): List<String> = typed.map { spell(it) }.distinct()
 }

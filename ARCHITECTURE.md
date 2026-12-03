@@ -1136,14 +1136,10 @@ queued). The debug build is a separate package, `io.github.jeroenev.NoPapersNeed
 
 **`desktopApp`** runs one instance per user: `ProcessLock` (in `cli`) holds a lock file in the app
 data directory, and a second launch only says so and exits. Started with arguments, the launcher is
-the command line instead (docs/CLI_MODE.md): it loads no window class, reads the device settings
-(`cliAccess`, off by default), and hands the command over a Unix domain socket to the running app,
-where it runs on the app's own session, or, while the app is closed, to the app in the background
-that the first such command starts (`HeadlessHost`; a command never opens the library itself, and
-says why where neither can run it). The app takes the lock through `AppStart`, which asks whoever
-holds it over the socket which it is: the app in the background hands the library over. A command reads through `LibraryReads` and writes only
-through `LibraryWrites`, which the gate hands out only in read-write mode; both are calls on the
-session's facets, so every write goes through the journal coordinator as a screen's does. Closing the window closes the session,
+the command line instead (`cli`, docs/CLI_MODE.md): it loads no window class, and hands the command
+over a Unix domain socket to the running app, or to the app in the background (`HeadlessHost`) the
+first command starts while the app is closed. The app takes the lock through `AppStart`, which asks
+the app in the background to hand the library over. Closing the window closes the session,
 bounded by a timeout; `closeThenExit` exits even when the close fails, and logs it. `DesktopBridge`
 (in `composeApp`) carries the window's two ties to the shared UI: the title the screens publish and
 files dropped on the window, which `AppViewModel` imports like any other import. Packaging is in

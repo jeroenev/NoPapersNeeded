@@ -168,33 +168,19 @@ Run `mise hooks-install` once per clone to enable the hooks. The pre-commit hook
 formatting, source-only detekt, localization and FieldType branches, which takes seconds; it never
 formats or stages files, and it skips Gradle when the commit stages no Kotlin, resources or build
 configuration. The pre-push hook runs the desktop tests of the modules the push changes, without
-the library simulation's seeds: core (or core-testing) runs core's and composeApp's, composeApp its
-own, desktopApp its shell tests, and the build (`buildSrc/`, `gradle/`, a build script) all of
-them; docs, workflows and androidApp run none (about two minutes after a change to core;
-`git push --no-verify` skips it). Commit messages are prefixed with the current branch name when
+the library simulation's seeds: core (or core-testing) runs core's, composeApp's and cli's,
+composeApp and cli their own, desktopApp its shell tests, and the build (`buildSrc/`, `gradle/`, a
+build script) all of them; docs, workflows and androidApp run none (about two minutes after a
+change to core; `git push --no-verify` skips it). Commit messages are prefixed with the current branch name when
 needed.
 
 ### Command line
 
 The desktop launcher started with arguments is the command line (`cli` module; how it works in
 [docs/CLI_MODE.md](docs/CLI_MODE.md), why in [ADR 0001](docs/adr/0001-command-line.md)). It is off
-until Settings > Security > Command line turns it on, read-only unless a second switch allows
-changes, and needs no display. While the app runs, a command is run by the app on its open library
-over a socket in the app data folder (`cli/cli.sock`, or in the runtime folder where that path is
-too long for a socket); Ctrl-C, or turning access off, stops it there. While the app is closed, a
-command that needs the library starts the launcher again as `<launcher> --headless`: the app in the
-background, without a window (`Headless.kt`). It takes the single-instance lock, listens (until it
-lets the lock go, so whoever has the library answers on the socket), opens and starts the library, and reads the folder before a command runs; it does the app's local work
-(rescan, folder watch, local OCR) and leaves cloud sync, the mail check and unattended AI for the
-app. It quits after 5 minutes with no command and no OCR running, or when the app starts and asks
-for the library over the socket (the app waits, and says so after 2 s, while a command still runs
-there). A second lock, `start.lock`, keeps two commands from starting it at once, and the app's
-start from racing one. It runs in a session of its own (`setsid`), with no terminal, logs to
-`npn.log` and shows in `status` as `run by: the app in the background`. The Flatpak starts it the same
-way, inside the sandbox, which leaves it running after the command ends. A command never opens
-the library itself: where no app can run it (a build that knows no launcher, a background process
-that could not start) it says why and exits 1. Ctrl-C ends a command's client, which stops the
-command in the app; a `kill` of the background process closes its library first.
+until Settings > Security > Command line turns it on, and needs no display. A command runs in the
+open app over a socket, or, while the app is closed, in the app in the background that the first
+command starts (`<launcher> --headless`); it logs to `npn.log` in the app data folder.
 
 ```
 no-papers-needed status                                    # deb/rpm launcher: /opt/no-papers-needed/bin/
