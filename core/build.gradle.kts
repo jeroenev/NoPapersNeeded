@@ -250,7 +250,9 @@ tasks.register<MutationTestTask>("mutationTest") {
                     }
                 }
         }
-    targetClassGlobs.set(explicitClasses.orElse(changedClasses))
+    // Neither property: the whole packages. An absent provider would unset the property, not fall
+    // back to its convention, so the empty list is spelled out.
+    targetClassGlobs.set(explicitClasses.orElse(changedClasses).orElse(emptyList()))
 }
 
 // Compares the last mutationTest report with an earlier run's mutations.xml and fails when a
