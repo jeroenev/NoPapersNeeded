@@ -53,7 +53,7 @@ internal class UnattendedAiPolicy(
     /** This library's ledger totals over the last 30 days; nothing spent unless a session reads them. */
     private val spentLast30Days: suspend () -> List<AiUsageTotals> = { emptyList() },
     /** Whether this process spends nothing unattended, as if the limit were reached. */
-    private val held: suspend () -> Boolean = { false },
+    private val held: Boolean = false,
     private val readConfig: suspend () -> AiConfig,
 ) {
     /**
@@ -76,5 +76,5 @@ internal class UnattendedAiPolicy(
     suspend fun paused(): Boolean = paused(readConfig())
 
     private suspend fun paused(config: AiConfig): Boolean =
-        held() || AiSpendLimit.reached(spentLast30Days(), config.unattendedLimitUsd)
+        held || AiSpendLimit.reached(spentLast30Days(), config.unattendedLimitUsd)
 }

@@ -62,7 +62,7 @@ class UnattendedAiPolicyTest {
     @Test
     fun aHeldProcessSpendsNothingUnattendedAndStillQueues() =
         runTest {
-            val policy = UnattendedAiPolicy(spentLast30Days = { emptyList() }, held = { true }, readConfig = { config })
+            val policy = UnattendedAiPolicy(spentLast30Days = { emptyList() }, held = true, readConfig = { config })
 
             policy.paused() shouldBe true
             policy.autoOcr() shouldBe false
