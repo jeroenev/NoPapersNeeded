@@ -13,6 +13,7 @@ import dev.npn.core.model.FieldKeys
 import dev.npn.core.ocr.OcrState
 import dev.npn.core.settings.CliAccess
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
 import java.nio.file.Path
 import java.time.Instant
 
@@ -190,7 +191,8 @@ internal data class StatusJson(
     val access: String,
     /**
      * Which process ran the command: `APP` (the open app), `HEADLESS` (the app in the background,
-     * started by a command) or `COMMAND` (the command's own process).
+     * started by a command) or `COMMAND` (the command's own process, which opens no library: access
+     * is off, or none is set up).
      */
     val host: String,
     val library: String? = null,
@@ -215,6 +217,11 @@ internal data class ResultJson(
     val detail: String? = null,
     /** The document the item is now, where the command made or found one. */
     val id: String? = null,
+    /**
+     * Why the library refused this item's change, or refused one before it so it was not tried: what
+     * makes the command's exit code [Exit.WRITE_BLOCKED]. Not on the wire: `detail` says it there.
+     */
+    @Transient val refusedBy: WriteBlock? = null,
 ) {
     val failed: Boolean get() = outcome == FAILED
 
@@ -251,6 +258,34 @@ internal data class VersionJson(
     val schema: Int = SCHEMA,
     val version: String,
 )
+
+@Serializable
+internal data class SkillJson(
+    val schema: Int = SCHEMA,
+    /** The skill's SKILL.md, as `skill` prints it without `--json`. */
+    val skill: String,
+)
+
+/**
+ * [text] as a terminal may be shown it: every control character but a newline and a tab (an escape
+ * sequence's ESC, a bell, a carriage return that writes over the line) as a visible `\x1b`, so a
+ * title, a tag or a document's text cannot move the cursor, recolour or retitle the terminal, or
+ * hide what was printed before it. A CRLF line end is a newline. Text output only: JSON escapes
+ * them itself, and `export` writes a file's own bytes.
+ */
+internal fun terminalSafe(text: String): String {
+    if (text.none(::shownEscaped)) return text
+    return buildString(text.length + ESCAPE_ROOM) {
+        text.replace("\r\n", "\n").forEach { c ->
+            if (shownEscaped(c)) append("\\x").append(c.code.toString(HEX).padStart(2, '0')) else append(c)
+        }
+    }
+}
+
+private fun shownEscaped(c: Char): Boolean = c.isISOControl() && c != '\n' && c != '\t'
+
+private const val ESCAPE_ROOM = 16
+private const val HEX = 16
 
 // Each enum a JSON value names, spelled here once: a constant renamed in core (or here) must not
 // change what a script parses. Schema 1's words are the constants' names when it shipped.

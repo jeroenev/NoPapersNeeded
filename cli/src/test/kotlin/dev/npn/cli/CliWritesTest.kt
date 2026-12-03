@@ -1,5 +1,7 @@
 package dev.npn.cli
 
+import dev.npn.core.app.LibraryFilter
+import dev.npn.core.app.SavedView
 import dev.npn.core.index.MetadataWriteBlocked
 import dev.npn.core.index.WriteBlock
 import kotlinx.coroutines.runBlocking
@@ -271,6 +273,50 @@ class CliWritesTest {
         }
 
     @Test
+    fun onceTheLibraryRefusesOneChangeTheChangesAfterAreNotTried() =
+        runBlocking {
+            CliRig().use { rig ->
+                val (bill, letter) = rig.twoDocuments()
+                val refusing = { real: LibraryWrites ->
+                    object : LibraryWrites by real {
+                        override suspend fun applyEdits(
+                            docIds: List<String>,
+                            addTags: List<String>,
+                            fields: Map<String, String?>,
+                            fillOnly: Boolean,
+                        ): Unit = throw MetadataWriteBlocked(WriteBlock.entries.first(), "refused")
+                    }
+                }
+                // Two changes, each its own transaction: the bill has the correspondent, so it gets only the notes.
+                val set =
+                    rig.runWrapped("set", "correspondent=Acme", "notes=x", bill, letter, "--json", writes = refusing)
+                assertEquals(Exit.WRITE_BLOCKED.code, set.code, set.toString())
+                val results = set.parsed(ResultsJson.serializer())
+                assertEquals(mapOf(bill to ResultJson.FAILED, letter to ResultJson.FAILED), results.outcomes())
+                assertEquals(1, results.results.count { it.detail.orEmpty().startsWith("not tried") }, set.toString())
+
+                // An import the library took, whose tags it refused: the imports after it are not tried.
+                val first = rig.outside("first.pdf", CliRig.pdf("First of two"))
+                val second = rig.outside("second.pdf", CliRig.pdf("Second of two"))
+                val imported =
+                    rig.runWrapped(
+                        "import",
+                        first.toString(),
+                        second.toString(),
+                        "--tag",
+                        "todo",
+                        "--json",
+                        writes = refusing,
+                    )
+                assertEquals(Exit.WRITE_BLOCKED.code, imported.code, imported.toString())
+                val outcomes = imported.parsed(ResultsJson.serializer()).results
+                assertEquals(listOf(ResultJson.FAILED, ResultJson.FAILED), outcomes.map { it.outcome })
+                assertTrue(outcomes[0].detail.orEmpty().startsWith("imported as"), imported.toString())
+                assertTrue(outcomes[1].detail.orEmpty().startsWith("not tried"), imported.toString())
+            }
+        }
+
+    @Test
     fun importOfADuplicateSaysItsTagsAndFieldsWereNotSet() =
         runBlocking {
             CliRig().use { rig ->
@@ -379,6 +425,31 @@ class CliWritesTest {
                         .single()
                         .outcome,
                 )
+            }
+        }
+
+    @Test
+    fun aTagFilterNamesTheTagAsTheLibrarySpellsItAsTagAddDoes() =
+        runBlocking {
+            CliRig().use { rig ->
+                val (bill, letter) = rig.twoDocuments()
+                assertEquals(listOf(bill), rig.run("list", "--tag", "Invoice", "--ids").lines)
+                assertEquals(listOf(bill), rig.run("list", "--any-tag", "INVOICE", "--ids").lines)
+                // What `list --not-tag Invoice --ids | tag add todo -` tags: never a document tagged invoice.
+                assertEquals(listOf(letter), rig.run("list", "--not-tag", "Invoice", "--ids").lines)
+                // A tag the library does not have stays as given, and matches nothing.
+                val none = rig.run("list", "--tag", "Unknown", "--ids")
+                assertEquals(0, none.code, none.toString())
+                assertEquals(emptyList(), none.lines)
+                // A saved view's tags are spelled the same way.
+                val view = SavedView(id = "v", name = "Open", filter = LibraryFilter(tagsNone = listOf("INVOICE")))
+                val viewed =
+                    rig.runWrapped("list", "--view", "Open", "--ids", reads = { real ->
+                        object : LibraryReads by real {
+                            override suspend fun savedViews() = listOf(view)
+                        }
+                    })
+                assertEquals(listOf(letter), viewed.lines, viewed.toString())
             }
         }
 }

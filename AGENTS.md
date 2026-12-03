@@ -20,17 +20,13 @@ module/package map and data flow; CONTEXT.md the domain glossary.
   beside the release build). The release build is R8-minified: reflective code or
   native/reflection-heavy dependencies may need rules in `androidApp/proguard-rules.pro` and a
   device check with `installBenchmarkRelease` (DEVELOPMENT.md).
-- `cli` — the desktop command line (`dev.npn.cli`, JVM, over `core` alone; docs/CLI_MODE.md, why in
-  docs/adr/0001-command-line.md).
-  Started as the desktop launcher with arguments; with the app closed, a command starts the
-  launcher with `--headless` (`HeadlessHost`), which serves the commands after it until idle or the
-  window starts; the app and the commands keep to one lock rule (`LockWatch`, `StartLock`,
-  `AppStart`). Read commands get `LibraryReads`, write commands `LibraryWrites` through the gate,
-  which hands it out only when the device setting `cliAccess` is `READ_WRITE`; only
-  `SessionLibrary.kt` and the hosts over a session (`AppCommandLine.kt`, `Headless.kt`) see a
-  `LibrarySession` (`CommandBoundaryTest`). Output is English; `--json` is versioned (`SCHEMA`). `skill` is
-  generated from the command tree; a change to a command changes the committed copy,
-  `cli/src/test/resources/skill/SKILL.md` (`NPN_SKILL_GOLDEN=1 ./gradlew :cli:test --tests '*SkillTest'`).
+- `cli` — the desktop command line (`dev.npn.cli`, over `core` alone; docs/CLI_MODE.md, why in
+  docs/adr/0001-command-line.md). A command never opens the library itself: it runs in the open app
+  or the app in the background (`--headless`), over the socket. Read commands get `LibraryReads`;
+  only the gate hands out `LibraryWrites`, in read-write mode; only `SessionLibrary.kt`,
+  `AppCommandLine.kt` and `Headless.kt` see a `LibrarySession` (`CommandBoundaryTest`). A change to
+  a command changes the committed `cli/src/test/resources/skill/SKILL.md`
+  (`NPN_SKILL_GOLDEN=1 ./gradlew :cli:test --tests '*SkillTest'`).
 - `desktopApp` — desktop entrypoint + packaging (deb/rpm/AppImage/uber-jar, Flatpak
   `io.github.jeroenev.NoPapersNeeded` in `desktopApp/flatpak/`).
 - `baselineprofile` — generates androidApp's baseline profile on a device
@@ -203,7 +199,7 @@ Details and the code that enforces each: ARCHITECTURE.md.
 Repo skills live in `.agents/skills/` (`.claude/skills` links to it): `driving-the-desktop-app`,
 `refreshing-screenshots`, `testing-on-android`, `triaging-ci`, `standards-review`. Issues are
 GitHub issues (`docs/agents/issue-tracker.md`, labels in `docs/agents/triage-labels.md`). ADRs go
-in `docs/adr/` once the first one is written (none yet; `docs/agents/domain.md`).
+in `docs/adr/` (`docs/agents/domain.md`).
 
 ## Conventions
 

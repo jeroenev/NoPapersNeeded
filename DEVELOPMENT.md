@@ -183,17 +183,18 @@ changes, and needs no display. While the app runs, a command is run by the app o
 over a socket in the app data folder (`cli/cli.sock`, or in the runtime folder where that path is
 too long for a socket); Ctrl-C, or turning access off, stops it there. While the app is closed, a
 command that needs the library starts the launcher again as `<launcher> --headless`: the app in the
-background, without a window (`Headless.kt`). It takes the single-instance lock, listens, opens and
-starts the library, and reads the folder before a command runs; it does the app's local work
+background, without a window (`Headless.kt`). It takes the single-instance lock, listens (until it
+lets the lock go, so whoever has the library answers on the socket), opens and starts the library, and reads the folder before a command runs; it does the app's local work
 (rescan, folder watch, local OCR) and leaves cloud sync, the mail check and unattended AI for the
 app. It quits after 5 minutes with no command and no OCR running, or when the app starts and asks
 for the library over the socket (the app waits, and says so after 2 s, while a command still runs
 there). A second lock, `start.lock`, keeps two commands from starting it at once, and the app's
 start from racing one. It runs in a session of its own (`setsid`), with no terminal, logs to
 `npn.log` and shows in `status` as `run by: the app in the background`. The Flatpak starts it the same
-way, inside the sandbox, which leaves it running after the command ends. A command whose
-background process could not start opens the library itself under the lock, without starting it
-(no OCR, sync or folder watch). Ctrl-C or a `kill` closes whatever library the command's process has open.
+way, inside the sandbox, which leaves it running after the command ends. A command never opens
+the library itself: where no app can run it (a build that knows no launcher, a background process
+that could not start) it says why and exits 1. Ctrl-C ends a command's client, which stops the
+command in the app; a `kill` of the background process closes its library first.
 
 ```
 no-papers-needed status                                    # deb/rpm launcher: /opt/no-papers-needed/bin/

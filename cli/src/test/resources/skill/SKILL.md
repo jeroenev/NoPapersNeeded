@@ -75,15 +75,15 @@ The user decides, in the app (Settings > Security > Command line), and can chang
 |---|---|
 | 0 | Done. |
 | 1 | Failed. The reason is on stderr (as `{"error": ...}` with `--json`). |
-| 2 | The command line is wrong: an unknown option, field or value, or something that is no document id. |
+| 2 | The command line is wrong: an unknown option, field or value, an option missing its value, a field given twice, a blank search, or something that is no document id. Nothing was looked up. |
 | 3 | Command-line access is off. Only the user can turn it on, in the app: Settings > Security > Command line. |
 | 4 | The command changes the library and access is read-only. Only the user can allow changes, in the same place. |
 | 5 | No library is set up, or it cannot be opened now. |
 | 6 | No document has that id, or several start with it (the message names them). Of several ids, only when none names a document. |
 | 7 | Some of the items failed; the others were done or unchanged. Each item's outcome is in the result. |
 | 8 | The library refuses changes now (it is damaged, or needs a newer app). The items it refused, and the ones after them (`not tried`), were not done; any before them were. Reading still works. |
-| 9 | The app is open but not taking commands (an older version, or it is still starting). Wait a moment, or ask the user to close the app. |
-| 10 | The library is busy for now: another command is using it, or the app is still opening it (a first open reads every file). Run the command again in a while. |
+| 9 | The app is open, but its command line is off (or it is an older version). Ask the user to turn it on in the app, or to close the app. |
+| 10 | The library is busy for now: the app is still opening it (a first open reads every file), or took no command in time. Run the command again in a while. |
 | 11 | The change is to more than 25 documents and `--yes` was not given: nothing was changed. Look with `--dry-run`, ask the user, then run it again with `--yes`. |
 
 On 3 or 4, stop and tell the user what to turn on. Do not try to change the app's settings file.
@@ -114,7 +114,7 @@ Usage: no-papers-needed list [<options>]
 Options:
   --json                 Print JSON instead of text.
   -q, --query=<text>     Full-text search: text, file names and metadata.
-  --tag=<text>           Has this tag. Repeat for all of several.
+  --tag=<text>           Has this tag, in whatever case it is given. Repeat for all of several.
   --any-tag=<text>       Has at least one of the tags given this way.
   --not-tag=<text>       Does not have this tag.
   --untagged             Has no tag.

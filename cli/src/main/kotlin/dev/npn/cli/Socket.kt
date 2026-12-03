@@ -13,11 +13,14 @@ import java.io.OutputStream
 import java.io.PrintStream
 import java.net.StandardProtocolFamily
 import java.net.UnixDomainSocketAddress
-import java.nio.channels.Channels
+import java.nio.ByteBuffer
 import java.nio.channels.SocketChannel
 import java.nio.file.Path
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
 
 // How a command line reaches the running app: over a Unix domain socket in a folder only the user
 // can open, in frames of [type][length][bytes]. The client sends its arguments and working folder;
@@ -26,18 +29,28 @@ import java.util.concurrent.TimeUnit
 // `import -`, ids on `-`), so a command that does not never waits on a terminal. A connection that
 // ends before the command started is one the client may try again: nothing ran. A client that goes
 // away (Ctrl-C) closes the socket, which stops its command in the app. The app that starts while
-// it runs in the background sends a handover instead of a request, and the background host then
-// quits once its commands are done.
+// another process has the library sends a handover instead of a request: the host answers which it
+// is, and the app in the background then quits once its commands are done. Whoever has the library
+// listens from the moment it has it until it lets go, so the socket is what says who has it.
 
-/** Raised with every change to the frames below; a client and an app that disagree say so and stop. */
-internal const val PROTOCOL = 2
+/**
+ * Raised with every change to the frames below; an app and a client that disagree say so and stop,
+ * and the app in the background quits, for the client to start this build's.
+ */
+internal const val PROTOCOL = 3
 
 internal object Frame {
     /** Client to app: the request (protocol, arguments, working folder). */
     const val REQUEST: Byte = 'Q'.code.toByte()
 
-    /** Starting app to the background host, instead of a request: hand the library over. */
+    /**
+     * Starting app to whoever has the library, instead of a request: say which you are, and hand the
+     * library over if you are the app in the background ([HOLDER] answers).
+     */
     const val HANDOVER: Byte = 'H'.code.toByte()
+
+    /** Host to the starting app: one byte, [Holder.APP]'s or [Holder.HEADLESS]'s ([Holder.wire]). */
+    const val HOLDER: Byte = 'W'.code.toByte()
 
     /** Client to app: stdin bytes; an empty one is the end of stdin. */
     const val STDIN: Byte = 'I'.code.toByte()
@@ -225,24 +238,22 @@ internal object CliClient {
         log: NpnLog,
     ): Int? = (ask(socket, argv, io, log) as? Answer.Ran)?.code
 
+    /**
+     * [onConnected] runs once a host took the connection, before anything else: a host listens only
+     * while it has the library.
+     */
     fun ask(
         socket: Path,
         argv: List<String>,
         io: CliIo,
         log: NpnLog,
+        onConnected: () -> Unit = {},
     ): Answer {
-        val channel =
-            try {
-                SocketChannel.open(StandardProtocolFamily.UNIX).apply { connect(UnixDomainSocketAddress.of(socket)) }
-            } catch (_: IOException) {
-                // No socket, or one an app that ended left behind.
-                return Answer.NoHost
-            } catch (_: UnsupportedOperationException) {
-                return Answer.NoHost
-            }
+        val channel = connect(socket) ?: return Answer.NoHost
+        onConnected()
         return channel.use {
-            val input = DataInputStream(Channels.newInputStream(channel).buffered())
-            val out = DataOutputStream(Channels.newOutputStream(channel).buffered())
+            val input = DataInputStream(ChannelInput(channel).buffered())
+            val out = DataOutputStream(ChannelOutput(channel).buffered())
             val relay = Relay(input, out, io)
             try {
                 Frame.write(out, Frame.REQUEST, Request(PROTOCOL, argv, io.cwd.toString()).encode())
@@ -337,22 +348,140 @@ internal object CliClient {
         }.start()
     }
 
-    /**
-     * Ask the background host listening at [socket] to hand the library over: it takes no more
-     * commands, and quits once those it runs are done. False when nothing listens there.
-     */
-    fun handover(socket: Path): Boolean =
-        try {
-            SocketChannel.open(StandardProtocolFamily.UNIX).use { channel ->
-                channel.connect(UnixDomainSocketAddress.of(socket))
-                Frame.write(DataOutputStream(Channels.newOutputStream(channel)), Frame.HANDOVER, ByteArray(0))
-                true
-            }
+    /** A connection to the host at [socket]; null where none listens (no socket, or one a host that ended left). */
+    private fun connect(socket: Path): SocketChannel? {
+        val channel = SocketChannel.open(StandardProtocolFamily.UNIX)
+        return try {
+            channel.connect(UnixDomainSocketAddress.of(socket))
+            channel
         } catch (_: IOException) {
-            false
+            channel.close()
+            null
         } catch (_: UnsupportedOperationException) {
-            false
+            channel.close()
+            null
         }
+    }
+
+    /**
+     * Ask whoever listens at [socket] which it is, and the app in the background to hand the library
+     * over: it takes no more commands, and quits once those it runs are done. It answers at once;
+     * one that does not within [wait] is [Holder.SILENT].
+     */
+    fun handover(
+        socket: Path,
+        wait: Duration = HOLDER_WAIT,
+    ): Holder {
+        val channel =
+            try {
+                connect(socket)
+            } catch (_: IOException) {
+                null
+            } ?: return Holder.NONE
+        return channel.use {
+            val answer = AtomicReference(Holder.SILENT)
+            try {
+                Frame.write(DataOutputStream(ChannelOutput(channel)), Frame.HANDOVER, ByteArray(0))
+                // Read on a thread of its own: a blocked read of a channel has no timeout, and closing
+                // the channel is what ends it.
+                val reader =
+                    Thread({
+                        try {
+                            val (type, bytes) = Frame.read(DataInputStream(ChannelInput(channel)), 1)
+                            if (type == Frame.HOLDER && bytes.size == 1) Holder.of(bytes[0])?.let(answer::set)
+                        } catch (_: IOException) {
+                            // Closed without an answer: an older build, or one ending.
+                        }
+                    }, "npn-cli-holder")
+                reader.isDaemon = true
+                reader.start()
+                reader.join(wait.inWholeMilliseconds)
+            } catch (_: IOException) {
+                // Gone before it was asked.
+            }
+            answer.get()
+        }
+    }
+
+    /** How long the starting app waits for a host's answer to a handover. */
+    private val HOLDER_WAIT = 2.seconds
+}
+
+/** Who answered a handover ([CliClient.handover]). */
+enum class Holder(
+    internal val wire: Byte,
+) {
+    /** The app the user opened: it keeps the library. */
+    APP('A'.code.toByte()),
+
+    /** The app in the background: it hands the library over. */
+    HEADLESS('H'.code.toByte()),
+
+    /** Something took the connection and said nothing: an older build, or a host that is ending. */
+    SILENT(0),
+
+    /** Nothing listens. */
+    NONE(0),
+    ;
+
+    internal companion object {
+        fun of(wire: Byte): Holder? = listOf(APP, HEADLESS).firstOrNull { it.wire == wire }
+    }
+}
+
+/**
+ * [channel]'s bytes as a stream. Not `Channels.newInputStream`: before Java 19, its streams of one
+ * channel share one lock, so a read waiting for the peer blocks every write (JDK-8279339), and a host
+ * whose listener waits for stdin could never send the output. A channel's own reads and writes keep
+ * apart.
+ */
+internal class ChannelInput(
+    private val channel: SocketChannel,
+) : InputStream() {
+    override fun read(): Int {
+        val one = ByteArray(1)
+        return if (read(one, 0, 1) < 0) -1 else one[0].toInt() and BYTE_MASK
+    }
+
+    override fun read(
+        b: ByteArray,
+        off: Int,
+        len: Int,
+    ): Int = if (len == 0) 0 else channel.read(ByteBuffer.wrap(b, off, len))
+
+    private companion object {
+        const val BYTE_MASK = 0xFF
+    }
+}
+
+/**
+ * Bytes onto [channel], as [ChannelInput] reads them. It knows since when a write has waited for the
+ * peer to read ([stalledNanos]): a client that stopped reading its output.
+ */
+internal class ChannelOutput(
+    private val channel: SocketChannel,
+) : OutputStream() {
+    @Volatile
+    private var writingSince = 0L
+
+    override fun write(b: Int) = write(byteArrayOf(b.toByte()), 0, 1)
+
+    override fun write(
+        b: ByteArray,
+        off: Int,
+        len: Int,
+    ) {
+        val buffer = ByteBuffer.wrap(b, off, len)
+        writingSince = System.nanoTime()
+        try {
+            while (buffer.hasRemaining()) channel.write(buffer)
+        } finally {
+            writingSince = 0L
+        }
+    }
+
+    /** How long the write under way has waited, in nanoseconds; 0 when none is under way. */
+    fun stalledNanos(): Long = writingSince.let { if (it == 0L) 0L else System.nanoTime() - it }
 }
 
 /**
@@ -361,12 +490,13 @@ internal object CliClient {
  * that went away leaves.
  */
 internal class Connection(
-    channel: SocketChannel,
-    /** Whether the host handed the library over: a command then waits for its stdin only so long. */
+    private val channel: SocketChannel,
+    /** Whether the host handed the library over: a command then waits for its client only so long. */
     private val handedOver: () -> Boolean = { false },
 ) {
-    val input = DataInputStream(Channels.newInputStream(channel).buffered())
-    val out = DataOutputStream(Channels.newOutputStream(channel).buffered())
+    val input = DataInputStream(ChannelInput(channel).buffered())
+    private val sink = ChannelOutput(channel)
+    val out = DataOutputStream(sink.buffered())
 
     // Bounded: a client sends stdin faster than a command reads it (a large `import -` into a busy
     // app), and what waits here is the app's memory. A full queue stops [listen] reading, so the
@@ -413,6 +543,25 @@ internal class Connection(
     /** Tell the client its command starts now. */
     fun accept() = Frame.write(out, Frame.ACCEPTED, ByteArray(0))
 
+    /** Tell the starting app which host this is ([Frame.HOLDER]). */
+    fun holder(holder: Holder) = Frame.write(out, Frame.HOLDER, byteArrayOf(holder.wire))
+
+    /**
+     * Whether, once the host handed the library over, the client has kept the command waiting too
+     * long: it reads none of the output (a pager left open). Its stdin is [RemoteStdin]'s to time.
+     */
+    fun stalledAfterHandover(): Boolean =
+        handedOver() && sink.stalledNanos() >= TimeUnit.MILLISECONDS.toNanos(HANDOVER_CLIENT_WAIT_MILLIS)
+
+    /** End the connection: a write or read waiting on it fails, and the client sees it closed. */
+    fun abort() {
+        try {
+            channel.close()
+        } catch (_: IOException) {
+            // Closed already.
+        }
+    }
+
     fun io(cwd: Path): CliIo =
         CliIo(
             out = PrintStream(FrameOutputStream(out, Frame.OUT), true, Charsets.UTF_8),
@@ -430,7 +579,7 @@ internal class Connection(
     /**
      * The client's stdin, as the command reads it: nothing is asked of the client until a command
      * first reads, then its stdin arrives through [listen] until an empty frame ends it. Once the
-     * host has handed the library over, a command that gets nothing for [HANDOVER_STDIN_WAIT] fails,
+     * host has handed the library over, a command that gets nothing for [HANDOVER_CLIENT_WAIT_MILLIS] fails,
      * so a client that never sends (stdin left at a terminal) does not keep the app waiting.
      */
     private inner class RemoteStdin : InputStream() {
@@ -491,7 +640,7 @@ internal class Connection(
                     "The client went away"
                 }
 
-                waitedSinceHandover >= HANDOVER_STDIN_WAIT_MILLIS -> {
+                waitedSinceHandover >= HANDOVER_CLIENT_WAIT_MILLIS -> {
                     "The app was opened while this command waited for its input. Run the command again."
                 }
 
@@ -509,7 +658,10 @@ internal class Connection(
 
         const val POLL_MILLIS = 100L
 
-        /** How long, once the library is handed over, a command waits for more of its stdin. */
-        const val HANDOVER_STDIN_WAIT_MILLIS = 10_000L
+        /**
+         * How long, once the library is handed over, a command waits for its client: for more of its
+         * stdin, or to read its output.
+         */
+        const val HANDOVER_CLIENT_WAIT_MILLIS = 10_000L
     }
 }

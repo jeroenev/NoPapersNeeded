@@ -85,7 +85,7 @@ internal object CliHost {
         message: String,
     ): Int = fail(context.io, json, exit, message)
 
-    /** [message] on [io]'s stderr, as JSON where [json], and [exit]'s code. */
+    /** [message] on [io]'s stderr, as JSON where [json], else [terminalSafe], and [exit]'s code. */
     fun fail(
         io: CliIo,
         json: Boolean,
@@ -99,7 +99,8 @@ internal object CliHost {
                     ErrorJson(error = ErrorBody(exit.wire, message)),
                 )
             } else {
-                message
+                // A message may name what the library holds: a saved view's name, a field's key.
+                terminalSafe(message)
             }
         io.err.println(text)
         return exit.code

@@ -41,7 +41,7 @@ import dev.npn.app.ui.common.ImportRequest
 import dev.npn.cli.AppCommandLine
 import dev.npn.cli.AppStart
 import dev.npn.cli.CliInstall
-import dev.npn.cli.SingleInstance
+import dev.npn.cli.InstanceLock
 import dev.npn.cli.runCliBlocking
 import dev.npn.core.app.DesktopLog
 import dev.npn.core.fs.ExternalSource
@@ -118,7 +118,7 @@ fun main(args: Array<String>) {
     installCrashHandler()
     AppStart(log = ::log).use { start ->
         // A short wait passes without a window: the app in the background hands the library over
-        // in a moment. A longer one is a command's, which the app says it waits for.
+        // in a moment. A longer one is for the commands it still runs, which the app says it waits for.
         // runBlocking: before any window or coroutine exists, the app has nothing else to do.
         @Suppress("ForbiddenMethodCall")
         val quick = runBlocking { lookUntilDone(start, QUIET_WAIT_LOOKS) }
@@ -144,18 +144,18 @@ private suspend fun lookUntilDone(
     repeat(looks) {
         val outcome = start.look()
         if (outcome != AppStart.Outcome.WAIT) return outcome
-        delay(SingleInstance.LOOK)
+        delay(InstanceLock.LOOK)
     }
     return AppStart.Outcome.WAIT
 }
 
-/** Looks, [SingleInstance.LOOK] apart, that a command may hold the lock before the app says it waits. */
+/** Looks, [InstanceLock.LOOK] apart, that the app waits for the library before it says it waits. */
 private const val QUIET_WAIT_LOOKS = 10
 
 /**
- * Say that a command has the library, and wait until it is done: [AppStart.Outcome.TAKEN] once the
- * lock is the app's, [AppStart.Outcome.APP] when another app took it meanwhile,
- * [AppStart.Outcome.WAIT] when the user gave up.
+ * Say that a command has the library, and wait until the app in the background has handed it
+ * over: [AppStart.Outcome.TAKEN] once the lock is the app's, [AppStart.Outcome.APP] when another app
+ * took it meanwhile, [AppStart.Outcome.WAIT] when the user gave up.
  */
 private fun waitForCommand(
     start: AppStart,

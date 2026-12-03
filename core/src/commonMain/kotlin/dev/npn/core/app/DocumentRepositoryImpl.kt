@@ -129,8 +129,12 @@ internal class DocumentRepositoryImpl(
         return withContext(mapping) {
             val match = FtsQuery.sanitize(query)
             // Ranked ids are cheap; rows are read a slice at a time until enough live ones are found.
-            val found = ArrayList<DocumentEntity>(limit)
-            for (slice in ftsDao.search(match).chunked(limit)) {
+            // Sized by the matches there are: a limit may be far larger (`Int.MAX_VALUE` for all).
+            val ranked = ftsDao.search(match)
+            if (ranked.isEmpty()) return@withContext emptyList()
+            val sliceSize = minOf(limit, ranked.size)
+            val found = ArrayList<DocumentEntity>(sliceSize)
+            for (slice in ranked.chunked(sliceSize)) {
                 val rows = documentDao.getByDocIds(slice).filter { it.isLive }.associateBy { it.docId }
                 slice.mapNotNullTo(found) { rows[it] }
                 if (found.size >= limit) break

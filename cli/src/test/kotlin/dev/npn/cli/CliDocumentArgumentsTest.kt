@@ -6,6 +6,7 @@ import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /** How commands find the documents they are given: ids, prefixes, stdin, and ids that name none. */
@@ -76,6 +77,37 @@ class CliDocumentArgumentsTest {
                     })
                 assertEquals(Exit.NO_DOCUMENT.code, ran.code, ran.toString())
                 assertTrue(bill in ran.err && letter in ran.err, ran.toString())
+            }
+        }
+
+    @Test
+    fun anAmbiguousPrefixNamesFiveIdsAndSaysWhenThereAreMore() =
+        runBlocking {
+            CliRig().use { rig ->
+                val (bill, _) = rig.twoDocuments()
+                val prefix = bill.take(8)
+
+                fun ids(count: Int) = (1..count).map { prefix + it.toString().padStart(56, '0') }
+
+                // The index answers at most as many as it is asked for, as the real query does.
+                suspend fun shown(count: Int): Ran =
+                    rig.runWrapped("show", prefix, reads = { real ->
+                        object : LibraryReads by real {
+                            override suspend fun docIdsWithPrefix(
+                                prefix: String,
+                                limit: Int,
+                            ) = ids(count).take(limit)
+                        }
+                    })
+                val five = shown(5)
+                assertEquals(Exit.NO_DOCUMENT.code, five.code, five.toString())
+                assertTrue(ids(5).all { it in five.err }, five.toString())
+                assertFalse("..." in five.err, five.toString())
+                val seven = shown(7)
+                assertEquals(Exit.NO_DOCUMENT.code, seven.code, seven.toString())
+                assertTrue(ids(5).all { it in seven.err }, seven.toString())
+                assertFalse(ids(7)[5] in seven.err, seven.toString())
+                assertTrue(", ..." in seven.err, seven.toString())
             }
         }
 

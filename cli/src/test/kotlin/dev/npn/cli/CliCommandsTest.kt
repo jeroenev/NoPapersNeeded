@@ -12,7 +12,7 @@ import kotlin.test.assertNotEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** The commands end to end, in a process of their own over a real library (the app is closed). */
+/** The commands end to end over a real library, opened in the test's process ([DirectHost]). */
 class CliCommandsTest {
     @Test
     fun offRefusesEveryLibraryCommandAndWritesNoSettings() =
@@ -398,17 +398,6 @@ class CliCommandsTest {
         }
 
     @Test
-    fun aCommandGivesTheLockBackWhenItIsDone() =
-        runBlocking {
-            CliRig().use { rig ->
-                rig.twoDocuments()
-                assertTrue(SingleInstance.claim(rig.paths.lockFile, SingleInstance.Holder.APP) {})
-                assertEquals(SingleInstance.Holder.APP, SingleInstance.holder(rig.paths.lockFile))
-                SingleInstance.release()
-            }
-        }
-
-    @Test
     fun exportToStdoutWritesNothingBeforeTheBytesAreChecked() =
         runBlocking {
             CliRig().use { rig ->
@@ -473,6 +462,9 @@ class CliCommandsTest {
                 assertEquals(2, all.documents.size, all.toString())
                 assertFalse(all.truncated, all.toString())
                 assertEquals(2, all.total)
+                // The largest limit there is: every match, not none.
+                val most = rig.run("search", "paperwork", "--limit", "${Int.MAX_VALUE}", "--json")
+                assertEquals(all, most.json(DocumentsJson.serializer()), most.toString())
             }
         }
 

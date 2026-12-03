@@ -59,7 +59,7 @@ desktopApp ─┤        │
 | `core-testing` | `dev.npn.core.testing` | Fakes of `core`'s facets and the `Doc`/`DocListItem` builders, shared by the tests of `core` and `composeApp`. Only test source sets depend on it. |
 | `composeApp` | `dev.npn.app.*` | Shared Compose Multiplatform UI, viewmodels, dependency wiring, string resources in six languages. |
 | `androidApp` | `dev.npn` | Android entrypoint: `MainActivity`, `NpnApplication`, the ML Kit scanner, share-sheet import, WorkManager jobs. |
-| `cli` | `dev.npn.cli` | The desktop command line: its commands over `core`'s facets, the socket the running app listens on, the host that opens the library while the app is closed, the agent skill it prints, and the single-instance lock both share. No UI dependency. |
+| `cli` | `dev.npn.cli` | The desktop command line: its commands over `core`'s facets, the socket the running app listens on, the app in the background that opens the library while the app is closed, the agent skill it prints, and the locks they share. No UI dependency. |
 | `desktopApp` | `dev.npn.desktop` | Desktop entrypoint (the app, or the command line when started with arguments), packaging. |
 | `buildSrc` | | Build logic: convention plugins, packaging tasks, the localization and field-type guards. |
 | `baselineprofile` | | Generates the Android baseline profile on a device; never in CI. |
@@ -1134,14 +1134,14 @@ when a process death cut that import short, see `LaunchImports`); `NpnWork` (Wor
 periodic watched-folder sweep, rescan and queue drains, and the one-time drain of what a share import
 queued). The debug build is a separate package, `io.github.jeroenev.NoPapersNeeded.debug`.
 
-**`desktopApp`** runs one instance per user: `SingleInstance` (in `cli`) holds a lock file in the app
+**`desktopApp`** runs one instance per user: `InstanceLock` (in `cli`) holds a lock file in the app
 data directory, and a second launch only says so and exits. Started with arguments, the launcher is
 the command line instead (docs/CLI_MODE.md): it loads no window class, reads the device settings
 (`cliAccess`, off by default), and hands the command over a Unix domain socket to the running app,
 where it runs on the app's own session, or, while the app is closed, to the app in the background
-that the first such command starts (`HeadlessHost`; a command that cannot start one opens the
-library itself under the same lock instead). The app takes the lock through `AppStart`, which asks the app in the
-background to hand the library over. A command reads through `LibraryReads` and writes only
+that the first such command starts (`HeadlessHost`; a command never opens the library itself, and
+says why where neither can run it). The app takes the lock through `AppStart`, which asks whoever
+holds it over the socket which it is: the app in the background hands the library over. A command reads through `LibraryReads` and writes only
 through `LibraryWrites`, which the gate hands out only in read-write mode; both are calls on the
 session's facets, so every write goes through the journal coordinator as a screen's does. Closing the window closes the session,
 bounded by a timeout; `closeThenExit` exits even when the close fails, and logs it. `DesktopBridge`

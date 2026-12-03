@@ -64,7 +64,6 @@ class BackgroundProcessTest {
                 assertEquals(1, launches.get())
                 // Held by that process, which this one cannot take it from.
                 assertFalse(rig.libraryFree())
-                assertEquals(SingleInstance.Holder.HEADLESS, SingleInstance.holder(rig.paths.lockFile))
 
                 // The app starts: it asks for the library, and has it once the process has quit.
                 AppStart(rig.paths, log = {}).use { app ->
@@ -72,23 +71,23 @@ class BackgroundProcessTest {
                         withTimeout(60.seconds) {
                             var seen = app.look()
                             while (seen == AppStart.Outcome.WAIT) {
-                                delay(SingleInstance.LOOK)
+                                delay(InstanceLock.LOOK)
                                 seen = app.look()
                             }
                             seen
                         }
                     assertEquals(AppStart.Outcome.TAKEN, outcome)
+                    app.lock.release()
                 }
-                SingleInstance.release()
             }
         }
 
     @Test
-    fun aSignalClosesTheLibraryOfACommandWaitingForItsStdin() =
+    fun aSignalClosesTheLibraryWhileTheAppInTheBackgroundStillSaysItHasIt() =
         runBlocking {
             CliRig().use { rig ->
-                rig.allow(CliAccess.READ_WRITE)
-                val command =
+                rig.allow(CliAccess.READ_ONLY)
+                val background =
                     ProcessBuilder(
                         ProcessHandle
                             .current()
@@ -97,19 +96,39 @@ class BackgroundProcessTest {
                             .get(),
                         "-cp",
                         System.getProperty("java.class.path"),
-                        OwnCommandMain::class.java.name,
+                        SignalledBackgroundMain::class.java.name,
                         rig.paths.dataDir.toString(),
                         rig.paths.settingsFile.toString(),
+                        CLOSE_MILLIS.toString(),
                     ).redirectError(ProcessBuilder.Redirect.INHERIT).start()
                 try {
-                    // It opened the library itself, and waits for the PDF on its stdin.
-                    withTimeout(60.seconds) {
-                        while (SingleInstance.holder(rig.paths.lockFile) != SingleInstance.Holder.COMMAND) delay(50)
+                    val listed =
+                        withTimeout(60.seconds) {
+                            // Listening: it has the library.
+                            while (!Files.exists(rig.paths.socket)) delay(50)
+                            rig.run("list", "--ids", launcher = { error("It runs already") })
+                        }
+                    assertEquals(0, listed.code, listed.toString())
+
+                    // SIGTERM, as a logout sends it: its library takes a while to close.
+                    background.destroy()
+                    AppStart(rig.paths, log = {}).use { app ->
+                        val seen = mutableListOf<AppStart.Outcome>()
+                        withTimeout(60.seconds) {
+                            while (seen.lastOrNull() != AppStart.Outcome.TAKEN) {
+                                seen += app.look()
+                                delay(InstanceLock.LOOK)
+                            }
+                        }
+                        // Never taken for an app that keeps the library, however long the close took.
+                        assertFalse(AppStart.Outcome.APP in seen, seen.toString())
+                        assertTrue(
+                            seen.count { it == AppStart.Outcome.WAIT } >= AppStart.UNANSWERED_LOOKS,
+                            seen.toString(),
+                        )
+                        app.lock.release()
                     }
-                    delay(2_000)
-                    command.destroy()
-                    assertTrue(command.waitFor(30, TimeUnit.SECONDS), "the command did not end")
-                    assertTrue(rig.libraryFree())
+                    assertTrue(background.waitFor(30, TimeUnit.SECONDS), "the app in the background did not end")
                     // Closed, not cut short: SQLite folds its write-ahead log in on a clean close.
                     val left =
                         Files.walk(rig.paths.dataDir).use { files ->
@@ -117,19 +136,34 @@ class BackgroundProcessTest {
                         }
                     assertEquals(emptyList(), left)
                 } finally {
-                    command.destroyForcibly()
+                    background.destroyForcibly()
                 }
             }
         }
+
+    private companion object {
+        /** How long the signalled app in the background takes to close its library, on top of the close. */
+        const val CLOSE_MILLIS = 3_000L
+    }
 }
 
-/** A command that opens the library itself and waits for its stdin, for [BackgroundProcessTest]. */
-object OwnCommandMain {
+/**
+ * The app in the background as the launcher runs it, signals and all, whose close takes
+ * [args]`[2]` milliseconds more: its data folder and settings file as the first arguments.
+ */
+object SignalledBackgroundMain {
     @JvmStatic
     fun main(args: Array<String>) {
         val paths = CliPaths(Path.of(args[0]), Path.of(args[1]))
-        val install = CliInstall("1.2.3", PROGRAM)
-        exitProcess(runCliBlocking(listOf("import", "--name", "waits.pdf", "-"), install, paths))
+        val closeMillis = args[2].toLong()
+        exitProcess(
+            runCliBlocking(
+                listOf(HEADLESS_FLAG),
+                CliInstall("1.2.3", PROGRAM),
+                paths,
+                beforeClose = { delay(closeMillis) },
+            ),
+        )
     }
 }
 

@@ -4,21 +4,24 @@ import dev.npn.core.app.desktopFileLog
 import dev.npn.core.settings.CliAccess
 import dev.npn.core.settings.SettingsRepository
 import dev.npn.core.settings.SettingsRepositoryImpl
+import dev.npn.core.settings.SettingsSnapshot
 import dev.npn.core.util.NpnLog
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
 import java.nio.file.Files
+import java.nio.file.Path
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.time.Duration.Companion.seconds
 
 /**
  * Run one command line, as the desktop launcher does when it is started with arguments, and return
- * its exit code. While the app runs and listens, the app runs the command on its open library.
- * Otherwise a command that needs the library runs on the app in the background ([HeadlessHost]),
- * which it starts when none runs yet; where this install cannot start one ([launcher] null), this
- * process opens the library itself, under the app's lock, and closes it again.
+ * its exit code. A command that needs the library runs where the library is open: in the app while
+ * it runs and listens, else in the app in the background ([HeadlessHost]), which it starts when none
+ * runs yet. This process never opens the library: two processes on it are what the app's lock keeps
+ * apart, and only the app's own work fills its index. A command that needs none (`version`,
+ * `skill`, help, `status` while access is off or no library is set up) runs here.
  *
  * It reads the device settings and never writes them: only the app changes what the command line
  * may do.
@@ -38,20 +41,28 @@ internal suspend fun runCli(
     io: CliIo,
     log: NpnLog,
     launcher: HeadlessLauncher?,
+    /** Where a command that needs the library runs; a test runs it its own way. */
+    reach: suspend (List<String>, CliIo) -> Int = { args, streams -> reachHost(args, paths, launcher, streams, log) },
 ): Int {
-    val settings = readSettings(paths, log)
-    val mode = settings?.settings?.value?.cliAccess ?: CliAccess.OFF
-    if (mode.enabled) reachHost(argv, paths, launcher, io, log)?.let { return it }
-    val host = OwnHost(paths, settings, log)
-    val code =
-        try {
-            CliHost.execute(argv, CliContext(io, mode, install, host.gate, log, Host.COMMAND))
-        } finally {
-            @Suppress("SuspendFunInFinallySection") // OwnHost.close does its work in NonCancellable itself.
-            host.close()
-        }
+    val settings = readSettings(paths, log)?.settings?.value
+    val mode = settings?.cliAccess ?: CliAccess.OFF
+    // Asked of no host: an install with no library set up, or a folder that is gone, says so here.
+    val missing = if (settings == null) CliFailure(Exit.NO_LIBRARY, NO_LIBRARY_MESSAGE) else missingLibrary(settings)
+    if (mode.enabled && missing == null && CliHost.readsLibrary(argv)) return reach(argv, io)
+    // Only a command that needs the library asks for it, and none runs here while one could be opened.
+    val gate = SessionGate({ mode }) { throw missing ?: CliFailure(Exit.FAILED, "This command needs the library.") }
+    val code = CliHost.execute(argv, CliContext(io, mode, install, gate, log, Host.COMMAND))
     return withOutputChecked(code, io).also { io.err.flush() }
 }
+
+/** Why the library [settings] name cannot be opened by any host, or null where it can be tried. */
+private fun missingLibrary(settings: SettingsSnapshot): CliFailure? {
+    val location = settings.libraryLocation ?: return CliFailure(Exit.NO_LIBRARY, NO_LIBRARY_MESSAGE)
+    val root = Path.of(location)
+    return if (Files.isDirectory(root)) null else CliFailure(Exit.NO_LIBRARY, "The library folder $root is not there.")
+}
+
+private const val NO_LIBRARY_MESSAGE = "No library is set up yet. Start the app and choose one."
 
 /**
  * [runCli] for a `main`, which is not a coroutine; with [HEADLESS_FLAG] alone, the app in the
@@ -67,37 +78,31 @@ internal fun runCliBlocking(
     argv: List<String>,
     install: CliInstall,
     paths: CliPaths,
+    /** The app in the background's [HeadlessHost.beforeClose]: a test's slow close. */
+    beforeClose: suspend () -> Unit = {},
 ): Int =
     runBlocking {
-        val headless = argv == listOf(HEADLESS_FLAG)
-        val work = async { if (headless) runHeadless(install, paths) else runCli(argv, install, paths) }
-        closingOnShutdown(work)
+        if (argv == listOf(HEADLESS_FLAG)) {
+            closingOnShutdown(async { runHeadless(install, paths, beforeClose) })
+        } else {
+            // A client: Ctrl-C ends it, and its connection with it, which stops the command in the app.
+            runCli(argv, install, paths)
+        }
     }
 
 /**
- * [work]'s result; meanwhile, a Ctrl-C or a `kill` (SIGINT, SIGTERM) stops it and closes the
- * library this process has open before the JVM ends, as the end of the command would. A process
- * with none open (a client the app answers) just ends.
+ * [work]'s result; meanwhile, a `kill` (SIGTERM, or SIGINT) stops it, and the library it has open is
+ * closed before the JVM ends, as the end of its idle time would close it.
  */
 private suspend fun closingOnShutdown(work: Deferred<Int>): Int {
     val signalled = AtomicBoolean(false)
     val stop =
         Thread({
             signalled.set(true)
-            if (SingleInstance.holding()) {
-                work.cancel()
-                // The JVM is shutting down: this hook is all that waits for the library to close.
-                @Suppress("ForbiddenMethodCall")
-                runBlocking {
-                    if (withTimeoutOrNull(CANCEL_WAIT) { work.join() } == null) {
-                        // A command blocked reading stdin cannot be cancelled: its library is closed
-                        // under it, or the close it began itself is waited for. The app in the
-                        // background is cancelled however it waits.
-                        val host = OwnHost.current
-                        withTimeoutOrNull(STOP_WAIT) { host?.close() ?: work.join() }
-                    }
-                }
-            }
+            work.cancel()
+            // The JVM is shutting down: this hook is all that waits for the library to close.
+            @Suppress("ForbiddenMethodCall")
+            runBlocking { withTimeoutOrNull(STOP_WAIT) { work.join() } }
         }, "npn-cli-stop")
     Runtime.getRuntime().addShutdownHook(stop)
     return try {
@@ -117,16 +122,14 @@ private suspend fun closingOnShutdown(work: Deferred<Int>): Int {
 private suspend fun runHeadless(
     install: CliInstall,
     paths: CliPaths,
+    beforeClose: suspend () -> Unit,
 ): Int {
     System.setProperty("java.awt.headless", "true")
     val log = desktopFileLog(paths.dataDir.toString())
     val settings = readSettings(paths, log) ?: return Exit.OK.code
-    HeadlessHost(paths, settings, install, log).run()
+    HeadlessHost(paths, settings, install, log, beforeClose = beforeClose).run()
     return Exit.OK.code
 }
-
-/** How long the shutdown hook waits for a stopped command to close its library itself. */
-private val CANCEL_WAIT = 1.seconds
 
 /** How long the shutdown hook waits for the library to close. */
 private val STOP_WAIT = 10.seconds

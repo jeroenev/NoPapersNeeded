@@ -2,6 +2,7 @@ package dev.npn.cli
 
 import com.github.ajalt.clikt.parameters.arguments.argument
 import com.github.ajalt.clikt.parameters.arguments.multiple
+import com.github.ajalt.clikt.parameters.arguments.validate
 import com.github.ajalt.clikt.parameters.options.flag
 import com.github.ajalt.clikt.parameters.options.multiple
 import com.github.ajalt.clikt.parameters.options.option
@@ -80,13 +81,18 @@ internal abstract class DocumentsWriteCommand<T>(
     protected suspend fun byChange(
         planned: List<Pair<DocListItem, T>>,
         write: suspend (ids: List<String>, change: T) -> Unit,
-    ): List<ResultJson> =
-        planned.groupBy({ it.second }, { it.first }).flatMap { (change, items) ->
-            val results = all(items, { it.subject }) { write(items.map { it.doc.docId }, change) }
-            items.zip(results) { item, result ->
-                if (result.outcome == ResultJson.DONE) result.copy(detail = describe(item, change)) else result
-            }
+    ): List<ResultJson> {
+        val results = ArrayList<ResultJson>(planned.size)
+        // Each group after one the library refused is not tried: the results so far carry the refusal.
+        for ((change, items) in planned.groupBy({ it.second }, { it.first })) {
+            val written = all(items, { it.subject }, before = results) { write(items.map { it.doc.docId }, change) }
+            results +=
+                items.zip(written) { item, result ->
+                    if (result.outcome == ResultJson.DONE) result.copy(detail = describe(item, change)) else result
+                }
         }
+        return results
+    }
 
     /** [planned] one document at a time, as [WriteCommand.each] does. */
     protected suspend fun eachDocument(
@@ -128,15 +134,16 @@ internal class ImportCommand :
     ) {
     private val files by argument("file", help = "PDF files; \"-\" is one PDF on stdin.").multiple(required = true)
     private val name by option("--name", help = "The file name in the library, for a single file or stdin.")
+        .textValue()
     private val tags by option(
         "--tag",
         help = "Add this tag to what was imported. Repeatable. Not added to a file the library has already.",
-    ).multiple()
+    ).textValue().multiple()
     private val sets by option(
         "--set",
         metavar = "key=value",
         help = "Set this field on what was imported. Repeatable. Not set on a file the library has already.",
-    ).multiple()
+    ).assignments()
 
     override suspend fun plan(library: LibraryReads): ImportPlan {
         val misuse =
@@ -147,13 +154,8 @@ internal class ImportCommand :
             }
         misuse?.let { throw CliFailure(Exit.USAGE, it) }
         val fields = fieldEdits(sets, library.fields())
-        val known = if (tags.isEmpty()) emptyList() else library.tags().map { it.name }
-        val tagged =
-            tags
-                .map { it.trim() }
-                .filter { it.isNotEmpty() }
-                .map { tagSpelling(it, known) }
-                .distinct()
+        val typed = tags.map { it.trim() }.filter { it.isNotEmpty() }
+        val tagged = if (typed.isEmpty()) emptyList() else library.tagNames().spell(typed)
         val given =
             files.filter { it != STDIN }.map { file ->
                 val path = cli.io.cwd.resolve(file)
@@ -253,7 +255,7 @@ internal class TagAddCommand :
 
     override suspend fun plan(library: LibraryReads): DocumentsPlan<String> {
         val typed = tag.trim().ifEmpty { throw CliFailure(Exit.USAGE, "The tag is blank.") }
-        val name = tagSpelling(typed, library.tags().map { it.name })
+        val name = library.tagNames().spell(typed)
         val found = library.resolveEach(refs, cli.io)
         val (shown, trashed) = found.outOfTrash()
         val (has, lacks) = shown.partition { item -> item.tags.any { it.equals(name, ignoreCase = true) } }
@@ -327,7 +329,10 @@ internal class SetCommand :
     private val arguments by argument(
         "key=value|doc",
         help = "The fields to set as key=value, and the documents (ids or prefixes), in any order.",
-    ).multiple(required = true)
+    ).multiple(required = true).validate { given ->
+        val assignments = given.filter { '=' in it }.map { assignment(it) ?: fail("\"$it\" is not key=value.") }
+        repeatedKey(assignments.map { it.first })?.let { fail(givenTwice(it)) }
+    }
     private val fillOnly by option(
         "--fill-only",
         help = "Write only the fields a document has no value for; never clears one.",
@@ -336,7 +341,8 @@ internal class SetCommand :
     override suspend fun plan(library: LibraryReads): DocumentsPlan<Map<String, String?>> {
         val (assignments, refs) = arguments.partition { '=' in it }
         if (assignments.isEmpty()) throw CliFailure(Exit.USAGE, "Give at least one key=value.")
-        val edits = fieldEdits(assignments, library.fields())
+        // Each one is key=value, and names its field once: the argument's check said so.
+        val edits = fieldEdits(assignments.mapNotNull(::assignment), library.fields())
         val clears = edits.filterValues { it == null }.keys
         if (fillOnly && clears.isNotEmpty()) {
             throw CliFailure(

@@ -23,6 +23,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.yield
 import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
 import java.io.DataOutputStream
@@ -50,7 +51,6 @@ class AppCommandLineTest {
     private suspend fun CliRig.withApp(
         access: CliAccess,
         requestWait: Duration = 10.seconds,
-        onHandover: (() -> Unit)? = null,
         execute: suspend (List<String>, CliContext) -> Int = CliHost::execute,
         block: suspend (SettingsRepositoryImpl, LibrarySession) -> Unit,
     ) {
@@ -79,7 +79,6 @@ class AppCommandLineTest {
                 requestWait = requestWait,
                 sessionWait = Duration.ZERO,
                 host = Host.APP,
-                onHandover = onHandover,
                 execute = execute,
             ).start(scope)
         try {
@@ -172,7 +171,6 @@ class AppCommandLineTest {
                         requestWait = 10.seconds,
                         sessionWait = 30.seconds,
                         host = Host.APP,
-                        onHandover = null,
                     ).start(scope)
                 try {
                     rig.awaitSocket(exists = true)
@@ -372,8 +370,7 @@ class AppCommandLineTest {
         runBlocking {
             CliRig().use { rig ->
                 val command = Blocking()
-                var handovers = 0
-                rig.withApp(CliAccess.READ_ONLY, onHandover = { handovers++ }, execute = command::execute) { _, _ ->
+                rig.withApp(CliAccess.READ_ONLY, execute = command::execute) { _, _ ->
                     val busy = List(MAX_RUNNING) { SocketChannel.open(StandardProtocolFamily.UNIX) }
                     try {
                         busy.forEach { rig.started(it) }
@@ -391,8 +388,8 @@ class AppCommandLineTest {
                                 }
                             }
                         assertEquals(Answer.Later, answer)
-                        assertTrue(askBackgroundForLibrary(rig.paths))
-                        withTimeout(10.seconds) { while (handovers == 0) delay(20) }
+                        // The app that starts meanwhile is told this one is open.
+                        assertEquals(Holder.APP, askForLibrary(rig.paths))
                     } finally {
                         command.release.complete(Unit)
                         busy.forEach { it.close() }
@@ -408,7 +405,8 @@ class AppCommandLineTest {
                 val command = Blocking()
                 rig.withApp(CliAccess.READ_ONLY, execute = command::execute) { _, _ ->
                     // The open app holds the library, as it does.
-                    check(SingleInstance.claim(rig.paths.lockFile, SingleInstance.Holder.APP) {})
+                    val app = InstanceLock(rig.paths.lockFile)
+                    check(app.claim() == InstanceLock.Claim.TAKEN)
                     val busy = List(MAX_RUNNING) { SocketChannel.open(StandardProtocolFamily.UNIX) }
                     try {
                         busy.forEach { rig.started(it) }
@@ -425,7 +423,7 @@ class AppCommandLineTest {
                     } finally {
                         command.release.complete(Unit)
                         busy.forEach { it.close() }
-                        SingleInstance.release()
+                        app.release()
                     }
                 }
             }
@@ -463,7 +461,6 @@ class AppCommandLineTest {
                         requestWait = 10.seconds,
                         sessionWait = 300.milliseconds,
                         host = Host.APP,
-                        onHandover = null,
                     ).start(scope)
                 try {
                     rig.awaitSocket(exists = true)
@@ -516,6 +513,58 @@ class AppCommandLineTest {
                 val ran = rig.run("list", "--json")
                 assertEquals(0, ran.code, ran.toString())
                 assertFalse("\"host\":\"APP\"" in ran.out.replace(" ", ""))
+            }
+        }
+
+    @Test
+    fun aClientThatReadsNoneOfItsOutputHoldsAHandoverUpOnlySoLong() =
+        runBlocking {
+            CliRig().use { rig ->
+                rig.allow(CliAccess.READ_ONLY)
+                val settings = SettingsRepositoryImpl(NpnLog.None, rig.paths.settingsFile.toFile())
+                // Output without end, as `export … -o - | less` left at its first screen makes it.
+                val endless: suspend (List<String>, CliContext) -> Int = { _, context ->
+                    val chunk = ByteArray(1 shl 16)
+                    while (!context.io.out.checkError()) {
+                        context.io.out.write(chunk)
+                        yield()
+                    }
+                    Exit.FAILED.code
+                }
+                val commandLine =
+                    AppCommandLine(
+                        settings,
+                        MutableStateFlow(null),
+                        rig.install,
+                        NpnLog.None,
+                        rig.paths,
+                        Dispatchers.IO,
+                        requestWait = 10.seconds,
+                        sessionWait = Duration.ZERO,
+                        host = Host.HEADLESS,
+                        execute = endless,
+                    )
+                val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+                scope.async { commandLine.listen() }
+                try {
+                    rig.awaitSocket(exists = true)
+                    SocketChannel.open(StandardProtocolFamily.UNIX).use { channel ->
+                        channel.connect(UnixDomainSocketAddress.of(rig.paths.socket))
+                        val out = DataOutputStream(Channels.newOutputStream(channel))
+                        Frame.write(out, Frame.REQUEST, Request(PROTOCOL, listOf("version"), "/").encode())
+                        // Reads that it started, then nothing more: the socket's buffers fill.
+                        assertEquals(
+                            Frame.ACCEPTED,
+                            Frame.read(DataInputStream(Channels.newInputStream(channel))).first,
+                        )
+                        delay(500)
+
+                        assertEquals(Holder.HEADLESS, askForLibrary(rig.paths))
+                        withTimeout(30.seconds) { commandLine.awaitCommandsDone() }
+                    }
+                } finally {
+                    scope.cancel()
+                }
             }
         }
 }

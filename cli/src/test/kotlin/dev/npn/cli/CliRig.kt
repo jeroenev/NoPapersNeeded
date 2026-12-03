@@ -4,6 +4,7 @@ import dev.npn.core.settings.CliAccess
 import dev.npn.core.settings.SettingsRepositoryImpl
 import dev.npn.core.util.NpnJson
 import dev.npn.core.util.NpnLog
+import kotlinx.coroutines.Dispatchers
 import kotlinx.serialization.DeserializationStrategy
 import org.apache.pdfbox.pdmodel.PDDocument
 import org.apache.pdfbox.pdmodel.PDPage
@@ -63,12 +64,19 @@ class CliRig : AutoCloseable {
         }
     }
 
+    /**
+     * [args] as a user's shell runs them. With a [launcher], exactly so: through the app that
+     * listens, or the app in the background it starts. Without, a command that needs the library
+     * runs on the app that listens, and where none does, on the library opened in this process
+     * ([DirectHost]): the commands' own tests, which need no process around them.
+     */
     internal suspend fun run(
         vararg args: String,
         stdin: ByteArray = ByteArray(0),
         cwd: Path = dir,
-        /** How it starts the app in the background; none, as a Flatpak, opens the library itself. */
         launcher: HeadlessLauncher? = null,
+        /** False: as the real command line does without a [launcher], never opening the library here. */
+        direct: Boolean = launcher == null,
     ): Ran {
         val out = ByteArrayOutputStream()
         val err = ByteArrayOutputStream()
@@ -79,23 +87,27 @@ class CliRig : AutoCloseable {
                 stdin.inputStream(),
                 cwd,
             )
-        val code = runCli(args.toList(), install, paths, io, NpnLog.None, launcher)
+        val code =
+            if (!direct) {
+                runCli(args.toList(), install, paths, io, NpnLog.None, launcher)
+            } else {
+                runCli(args.toList(), install, paths, io, NpnLog.None, null) { argv, streams ->
+                    (CliClient.ask(paths.socket, argv, streams, NpnLog.None) as? Answer.Ran)?.code
+                        ?: direct(argv, streams)
+                }
+            }
         return Ran(code, out.toString(Charsets.UTF_8), err.toString(Charsets.UTF_8), out.toByteArray())
     }
 
-    /**
-     * [args] run by a host of this process over the real library, as [run] does, but with what the
-     * gate hands a command passed through [reads] and [writes] first: a test's stand-in for a library
-     * that refuses changes, or a facet that fails.
-     */
-    internal suspend fun runWrapped(
-        vararg args: String,
-        stdin: ByteArray = ByteArray(0),
+    /** [argv] on the library opened in this process for it, and closed again. */
+    private suspend fun direct(
+        argv: List<String>,
+        io: CliIo,
         reads: (LibraryReads) -> LibraryReads = { it },
         writes: (LibraryWrites) -> LibraryWrites = { it },
-    ): Ran {
+    ): Int {
         val settings = SettingsRepositoryImpl(NpnLog.None, paths.settingsFile.toFile())
-        val host = OwnHost(paths, settings, NpnLog.None)
+        val host = DirectHost(paths, settings)
         val gate =
             object : LibraryGate {
                 override suspend fun <T> reading(block: suspend (LibraryReads) -> T): T =
@@ -104,6 +116,25 @@ class CliRig : AutoCloseable {
                 override suspend fun <T> writing(block: suspend (LibraryWrites) -> T): T =
                     host.gate.writing { block(writes(it)) }
             }
+        val mode = settings.settings.value.cliAccess
+        return try {
+            withOutputChecked(CliHost.execute(argv, CliContext(io, mode, install, gate, NpnLog.None, Host.COMMAND)), io)
+        } finally {
+            host.close()
+        }
+    }
+
+    /**
+     * [args] run on the library opened in this process, as [run] does without an app, but with what
+     * the gate hands a command passed through [reads] and [writes] first: a test's stand-in for a
+     * library that refuses changes, or a facet that fails.
+     */
+    internal suspend fun runWrapped(
+        vararg args: String,
+        stdin: ByteArray = ByteArray(0),
+        reads: (LibraryReads) -> LibraryReads = { it },
+        writes: (LibraryWrites) -> LibraryWrites = { it },
+    ): Ran {
         val out = ByteArrayOutputStream()
         val err = ByteArrayOutputStream()
         val io =
@@ -113,19 +144,13 @@ class CliRig : AutoCloseable {
                 stdin.inputStream(),
                 dir,
             )
-        val mode = settings.settings.value.cliAccess
-        val code =
-            try {
-                CliHost.execute(args.toList(), CliContext(io, mode, install, gate, NpnLog.None, Host.COMMAND))
-            } finally {
-                host.close()
-            }
+        val code = direct(args.toList(), io, reads, writes)
         return Ran(code, out.toString(Charsets.UTF_8), err.toString(Charsets.UTF_8), out.toByteArray())
     }
 
     /** [block] on the library as a write command gets it, for a test to set up what no command makes. */
     internal suspend fun <T> withLibrary(block: suspend (LibraryWrites) -> T): T {
-        val host = OwnHost(paths, SettingsRepositoryImpl(NpnLog.None, paths.settingsFile.toFile()), NpnLog.None)
+        val host = DirectHost(paths, SettingsRepositoryImpl(NpnLog.None, paths.settingsFile.toFile()))
         return try {
             host.gate.writing(block)
         } finally {
@@ -133,14 +158,12 @@ class CliRig : AutoCloseable {
         }
     }
 
-    /**
-     * Whether no process has the library: this one can take the lock (and gives it back), and the
-     * file names no holder.
-     */
+    /** Whether no process has the library: a holder of this process can take the lock (and gives it back). */
     fun libraryFree(): Boolean {
-        if (!SingleInstance.claim(paths.lockFile, SingleInstance.Holder.COMMAND) {}) return false
-        SingleInstance.release()
-        return SingleInstance.holder(paths.lockFile) == null
+        val lock = InstanceLock(paths.lockFile)
+        if (lock.claim() != InstanceLock.Claim.TAKEN) return false
+        lock.release()
+        return true
     }
 
     /**
@@ -202,5 +225,30 @@ class CliRig : AutoCloseable {
                 }
                 ByteArrayOutputStream().also { doc.save(it) }.toByteArray()
             }
+    }
+}
+
+/**
+ * The library opened in this process when a command first asks the gate for it, as the app in the
+ * background opens it, and closed by [close]: the commands' tests run on it without a process
+ * around them. It takes no lock, as no other process of a test's touches its folders.
+ */
+internal class DirectHost(
+    private val paths: CliPaths,
+    private val settings: SettingsRepositoryImpl,
+) {
+    private var open: OwnSession? = null
+
+    val gate: LibraryGate = SessionGate({ settings.settings.value.cliAccess }) { library() }
+
+    private suspend fun library(): OpenLibrary {
+        open?.let { return it.library }
+        val location = checkNotNull(settings.settings.value.libraryLocation) { "The rig sets a library up" }
+        return OwnSession.open(paths, settings, location, NpnLog.None, Dispatchers.Default).also { open = it }.library
+    }
+
+    suspend fun close() {
+        open?.close(NpnLog.None)
+        open = null
     }
 }

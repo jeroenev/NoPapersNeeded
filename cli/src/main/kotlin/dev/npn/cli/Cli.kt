@@ -38,12 +38,12 @@ enum class Exit(
     /** The library refuses writes now (the session's write block). */
     WRITE_BLOCKED(8),
 
-    /** The app is open and has the library, and does not answer: the user closes it, or turns access on in it. */
+    /** The app is open and has the library, and its command line is off: the user turns it on, or closes the app. */
     APP_RUNNING(9),
 
     /**
-     * The library is busy for now: another command has it open on its own, or the app is still
-     * opening it (a first open reads every file). Run the command again in a while.
+     * The library is busy for now: the app is still opening it (a first open reads every file), or
+     * took no command in time. Run the command again in a while.
      */
     BUSY(10),
 
@@ -183,7 +183,7 @@ internal enum class Host {
     /** The app, started by a command to run in the background without a window ([HeadlessHost]). */
     HEADLESS,
 
-    /** The command's own process, which opens the library for that one command ([OwnHost]). */
+    /** The command's own process, which runs a command that needs no library, and never opens one. */
     COMMAND,
 }
 

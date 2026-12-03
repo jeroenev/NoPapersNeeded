@@ -5,21 +5,25 @@ import dev.npn.core.settings.SettingsRepository
 import dev.npn.core.util.NpnLog
 import dev.npn.core.util.info
 import dev.npn.core.util.warn
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.selects.select
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import java.io.IOException
@@ -44,12 +48,12 @@ internal const val HEADLESS_FLAG = "--headless"
  * The app in the background: the library opened and started as the app opens it, under the app's
  * lock, with the command line listening on the app's socket, and no window.
  *
- * It listens as soon as it holds the lock, so a command waits in it for the library to open, and
- * the app that starts meanwhile can ask for the library at once rather than after the opening. It
- * does the app's local work on the library (the initial rescan, the folder watch, OCR) and none of
- * what waits for the app ([OwnSession]: cloud sync, mail, AI nobody asked for here). It quits after
- * [idle] with no client connected and no OCR running, or after a handover, once the commands it
- * runs are done.
+ * It listens as soon as it holds the lock, and until it lets go of it: a command waits in it for the
+ * library to open, the app that starts meanwhile is told at once that this has the library and asks
+ * for it, and nobody finds the library held with nobody answering. It does the app's local work on
+ * the library (the initial rescan, the folder watch, OCR) and none of what waits for the app
+ * ([OwnSession]: cloud sync, mail, AI nobody asked for here). It quits after [idle] with no client
+ * connected and no OCR running, or after a handover, once the commands it runs are done.
  */
 internal class HeadlessHost(
     private val paths: CliPaths,
@@ -59,7 +63,11 @@ internal class HeadlessHost(
     private val idle: Duration = IDLE,
     private val dispatcher: CoroutineDispatcher = Dispatchers.Default,
     private val io: CoroutineDispatcher = Dispatchers.IO,
+    /** Runs before the library closes; a test's stand-in for a close that takes a while. */
+    private val beforeClose: suspend () -> Unit = {},
 ) {
+    private val lock = InstanceLock(paths.lockFile)
+
     /** Run until idle or handed over; returns at once when another process has the library. */
     suspend fun run() {
         if (!claim()) return
@@ -75,47 +83,44 @@ internal class HeadlessHost(
             }
             serve(location)
         } finally {
-            SingleInstance.release()
+            lock.release()
             log.info("Command line: the app in the background has quit")
         }
     }
 
     /**
-     * Take the app's lock as [SingleInstance.Holder.HEADLESS]; false where another process has it,
-     * or the filesystem cannot lock, where nothing would keep this process the only one.
+     * Take the app's lock; false where another process has it, or the filesystem cannot lock, where
+     * nothing would keep this process the only one. The command that started this holds the start
+     * lock, so nothing else takes it meanwhile.
      */
-    private suspend fun claim(): Boolean {
-        val watch = LockWatch(paths.lockFile, SingleInstance.Holder.HEADLESS) { log.warn(it) }
-        while (true) {
-            when (watch.look()) {
-                LockWatch.Seen.Claimed -> {
-                    if (SingleInstance.guarded) return true
-                    log.warn("Command line: this filesystem cannot lock, so the app does not run in the background")
-                    return false
-                }
+    private fun claim(): Boolean =
+        when (lock.claim()) {
+            InstanceLock.Claim.TAKEN -> {
+                true
+            }
 
-                is LockWatch.Seen.HeldBy -> {
-                    log.info("Command line: another process has the library, so the app does not run in the background")
-                    return false
-                }
+            InstanceLock.Claim.HELD -> {
+                log.info("Command line: another process has the library, so the app does not run in the background")
+                false
+            }
 
-                LockWatch.Seen.Unnamed -> {
-                    delay(SingleInstance.LOOK)
-                }
+            InstanceLock.Claim.UNSUPPORTED -> {
+                log.warn("Command line: this filesystem cannot lock, so the app does not run in the background")
+                false
             }
         }
-    }
 
     /**
      * Listen, and meanwhile live the library's life: open it, start it, read the folder, serve
      * until idle. A handover, or a listener that stopped (it could not bind, or lost its socket),
-     * cuts that life short wherever it is, the opening included. Then no more clients are taken,
-     * the commands still running finish, and the library is closed.
+     * cuts that life short wherever it is, the opening included. Then no more commands are taken,
+     * the commands still running finish, and the library is closed; only then does the socket go.
+     * Cancelled (a signal), it stops the commands still running instead of waiting for them.
      */
     private suspend fun serve(location: String) =
         coroutineScope {
-            val stop = CompletableDeferred<Unit>()
             val session = MutableStateFlow<LibrarySession?>(null)
+            val failure = MutableStateFlow<CliFailure?>(null)
             val commandLine =
                 AppCommandLine(
                     settings = settings,
@@ -127,34 +132,47 @@ internal class HeadlessHost(
                     requestWait = REQUEST_WAIT,
                     sessionWait = OPEN_WAIT,
                     host = Host.HEADLESS,
-                    onHandover = {
-                        val first = stop.complete(Unit)
-                        if (first) log.info("Command line: the app asked for the library; handing it over")
-                    },
+                    failure = failure,
                 )
-            val listening = async { commandLine.listen(stop) }
+            // Not this coroutine's child: it goes on answering while the library closes, cancelled or not.
+            val listener = CoroutineScope(SupervisorJob() + io)
+            val listening = listener.async { commandLine.listen() }
             val opened = AtomicReference<OwnSession?>(null)
             try {
-                val life = launch { live(location, session, commandLine, opened) }
+                val life = launch { live(location, session, failure, commandLine, opened) }
                 select {
                     life.onJoin {}
-                    stop.onAwait {}
+                    commandLine.stopping.onAwait {}
                     listening.onJoin {}
                 }
                 life.cancelAndJoin()
-                stop.complete(Unit)
-                // Once the commands it runs are done.
-                listening.await()
+                commandLine.stopTaking()
+                commandLine.awaitCommandsDone()
             } finally {
-                @Suppress("SuspendFunInFinallySection") // OwnSession.close does its work in NonCancellable itself.
-                opened.get()?.close(log)
+                withContext(NonCancellable) {
+                    commandLine.stopTaking()
+                    // Done already, unless this was cancelled: then they stop, as for a client gone.
+                    commandLine.abortCommands()
+                    commandLine.awaitCommandsDone()
+                    opened.get()?.let { own ->
+                        beforeClose()
+                        own.close(log)
+                    }
+                    listening.cancelAndJoin()
+                    listener.cancel()
+                }
             }
         }
 
-    /** The library's life in the background, until idle; what it opened is in [opened], for [serve] to close. */
+    /**
+     * The library's life in the background, until idle; what it opened is in [opened], for [serve] to
+     * close. A library that does not open says why to the commands that wait, and to those that come
+     * in a moment (the command that started this among them), then quits.
+     */
     private suspend fun live(
         location: String,
         session: MutableStateFlow<LibrarySession?>,
+        failure: MutableStateFlow<CliFailure?>,
         commandLine: AppCommandLine,
         opened: AtomicReference<OwnSession?>,
     ) {
@@ -162,8 +180,9 @@ internal class HeadlessHost(
             try {
                 // Closes what it opened itself when it fails, or is cancelled.
                 OwnSession.open(paths, settings, location, log, dispatcher)
-            } catch (_: CliFailure) {
-                // Logged; the command that started this opens the library itself, and says why.
+            } catch (e: CliFailure) {
+                failure.value = e
+                awaitIdle(commandLine.clients, flowOf(false), FAILED_LINGER)
                 return
             }
         opened.set(own)
@@ -173,14 +192,15 @@ internal class HeadlessHost(
         library.awaitInitialRescan()
         session.value = library
         log.info("Command line: the app runs in the background")
-        awaitIdle(commandLine.clients, library.ocr.ocrStatus.map { it.running })
+        awaitIdle(commandLine.clients, library.ocr.ocrStatus.map { it.running }, idle)
         log.info("Command line: idle in the background; quitting")
     }
 
-    /** Return once [idle] has passed with no client connected and no OCR running. */
+    /** Return once [quiet] has passed with no client connected and no OCR running. */
     private suspend fun awaitIdle(
         clients: Flow<Int>,
         ocrRunning: Flow<Boolean>,
+        quiet: Duration,
     ) {
         val busy =
             combine(
@@ -189,7 +209,7 @@ internal class HeadlessHost(
             ) { connected, reading -> connected > 0 || reading }.distinctUntilChanged()
         while (true) {
             busy.first { !it }
-            if (withTimeoutOrNull(idle) { busy.first { it } } == null) return
+            if (withTimeoutOrNull(quiet) { busy.first { it } } == null) return
         }
     }
 
@@ -201,6 +221,9 @@ internal class HeadlessHost(
 
         /** How long a command waits in it for the library to open: a first open hashes every file. */
         private val OPEN_WAIT = 3.minutes
+
+        /** How long it stays, quiet, after the library did not open: the command that started it asks in a moment. */
+        private val FAILED_LINGER = 5.seconds
     }
 }
 
@@ -254,8 +277,8 @@ internal class ProcessLauncher(
 }
 
 /**
- * For the app that starts while the app runs in the background: ask it to hand the library over.
- * It takes no more commands, and quits once those it runs are done, which frees the app's lock.
- * False when nothing listens (it is still opening the library, or quitting already).
+ * For the app that starts while another process has the library: ask which it is. The app in the
+ * background hands the library over: it takes no more commands, and quits once those it runs are
+ * done, which frees the app's lock.
  */
-fun askBackgroundForLibrary(paths: CliPaths = CliPaths.default()): Boolean = CliClient.handover(paths.socket)
+fun askForLibrary(paths: CliPaths = CliPaths.default()): Holder = CliClient.handover(paths.socket)

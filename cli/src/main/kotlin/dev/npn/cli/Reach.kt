@@ -1,6 +1,7 @@
 package dev.npn.cli
 
 import dev.npn.core.util.NpnLog
+import dev.npn.core.util.reason
 import dev.npn.core.util.warn
 import kotlinx.coroutines.delay
 import java.io.IOException
@@ -8,10 +9,11 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
-// How a command reaches the process that runs it: the open app or the app in the background over the
-// socket, or, where neither will, the command's own process. One rule ([ReachRule]) decides from
-// what each look found ([HostLook]), and one loop ([reachHost]) looks, asks the socket and does what
-// the rule says. docs/CLI_MODE.md, "The locks", is the same rule as a table.
+// How a command that needs the library reaches the process that runs it: the open app or the app
+// in the background, over the socket. Where neither listens, it starts the app in the background.
+// One rule ([ReachRule]) decides from what each look found ([HostLook]), and one loop ([reachHost])
+// looks, asks the socket and does what the rule says. docs/CLI_MODE.md, "The locks", is the same
+// rule as a table.
 
 /** What one look for a host found, past a socket that did not run the command. */
 internal enum class HostLook {
@@ -21,10 +23,7 @@ internal enum class HostLook {
      */
     HOST_BUSY,
 
-    /** Nobody listens, and the command needs no library, so it did not look further. */
-    NO_HOST,
-
-    /** The app in the background this command started still runs: it is opening the library. */
+    /** The app in the background this command started still runs: it is about to listen. */
     STARTED_RUNNING,
 
     /** The filesystem cannot lock: nothing here can be kept to one process. */
@@ -36,31 +35,22 @@ internal enum class HostLook {
     /** Nobody has the library. */
     FREE,
 
-    /** The open app has the library, and does not answer (yet). */
-    APP,
-
-    /** The app in the background has the library, and does not listen yet. */
-    HEADLESS,
-
-    /** A command that opened the library itself has it. */
-    COMMAND,
-
-    /** A process has the library and has not said which kind it is yet. */
-    UNNAMED,
+    /**
+     * A process has the library, and nobody listens: an app whose command line is off, or of a build
+     * from before it, or the app in the background in the moment before it listens.
+     */
+    HELD,
 }
 
 /** What a command does after a look, as [ReachRule] decides it. */
 internal sealed interface Step {
-    /** Look again in [SingleInstance.LOOK]. */
+    /** Look again in [InstanceLock.LOOK]. */
     data object Wait : Step
 
     /** Start the app in the background, then look again. */
     data object Launch : Step
 
-    /** Run the command in this process ([OwnHost]), which waits for the library or says why it cannot. */
-    data object RunHere : Step
-
-    /** Stop waiting: [message] on stderr, and [exit]. */
+    /** Stop: [message] on stderr, and [exit]. */
     data class GiveUp(
         val exit: Exit,
         val message: String,
@@ -68,10 +58,10 @@ internal sealed interface Step {
 }
 
 /**
- * The command's side of the locks, look by look: whether it waits, starts the app in the background,
- * runs itself or gives up. It keeps its own count of looks, so it knows no clock.
+ * The command's side of the locks, look by look: whether it waits, starts the app in the background
+ * or gives up. It keeps its own count of looks, so it knows no clock.
  *
- * [canLaunch]: this install can start the app in the background, and the command needs the library.
+ * [canLaunch]: this install can start the app in the background.
  */
 internal class ReachRule(
     private val canLaunch: Boolean,
@@ -82,35 +72,44 @@ internal class ReachRule(
     var launched = false
         private set
 
-    private var appLooks = 0
+    private var heldLooks = 0
     private var waited = Duration.ZERO
 
     fun next(found: HostLook): Step {
         val step = decide(found)
         if (step != Step.Wait) return step
         if (waited >= patience) return giveUp(found)
-        waited += SingleInstance.LOOK
+        waited += InstanceLock.LOOK
         return step
     }
 
     private fun decide(found: HostLook): Step =
         when (found) {
             // It answers once a command it runs is done, or the app it hands over to does.
-            HostLook.HOST_BUSY -> Step.Wait
+            HostLook.HOST_BUSY, HostLook.STARTED_RUNNING, HostLook.STARTING -> {
+                Step.Wait
+            }
 
-            HostLook.NO_HOST, HostLook.UNSUPPORTED -> Step.RunHere
+            HostLook.UNSUPPORTED -> {
+                Step.GiveUp(Exit.FAILED, UNGUARDED_MESSAGE)
+            }
 
-            // It is done soon; the command's own process waits for it, and says when it does not end.
-            HostLook.COMMAND -> Step.RunHere
+            HostLook.FREE -> {
+                when {
+                    !canLaunch -> Step.GiveUp(Exit.FAILED, NO_LAUNCHER_MESSAGE)
 
-            HostLook.STARTED_RUNNING, HostLook.STARTING, HostLook.HEADLESS, HostLook.UNNAMED -> Step.Wait
+                    // Free again after this command started one: it ended before it answered.
+                    launched -> Step.GiveUp(Exit.FAILED, ENDED_MESSAGE)
 
-            // Free again after this command started one: it ended before it answered.
-            HostLook.FREE -> if (canLaunch && !launched) Step.Launch.also { launched = true } else Step.RunHere
+                    else -> Step.Launch.also { launched = true }
+                }
+            }
 
-            // An app that has just started listens in a moment; one that does not is for the command's
-            // own process to report (exit 9).
-            HostLook.APP -> if (++appLooks < APP_LOOKS) Step.Wait else Step.RunHere
+            // An app that has just started listens in a moment; one that does not has its command
+            // line off.
+            HostLook.HELD -> {
+                if (++heldLooks < HELD_LOOKS) Step.Wait else Step.GiveUp(Exit.APP_RUNNING, APP_RUNNING_MESSAGE)
+            }
         }
 
     private fun giveUp(found: HostLook): Step =
@@ -124,38 +123,44 @@ internal class ReachRule(
         /** How long a command waits for a host: the app in the background to start and open, or a handover. */
         val REACH_WAIT = 3.minutes
 
-        /** Looks, [SingleInstance.LOOK] apart, at an app that holds the library and does not answer: 10 s. */
-        val APP_LOOKS = (10.seconds / SingleInstance.LOOK).toInt()
+        /** Looks, [InstanceLock.LOOK] apart, at a library held by a process nobody answers for: 10 s. */
+        val HELD_LOOKS = (10.seconds / InstanceLock.LOOK).toInt()
+
+        const val APP_RUNNING_MESSAGE =
+            "No Papers Needed is open and has the library, and its command line is off. Turn it on in the " +
+                "app (Settings > Security > Command line), or close the app, then run the command again."
+
+        const val UNGUARDED_MESSAGE =
+            "The app's data folder is on a filesystem that cannot lock files, where nothing keeps two " +
+                "processes off the library at once. Open the app: commands then run through it."
+
+        const val NO_LAUNCHER_MESSAGE =
+            "This build cannot start the app in the background. Open the app, then run the command again."
+
+        const val ENDED_MESSAGE =
+            "The app in the background ended before it answered. Its log, npn.log in the app's data " +
+                "folder, says why."
     }
 }
 
 /**
  * What a command finds when it looks at the locks, and what it holds meanwhile. It looks at the
  * library only while it holds the [StartLock], and holds that lock from finding the library free,
- * through starting the app in the background, until that process holds the library: so no two
- * commands start one, and none starts one while the app takes the library over.
+ * through starting the app in the background, until that process answers on the socket or ends: so
+ * no two commands start one, and none starts one while the app takes the library over.
  */
 private class Looks(
-    private val paths: CliPaths,
-    private val needsLibrary: Boolean,
-    private val log: NpnLog,
+    paths: CliPaths,
 ) : AutoCloseable {
     private val start = StartLock(paths.startLock)
-    private val watch = LockWatch(paths.lockFile, SingleInstance.Holder.COMMAND) { log.warn(it) }
+    private val instance = InstanceLock(paths.lockFile)
     private var running: (() -> Boolean)? = null
 
     fun look(answer: Answer): HostLook {
         if (answer == Answer.Later) return HostLook.HOST_BUSY
-        if (!needsLibrary) return HostLook.NO_HOST
         running?.let { alive ->
-            if (alive()) {
-                // It holds the library: another command, or the app, may look at it now.
-                if (start.held && SingleInstance.holder(paths.lockFile) == SingleInstance.Holder.HEADLESS) {
-                    start.release()
-                }
-                return HostLook.STARTED_RUNNING
-            }
-            // Ended: it quit for the app, which then has the library, or it could not start.
+            if (alive()) return HostLook.STARTED_RUNNING
+            // Ended without answering: it could not start, or the library did not open.
             running = null
             start.release()
         }
@@ -167,44 +172,45 @@ private class Looks(
     }
 
     private fun library(): HostLook =
-        when (val seen = watch.look()) {
-            // Held on to: a launch follows, or the command runs itself, which lets go of it first.
-            LockWatch.Seen.Claimed -> {
-                SingleInstance.release()
+        when (instance.claim()) {
+            // Let go at once: the start lock, still held, keeps it free for the process a launch starts.
+            InstanceLock.Claim.TAKEN -> {
+                instance.release()
                 HostLook.FREE
             }
 
-            is LockWatch.Seen.HeldBy -> {
+            InstanceLock.Claim.HELD -> {
                 start.release()
-                when (seen.holder) {
-                    SingleInstance.Holder.APP -> HostLook.APP
-                    SingleInstance.Holder.HEADLESS -> HostLook.HEADLESS
-                    SingleInstance.Holder.COMMAND -> HostLook.COMMAND
-                }
+                HostLook.HELD
             }
 
-            LockWatch.Seen.Unnamed -> {
+            InstanceLock.Claim.UNSUPPORTED -> {
                 start.release()
-                HostLook.UNNAMED
+                HostLook.UNSUPPORTED
             }
         }
 
-    /** Start it, holding on to the start lock until it holds the library; false where it cannot start. */
-    fun launch(launcher: HeadlessLauncher): Boolean =
+    /**
+     * A host took a connection: it has the library. The one this command started answers, so the
+     * start lock is nobody's again, and the app that starts now asks it for the library.
+     */
+    fun answered() = start.release()
+
+    /** Start it, holding on to the start lock until it answers; why not where it cannot start. */
+    fun launch(launcher: HeadlessLauncher): String? =
         try {
             running = launcher.launch()
-            true
+            null
         } catch (e: IOException) {
-            log.warn("Command line: the app did not start in the background", e)
-            false
+            "The app could not be started in the background: ${e.reason()}"
         }
 
     override fun close() = start.release()
 }
 
 /**
- * Run [argv] on the app that listens, the open one or the one in the background, which this starts
- * when none runs and [launcher] can. Null where the command's own process runs it ([ReachRule]).
+ * Run [argv], a command that needs the library, on the app that listens, the open one or the one in
+ * the background, which this starts when none runs and [launcher] can. The exit code.
  */
 internal suspend fun reachHost(
     argv: List<String>,
@@ -212,14 +218,14 @@ internal suspend fun reachHost(
     launcher: HeadlessLauncher?,
     io: CliIo,
     log: NpnLog,
-    rule: ReachRule = ReachRule(canLaunch = launcher != null && CliHost.readsLibrary(argv)),
-): Int? {
-    val looks = Looks(paths, CliHost.readsLibrary(argv), log)
+    rule: ReachRule = ReachRule(canLaunch = launcher != null),
+): Int {
+    val looks = Looks(paths)
     try {
         var waited = Duration.ZERO
         var told = false
         while (true) {
-            val answer = CliClient.ask(paths.socket, argv, io, log)
+            val answer = CliClient.ask(paths.socket, argv, io, log, onConnected = looks::answered)
             if (answer is Answer.Ran) return answer.code
             when (val step = rule.next(looks.look(answer))) {
                 Step.Wait -> {
@@ -227,22 +233,19 @@ internal suspend fun reachHost(
                         io.err.println(waitingNotice(rule.launched))
                         told = true
                     }
-                    delay(SingleInstance.LOOK)
-                    waited += SingleInstance.LOOK
+                    delay(InstanceLock.LOOK)
+                    waited += InstanceLock.LOOK
                 }
 
                 Step.Launch -> {
-                    if (launcher == null || !looks.launch(launcher)) return null
-                }
-
-                Step.RunHere -> {
-                    if (rule.launched) log.warn("Command line: the app in the background ended before it answered")
-                    return null
+                    val why = launcher?.let(looks::launch) ?: continue
+                    log.warn("Command line: the app did not start in the background")
+                    return CliHost.fail(io, CliHost.wantsJson(argv), Exit.FAILED, why)
                 }
 
                 is Step.GiveUp -> {
-                    io.err.println(step.message)
-                    return step.exit.code
+                    if (rule.launched) log.warn("Command line: gave up on the app in the background")
+                    return CliHost.fail(io, CliHost.wantsJson(argv), step.exit, step.message)
                 }
             }
         }

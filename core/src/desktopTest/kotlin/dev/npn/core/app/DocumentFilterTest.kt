@@ -478,6 +478,10 @@ class DocumentFilterTest {
             rig.session.documents
                 .searchDocuments("invoice", limit = 10)
                 .size shouldBe 3
+            // A limit as large as there is means every match, as the command line's `--limit` may ask.
+            rig.session.documents
+                .searchDocuments("invoice", limit = Int.MAX_VALUE)
+                .size shouldBe 3
         }
 
     /** An id list too long to bind in one statement narrows the result like a short one does. */

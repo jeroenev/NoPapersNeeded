@@ -108,7 +108,8 @@ private class Found(
 
 /** The document [ref] names: a full id and a prefix are looked up alike, by the index, never by listing it. */
 private suspend fun LibraryReads.lookUp(ref: String): Lookup {
-    val ids = docIdsWithPrefix(ref, NAMED)
+    // One more than it names says whether there are more.
+    val ids = docIdsWithPrefix(ref, NAMED + 1)
     val item = ids.singleOrNull()?.let { id -> document(id)?.takeUnless { it.doc.deleted } }
     return item?.let { Found(it) } ?: unresolved(ref, ids)
 }
@@ -129,8 +130,8 @@ private fun unresolved(
         }
 
         else -> {
-            val more = if (ids.size == NAMED) ", ..." else ""
-            val listed = ids.joinToString(", ") + more
+            val more = if (ids.size > NAMED) ", ..." else ""
+            val listed = ids.take(NAMED).joinToString(", ") + more
             Unresolved(
                 ref,
                 "several documents' ids start with this: $listed; give more digits",
@@ -139,25 +140,24 @@ private fun unresolved(
         }
     }
 
-/** `key=value` as a pair; the value may be empty and may itself contain `=`. */
-internal fun assignment(text: String): Pair<String, String> {
+/** `key=value` as a pair, null when [text] is none; the value may be empty and may itself contain `=`. */
+internal fun assignment(text: String): Pair<String, String>? {
     val at = text.indexOf('=')
-    if (at <= 0) throw CliFailure(Exit.USAGE, "\"$text\" is not key=value.")
-    return text.substring(0, at).trim() to text.substring(at + 1)
+    return if (at <= 0) null else text.substring(0, at).trim() to text.substring(at + 1)
 }
 
 /**
  * [assignments] as field writes: each key as the registry spells it, each value in the canonical
  * form of the field's type, null for an empty value (which clears the field). A key the library does
  * not define is refused, so a typo never makes a new field; a value that does not fit the field's
- * type is refused before anything is written.
+ * type is refused before anything is written. A key given twice was refused as the command line was
+ * parsed ([assignments], [repeatedKey]).
  */
 internal fun fieldEdits(
-    assignments: List<String>,
+    assignments: List<Pair<String, String>>,
     defs: List<FieldDef>,
 ): Map<String, String?> =
-    assignments.associate { text ->
-        val (key, raw) = assignment(text)
+    assignments.associate { (key, raw) ->
         val def = fieldNamed(key, defs)
         when (val parsed = FieldValues.canonicalize(def.type, raw)) {
             is FieldParse.Ok -> def.key to parsed.canonical
@@ -186,7 +186,22 @@ internal fun fieldNamed(
  * it has in another case, so a command never makes a case variant of a tag (`Invoice` beside
  * `invoice`); [typed] itself for a new tag.
  */
-internal fun tagSpelling(
+private fun tagSpelling(
     typed: String,
     names: List<String>,
 ): String = names.firstOrNull { it == typed } ?: names.firstOrNull { it.equals(typed, ignoreCase = true) } ?: typed
+
+/**
+ * The library's tags, to spell each tag a command is given as the library does ([tagSpelling]): the
+ * one way a command reads or writes by a tag, so `list --not-tag Invoice` leaves out the documents
+ * tagged `invoice`, which `tag add` and `tag remove` would take `Invoice` to name too.
+ */
+internal class TagNames(
+    private val names: List<String>,
+) {
+    fun spell(typed: String): String = tagSpelling(typed, names)
+
+    fun spell(typed: List<String>): List<String> = typed.map { spell(it) }.distinct()
+}
+
+internal suspend fun LibraryReads.tagNames(): TagNames = TagNames(tags().map { it.name })

@@ -62,18 +62,18 @@ internal class StatusCommand :
         problem?.let { throw it }
     }
 
-    private fun java.io.PrintStream.printStatus(status: StatusJson) {
-        println("No Papers Needed ${status.version}")
-        println("  command-line access: ${accessText(status.access)}")
-        status.library?.let { println("  library: $it") }
-        println("  run by: ${hostText(status.host)}")
+    private fun TextOutput.printStatus(status: StatusJson) {
+        line("No Papers Needed ${status.version}")
+        line("  command-line access: ${accessText(status.access)}")
+        status.library?.let { line("  library: $it") }
+        line("  run by: ${hostText(status.host)}")
         status.documents?.let {
-            println(
+            line(
                 "  documents: $it (${status.trashed} in the trash, ${status.missing} missing, " +
                     "${status.ocrPending} waiting for OCR)",
             )
         }
-        status.writeBlock?.let { println("  the library refuses changes now: $it") }
+        status.writeBlock?.let { line("  the library refuses changes now: $it") }
     }
 
     private fun hostText(host: String): String =
@@ -87,7 +87,7 @@ internal class StatusCommand :
             }
 
             else -> {
-                "this command (the app is closed)"
+                "this command, without the library"
             }
         }
 
@@ -103,7 +103,7 @@ internal class StatusCommand :
 internal class VersionCommand : LocalCommand("version", "Print the app's version.") {
     override suspend fun run() =
         emit(VersionJson.serializer(), VersionJson(version = cli.install.version)) {
-            println(it.version)
+            line(it.version)
         }
 }
 
@@ -119,9 +119,10 @@ internal class SkillCommand :
         "Print a skill (SKILL.md) that teaches an AI agent to use this command line.",
         listOf(Example("skill > ~/.claude/skills/no-papers-needed/SKILL.md", "Install the skill for an agent.")),
     ) {
-    override suspend fun run() {
-        cli.io.out.print(Skill.render(cli.install))
-    }
+    override suspend fun run() =
+        emit(SkillJson.serializer(), SkillJson(skill = Skill.render(cli.install))) {
+            print(it.skill)
+        }
 }
 
 /**
@@ -160,10 +161,7 @@ internal fun commandTree(context: CliContext? = null): RootCommand =
         ).context {
             if (context != null) {
                 obj = context
-                echoMessage = { _, message, newline, err ->
-                    val stream = if (err) context.io.err else context.io.out
-                    if (newline) stream.println(message) else stream.print(message)
-                }
+                echoMessage = { _, message, newline, err -> context.io.echo(message.toString(), newline, err) }
             }
         }
 
