@@ -47,16 +47,16 @@ class LocalSnapshotReader(
     /** The local trash entries' paths. */
     suspend fun trashPaths(): Set<String> = trashFiles().keys
 
-    private suspend fun trashFiles(): Map<String, TrashFile> =
+    private suspend fun trashFiles(): Map<String, Long> =
         fs
             .listAllUnder(NpnPaths.TRASH_DIR)
             .filter { !it.isDirectory && SyncPaths.classify(it.relPath) == SyncPathClass.Trash }
-            .associate { it.relPath to TrashFile(it.mtimeMillis, it.size) }
+            .associate { it.relPath to it.size }
 
     private suspend fun localDocument(
         row: DocumentEntity,
         intent: String?,
-        trashFiles: Map<String, TrashFile>,
+        trashFiles: Map<String, Long>,
     ): LocalDocument {
         val relPath = row.relPath
         val fileAtRelPath = NpnPaths.isDocumentPath(relPath) && fs.exists(relPath)
@@ -81,12 +81,12 @@ class LocalSnapshotReader(
      */
     private fun trashEntryFor(
         row: DocumentEntity,
-        trashFiles: Map<String, TrashFile>,
+        trashFiles: Map<String, Long>,
     ): String? {
         val marker = row.docId.take(NpnPaths.TRASH_HASH_PREFIX_LENGTH)
         val candidates = trashFiles.filterKeys { NpnPaths.trashHashPrefix(NpnPaths.fileName(it)) == marker }
         if (candidates.isEmpty()) return null
-        return candidates.entries.firstOrNull { it.value.size == row.size }?.key ?: candidates.keys.first()
+        return candidates.entries.firstOrNull { it.value == row.size }?.key ?: candidates.keys.first()
     }
 
     private companion object {

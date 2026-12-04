@@ -49,17 +49,12 @@ data class LocalDocument(
     val trashEntry: String?,
 )
 
-/** A local `.npn/trash/` entry. */
-data class TrashFile(
-    val mtimeMillis: Long,
-    val size: Long,
-)
-
 data class LocalSnapshot(
     val documents: List<LocalDocument>,
     /** Canonical journal objects, snapshots and write-once internals present locally: path to size. */
     val metadataFiles: Map<String, Long>,
-    val trashFiles: Map<String, TrashFile>,
+    /** The local `.npn/trash/` entries: path to size. */
+    val trashFiles: Map<String, Long>,
     val nowMillis: Long,
     /**
      * Trash entries trashed longer ago than this are purged from the remote and not transferred;
@@ -668,8 +663,8 @@ class SyncPlanner(
                 localActions += SyncAction.DownloadTrash(entry)
             }
         }
-        for ((path, file) in local.trashFiles) {
-            val owner = docsForMarker(path).singleOrNull { it.size == file.size }
+        for ((path, size) in local.trashFiles) {
+            val owner = docsForMarker(path).singleOrNull { it.size == size }
             // An entry of a document live here (a restore that kept the trash's copy) is no trash
             // to carry: the remote gets the live file, and would delete such an entry again
             // ([deleteRemoteTrashCopies]).
