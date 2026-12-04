@@ -31,6 +31,12 @@ import dev.npn.core.sync.RcloneProvider
 import dev.npn.core.util.MonotonicClock
 import kotlinx.coroutines.CoroutineScope
 
+/** A Settings viewmodel test: each test has its own device [settings] and library [session]. */
+abstract class SettingsTest : MainDispatcherTest() {
+    protected val settings = FakeSettingsRepository()
+    protected val session = FakeLibrarySession()
+}
+
 /** A Settings viewmodel that counts the library folder and any folder under it as in the library. */
 internal fun settingsVm(
     settings: FakeSettingsRepository = FakeSettingsRepository(),

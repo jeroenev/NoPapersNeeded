@@ -19,10 +19,13 @@ import dev.npn.core.model.FieldType
 import dev.npn.core.model.ReviewMode
 import dev.npn.core.rules.AutoMatchRule
 import dev.npn.core.util.NpnLog
+import io.kotest.assertions.withClue
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.string.shouldNotContain
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -31,7 +34,10 @@ import kotlinx.coroutines.test.runTest
 import no_papers_needed.composeapp.generated.resources.*
 import kotlin.test.Test
 
-class SettingsViewModelTest : MainDispatcherTest() {
+class SettingsViewModelTest : SettingsTest() {
+    private fun vm(compute: CoroutineDispatcher = Dispatchers.Default) =
+        settingsVm(settings, session, compute = compute)
+
     /**
      * A restored process shows Settings as the user left it: the pane picked on a wide window, the
      * search typed into the list and the field being edited. What is typed into the field's dialog,
@@ -40,8 +46,6 @@ class SettingsViewModelTest : MainDispatcherTest() {
     @Test
     fun aRestoredProcessKeepsThePaneTheSearchAndTheOpenDialog() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession()
-            val settings = FakeSettingsRepository()
             val screen = recreatable { settingsVm(settings, session, it) }
             screen.vm.apply {
                 pick(SettingsCategoryId.DOCUMENTS)
@@ -62,8 +66,7 @@ class SettingsViewModelTest : MainDispatcherTest() {
     @Test
     fun thePaneStateCarriesTheLibrarysRules() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession()
-            val model = settingsVm(session = session)
+            val model = vm()
             collecting(model.paneState)
             advanceUntilIdle()
             model.paneState.value.rules shouldBe emptyList()
@@ -78,9 +81,8 @@ class SettingsViewModelTest : MainDispatcherTest() {
     @Test
     fun reportingAProblemBuildsAReadyBundleAndClearsItOnceHandedOff() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession()
             session.maintenance.diagnosticsValue = LibraryDiagnostics(liveDocuments = 3, tags = 2, journalObjects = 9)
-            val model = settingsVm(session = session, compute = dispatcher)
+            val model = vm(compute = dispatcher)
             collecting(model.paneState)
             advanceUntilIdle()
 
@@ -105,11 +107,10 @@ class SettingsViewModelTest : MainDispatcherTest() {
     @Test
     fun aLibraryThatCannotBeCountedStillGivesABundle() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession()
             session.maintenance.failDiagnostics = { throw IllegalStateException("journal unreadable") }
             val logged = mutableListOf<String>()
             session.log = NpnLog { _, message, _ -> logged += message }
-            val model = settingsVm(session = session, compute = dispatcher)
+            val model = vm(compute = dispatcher)
             collecting(model.paneState)
             advanceUntilIdle()
 
@@ -126,7 +127,7 @@ class SettingsViewModelTest : MainDispatcherTest() {
     @Test
     fun failedReportSaveShowsTheReasonAndAllowsRetry() =
         runTest(dispatcher) {
-            val model = settingsVm(session = FakeLibrarySession(), compute = dispatcher)
+            val model = vm(compute = dispatcher)
             collecting(model.paneState)
             val messages = collecting(model.messages.map { it.text })
             model.reportProblem()
@@ -145,8 +146,7 @@ class SettingsViewModelTest : MainDispatcherTest() {
     @Test
     fun clearingTheThumbnailCacheSaysWhatItCleared() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession()
-            val model = settingsVm(session = session)
+            val model = vm()
             val messages = collecting(model.messages.map { it.text })
 
             session.content.clearedThumbnails = 3
@@ -166,8 +166,8 @@ class SettingsViewModelTest : MainDispatcherTest() {
     @Test
     fun aWatchedFolderWhoseAccessIsNotKeptLeavesTheOneBeforeAndSaysSo() =
         runTest(dispatcher) {
-            val settings = FakeSettingsRepository().apply { updateSettings { it.copy(watchedFolder = "/inbox") } }
-            val model = settingsVm(settings = settings)
+            settings.updateSettings { it.copy(watchedFolder = "/inbox") }
+            val model = vm()
             val messages = collecting(model.messages.map { it.text })
 
             model.watchedFolderPicked(FolderPick.AccessNotKept)
@@ -185,11 +185,8 @@ class SettingsViewModelTest : MainDispatcherTest() {
     @Test
     fun aWatchedFolderInTheLibraryLeavesTheOneBeforeAndSaysSo() =
         runTest(dispatcher) {
-            val settings =
-                FakeSettingsRepository().apply {
-                    updateSettings { it.copy(libraryLocation = "/home/lib", watchedFolder = "/inbox") }
-                }
-            val model = settingsVm(settings = settings)
+            settings.updateSettings { it.copy(libraryLocation = "/home/lib", watchedFolder = "/inbox") }
+            val model = vm()
             val messages = collecting(model.messages.map { it.text })
 
             model.watchedFolderPicked(FolderPick.Location("/home/lib/scans"))
@@ -208,32 +205,28 @@ class SettingsViewModelTest : MainDispatcherTest() {
     @Test
     fun stateAggregatesAllSettingsFlows() =
         runTest(dispatcher) {
-            val settings =
-                FakeSettingsRepository().apply {
-                    updateSettings {
-                        it.copy(
-                            libraryLocation = "/home/lib",
-                            appLanguage = "nl",
-                            ocrLanguage = "nld",
-                            defaultViewType = ViewType.GRID,
-                            landscapeListColumns = true,
-                            aiEnabled = true,
-                            aiProvider = AiProvider.OLLAMA,
-                            aiBaseUrl = "http://localhost:11434",
-                            aiApiKey = "secret",
-                            aiModel = "qwen3:8b",
-                            aiReasoningAssistant = AiReasoningLevel.MEDIUM,
-                            aiReasoningEdit = AiReasoningLevel.NONE,
-                            aiMaxTagsPerDoc = 12,
-                            aiMaxNewTagsPerDoc = 7,
-                        )
-                    }
-                }
-            val session = FakeLibrarySession()
+            settings.updateSettings {
+                it.copy(
+                    libraryLocation = "/home/lib",
+                    appLanguage = "nl",
+                    ocrLanguage = "nld",
+                    defaultViewType = ViewType.GRID,
+                    landscapeListColumns = true,
+                    aiEnabled = true,
+                    aiProvider = AiProvider.OLLAMA,
+                    aiBaseUrl = "http://localhost:11434",
+                    aiApiKey = "secret",
+                    aiModel = "qwen3:8b",
+                    aiReasoningAssistant = AiReasoningLevel.MEDIUM,
+                    aiReasoningEdit = AiReasoningLevel.NONE,
+                    aiMaxTagsPerDoc = 12,
+                    aiMaxNewTagsPerDoc = 7,
+                )
+            }
             session.storagePath.storagePathFlow.value =
                 StoragePathSetting("{doc_date:yyyy}/{title}.pdf", enabled = true)
             session.trashRetention.days.value = 14
-            val model = settingsVm(settings = settings, session = session)
+            val model = vm()
             collecting(model.paneState)
             advanceUntilIdle()
             val state = model.paneState.value.settings
@@ -260,8 +253,7 @@ class SettingsViewModelTest : MainDispatcherTest() {
     @Test
     fun stateReactsToLaterEmissions() =
         runTest(dispatcher) {
-            val settings = FakeSettingsRepository()
-            val model = settingsVm(settings = settings)
+            val model = vm()
             collecting(model.paneState)
             advanceUntilIdle()
             model.paneState.value.settings.snapshot.ocrLanguage shouldBe null
@@ -278,8 +270,7 @@ class SettingsViewModelTest : MainDispatcherTest() {
     @Test
     fun aTrashRetentionIsSavedToTheLibraryWhenTheFieldLosesFocus() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession()
-            val model = settingsVm(session = session)
+            val model = vm()
             collecting(model.paneState)
             for (typed in listOf(1, 14)) {
                 model.setTrashRetentionDays(typed)
@@ -302,8 +293,7 @@ class SettingsViewModelTest : MainDispatcherTest() {
     @Test
     fun aTrashRetentionClearedFromTheFieldIsNotSaved() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession()
-            val model = settingsVm(session = session)
+            val model = vm()
             val store = ViewModelStore().apply { put("settings", model) }
 
             model.setTrashRetentionDays(3)
@@ -319,8 +309,7 @@ class SettingsViewModelTest : MainDispatcherTest() {
     @Test
     fun aTrashRetentionTypedAfterClearingIsSaved() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession()
-            val model = settingsVm(session = session)
+            val model = vm()
 
             model.setTrashRetentionDays(3)
             model.setTrashRetentionDays(null)
@@ -335,8 +324,7 @@ class SettingsViewModelTest : MainDispatcherTest() {
     @Test
     fun aTrashRetentionTypedBeforeLeavingIsSaved() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession()
-            val model = settingsVm(session = session)
+            val model = vm()
             val store = ViewModelStore().apply { put("settings", model) }
 
             model.setTrashRetentionDays(7)
@@ -351,8 +339,8 @@ class SettingsViewModelTest : MainDispatcherTest() {
     @Test
     fun aTrashRetentionWhoseSaveFailsStaysAsTyped() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession().apply { trashRetention.fail = { error("writes blocked") } }
-            val model = settingsVm(session = session)
+            session.trashRetention.fail = { error("writes blocked") }
+            val model = vm()
             collecting(model.paneState)
             val messages = collecting(model.messages.map { it.text })
 
@@ -367,8 +355,7 @@ class SettingsViewModelTest : MainDispatcherTest() {
     @Test
     fun editPersistsPlainSettingsThroughRepository() =
         runTest(dispatcher) {
-            val settings = FakeSettingsRepository()
-            val model = settingsVm(settings = settings)
+            val model = vm()
             model.edit { it.copy(ocrLanguage = "deu") }
             model.edit { it.copy(defaultViewType = ViewType.GRID) }
             model.edit { it.copy(landscapeListColumns = true) }
@@ -384,8 +371,7 @@ class SettingsViewModelTest : MainDispatcherTest() {
     @Test
     fun clearingLanguageFallsBackToSystem() =
         runTest(dispatcher) {
-            val settings = FakeSettingsRepository()
-            val model = settingsVm(settings = settings)
+            val model = vm()
             collecting(model.paneState)
             advanceUntilIdle()
             model.edit { it.copy(appLanguage = "nl") }
@@ -400,8 +386,7 @@ class SettingsViewModelTest : MainDispatcherTest() {
     @Test
     fun untaggedOnlyModeSetsModeWithoutMigration() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession()
-            val model = settingsVm(session = session)
+            val model = vm()
             model.setUntaggedOnlyMode()
             advanceUntilIdle()
             session.reviewConfig.reviewModeSets shouldContainExactly listOf(ReviewMode.UNTAGGED_ONLY)
@@ -411,8 +396,8 @@ class SettingsViewModelTest : MainDispatcherTest() {
     @Test
     fun aFailedReviewModeSwitchIsReportedNotCrashed() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession().apply { reviewConfig.failSetReviewMode = { error("writes blocked") } }
-            val model = settingsVm(session = session)
+            session.reviewConfig.failSetReviewMode = { error("writes blocked") }
+            val model = vm()
             val messages = collecting(model.messages.map { it.text })
 
             model.setUntaggedOnlyMode()
@@ -423,38 +408,28 @@ class SettingsViewModelTest : MainDispatcherTest() {
                 List(2) { failure(Res.string.common_settings_review_workflow_failed, "writes blocked") }
         }
 
+    /**
+     * The inbox workflow runs the migration asked for before the mode flips: its flag is onlyTagged,
+     * and marking none runs none.
+     */
     @Test
-    fun inboxWorkflowMarkAllRunsMigrationThenSetsMode() =
+    fun inboxWorkflowRunsItsMigrationThenSetsMode() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession()
-            val model = settingsVm(session = session)
-            model.setInboxWorkflowMode(ReviewMigration.MARK_ALL)
-            advanceUntilIdle()
-            // Migration (onlyTagged=false) runs before the mode flip.
-            session.reviewConfig.migrations shouldContainExactly listOf(false)
-            session.reviewConfig.reviewModeSets shouldContainExactly listOf(ReviewMode.INBOX_WORKFLOW)
-        }
-
-    @Test
-    fun inboxWorkflowMarkTaggedRunsOnlyTaggedMigration() =
-        runTest(dispatcher) {
-            val session = FakeLibrarySession()
-            val model = settingsVm(session = session)
-            model.setInboxWorkflowMode(ReviewMigration.MARK_TAGGED)
-            advanceUntilIdle()
-            session.reviewConfig.migrations shouldContainExactly listOf(true)
-            session.reviewConfig.reviewModeSets shouldContainExactly listOf(ReviewMode.INBOX_WORKFLOW)
-        }
-
-    @Test
-    fun inboxWorkflowMarkNoneSkipsMigration() =
-        runTest(dispatcher) {
-            val session = FakeLibrarySession()
-            val model = settingsVm(session = session)
-            model.setInboxWorkflowMode(ReviewMigration.MARK_NONE)
-            advanceUntilIdle()
-            session.reviewConfig.migrations shouldBe emptyList()
-            session.reviewConfig.reviewModeSets shouldContainExactly listOf(ReviewMode.INBOX_WORKFLOW)
+            val cases =
+                listOf(
+                    ReviewMigration.MARK_ALL to listOf(false),
+                    ReviewMigration.MARK_TAGGED to listOf(true),
+                    ReviewMigration.MARK_NONE to emptyList(),
+                )
+            for ((migration, migrations) in cases) {
+                val library = FakeLibrarySession()
+                settingsVm(settings, library).setInboxWorkflowMode(migration)
+                advanceUntilIdle()
+                withClue(migration) {
+                    library.reviewConfig.migrations shouldContainExactly migrations
+                    library.reviewConfig.reviewModeSets shouldContainExactly listOf(ReviewMode.INBOX_WORKFLOW)
+                }
+            }
         }
 
     private companion object {
@@ -465,8 +440,7 @@ class SettingsViewModelTest : MainDispatcherTest() {
     @Test
     fun theEInvoiceFieldsSwitchFollowsAndWritesTheLibrarysSetting() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession()
-            val model = settingsVm(session = session)
+            val model = vm()
             collecting(model.paneState)
             advanceUntilIdle()
             model.paneState.value.settings.eInvoiceFields shouldBe false
@@ -481,8 +455,7 @@ class SettingsViewModelTest : MainDispatcherTest() {
     @Test
     fun fieldManagerActionsReachTheRegistry() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession()
-            val model = settingsVm(session = session)
+            val model = vm()
             val seeded = FieldKeys.seedDefinitions().map { it.key }
 
             // Moving swaps with the neighbour; a move past either end changes nothing.

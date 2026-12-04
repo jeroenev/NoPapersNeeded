@@ -31,9 +31,8 @@ import kotlin.test.Test
 
 /** The library check as the settings screen drives it: progress, a result, cancel and failure. */
 @OptIn(ExperimentalCoroutinesApi::class)
-class SettingsViewModelVerificationTest : MainDispatcherTest() {
-    private fun TestScope.vm(session: FakeLibrarySession): SettingsViewModel =
-        settingsVm(session = session).also { collecting(it.paneState) }
+class SettingsViewModelVerificationTest : SettingsTest() {
+    private fun TestScope.vm(): SettingsViewModel = settingsVm(session = session).also { collecting(it.paneState) }
 
     private fun report(): LibraryVerificationReport =
         LibraryVerificationReport(
@@ -55,12 +54,11 @@ class SettingsViewModelVerificationTest : MainDispatcherTest() {
     @Test
     fun conflictDocumentsFollowEditsAndRemoval() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession()
             val conflict = SyncConflict("a", "a.pdf", ConflictKind.TARGET_OCCUPIED)
             val report = SyncReport(startedAt = 1, durationMillis = 1, conflicts = listOf(conflict))
             session.sync.healthFlow.value = SyncHealth(lastPass = SyncRunSummary(1, 2, report))
             session.documents.documents.value = listOf(listItem(doc("a", title = "Before")))
-            val model = vm(session)
+            val model = vm()
             advanceUntilIdle()
             model.paneState.value.cloud.conflictDocuments["a"]
                 ?.title shouldBe "Before"
@@ -78,8 +76,7 @@ class SettingsViewModelVerificationTest : MainDispatcherTest() {
     @Test
     fun aCheckReportsProgressAndThenItsResult() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession()
-            val model = vm(session)
+            val model = vm()
             val progress = LibraryVerificationProgress(VerificationPhase.DOCUMENTS, 1, 2)
             session.maintenance.verifyProgress = listOf(progress)
             session.maintenance.verificationReport = report()
@@ -97,11 +94,10 @@ class SettingsViewModelVerificationTest : MainDispatcherTest() {
     @Test
     fun aCheckOutlivesTheScreenThatStartedItAndItsResultWaitsForTheNext() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession()
             val gate = CompletableDeferred<Unit>()
             session.maintenance.verifyGate = gate
             session.maintenance.verificationReport = report()
-            val first = vm(session)
+            val first = vm()
             first.verifyLibrary()
             runCurrent()
             // The screen goes away, as navigating off settings clears its viewmodel.
@@ -109,7 +105,7 @@ class SettingsViewModelVerificationTest : MainDispatcherTest() {
 
             gate.complete(Unit)
             advanceUntilIdle()
-            val next = vm(session)
+            val next = vm()
             advanceUntilIdle()
 
             session.maintenance.verificationRuns shouldBe 1
@@ -119,8 +115,7 @@ class SettingsViewModelVerificationTest : MainDispatcherTest() {
     @Test
     fun cancellingARunDropsItsProgressAndSaysSo() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession()
-            val model = vm(session)
+            val model = vm()
             val gate = CompletableDeferred<Unit>()
             session.maintenance.verifyGate = gate
             val messages = collecting(model.messages.map { it.text })
@@ -142,8 +137,7 @@ class SettingsViewModelVerificationTest : MainDispatcherTest() {
     @Test
     fun aFailedRunIsReportedAndLeavesNoReport() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession()
-            val model = vm(session)
+            val model = vm()
             session.maintenance.verifyFailure = { error("library is on fire") }
             val messages = collecting(model.messages.map { it.text })
 
@@ -159,8 +153,7 @@ class SettingsViewModelVerificationTest : MainDispatcherTest() {
     @Test
     fun dismissingTheResultKeepsThePaneButDropsTheDialog() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession()
-            val model = vm(session)
+            val model = vm()
             session.maintenance.verificationReport = report()
 
             model.verifyLibrary()
@@ -177,7 +170,6 @@ class SettingsViewModelVerificationTest : MainDispatcherTest() {
     @Test
     fun copyingTheOpenReportSaysSoWhereTheUserIsLooking() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession()
             session.maintenance.verificationReport = report()
             val copied = mutableListOf<String>()
             val modelWithCopy = settingsVm(session = session, copy = { copied += it })
@@ -195,7 +187,6 @@ class SettingsViewModelVerificationTest : MainDispatcherTest() {
     @Test
     fun aFailedCopyIsReportedInsteadOfClaimingTheReportWasCopied() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession()
             session.maintenance.verificationReport = report()
             val model = settingsVm(session = session, copy = { error("clipboard closed") })
             collecting(model.paneState)
@@ -211,8 +202,7 @@ class SettingsViewModelVerificationTest : MainDispatcherTest() {
     @Test
     fun cancellingBeforeTheJobEverStartsStillClearsTheProgress() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession()
-            val model = vm(session)
+            val model = vm()
             val gate = CompletableDeferred<Unit>()
             session.maintenance.verifyGate = gate
 
@@ -229,8 +219,7 @@ class SettingsViewModelVerificationTest : MainDispatcherTest() {
     @Test
     fun aSecondStartWhileOneRunsDoesNotStartAnother() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession()
-            val model = vm(session)
+            val model = vm()
             val gate = CompletableDeferred<Unit>()
             session.maintenance.verifyGate = gate
 

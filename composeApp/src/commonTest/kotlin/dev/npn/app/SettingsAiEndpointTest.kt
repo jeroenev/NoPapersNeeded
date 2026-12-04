@@ -16,7 +16,7 @@ import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 
 /** The AI endpoint on the Settings screen: provider, base URL, key, model and tagging limits. */
-class SettingsAiEndpointTest : MainDispatcherTest() {
+class SettingsAiEndpointTest : SettingsTest() {
     /**
      * A restored process shows the AI pane with the endpoint address the user typed: a viewmodel
      * that goes saves what was typed into it, so the new one reads it back as saved.
@@ -24,7 +24,6 @@ class SettingsAiEndpointTest : MainDispatcherTest() {
     @Test
     fun aRestoredProcessShowsTheTypedEndpoint() =
         runTest(dispatcher) {
-            val settings = FakeSettingsRepository()
             val screen = recreatable { settingsVm(settings = settings, saved = it) }
             screen.vm.pick(SettingsCategoryId.AI)
             screen.vm.type(TextSetting.AI_BASE_URL, "http://192.168.1.20:11434")
@@ -37,7 +36,6 @@ class SettingsAiEndpointTest : MainDispatcherTest() {
     @Test
     fun aiEditsPersistThroughRepository() =
         runTest(dispatcher) {
-            val settings = FakeSettingsRepository()
             val model = settingsVm(settings = settings)
             model.edit { it.copy(aiEnabled = true) }
             model.setAiProvider(AiProvider.ANTHROPIC)
@@ -67,7 +65,6 @@ class SettingsAiEndpointTest : MainDispatcherTest() {
     @Test
     fun anEndpointFieldIsSavedOnceTypingPauses() =
         runTest(dispatcher) {
-            val settings = FakeSettingsRepository()
             val model = settingsVm(settings = settings)
             collecting(model.paneState)
             val writes = collecting(settings.settingsFlow.map { it.aiBaseUrl })
@@ -88,7 +85,6 @@ class SettingsAiEndpointTest : MainDispatcherTest() {
     @Test
     fun anEndpointFieldIsSavedWhenLeft() =
         runTest(dispatcher) {
-            val settings = FakeSettingsRepository()
             val model = settingsVm(settings = settings)
             val store = ViewModelStore().apply { put("settings", model) }
 
@@ -108,7 +104,6 @@ class SettingsAiEndpointTest : MainDispatcherTest() {
     @Test
     fun switchingProviderDropsATypedBaseUrl() =
         runTest(dispatcher) {
-            val settings = FakeSettingsRepository()
             val model = settingsVm(settings = settings)
             collecting(model.paneState)
             model.setAiProvider(AiProvider.CUSTOM)
@@ -126,10 +121,7 @@ class SettingsAiEndpointTest : MainDispatcherTest() {
     @Test
     fun switchingProviderDropsTheApiKey() =
         runTest(dispatcher) {
-            val settings =
-                FakeSettingsRepository().apply {
-                    updateSettings { it.copy(aiProvider = AiProvider.OPENAI, aiApiKey = "sk-saved") }
-                }
+            settings.updateSettings { it.copy(aiProvider = AiProvider.OPENAI, aiApiKey = "sk-saved") }
             val model = settingsVm(settings = settings)
             collecting(model.paneState)
 
@@ -148,7 +140,6 @@ class SettingsAiEndpointTest : MainDispatcherTest() {
     @Test
     fun editClampsOutOfRangeValuesInsideTheRepository() =
         runTest(dispatcher) {
-            val settings = FakeSettingsRepository()
             val model = settingsVm(settings = settings)
             // The caller does not clamp: the repository coerces into AiTagging.RANGE / NEW_TAGS_RANGE.
             model.edit { it.copy(aiMaxTagsPerDoc = 999, aiMaxNewTagsPerDoc = -5) }
@@ -160,7 +151,6 @@ class SettingsAiEndpointTest : MainDispatcherTest() {
     @Test
     fun switchingProviderClearsFetchedModelList() =
         runTest(dispatcher) {
-            val settings = FakeSettingsRepository()
             val model = settingsVm(settings = settings)
             collecting(model.paneState)
             model.setAiProvider(AiProvider.OLLAMA)
@@ -173,10 +163,7 @@ class SettingsAiEndpointTest : MainDispatcherTest() {
     @Test
     fun switchingProviderDropsTheBaseUrlOfThePreviousOne() =
         runTest(dispatcher) {
-            val settings =
-                FakeSettingsRepository().apply {
-                    updateSettings { it.copy(aiProvider = AiProvider.OLLAMA, aiBaseUrl = "http://192.168.1.20:11434") }
-                }
+            settings.updateSettings { it.copy(aiProvider = AiProvider.OLLAMA, aiBaseUrl = "http://192.168.1.20:11434") }
             val model = settingsVm(settings = settings)
 
             model.setAiProvider(AiProvider.OLLAMA)
