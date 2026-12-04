@@ -6,20 +6,9 @@ import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.test.runTest
-import java.nio.file.Files
-import java.nio.file.Path
-import kotlin.test.AfterTest
 import kotlin.test.Test
 
-class AdaptersTest {
-    private val root: Path = Files.createTempDirectory("npn-adapters-test")
-    private val fs = JvmLibraryFileSystem(root, PathExternalIo)
-
-    @AfterTest
-    fun teardown() {
-        root.toFile().deleteRecursively()
-    }
-
+class AdaptersTest : TempDirTest("npn-adapters-test") {
     @Test
     fun ocrSidecarRoundtripAndListForHash() =
         runTest {

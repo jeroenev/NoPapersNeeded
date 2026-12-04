@@ -10,7 +10,6 @@ import java.util.concurrent.CyclicBarrier
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import kotlin.io.path.name
-import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertFailsWith
 
@@ -19,15 +18,8 @@ import kotlin.test.assertFailsWith
  * simulated through the [NoReplaceLinker] seam, since every filesystem a desktop test can reach has
  * hard links. Publication then falls back to the exclusive rename, never to a replacing one.
  */
-class JvmLibraryFileSystemPublicationTest {
-    private val root: Path = Files.createTempDirectory("npn-publication-test")
-
+class JvmLibraryFileSystemPublicationTest : TempDirTest("npn-publication-test") {
     private val noLinks = NoReplaceLinker { _, _ -> false }
-
-    @AfterTest
-    fun teardown() {
-        root.toFile().deleteRecursively()
-    }
 
     private fun fs() = JvmLibraryFileSystem(root, PathExternalIo, noLinks)
 

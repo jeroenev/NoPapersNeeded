@@ -12,26 +12,16 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.runBlocking
 import java.nio.file.FileAlreadyExistsException
 import java.nio.file.Files
-import java.nio.file.Path
 import java.nio.file.StandardCopyOption
 import java.util.concurrent.CyclicBarrier
 import java.util.concurrent.atomic.AtomicInteger
-import kotlin.test.AfterTest
 import kotlin.test.Test
 
 /**
  * Write-once discipline under concurrency: no app-written object in `.npn/` may ever be
  * replaced by a second writer racing the first.
  */
-class JvmLibraryFileSystemNoReplaceTest {
-    private val root: Path = Files.createTempDirectory("npn-noreplace-test")
-    private val fs = JvmLibraryFileSystem(root, PathExternalIo)
-
-    @AfterTest
-    fun teardown() {
-        root.toFile().deleteRecursively()
-    }
-
+class JvmLibraryFileSystemNoReplaceTest : TempDirTest("npn-noreplace-test") {
     @Test
     fun platformPrimitivesDifferOnWhetherARenameCanReplace() {
         val a = Files.write(root.resolve("a"), "AAA".encodeToByteArray())
