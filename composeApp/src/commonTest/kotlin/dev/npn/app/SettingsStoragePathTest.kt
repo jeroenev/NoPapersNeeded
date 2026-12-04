@@ -24,12 +24,11 @@ import no_papers_needed.composeapp.generated.resources.*
 import kotlin.test.Test
 
 /** The storage path rule on the Settings screen: its template, its preview and turning it on. */
-class SettingsStoragePathTest : MainDispatcherTest() {
+class SettingsStoragePathTest : SettingsTest() {
     /** A restored process shows the storage rule as the user typed it, saved when the old screen went. */
     @Test
     fun aRestoredProcessShowsTheTypedTemplate() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession()
             val screen = recreatable { settingsVm(session = session, saved = it) }
             screen.vm.pick(SettingsCategoryId.IMPORT)
             screen.vm.setStoragePathTemplate("{docType}/{title}.pdf")
@@ -70,10 +69,7 @@ class SettingsStoragePathTest : MainDispatcherTest() {
                     aiEnabled = false,
                     position = 9,
                 )
-            val session =
-                FakeLibrarySession().apply {
-                    fieldRegistry.defs.value = fieldRegistry.defs.value + invoiceDate
-                }
+            session.fieldRegistry.defs.value += invoiceDate
             val template = "{field:invoiceDate:yyyy}/{title}.pdf"
             session.storagePath.storagePathFlow.value = StoragePathSetting(template)
             val model = settingsVm(session = session)
@@ -98,7 +94,6 @@ class SettingsStoragePathTest : MainDispatcherTest() {
     @Test
     fun storagePathEditsWriteThroughTheLibrary() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession()
             val model = settingsVm(session = session)
             model.setStoragePathTemplate("{docType}/{title}.pdf")
             model.setStoragePathEnabled(true)
@@ -110,7 +105,6 @@ class SettingsStoragePathTest : MainDispatcherTest() {
     @Test
     fun aTemplateIsSavedOnceTypingPauses() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession()
             val model = settingsVm(session = session)
             collecting(model.paneState)
             for (typed in listOf("{d", "{docType}", "{docType}/{title}.pdf")) {
@@ -131,7 +125,7 @@ class SettingsStoragePathTest : MainDispatcherTest() {
     @Test
     fun aTemplateWhoseSaveFailsStaysAsTyped() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession().apply { storagePath.failTemplate = { error("read-only file system") } }
+            session.storagePath.failTemplate = { error("read-only file system") }
             val model = settingsVm(session = session)
             collecting(model.paneState)
             val messages = collecting(model.messages.map { it.text })
@@ -157,7 +151,6 @@ class SettingsStoragePathTest : MainDispatcherTest() {
     @Test
     fun enablingArmsTheTemplateTheScreenShows() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession()
             val model = settingsVm(session = session)
             model.setStoragePathEnabled(true)
             advanceUntilIdle()
@@ -171,7 +164,6 @@ class SettingsStoragePathTest : MainDispatcherTest() {
     @Test
     fun enablingAnInvalidTemplateSaysWhyTheRuleStaysOff() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession()
             val model = settingsVm(session = session)
             val messages = collecting(model.messages.map { it.text })
 

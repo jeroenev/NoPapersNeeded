@@ -38,20 +38,37 @@ import kotlin.test.Test
  * from [SettingsViewModelTest] to keep either class within bounds.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
-class SettingsViewModelCloudSyncTest : MainDispatcherTest() {
+class SettingsViewModelCloudSyncTest : SettingsTest() {
+    private val setup = FakeCloudSetup()
+
     /** A viewmodel over [session] whose pane state is collected, as the screen collects it. */
-    private fun TestScope.vm(
-        session: FakeLibrarySession,
-        oauthApps: CloudOAuthApps = CloudOAuthApps.NONE,
-    ): SettingsViewModel = settingsVm(session = session, oauthApps = oauthApps).also { collecting(it.paneState) }
+    private fun TestScope.vm(oauthApps: CloudOAuthApps = CloudOAuthApps.NONE): SettingsViewModel =
+        settingsVm(session = session, oauthApps = oauthApps).also { collecting(it.paneState) }
+
+    /** A [vm] whose library sets up a cloud remote through [setup]; without one the wizard is unavailable. */
+    private fun TestScope.wizardVm(oauthApps: CloudOAuthApps = CloudOAuthApps.NONE): SettingsViewModel {
+        session.sync.setup = setup
+        return vm(oauthApps)
+    }
+
+    /** Open the wizard and choose [provider], sending its form when [submit]; the caller runs what follows. */
+    private fun TestScope.choose(
+        model: SettingsViewModel,
+        provider: RcloneProvider,
+        submit: Boolean = true,
+    ) {
+        model.cloud.start()
+        advanceUntilIdle()
+        model.cloud.chooseProvider(provider)
+        if (submit) model.cloud.submit()
+    }
 
     private val SettingsViewModel.cloudState: CloudSyncState get() = paneState.value.cloud
 
     @Test
     fun onlyTheLatestProbeMayAnswer() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession()
-            val model = vm(session)
+            val model = vm()
             val gate = CompletableDeferred<Unit>()
 
             // A probe for a half-typed path that never comes back...
@@ -79,8 +96,7 @@ class SettingsViewModelCloudSyncTest : MainDispatcherTest() {
     @Test
     fun aThrowingFacadeEndsAsAFailedOutcomeInsteadOfACrash() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession()
-            val model = vm(session)
+            val model = vm()
             session.sync.syncNowFailure = IllegalStateException("engine exploded")
 
             model.syncNow()
@@ -93,8 +109,7 @@ class SettingsViewModelCloudSyncTest : MainDispatcherTest() {
     @Test
     fun aLaterPassStartingClearsTheManualOutcome() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession()
-            val model = vm(session)
+            val model = vm()
             val report = SyncReport(startedAt = 1L, durationMillis = 2L, uploadedDocuments = 1)
             session.sync.outcome = SyncOutcome.Completed(report)
 
@@ -112,13 +127,10 @@ class SettingsViewModelCloudSyncTest : MainDispatcherTest() {
     @Test
     fun theWizardLoadsProvidersAndBeginsTheFormWithTheDefaults() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession()
-            val setup = FakeCloudSetup()
-            session.sync.setup = setup
             val chosen = provider()
             setup.providersResult = listOf(chosen)
             setup.beginResult = { question("client_id", "state-1") }
-            val model = vm(session)
+            val model = wizardVm()
 
             model.cloud.available shouldBe true
             model.cloud.start()
@@ -144,21 +156,15 @@ class SettingsViewModelCloudSyncTest : MainDispatcherTest() {
     @Test
     fun aBrowserSignInQuestionIsAnsweredForTheUserAndItsUrlSurfaces() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession()
-            val setup = FakeCloudSetup()
-            session.sync.setup = setup
             val chosen = provider(options = emptyList())
             val gate = CompletableDeferred<Unit>()
             setup.answerGate = gate
             setup.beginResult = { question("config_is_local", "oauth-state") }
             setup.answerResult = { SetupStep.Done("drive") }
             setup.oauthStatusResult = OAuthStatus(running = true, authUrl = "http://127.0.0.1:53682/auth")
-            val model = vm(session)
+            val model = wizardVm()
 
-            model.cloud.start()
-            advanceUntilIdle()
-            model.cloud.chooseProvider(chosen)
-            model.cloud.submit()
+            choose(model, chosen)
             // The blocking answer is held on the gate; the poll runs while it waits.
             runCurrent()
 
@@ -174,9 +180,6 @@ class SettingsViewModelCloudSyncTest : MainDispatcherTest() {
     @Test
     fun aBrowserProviderSkipsTheFormAndAnswersRclonesOwnQuestions() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession()
-            val setup = FakeCloudSetup()
-            session.sync.setup = setup
             val chosen = provider(options = emptyList(), browserSignIn = true)
             setup.beginResult = { question("config_shared_client_id", "client_id_warning") }
             setup.answerResult = { call ->
@@ -186,11 +189,9 @@ class SettingsViewModelCloudSyncTest : MainDispatcherTest() {
                     SetupStep.Done("drive")
                 }
             }
-            val model = vm(session)
+            val model = wizardVm()
 
-            model.cloud.start()
-            advanceUntilIdle()
-            model.cloud.chooseProvider(chosen)
+            choose(model, chosen, submit = false)
             advanceUntilIdle()
 
             // No form is ever shown: the wizard starts the conversation with no parameters...
@@ -207,17 +208,12 @@ class SettingsViewModelCloudSyncTest : MainDispatcherTest() {
     @Test
     fun aBuildWithItsOwnDriveAppSignsInThroughItScopedToItsOwnFiles() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession()
-            val setup = FakeCloudSetup()
-            session.sync.setup = setup
             val chosen = provider(options = emptyList(), browserSignIn = true)
             setup.beginResult = { question("config_is_local", "oauth-state") }
             setup.answerResult = { SetupStep.Done("drive") }
-            val model = vm(session, oauthApps = CloudOAuthApps.of("id.apps.googleusercontent.com", "test-secret"))
+            val model = wizardVm(oauthApps = CloudOAuthApps.of("id.apps.googleusercontent.com", "test-secret"))
 
-            model.cloud.start()
-            advanceUntilIdle()
-            model.cloud.chooseProvider(chosen)
+            choose(model, chosen, submit = false)
             advanceUntilIdle()
 
             setup.begins.single() shouldBe
@@ -237,17 +233,12 @@ class SettingsViewModelCloudSyncTest : MainDispatcherTest() {
     @Test
     fun anotherProviderKeepsRclonesAppWhenTheBuildOnlyHasADriveOne() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession()
-            val setup = FakeCloudSetup()
-            session.sync.setup = setup
             val chosen = provider(type = "dropbox", name = "Dropbox", options = emptyList(), browserSignIn = true)
             setup.beginResult = { question("config_is_local", "oauth-state") }
             setup.answerResult = { SetupStep.Done("dropbox") }
-            val model = vm(session, oauthApps = CloudOAuthApps.of("id.apps.googleusercontent.com", "test-secret"))
+            val model = wizardVm(oauthApps = CloudOAuthApps.of("id.apps.googleusercontent.com", "test-secret"))
 
-            model.cloud.start()
-            advanceUntilIdle()
-            model.cloud.chooseProvider(chosen)
+            choose(model, chosen, submit = false)
             advanceUntilIdle()
 
             setup.begins.single() shouldBe FakeCloudSetup.BeginCall("dropbox-1", "dropbox", emptyMap())
@@ -256,18 +247,12 @@ class SettingsViewModelCloudSyncTest : MainDispatcherTest() {
     @Test
     fun aGenericQuestionMapsToAnAnswer() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession()
-            val setup = FakeCloudSetup()
-            session.sync.setup = setup
             val chosen = provider()
             setup.beginResult = { question("client_secret", "state-1") }
             setup.answerResult = { SetupStep.Done("drive") }
-            val model = vm(session)
+            val model = wizardVm()
 
-            model.cloud.start()
-            advanceUntilIdle()
-            model.cloud.chooseProvider(chosen)
-            model.cloud.submit()
+            choose(model, chosen)
             advanceUntilIdle()
             model.cloud.setValue("client_secret", "abc")
             model.cloud.submit()
@@ -280,18 +265,12 @@ class SettingsViewModelCloudSyncTest : MainDispatcherTest() {
     @Test
     fun choosingAFolderPersistsItAsTheLibrarysRemote() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession()
-            val setup = FakeCloudSetup()
-            session.sync.setup = setup
             val chosen = provider(options = emptyList())
             setup.beginResult = { SetupStep.Done("drive") }
             setup.foldersResult = { listOf("NoPapersNeeded", "Archive") }
-            val model = vm(session)
+            val model = wizardVm()
 
-            model.cloud.start()
-            advanceUntilIdle()
-            model.cloud.chooseProvider(chosen)
-            model.cloud.submit()
+            choose(model, chosen)
             advanceUntilIdle()
             model.cloudState.setup shouldBe
                 CloudSetupState.Folders(
@@ -322,17 +301,11 @@ class SettingsViewModelCloudSyncTest : MainDispatcherTest() {
     @Test
     fun theTopLevelAndAFolderOfOtherFilesAreNeverTheLibrarysFolder() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession()
-            val setup = FakeCloudSetup()
-            session.sync.setup = setup
             setup.beginResult = { SetupStep.Done("drive") }
             setup.foldersResult = { listOf("Documents") }
             setup.contentsResult = { FolderContents.OTHER_FILES }
-            val model = vm(session)
-            model.cloud.start()
-            advanceUntilIdle()
-            model.cloud.chooseProvider(provider(options = emptyList()))
-            model.cloud.submit()
+            val model = wizardVm()
+            choose(model, provider(options = emptyList()))
             advanceUntilIdle()
 
             // The drive's top level: everything the user stores, so not offered at all.
@@ -361,16 +334,10 @@ class SettingsViewModelCloudSyncTest : MainDispatcherTest() {
     @Test
     fun aFolderThatCannotBeCreatedSaysWhy() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession()
-            val setup = FakeCloudSetup()
-            session.sync.setup = setup
             setup.beginResult = { SetupStep.Done("drive") }
             setup.makeFolderFailure = IllegalStateException("quota exceeded")
-            val model = vm(session)
-            model.cloud.start()
-            advanceUntilIdle()
-            model.cloud.chooseProvider(provider(options = emptyList()))
-            model.cloud.submit()
+            val model = wizardVm()
+            choose(model, provider(options = emptyList()))
             advanceUntilIdle()
 
             model.cloud.createFolder("NoPapersNeeded")
@@ -385,11 +352,8 @@ class SettingsViewModelCloudSyncTest : MainDispatcherTest() {
     @Test
     fun changingTheFolderBrowsesTheConfiguredRemote() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession()
-            val setup = FakeCloudSetup()
-            session.sync.setup = setup
             session.sync.configFlow.value = CloudSyncConfig(remote = "drive-1:Lib/Sub")
-            val model = vm(session)
+            val model = wizardVm()
 
             model.cloud.changeFolder()
             advanceUntilIdle()
@@ -405,16 +369,10 @@ class SettingsViewModelCloudSyncTest : MainDispatcherTest() {
     @Test
     fun startingAgainMidSignInStopsTheSignInFirst() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession()
-            val setup = FakeCloudSetup()
-            session.sync.setup = setup
             setup.answerGate = CompletableDeferred()
             setup.beginResult = { question("config_is_local", "oauth-state") }
-            val model = vm(session)
-            model.cloud.start()
-            advanceUntilIdle()
-            model.cloud.chooseProvider(provider(options = emptyList()))
-            model.cloud.submit()
+            val model = wizardVm()
+            choose(model, provider(options = emptyList()))
             runCurrent()
             (model.cloudState.setup is CloudSetupState.SigningIn) shouldBe true
 
@@ -428,9 +386,8 @@ class SettingsViewModelCloudSyncTest : MainDispatcherTest() {
     @Test
     fun theScheduleIsTheLibrarysOwnAndAFailedWriteIsReported() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession()
             session.sync.configFlow.value = CloudSyncConfig(remote = "drive-1:Lib")
-            val model = vm(session)
+            val model = vm()
             val messages = collecting(model.messages.map { it.text })
 
             model.setCloudAutomatic(true)
@@ -448,18 +405,12 @@ class SettingsViewModelCloudSyncTest : MainDispatcherTest() {
     @Test
     fun creatingAFolderOpensIt() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession()
-            val setup = FakeCloudSetup()
-            session.sync.setup = setup
             val chosen = provider(options = emptyList())
             setup.beginResult = { SetupStep.Done("drive") }
             setup.foldersResult = { emptyList() }
-            val model = vm(session)
+            val model = wizardVm()
 
-            model.cloud.start()
-            advanceUntilIdle()
-            model.cloud.chooseProvider(chosen)
-            model.cloud.submit()
+            choose(model, chosen)
             advanceUntilIdle()
 
             model.cloud.createFolder("NoPapersNeeded")
@@ -474,19 +425,13 @@ class SettingsViewModelCloudSyncTest : MainDispatcherTest() {
     @Test
     fun cancellingABrowserSignInStopsIt() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession()
-            val setup = FakeCloudSetup()
-            session.sync.setup = setup
             val chosen = provider(options = emptyList())
             setup.answerGate = CompletableDeferred()
             setup.beginResult = { question("config_is_local", "oauth-state") }
             setup.oauthStatusResult = OAuthStatus(running = true, authUrl = "http://127.0.0.1:53682/auth")
-            val model = vm(session)
+            val model = wizardVm()
 
-            model.cloud.start()
-            advanceUntilIdle()
-            model.cloud.chooseProvider(chosen)
-            model.cloud.submit()
+            choose(model, chosen)
             runCurrent()
 
             model.cloud.cancel()
@@ -499,16 +444,11 @@ class SettingsViewModelCloudSyncTest : MainDispatcherTest() {
     @Test
     fun cancellingAQuestionAskedAfterSignInForgetsTheRemote() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession()
-            val setup = FakeCloudSetup()
-            session.sync.setup = setup
             // Drive asks about a shared drive once the sign-in, and its token, are saved.
             setup.beginResult = { question("config_change_team_drive", "teamdrive", type = "bool") }
-            val model = vm(session)
+            val model = wizardVm()
 
-            model.cloud.start()
-            advanceUntilIdle()
-            model.cloud.chooseProvider(provider(options = emptyList(), browserSignIn = true))
+            choose(model, provider(options = emptyList(), browserSignIn = true), submit = false)
             advanceUntilIdle()
             (model.cloudState.setup as CloudSetupState.Form).question?.option?.name shouldBe "config_change_team_drive"
 
@@ -525,17 +465,13 @@ class SettingsViewModelCloudSyncTest : MainDispatcherTest() {
     @Test
     fun leavingTheScreenAfterSignInForgetsTheRemote() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession()
-            val setup = FakeCloudSetup()
             session.sync.setup = setup
             setup.beginResult = { question("config_change_team_drive", "teamdrive", type = "bool") }
             val model = settingsVm(session = session, outliving = backgroundScope)
             val store = ViewModelStore().apply { put("settings", model) }
             collecting(model.paneState)
 
-            model.cloud.start()
-            advanceUntilIdle()
-            model.cloud.chooseProvider(provider(options = emptyList(), browserSignIn = true))
+            choose(model, provider(options = emptyList(), browserSignIn = true), submit = false)
             advanceUntilIdle()
             setup.deletedRemotes.shouldBeEmpty()
 
@@ -548,18 +484,12 @@ class SettingsViewModelCloudSyncTest : MainDispatcherTest() {
     @Test
     fun startingOverAfterAFailureForgetsTheRemoteThatRunCreated() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession()
-            val setup = FakeCloudSetup()
-            session.sync.setup = setup
             setup.beginResult = { SetupStep.Failed(SetupFailure.ENGINE, "quota") }
             val chosen = provider()
             setup.providersResult = listOf(chosen)
-            val model = vm(session)
+            val model = wizardVm()
 
-            model.cloud.start()
-            advanceUntilIdle()
-            model.cloud.chooseProvider(chosen)
-            model.cloud.submit()
+            choose(model, chosen)
             advanceUntilIdle()
             model.cloudState.setup shouldBe CloudSetupState.Failed(SetupFailure.ENGINE, "quota")
 
@@ -580,11 +510,8 @@ class SettingsViewModelCloudSyncTest : MainDispatcherTest() {
     @Test
     fun aFailedSetupSurfacesAndRetryReloadsTheProviders() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession()
-            val setup = FakeCloudSetup()
-            session.sync.setup = setup
             setup.providersFailure = IllegalStateException("engine down")
-            val model = vm(session)
+            val model = wizardVm()
 
             model.cloud.start()
             advanceUntilIdle()
@@ -601,8 +528,7 @@ class SettingsViewModelCloudSyncTest : MainDispatcherTest() {
     @Test
     fun withoutASetupFacadeTheWizardIsUnavailable() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession()
-            val model = vm(session)
+            val model = vm()
 
             model.cloud.available shouldBe false
             model.cloud.start()
@@ -613,11 +539,8 @@ class SettingsViewModelCloudSyncTest : MainDispatcherTest() {
     @Test
     fun disconnectForgetsTheRemoteItsSignInAndTheAutomaticToggle() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession()
-            val setup = FakeCloudSetup()
-            session.sync.setup = setup
             session.sync.configFlow.value = CloudSyncConfig(enabled = true, remote = "drive-1:NoPapersNeeded")
-            val model = vm(session)
+            val model = wizardVm()
 
             model.cloud.disconnect()
             advanceUntilIdle()

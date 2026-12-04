@@ -15,11 +15,10 @@ import kotlinx.coroutines.test.runTest
 import no_papers_needed.composeapp.generated.resources.*
 import kotlin.test.Test
 
-class SettingsMailTest : MainDispatcherTest() {
+class SettingsMailTest : SettingsTest() {
     @Test
     fun passwordDraftIsAcknowledgedOnlyAfterSuccess() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession()
             val model = settingsVm(session = session)
             var acknowledgements = 0
             session.mail.saveOutcome = MailSaveOutcome.AccountInvalid
@@ -41,7 +40,6 @@ class SettingsMailTest : MainDispatcherTest() {
     @Test
     fun openingThePaneLooksUpThePassword() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession()
             val model = settingsVm(session = session)
 
             model.mailPaneOpened()
@@ -54,7 +52,6 @@ class SettingsMailTest : MainDispatcherTest() {
     @Test
     fun retryingPassedOverMailRunsACheck() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession()
             val model = settingsVm(session = session)
 
             model.retryPassedOverMail()
@@ -70,7 +67,6 @@ class SettingsMailTest : MainDispatcherTest() {
     @Test
     fun checkNowReportsFailuresCancelsAndEmptyChecksButNotImports() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession()
             val model = settingsVm(session = session)
             val messages = collecting(model.messages.map { it.text })
 
@@ -100,7 +96,6 @@ class SettingsMailTest : MainDispatcherTest() {
     @Test
     fun cancelReachesTheMailFacet() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession()
             val model = settingsVm(session = session)
             model.cancelMailCheck()
             session.mail.cancels shouldBe 1
