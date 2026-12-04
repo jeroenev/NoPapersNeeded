@@ -79,20 +79,7 @@ import io.github.vinceglb.filekit.dialogs.FileKitMode
 import io.github.vinceglb.filekit.dialogs.FileKitType
 import io.github.vinceglb.filekit.dialogs.compose.rememberFilePickerLauncher
 import io.github.vinceglb.filekit.name
-import no_papers_needed.composeapp.generated.resources.Res
-import no_papers_needed.composeapp.generated.resources.library_add
-import no_papers_needed.composeapp.generated.resources.library_clear_filters
-import no_papers_needed.composeapp.generated.resources.library_import_pdf
-import no_papers_needed.composeapp.generated.resources.library_no_documents_subtitle
-import no_papers_needed.composeapp.generated.resources.library_no_documents_subtitle_scan
-import no_papers_needed.composeapp.generated.resources.library_no_documents_title
-import no_papers_needed.composeapp.generated.resources.library_no_matches_subtitle
-import no_papers_needed.composeapp.generated.resources.library_no_matches_title
-import no_papers_needed.composeapp.generated.resources.library_scan_document
-import no_papers_needed.composeapp.generated.resources.reminders_upcoming
-import no_papers_needed.composeapp.generated.resources.reminders_upcoming_count
-import no_papers_needed.composeapp.generated.resources.triage_title
-import no_papers_needed.composeapp.generated.resources.ux_review_count
+import no_papers_needed.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.stringResource
 
 /**
@@ -113,9 +100,8 @@ internal class LibraryHandoffs(
     val reviewQueue: Handoff<Unit>,
 )
 
-// The list gets the viewmodel only as its LibraryActions interface, the hand-down the conventions prescribe.
 // Screen wiring: every callback names one destination, so folding two more into an object only moves the list.
-@Suppress("ViewModelForwarding", "LongParameterList")
+@Suppress("LongParameterList")
 @Composable
 internal fun LibraryScreen(
     session: LibrarySession,

@@ -8,18 +8,7 @@ import dev.npn.app.ui.common.ConfirmDialog
 import dev.npn.app.ui.common.TagPickDialog
 import dev.npn.app.ui.common.TextInputDialog
 import kotlinx.serialization.Serializable
-import no_papers_needed.composeapp.generated.resources.Res
-import no_papers_needed.composeapp.generated.resources.library_add
-import no_papers_needed.composeapp.generated.resources.library_add_tag_to_documents
-import no_papers_needed.composeapp.generated.resources.library_move_to_trash_question
-import no_papers_needed.composeapp.generated.resources.library_remove
-import no_papers_needed.composeapp.generated.resources.library_remove_tag_from_documents
-import no_papers_needed.composeapp.generated.resources.library_rename
-import no_papers_needed.composeapp.generated.resources.library_rename_saved_view
-import no_papers_needed.composeapp.generated.resources.library_save_current_view
-import no_papers_needed.composeapp.generated.resources.library_trash
-import no_papers_needed.composeapp.generated.resources.library_trash_documents
-import no_papers_needed.composeapp.generated.resources.library_view_name
+import no_papers_needed.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 

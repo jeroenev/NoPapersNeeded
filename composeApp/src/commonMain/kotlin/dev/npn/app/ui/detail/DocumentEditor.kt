@@ -37,18 +37,7 @@ import dev.npn.core.model.FieldDef
 import dev.npn.core.model.FieldParse
 import dev.npn.core.model.FieldType
 import dev.npn.core.model.reviewMarkerIsAuthoritative
-import no_papers_needed.composeapp.generated.resources.Res
-import no_papers_needed.composeapp.generated.resources.common_retry
-import no_papers_needed.composeapp.generated.resources.detail_draft_invalid
-import no_papers_needed.composeapp.generated.resources.detail_saved
-import no_papers_needed.composeapp.generated.resources.detail_saving
-import no_papers_needed.composeapp.generated.resources.library_undo
-import no_papers_needed.composeapp.generated.resources.ux_discard
-import no_papers_needed.composeapp.generated.resources.ux_discard_prompt
-import no_papers_needed.composeapp.generated.resources.ux_discard_short
-import no_papers_needed.composeapp.generated.resources.ux_review_finish
-import no_papers_needed.composeapp.generated.resources.ux_review_next
-import no_papers_needed.composeapp.generated.resources.ux_save_failed_summary
+import no_papers_needed.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.stringResource
 
 /**

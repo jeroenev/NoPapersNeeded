@@ -36,10 +36,7 @@ import dev.npn.core.model.ReviewMode
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.runBlocking
-import no_papers_needed.composeapp.generated.resources.Res
-import no_papers_needed.composeapp.generated.resources.library_apply_filters
-import no_papers_needed.composeapp.generated.resources.library_clear_all
-import no_papers_needed.composeapp.generated.resources.library_from
+import no_papers_needed.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.getString
 import java.util.Locale
 import kotlin.test.Test

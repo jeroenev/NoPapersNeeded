@@ -24,11 +24,7 @@ import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
-import no_papers_needed.composeapp.generated.resources.Res
-import no_papers_needed.composeapp.generated.resources.ai_chat_delete_failed
-import no_papers_needed.composeapp.generated.resources.ai_chat_open_failed
-import no_papers_needed.composeapp.generated.resources.common_ai_assistant_empty_answer
-import no_papers_needed.composeapp.generated.resources.common_ai_assistant_unreachable
+import no_papers_needed.composeapp.generated.resources.*
 import kotlin.test.Test
 
 /**

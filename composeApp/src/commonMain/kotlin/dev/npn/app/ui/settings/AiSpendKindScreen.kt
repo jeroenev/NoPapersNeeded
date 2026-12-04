@@ -20,11 +20,7 @@ import dev.npn.app.ui.common.HelpText
 import dev.npn.app.ui.common.SettingsSection
 import dev.npn.app.ui.common.resolve
 import dev.npn.core.app.LibrarySession
-import no_papers_needed.composeapp.generated.resources.Res
-import no_papers_needed.composeapp.generated.resources.common_settings_ai_spend_all_time
-import no_papers_needed.composeapp.generated.resources.common_settings_ai_spend_empty
-import no_papers_needed.composeapp.generated.resources.common_settings_ai_spend_estimated
-import no_papers_needed.composeapp.generated.resources.common_settings_ai_spend_last30
+import no_papers_needed.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.stringResource
 
 /**

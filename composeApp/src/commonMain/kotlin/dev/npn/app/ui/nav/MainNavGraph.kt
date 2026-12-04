@@ -62,12 +62,7 @@ import dev.npn.core.app.SavedView
 import dev.npn.core.index.WriteBlock
 import dev.npn.core.settings.SettingsRepository
 import dev.npn.core.sync.SyncStatus
-import no_papers_needed.composeapp.generated.resources.Res
-import no_papers_needed.composeapp.generated.resources.common_app_name
-import no_papers_needed.composeapp.generated.resources.common_rules_title
-import no_papers_needed.composeapp.generated.resources.common_settings_ai_spend
-import no_papers_needed.composeapp.generated.resources.common_settings_devices
-import no_papers_needed.composeapp.generated.resources.reminders_upcoming_title
+import no_papers_needed.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.stringResource
 
 /**

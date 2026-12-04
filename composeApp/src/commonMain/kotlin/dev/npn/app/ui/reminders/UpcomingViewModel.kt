@@ -12,10 +12,7 @@ import dev.npn.core.util.NpnLog
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
-import no_papers_needed.composeapp.generated.resources.Res
-import no_papers_needed.composeapp.generated.resources.library_undo
-import no_papers_needed.composeapp.generated.resources.reminders_mark_done_failed
-import no_papers_needed.composeapp.generated.resources.reminders_marked_done
+import no_papers_needed.composeapp.generated.resources.*
 
 /** What the Upcoming screen shows: whether reminders are on, and the documents in the window. */
 internal data class UpcomingUiState(

@@ -30,18 +30,7 @@ import dev.npn.app.ui.common.TopBarAction
 import dev.npn.core.app.SavedView
 import dev.npn.core.model.ReviewMode
 import dev.npn.core.model.reviewMarkerIsAuthoritative
-import no_papers_needed.composeapp.generated.resources.Res
-import no_papers_needed.composeapp.generated.resources.common_delete
-import no_papers_needed.composeapp.generated.resources.library_all_documents
-import no_papers_needed.composeapp.generated.resources.library_pin
-import no_papers_needed.composeapp.generated.resources.library_pinned
-import no_papers_needed.composeapp.generated.resources.library_rename
-import no_papers_needed.composeapp.generated.resources.library_save_current_view_ellipsis
-import no_papers_needed.composeapp.generated.resources.library_saved_views
-import no_papers_needed.composeapp.generated.resources.library_unpin
-import no_papers_needed.composeapp.generated.resources.library_untagged_documents
-import no_papers_needed.composeapp.generated.resources.library_view_actions
-import no_papers_needed.composeapp.generated.resources.library_views
+import no_papers_needed.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.stringResource
 
 /**

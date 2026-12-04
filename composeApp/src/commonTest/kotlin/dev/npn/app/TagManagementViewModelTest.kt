@@ -12,15 +12,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
-import no_papers_needed.composeapp.generated.resources.Res
-import no_papers_needed.composeapp.generated.resources.common_tags_color_some_failed
-import no_papers_needed.composeapp.generated.resources.common_tags_create_exists
-import no_papers_needed.composeapp.generated.resources.common_tags_delete_failed
-import no_papers_needed.composeapp.generated.resources.common_tags_delete_some_failed
-import no_papers_needed.composeapp.generated.resources.common_tags_merge_failed
-import no_papers_needed.composeapp.generated.resources.common_tags_merge_some_failed
-import no_papers_needed.composeapp.generated.resources.common_tags_rename_failed
-import no_papers_needed.composeapp.generated.resources.common_tags_style_failed
+import no_papers_needed.composeapp.generated.resources.*
 import kotlin.test.Test
 
 class TagManagementViewModelTest : MainDispatcherTest() {

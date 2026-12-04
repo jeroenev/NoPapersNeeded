@@ -6,8 +6,7 @@ import dev.npn.core.pathrules.StoragePathError
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.test.runTest
-import no_papers_needed.composeapp.generated.resources.Res
-import no_papers_needed.composeapp.generated.resources.common_settings_storage_rule_stays_off
+import no_papers_needed.composeapp.generated.resources.*
 import kotlin.test.Test
 
 class StoragePathCopyTest {

@@ -20,11 +20,7 @@ import dev.npn.app.ui.common.StorageAccessState
 import dev.npn.app.ui.common.TestTags
 import dev.npn.app.ui.common.rememberLibraryFolderPicker
 import dev.npn.app.ui.common.rememberStorageAccess
-import no_papers_needed.composeapp.generated.resources.Res
-import no_papers_needed.composeapp.generated.resources.common_folder_not_on_device
-import no_papers_needed.composeapp.generated.resources.common_storage_access_grant
-import no_papers_needed.composeapp.generated.resources.common_storage_access_help
-import no_papers_needed.composeapp.generated.resources.common_storage_access_title
+import no_papers_needed.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 

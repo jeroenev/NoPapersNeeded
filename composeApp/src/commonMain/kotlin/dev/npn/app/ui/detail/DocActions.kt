@@ -40,33 +40,7 @@ import io.github.vinceglb.filekit.PlatformFile
 import io.github.vinceglb.filekit.dialogs.FileKitDialogSettings
 import io.github.vinceglb.filekit.dialogs.compose.rememberFileSaverLauncher
 import io.github.vinceglb.filekit.write
-import no_papers_needed.composeapp.generated.resources.Res
-import no_papers_needed.composeapp.generated.resources.ai_spend_estimate_cost
-import no_papers_needed.composeapp.generated.resources.ai_spend_estimate_tokens
-import no_papers_needed.composeapp.generated.resources.ai_spend_estimate_tokens_only
-import no_papers_needed.composeapp.generated.resources.detail_action_needs_saved_draft
-import no_papers_needed.composeapp.generated.resources.detail_ai_ocr
-import no_papers_needed.composeapp.generated.resources.detail_ai_ocr_confirm
-import no_papers_needed.composeapp.generated.resources.detail_ai_ocr_large
-import no_papers_needed.composeapp.generated.resources.detail_ai_ocr_large_prompt
-import no_papers_needed.composeapp.generated.resources.detail_bake_in_place
-import no_papers_needed.composeapp.generated.resources.detail_bake_metadata_in_place
-import no_papers_needed.composeapp.generated.resources.detail_bake_prompt
-import no_papers_needed.composeapp.generated.resources.detail_baking
-import no_papers_needed.composeapp.generated.resources.detail_export_baked_copy
-import no_papers_needed.composeapp.generated.resources.detail_more_actions
-import no_papers_needed.composeapp.generated.resources.detail_new_file_name
-import no_papers_needed.composeapp.generated.resources.detail_print
-import no_papers_needed.composeapp.generated.resources.detail_rename
-import no_papers_needed.composeapp.generated.resources.detail_rename_file
-import no_papers_needed.composeapp.generated.resources.detail_rerun_ocr
-import no_papers_needed.composeapp.generated.resources.detail_rerunning_ocr
-import no_papers_needed.composeapp.generated.resources.detail_share_baked_copy
-import no_papers_needed.composeapp.generated.resources.detail_split_document
-import no_papers_needed.composeapp.generated.resources.detail_splitting
-import no_papers_needed.composeapp.generated.resources.detail_trash
-import no_papers_needed.composeapp.generated.resources.detail_trash_document
-import no_papers_needed.composeapp.generated.resources.detail_trash_prompt
+import no_papers_needed.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.stringResource
 
 /** Which document-action dialog is open, if any. */

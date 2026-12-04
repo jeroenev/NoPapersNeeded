@@ -70,15 +70,7 @@ import dev.npn.core.app.DocListItem
 import dev.npn.core.app.effectiveReviewed
 import dev.npn.core.model.ReviewMode
 import dev.npn.core.model.reviewMarkerIsAuthoritative
-import no_papers_needed.composeapp.generated.resources.Res
-import no_papers_needed.composeapp.generated.resources.common_add_tag
-import no_papers_needed.composeapp.generated.resources.library_deselect
-import no_papers_needed.composeapp.generated.resources.library_more_tags
-import no_papers_needed.composeapp.generated.resources.library_open
-import no_papers_needed.composeapp.generated.resources.library_preview
-import no_papers_needed.composeapp.generated.resources.library_remove_tag
-import no_papers_needed.composeapp.generated.resources.library_select
-import no_papers_needed.composeapp.generated.resources.library_trash
+import no_papers_needed.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.stringResource
 import kotlin.math.roundToInt
 

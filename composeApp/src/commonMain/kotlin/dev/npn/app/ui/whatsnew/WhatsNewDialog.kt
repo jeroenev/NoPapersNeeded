@@ -18,11 +18,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import dev.npn.core.util.runCatchingCancellable
-import no_papers_needed.composeapp.generated.resources.Res
-import no_papers_needed.composeapp.generated.resources.common_ok
-import no_papers_needed.composeapp.generated.resources.common_settings_whats_new
-import no_papers_needed.composeapp.generated.resources.common_settings_whats_new_bullet
-import no_papers_needed.composeapp.generated.resources.common_settings_whats_new_load_failed
+import no_papers_needed.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.stringResource
 
 /**

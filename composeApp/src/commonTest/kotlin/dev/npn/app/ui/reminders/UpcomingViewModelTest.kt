@@ -14,9 +14,7 @@ import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.LocalDate
-import no_papers_needed.composeapp.generated.resources.Res
-import no_papers_needed.composeapp.generated.resources.library_undo
-import no_papers_needed.composeapp.generated.resources.reminders_marked_done
+import no_papers_needed.composeapp.generated.resources.*
 import kotlin.test.Test
 
 /** The Upcoming list: what it shows, and a reminder marked done, with its Undo. */

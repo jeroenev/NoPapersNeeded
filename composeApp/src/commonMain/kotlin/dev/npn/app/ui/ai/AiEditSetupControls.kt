@@ -15,11 +15,7 @@ import dev.npn.app.ui.common.CheckboxRow
 import dev.npn.app.ui.common.Dropdown
 import dev.npn.app.ui.common.SettingsSection
 import dev.npn.core.ai.AiFieldMode
-import no_papers_needed.composeapp.generated.resources.Res
-import no_papers_needed.composeapp.generated.resources.ai_edit_field_mode_all
-import no_papers_needed.composeapp.generated.resources.ai_edit_field_mode_unfilled
-import no_papers_needed.composeapp.generated.resources.ai_edit_scope_count_batch
-import no_papers_needed.composeapp.generated.resources.common_document_count
+import no_papers_needed.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 

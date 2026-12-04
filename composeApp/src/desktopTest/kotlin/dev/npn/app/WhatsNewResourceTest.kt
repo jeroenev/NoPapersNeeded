@@ -3,7 +3,7 @@ package dev.npn.app
 import dev.npn.app.ui.whatsnew.WhatsNewBlock
 import dev.npn.app.ui.whatsnew.WhatsNewMarkdown
 import kotlinx.coroutines.test.runTest
-import no_papers_needed.composeapp.generated.resources.Res
+import no_papers_needed.composeapp.generated.resources.*
 import kotlin.test.Test
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue

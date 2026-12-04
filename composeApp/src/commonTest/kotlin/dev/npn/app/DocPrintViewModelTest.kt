@@ -13,11 +13,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
-import no_papers_needed.composeapp.generated.resources.Res
-import no_papers_needed.composeapp.generated.resources.detail_print_cancelled
-import no_papers_needed.composeapp.generated.resources.detail_print_failed_job
-import no_papers_needed.composeapp.generated.resources.detail_print_failed_unavailable
-import no_papers_needed.composeapp.generated.resources.detail_print_started
+import no_papers_needed.composeapp.generated.resources.*
 import kotlin.test.Test
 
 /** The document's print action: what reaches the platform, and what it tells the user. */

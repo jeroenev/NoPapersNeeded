@@ -33,13 +33,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
-import no_papers_needed.composeapp.generated.resources.Res
-import no_papers_needed.composeapp.generated.resources.common_add_tag
-import no_papers_needed.composeapp.generated.resources.common_create
-import no_papers_needed.composeapp.generated.resources.common_create_tag_hint
-import no_papers_needed.composeapp.generated.resources.common_create_tag_with_color
-import no_papers_needed.composeapp.generated.resources.common_remove_tag
-import no_papers_needed.composeapp.generated.resources.common_tags_new
+import no_papers_needed.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.stringResource
 
 /**

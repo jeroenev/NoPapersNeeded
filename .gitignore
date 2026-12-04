@@ -16,6 +16,7 @@ docs/*
 !docs/SYNC_QUALIFICATION.md
 !docs/DEV_MEMORY.md
 !docs/CLI_MODE.md
+!docs/REFACTORING.md
 !docs/adr/
 !docs/agents/
 .opencode/

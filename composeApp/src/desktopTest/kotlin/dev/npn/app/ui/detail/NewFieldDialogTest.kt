@@ -22,11 +22,7 @@ import dev.npn.app.ui.themedScene
 import dev.npn.app.ui.type
 import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.runBlocking
-import no_papers_needed.composeapp.generated.resources.Res
-import no_papers_needed.composeapp.generated.resources.common_field_type_decimal
-import no_papers_needed.composeapp.generated.resources.common_field_type_number
-import no_papers_needed.composeapp.generated.resources.common_field_type_text
-import no_papers_needed.composeapp.generated.resources.common_save
+import no_papers_needed.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.getString
 import java.util.Locale
 import kotlin.test.Test

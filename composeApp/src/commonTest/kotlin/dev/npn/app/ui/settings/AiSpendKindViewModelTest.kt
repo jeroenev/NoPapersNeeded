@@ -11,15 +11,7 @@ import dev.npn.core.ai.AiUsageTotals
 import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
-import no_papers_needed.composeapp.generated.resources.Res
-import no_papers_needed.composeapp.generated.resources.common_settings_ai_spend_approx
-import no_papers_needed.composeapp.generated.resources.common_settings_ai_spend_kind_chat
-import no_papers_needed.composeapp.generated.resources.common_settings_ai_spend_kind_ocr
-import no_papers_needed.composeapp.generated.resources.common_settings_ai_spend_kind_other
-import no_papers_needed.composeapp.generated.resources.common_settings_ai_spend_model_line
-import no_papers_needed.composeapp.generated.resources.common_settings_ai_spend_model_line_unpriced
-import no_papers_needed.composeapp.generated.resources.common_settings_ai_spend_total
-import no_papers_needed.composeapp.generated.resources.common_settings_ai_spend_total_partial
+import no_papers_needed.composeapp.generated.resources.*
 import kotlin.test.Test
 
 /** The spend page of one kind of work: only that kind, per provider and model, in both windows. */

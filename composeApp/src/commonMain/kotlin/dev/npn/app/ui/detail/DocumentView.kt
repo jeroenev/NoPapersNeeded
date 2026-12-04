@@ -42,7 +42,6 @@ import dev.npn.core.settings.SettingsRepository
  * saves the document's store, so this view saves the page shown, and a viewmodel it builds starts
  * there. One the store still holds keeps its own page.
  */
-@Suppress("ViewModelForwarding") // vm reaches the editor and the actions only as DocumentWrites and DocumentActions
 @Composable
 internal fun DocumentView(
     docId: String,
@@ -77,7 +76,7 @@ internal fun DocumentView(
     val drafts = LocalDocumentDrafts.current
     val notices = drafts.notices
 
-    @Suppress("ViewModelInjection") // not a parameter's default: a viewmodel built here starts at shownPage
+    // Not a parameter's default: a viewmodel built here starts at shownPage.
     val vm =
         viewModel(viewModelStoreOwner = viewModels) {
             DocDetailViewModel(

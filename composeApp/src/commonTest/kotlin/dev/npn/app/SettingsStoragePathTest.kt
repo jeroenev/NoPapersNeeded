@@ -20,10 +20,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
-import no_papers_needed.composeapp.generated.resources.Res
-import no_papers_needed.composeapp.generated.resources.common_save_setting_failed
-import no_papers_needed.composeapp.generated.resources.common_settings_storage_error_not_a_date
-import no_papers_needed.composeapp.generated.resources.common_settings_storage_rule_stays_off
+import no_papers_needed.composeapp.generated.resources.*
 import kotlin.test.Test
 
 /** The storage path rule on the Settings screen: its template, its preview and turning it on. */

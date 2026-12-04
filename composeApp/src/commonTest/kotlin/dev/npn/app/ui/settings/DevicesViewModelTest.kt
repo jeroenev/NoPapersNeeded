@@ -10,9 +10,7 @@ import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
-import no_papers_needed.composeapp.generated.resources.Res
-import no_papers_needed.composeapp.generated.resources.common_devices_list_failed
-import no_papers_needed.composeapp.generated.resources.common_devices_retire_failed
+import no_papers_needed.composeapp.generated.resources.*
 import kotlin.test.Test
 
 /** The devices page: the list as the session reads it, and a retirement that shows at once or says why it failed. */

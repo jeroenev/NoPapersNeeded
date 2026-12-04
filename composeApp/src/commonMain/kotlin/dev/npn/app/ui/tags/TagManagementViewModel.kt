@@ -18,16 +18,7 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
-import no_papers_needed.composeapp.generated.resources.Res
-import no_papers_needed.composeapp.generated.resources.common_tags_color_some_failed
-import no_papers_needed.composeapp.generated.resources.common_tags_create_exists
-import no_papers_needed.composeapp.generated.resources.common_tags_create_failed
-import no_papers_needed.composeapp.generated.resources.common_tags_delete_failed
-import no_papers_needed.composeapp.generated.resources.common_tags_delete_some_failed
-import no_papers_needed.composeapp.generated.resources.common_tags_merge_failed
-import no_papers_needed.composeapp.generated.resources.common_tags_merge_some_failed
-import no_papers_needed.composeapp.generated.resources.common_tags_rename_failed
-import no_papers_needed.composeapp.generated.resources.common_tags_style_failed
+import no_papers_needed.composeapp.generated.resources.*
 
 /**
  * One card of the tags screen. Dot-separated tag paths ("a.b.c") form a namespace tree, which the

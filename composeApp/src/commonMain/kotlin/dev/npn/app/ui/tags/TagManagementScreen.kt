@@ -75,40 +75,10 @@ import dev.npn.app.ui.common.parseHexColor
 import dev.npn.app.ui.common.rememberSnackbarMessages
 import dev.npn.core.app.LibrarySession
 import dev.npn.core.app.TagInfo
-import no_papers_needed.composeapp.generated.resources.Res
-import no_papers_needed.composeapp.generated.resources.automation_title
-import no_papers_needed.composeapp.generated.resources.common_create
-import no_papers_needed.composeapp.generated.resources.common_delete
-import no_papers_needed.composeapp.generated.resources.common_document_count
-import no_papers_needed.composeapp.generated.resources.common_rename
-import no_papers_needed.composeapp.generated.resources.common_save
-import no_papers_needed.composeapp.generated.resources.common_tags_actions
-import no_papers_needed.composeapp.generated.resources.common_tags_color_many_title
-import no_papers_needed.composeapp.generated.resources.common_tags_color_style
-import no_papers_needed.composeapp.generated.resources.common_tags_delete_many_message
-import no_papers_needed.composeapp.generated.resources.common_tags_delete_many_title
-import no_papers_needed.composeapp.generated.resources.common_tags_delete_message
-import no_papers_needed.composeapp.generated.resources.common_tags_delete_title
-import no_papers_needed.composeapp.generated.resources.common_tags_empty_subtitle
-import no_papers_needed.composeapp.generated.resources.common_tags_empty_title
-import no_papers_needed.composeapp.generated.resources.common_tags_merge
-import no_papers_needed.composeapp.generated.resources.common_tags_merge_into
-import no_papers_needed.composeapp.generated.resources.common_tags_merge_keep_message
-import no_papers_needed.composeapp.generated.resources.common_tags_merge_many_title
-import no_papers_needed.composeapp.generated.resources.common_tags_merge_title
-import no_papers_needed.composeapp.generated.resources.common_tags_namespace_only
-import no_papers_needed.composeapp.generated.resources.common_tags_new
-import no_papers_needed.composeapp.generated.resources.common_tags_new_name
-import no_papers_needed.composeapp.generated.resources.common_tags_rename_title
-import no_papers_needed.composeapp.generated.resources.common_tags_style_title
-import no_papers_needed.composeapp.generated.resources.common_tags_title
-import no_papers_needed.composeapp.generated.resources.library_deselect
-import no_papers_needed.composeapp.generated.resources.library_select
+import no_papers_needed.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 
-// The dialogs get the viewmodel only as its TagWrites interface, the hand-down the conventions prescribe.
-@Suppress("ViewModelForwarding")
 @Composable
 fun TagManagementScreen(
     session: LibrarySession,

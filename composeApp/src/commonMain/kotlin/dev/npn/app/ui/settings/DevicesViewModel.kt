@@ -7,10 +7,7 @@ import dev.npn.core.util.NpnLog
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import no_papers_needed.composeapp.generated.resources.Res
-import no_papers_needed.composeapp.generated.resources.common_devices_list_failed
-import no_papers_needed.composeapp.generated.resources.common_devices_retire_failed
-import no_papers_needed.composeapp.generated.resources.common_devices_unretire_failed
+import no_papers_needed.composeapp.generated.resources.*
 
 /**
  * The devices page: this device and every other that shares the library and writes acknowledgment

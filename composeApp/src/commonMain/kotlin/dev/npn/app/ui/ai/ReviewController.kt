@@ -15,12 +15,7 @@ import dev.npn.core.app.aiedit.ReviewChip
 import dev.npn.core.app.aiedit.ReviewDoc
 import dev.npn.core.util.runLogged
 import kotlinx.coroutines.launch
-import no_papers_needed.composeapp.generated.resources.Res
-import no_papers_needed.composeapp.generated.resources.ai_edit_applied
-import no_papers_needed.composeapp.generated.resources.ai_edit_apply_finish_failed
-import no_papers_needed.composeapp.generated.resources.ai_edit_undo_failed
-import no_papers_needed.composeapp.generated.resources.ai_edit_undo_failed_some
-import no_papers_needed.composeapp.generated.resources.ai_edit_undone
+import no_papers_needed.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.StringResource
 
 /**

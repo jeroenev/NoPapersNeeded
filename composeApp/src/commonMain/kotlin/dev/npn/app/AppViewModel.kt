@@ -56,17 +56,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import no_papers_needed.composeapp.generated.resources.Res
-import no_papers_needed.composeapp.generated.resources.common_onboarding_cloud_connect_failed
-import no_papers_needed.composeapp.generated.resources.email_imported_documents
-import no_papers_needed.composeapp.generated.resources.library_drop_needs_library
-import no_papers_needed.composeapp.generated.resources.library_import_failed
-import no_papers_needed.composeapp.generated.resources.library_rebuild_failed
-import no_papers_needed.composeapp.generated.resources.library_rebuild_not_completed
-import no_papers_needed.composeapp.generated.resources.library_refresh_failed
-import no_papers_needed.composeapp.generated.resources.library_show
-import no_papers_needed.composeapp.generated.resources.onboarding_landed_reading
-import no_papers_needed.composeapp.generated.resources.onboarding_landed_search
+import no_papers_needed.composeapp.generated.resources.*
 
 /** A library that did not open, as the user is told: a localized [reason], with [details] for support. */
 data class OpenFailure(

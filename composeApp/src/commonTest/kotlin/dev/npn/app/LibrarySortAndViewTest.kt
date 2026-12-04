@@ -17,11 +17,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
-import no_papers_needed.composeapp.generated.resources.Res
-import no_papers_needed.composeapp.generated.resources.common_save_setting_failed
-import no_papers_needed.composeapp.generated.resources.library_save_view_failed
-import no_papers_needed.composeapp.generated.resources.library_undo
-import no_papers_needed.composeapp.generated.resources.library_view_deleted
+import no_papers_needed.composeapp.generated.resources.*
 import kotlin.test.Test
 
 /** How the library shows its documents: view type, sort and grid width, kept in settings, and saved views. */

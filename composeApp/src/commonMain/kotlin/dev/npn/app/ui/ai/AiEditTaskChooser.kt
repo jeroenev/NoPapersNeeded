@@ -24,17 +24,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import dev.npn.app.ui.common.HelpText
-import no_papers_needed.composeapp.generated.resources.Res
-import no_papers_needed.composeapp.generated.resources.ai_edit_task_change
-import no_papers_needed.composeapp.generated.resources.ai_edit_task_clean_tags
-import no_papers_needed.composeapp.generated.resources.ai_edit_task_clean_tags_help
-import no_papers_needed.composeapp.generated.resources.ai_edit_task_custom
-import no_papers_needed.composeapp.generated.resources.ai_edit_task_custom_help
-import no_papers_needed.composeapp.generated.resources.ai_edit_task_fill
-import no_papers_needed.composeapp.generated.resources.ai_edit_task_fill_help
-import no_papers_needed.composeapp.generated.resources.ai_edit_task_organize
-import no_papers_needed.composeapp.generated.resources.ai_edit_task_organize_help
-import no_papers_needed.composeapp.generated.resources.ai_edit_task_question
+import no_papers_needed.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 

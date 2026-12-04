@@ -16,21 +16,7 @@ import androidx.compose.ui.unit.dp
 import dev.npn.app.platform.isAppPrivateLocation
 import dev.npn.app.ui.common.HelpText
 import dev.npn.app.ui.common.SectionHeading
-import no_papers_needed.composeapp.generated.resources.Res
-import no_papers_needed.composeapp.generated.resources.common_ok
-import no_papers_needed.composeapp.generated.resources.onboarding_add_device
-import no_papers_needed.composeapp.generated.resources.onboarding_add_device_cloud
-import no_papers_needed.composeapp.generated.resources.onboarding_add_device_cloud_connected
-import no_papers_needed.composeapp.generated.resources.onboarding_add_device_cloud_first
-import no_papers_needed.composeapp.generated.resources.onboarding_add_device_intro
-import no_papers_needed.composeapp.generated.resources.onboarding_add_device_nextcloud
-import no_papers_needed.composeapp.generated.resources.onboarding_add_device_nextcloud_steps
-import no_papers_needed.composeapp.generated.resources.onboarding_add_device_no_credentials
-import no_papers_needed.composeapp.generated.resources.onboarding_add_device_private
-import no_papers_needed.composeapp.generated.resources.onboarding_add_device_sees
-import no_papers_needed.composeapp.generated.resources.onboarding_add_device_sees_steps
-import no_papers_needed.composeapp.generated.resources.onboarding_add_device_syncthing
-import no_papers_needed.composeapp.generated.resources.onboarding_add_device_syncthing_steps
+import no_papers_needed.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.stringResource
 
 /** The gap between the guide's sections. */

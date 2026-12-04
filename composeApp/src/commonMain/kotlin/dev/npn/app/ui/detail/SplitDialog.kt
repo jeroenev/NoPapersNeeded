@@ -14,13 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import dev.npn.app.ui.common.ConfirmDialog
 import dev.npn.app.ui.common.HelpText
-import no_papers_needed.composeapp.generated.resources.Res
-import no_papers_needed.composeapp.generated.resources.detail_split
-import no_papers_needed.composeapp.generated.resources.detail_split_after_pages
-import no_papers_needed.composeapp.generated.resources.detail_split_document
-import no_papers_needed.composeapp.generated.resources.detail_split_explanation
-import no_papers_needed.composeapp.generated.resources.detail_split_pages
-import no_papers_needed.composeapp.generated.resources.detail_split_part
+import no_papers_needed.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 

@@ -47,8 +47,7 @@ import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.TestScope
-import no_papers_needed.composeapp.generated.resources.Res
-import no_papers_needed.composeapp.generated.resources.ux_review_finish
+import no_papers_needed.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.getString
 import java.util.Locale
 import kotlin.test.Test

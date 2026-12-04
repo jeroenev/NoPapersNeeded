@@ -43,8 +43,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toJavaLocalDate
-import no_papers_needed.composeapp.generated.resources.Res
-import no_papers_needed.composeapp.generated.resources.reminders_notification_channel
+import no_papers_needed.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.getString
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle

@@ -8,19 +8,7 @@ import dev.npn.app.ui.common.SwitchRow
 import dev.npn.app.ui.common.UiLanguage
 import dev.npn.app.ui.common.appLanguageName
 import dev.npn.core.app.ViewType
-import no_papers_needed.composeapp.generated.resources.Res
-import no_papers_needed.composeapp.generated.resources.accessibility_reduce_motion
-import no_papers_needed.composeapp.generated.resources.accessibility_reduce_motion_help
-import no_papers_needed.composeapp.generated.resources.accessibility_title
-import no_papers_needed.composeapp.generated.resources.common_settings_default_view
-import no_papers_needed.composeapp.generated.resources.common_settings_grid_size_help
-import no_papers_needed.composeapp.generated.resources.common_settings_landscape_columns
-import no_papers_needed.composeapp.generated.resources.common_settings_landscape_columns_help
-import no_papers_needed.composeapp.generated.resources.common_settings_language
-import no_papers_needed.composeapp.generated.resources.common_settings_language_help
-import no_papers_needed.composeapp.generated.resources.common_settings_views
-import no_papers_needed.composeapp.generated.resources.common_view_grid
-import no_papers_needed.composeapp.generated.resources.common_view_list
+import no_papers_needed.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.stringResource
 
 /** Languages the app UI can be switched to. Null = follow the system locale. */

@@ -9,11 +9,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import dev.npn.app.ui.common.SnackbarMessages
 import dev.npn.app.ui.common.TopBanner
 import dev.npn.app.ui.common.WithTopBanner
-import no_papers_needed.composeapp.generated.resources.Res
-import no_papers_needed.composeapp.generated.resources.detail_drafts_failed
-import no_papers_needed.composeapp.generated.resources.detail_drafts_invalid
-import no_papers_needed.composeapp.generated.resources.detail_drafts_unsaved
-import no_papers_needed.composeapp.generated.resources.ux_resume_draft
+import no_papers_needed.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 

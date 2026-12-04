@@ -9,9 +9,7 @@ import dev.npn.app.ui.common.WithTopBanner
 import dev.npn.app.ui.common.reasonText
 import dev.npn.app.ui.common.resolve
 import dev.npn.core.index.WriteBlock
-import no_papers_needed.composeapp.generated.resources.Res
-import no_papers_needed.composeapp.generated.resources.common_rebuild_index
-import no_papers_needed.composeapp.generated.resources.common_retry
+import no_papers_needed.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.stringResource
 
 /**

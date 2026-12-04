@@ -59,16 +59,7 @@ import dev.npn.core.app.LibrarySession
 import dev.npn.core.security.AppLock
 import dev.npn.core.settings.SettingsRepository
 import kotlinx.coroutines.CoroutineScope
-import no_papers_needed.composeapp.generated.resources.Res
-import no_papers_needed.composeapp.generated.resources.common_settings_search
-import no_papers_needed.composeapp.generated.resources.common_settings_search_no_results
-import no_papers_needed.composeapp.generated.resources.common_settings_title
-import no_papers_needed.composeapp.generated.resources.common_storage_access_grant
-import no_papers_needed.composeapp.generated.resources.common_storage_access_help
-import no_papers_needed.composeapp.generated.resources.common_storage_access_title
-import no_papers_needed.composeapp.generated.resources.detail_unsaved_changes
-import no_papers_needed.composeapp.generated.resources.ux_library_draft_warning
-import no_papers_needed.composeapp.generated.resources.ux_resume_draft
+import no_papers_needed.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.stringResource
 
 /** Width of the category list when it sits beside a pane. Matches the Material nav-drawer width. */

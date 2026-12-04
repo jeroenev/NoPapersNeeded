@@ -10,8 +10,7 @@ import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
-import no_papers_needed.composeapp.generated.resources.Res
-import no_papers_needed.composeapp.generated.resources.ai_edit_setup_load_failed
+import no_papers_needed.composeapp.generated.resources.*
 import kotlin.test.Test
 
 class AiEditSetupFailureTest : MainDispatcherTest() {

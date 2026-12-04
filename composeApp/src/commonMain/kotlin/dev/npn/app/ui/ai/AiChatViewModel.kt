@@ -22,13 +22,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
-import no_papers_needed.composeapp.generated.resources.Res
-import no_papers_needed.composeapp.generated.resources.ai_chat_clear_failed
-import no_papers_needed.composeapp.generated.resources.ai_chat_delete_failed
-import no_papers_needed.composeapp.generated.resources.ai_chat_new_failed
-import no_papers_needed.composeapp.generated.resources.ai_chat_open_failed
-import no_papers_needed.composeapp.generated.resources.common_ai_assistant_empty_answer
-import no_papers_needed.composeapp.generated.resources.common_ai_assistant_unreachable
+import no_papers_needed.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.StringResource
 
 /**

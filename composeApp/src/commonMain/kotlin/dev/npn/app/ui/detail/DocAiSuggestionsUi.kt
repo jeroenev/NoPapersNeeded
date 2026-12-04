@@ -32,15 +32,7 @@ import dev.npn.app.ui.common.SuggestedFieldValue
 import dev.npn.app.ui.common.TagSuggestionLabel
 import dev.npn.app.ui.common.TooltipIconButton
 import dev.npn.core.ai.TagSuggestion
-import no_papers_needed.composeapp.generated.resources.Res
-import no_papers_needed.composeapp.generated.resources.detail_dismiss_all
-import no_papers_needed.composeapp.generated.resources.detail_dismiss_suggestion
-import no_papers_needed.composeapp.generated.resources.detail_dismiss_tag
-import no_papers_needed.composeapp.generated.resources.detail_suggest_metadata
-import no_papers_needed.composeapp.generated.resources.detail_suggest_tags
-import no_papers_needed.composeapp.generated.resources.detail_suggesting_metadata
-import no_papers_needed.composeapp.generated.resources.detail_suggesting_tags
-import no_papers_needed.composeapp.generated.resources.detail_use_suggestion
+import no_papers_needed.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.stringResource
 
 /**

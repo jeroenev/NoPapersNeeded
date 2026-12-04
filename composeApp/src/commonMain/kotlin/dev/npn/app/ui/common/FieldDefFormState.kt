@@ -14,15 +14,7 @@ import dev.npn.core.model.FieldDef
 import dev.npn.core.model.FieldKeys
 import dev.npn.core.model.FieldType
 import kotlinx.serialization.Serializable
-import no_papers_needed.composeapp.generated.resources.Res
-import no_papers_needed.composeapp.generated.resources.detail_field_ai_enabled
-import no_papers_needed.composeapp.generated.resources.detail_field_hint
-import no_papers_needed.composeapp.generated.resources.detail_field_key
-import no_papers_needed.composeapp.generated.resources.detail_field_key_taken
-import no_papers_needed.composeapp.generated.resources.detail_field_label
-import no_papers_needed.composeapp.generated.resources.detail_field_show_by_default
-import no_papers_needed.composeapp.generated.resources.detail_field_type
-import no_papers_needed.composeapp.generated.resources.detail_field_type_locked
+import no_papers_needed.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.stringResource
 
 /**

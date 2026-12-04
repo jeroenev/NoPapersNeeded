@@ -17,10 +17,7 @@ import dev.npn.core.settings.SettingsRepository
 import dev.npn.core.update.AppRelease
 import dev.npn.core.update.AppVersions
 import dev.npn.core.update.GitHubLatestRelease
-import no_papers_needed.composeapp.generated.resources.Res
-import no_papers_needed.composeapp.generated.resources.library_dismiss
-import no_papers_needed.composeapp.generated.resources.ux_update_available
-import no_papers_needed.composeapp.generated.resources.ux_update_download
+import no_papers_needed.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.stringResource
 
 /**

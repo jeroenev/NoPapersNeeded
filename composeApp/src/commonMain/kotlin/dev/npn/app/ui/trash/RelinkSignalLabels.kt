@@ -4,12 +4,7 @@ import dev.npn.app.ui.common.UiText
 import dev.npn.app.ui.common.uiText
 import dev.npn.core.index.RelinkCandidate
 import dev.npn.core.index.RelinkSignal
-import no_papers_needed.composeapp.generated.resources.Res
-import no_papers_needed.composeapp.generated.resources.common_trash_signal_replaced_in_place
-import no_papers_needed.composeapp.generated.resources.common_trash_signal_same_folder
-import no_papers_needed.composeapp.generated.resources.common_trash_signal_same_name
-import no_papers_needed.composeapp.generated.resources.common_trash_signal_same_size
-import no_papers_needed.composeapp.generated.resources.common_trash_signal_similar_name
+import no_papers_needed.composeapp.generated.resources.*
 
 /** The label of one reason a file may be a missing document's. */
 internal fun RelinkSignal.label(): UiText =

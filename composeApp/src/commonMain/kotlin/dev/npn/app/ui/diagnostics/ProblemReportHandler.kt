@@ -33,18 +33,7 @@ import io.github.vinceglb.filekit.dialogs.FileKitDialogSettings
 import io.github.vinceglb.filekit.dialogs.compose.rememberFileSaverLauncher
 import io.github.vinceglb.filekit.write
 import kotlinx.coroutines.launch
-import no_papers_needed.composeapp.generated.resources.Res
-import no_papers_needed.composeapp.generated.resources.common_cancel
-import no_papers_needed.composeapp.generated.resources.common_save
-import no_papers_needed.composeapp.generated.resources.common_settings_copy_path
-import no_papers_needed.composeapp.generated.resources.common_settings_diagnostics_preview_help
-import no_papers_needed.composeapp.generated.resources.common_settings_diagnostics_preview_title
-import no_papers_needed.composeapp.generated.resources.common_settings_diagnostics_saved
-import no_papers_needed.composeapp.generated.resources.common_settings_diagnostics_saved_help
-import no_papers_needed.composeapp.generated.resources.common_settings_diagnostics_share
-import no_papers_needed.composeapp.generated.resources.common_settings_diagnostics_shared_help
-import no_papers_needed.composeapp.generated.resources.common_settings_open_issue
-import no_papers_needed.composeapp.generated.resources.common_settings_path_copied
+import no_papers_needed.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.stringResource
 
 /**

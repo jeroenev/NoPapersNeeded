@@ -26,10 +26,7 @@ import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
-import no_papers_needed.composeapp.generated.resources.Res
-import no_papers_needed.composeapp.generated.resources.common_scan_capture_failed
-import no_papers_needed.composeapp.generated.resources.detail_add_tag_failed
-import no_papers_needed.composeapp.generated.resources.library_refresh_failed
+import no_papers_needed.composeapp.generated.resources.*
 import kotlin.test.Test
 
 class LibraryViewModelTest : MainDispatcherTest() {

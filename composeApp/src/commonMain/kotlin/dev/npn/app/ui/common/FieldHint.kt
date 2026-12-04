@@ -2,10 +2,7 @@ package dev.npn.app.ui.common
 
 import dev.npn.core.model.FieldDef
 import dev.npn.core.model.FieldKeys
-import no_papers_needed.composeapp.generated.resources.Res
-import no_papers_needed.composeapp.generated.resources.detail_field_seed_hint_correspondent
-import no_papers_needed.composeapp.generated.resources.detail_field_seed_hint_doc_date
-import no_papers_needed.composeapp.generated.resources.detail_field_seed_hint_title
+import no_papers_needed.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.StringResource
 
 /** The app's own words for each seeded hint ([FieldKeys.SEED_HINTS]), in every language it speaks. */

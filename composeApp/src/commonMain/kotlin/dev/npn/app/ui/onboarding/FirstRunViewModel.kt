@@ -34,11 +34,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import no_papers_needed.composeapp.generated.resources.Res
-import no_papers_needed.composeapp.generated.resources.common_save_setting_failed
-import no_papers_needed.composeapp.generated.resources.common_scan_capture_failed
-import no_papers_needed.composeapp.generated.resources.common_scan_import_failed
-import no_papers_needed.composeapp.generated.resources.library_import_failed
+import no_papers_needed.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.StringResource
 
 /** The way through first run: a library of one's own, or one another device already uses. */

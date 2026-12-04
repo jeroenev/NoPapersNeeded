@@ -20,9 +20,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
-import no_papers_needed.composeapp.generated.resources.Res
-import no_papers_needed.composeapp.generated.resources.common_scan_import_failed
-import no_papers_needed.composeapp.generated.resources.library_import_failed
+import no_papers_needed.composeapp.generated.resources.*
 import java.nio.file.Path
 import kotlin.test.Test
 

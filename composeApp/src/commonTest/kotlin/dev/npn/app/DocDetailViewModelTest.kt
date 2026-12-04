@@ -33,17 +33,7 @@ import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
-import no_papers_needed.composeapp.generated.resources.Res
-import no_papers_needed.composeapp.generated.resources.common_no_ai_metadata_suggestions
-import no_papers_needed.composeapp.generated.resources.common_no_ai_tag_suggestions
-import no_papers_needed.composeapp.generated.resources.common_writes_journal_incomplete
-import no_papers_needed.composeapp.generated.resources.common_writes_need_newer_app
-import no_papers_needed.composeapp.generated.resources.common_writes_reconcile_failed
-import no_papers_needed.composeapp.generated.resources.detail_add_tag_failed
-import no_papers_needed.composeapp.generated.resources.detail_ocr_details_failed
-import no_papers_needed.composeapp.generated.resources.detail_ocr_engine_failed
-import no_papers_needed.composeapp.generated.resources.detail_suggest_details_failed
-import no_papers_needed.composeapp.generated.resources.detail_suggest_tags_failed
+import no_papers_needed.composeapp.generated.resources.*
 import kotlin.test.Test
 
 class DocDetailViewModelTest : MainDispatcherTest() {

@@ -46,15 +46,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.SetSerializer
 import kotlinx.serialization.builtins.nullable
 import kotlinx.serialization.builtins.serializer
-import no_papers_needed.composeapp.generated.resources.Res
-import no_papers_needed.composeapp.generated.resources.common_save
-import no_papers_needed.composeapp.generated.resources.detail_add_field
-import no_papers_needed.composeapp.generated.resources.detail_add_to_fields
-import no_papers_needed.composeapp.generated.resources.detail_new_field
-import no_papers_needed.composeapp.generated.resources.detail_new_field_menu
-import no_papers_needed.composeapp.generated.resources.detail_orphan_fields
-import no_papers_needed.composeapp.generated.resources.detail_remove_field
-import no_papers_needed.composeapp.generated.resources.detail_title_hint
+import no_papers_needed.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.stringResource
 
 /**

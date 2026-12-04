@@ -15,10 +15,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import no_papers_needed.composeapp.generated.resources.Res
-import no_papers_needed.composeapp.generated.resources.ai_edit_review_discard_failed
-import no_papers_needed.composeapp.generated.resources.ai_edit_review_open_failed
-import no_papers_needed.composeapp.generated.resources.ai_edit_review_queue_drop_failed
+import no_papers_needed.composeapp.generated.resources.*
 
 /**
  * The phases of reviewing a run that was suggested in the background. Deliberately shorter than

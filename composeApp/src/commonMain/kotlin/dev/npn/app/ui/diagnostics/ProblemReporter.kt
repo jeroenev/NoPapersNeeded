@@ -24,8 +24,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import no_papers_needed.composeapp.generated.resources.Res
-import no_papers_needed.composeapp.generated.resources.common_settings_report_problem_failed
+import no_papers_needed.composeapp.generated.resources.*
 
 /**
  * A "Report a problem" bundle, from the tap that asks for one to the file the UI writes. The

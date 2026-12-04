@@ -19,19 +19,7 @@ import dev.npn.app.ui.common.rememberFieldLocale
 import dev.npn.core.app.LibraryFilter
 import dev.npn.core.model.FieldDef
 import dev.npn.core.model.FieldValues
-import no_papers_needed.composeapp.generated.resources.Res
-import no_papers_needed.composeapp.generated.resources.common_needs_review
-import no_papers_needed.composeapp.generated.resources.common_reviewed
-import no_papers_needed.composeapp.generated.resources.library_doc_ids_filter
-import no_papers_needed.composeapp.generated.resources.library_field_equals
-import no_papers_needed.composeapp.generated.resources.library_field_from
-import no_papers_needed.composeapp.generated.resources.library_field_to
-import no_papers_needed.composeapp.generated.resources.library_inbox
-import no_papers_needed.composeapp.generated.resources.library_remove_filter
-import no_papers_needed.composeapp.generated.resources.library_tag_filter_all
-import no_papers_needed.composeapp.generated.resources.library_tag_filter_any
-import no_papers_needed.composeapp.generated.resources.library_tag_filter_none
-import no_papers_needed.composeapp.generated.resources.library_untagged
+import no_papers_needed.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 

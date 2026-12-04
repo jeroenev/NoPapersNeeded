@@ -56,11 +56,7 @@ import dev.npn.app.ui.common.TagChip
 import dev.npn.app.ui.common.formatEpochDate
 import dev.npn.app.ui.common.reducedMotion
 import dev.npn.core.app.DocListItem
-import no_papers_needed.composeapp.generated.resources.Res
-import no_papers_needed.composeapp.generated.resources.detail_peek_collapsed
-import no_papers_needed.composeapp.generated.resources.detail_peek_expanded
-import no_papers_needed.composeapp.generated.resources.detail_peek_hide_details
-import no_papers_needed.composeapp.generated.resources.detail_peek_show_details
+import no_papers_needed.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.stringResource
 
 /** How much of the screen the expanded sheet may take, keeping a strip of the preview visible. */

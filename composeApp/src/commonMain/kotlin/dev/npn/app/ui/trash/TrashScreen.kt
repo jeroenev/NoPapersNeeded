@@ -65,34 +65,7 @@ import dev.npn.core.index.DuplicateReport
 import dev.npn.core.index.RelinkCandidate
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.nullable
-import no_papers_needed.composeapp.generated.resources.Res
-import no_papers_needed.composeapp.generated.resources.common_empty_trash
-import no_papers_needed.composeapp.generated.resources.common_empty_trash_question
-import no_papers_needed.composeapp.generated.resources.common_more_actions
-import no_papers_needed.composeapp.generated.resources.common_restore_all
-import no_papers_needed.composeapp.generated.resources.common_restore_all_question
-import no_papers_needed.composeapp.generated.resources.common_trash_delete_forever
-import no_papers_needed.composeapp.generated.resources.common_trash_delete_forever_message
-import no_papers_needed.composeapp.generated.resources.common_trash_duplicates_tab
-import no_papers_needed.composeapp.generated.resources.common_trash_empty
-import no_papers_needed.composeapp.generated.resources.common_trash_extra_copy
-import no_papers_needed.composeapp.generated.resources.common_trash_file_back
-import no_papers_needed.composeapp.generated.resources.common_trash_maintenance_title
-import no_papers_needed.composeapp.generated.resources.common_trash_missing_from
-import no_papers_needed.composeapp.generated.resources.common_trash_missing_tab
-import no_papers_needed.composeapp.generated.resources.common_trash_no_duplicates
-import no_papers_needed.composeapp.generated.resources.common_trash_no_duplicates_subtitle
-import no_papers_needed.composeapp.generated.resources.common_trash_no_missing_files
-import no_papers_needed.composeapp.generated.resources.common_trash_no_relink_candidates
-import no_papers_needed.composeapp.generated.resources.common_trash_possible_match
-import no_papers_needed.composeapp.generated.resources.common_trash_relink
-import no_papers_needed.composeapp.generated.resources.common_trash_remove_extra
-import no_papers_needed.composeapp.generated.resources.common_trash_restore
-import no_papers_needed.composeapp.generated.resources.common_trash_retention_help
-import no_papers_needed.composeapp.generated.resources.common_trash_retention_help_immediate
-import no_papers_needed.composeapp.generated.resources.common_trash_tab
-import no_papers_needed.composeapp.generated.resources.common_trash_tab_count
-import no_papers_needed.composeapp.generated.resources.common_trash_was_path
+import no_papers_needed.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
@@ -131,8 +104,6 @@ private val TrashTab.labelResource: StringResource
             TrashTab.MISSING -> Res.string.common_trash_missing_tab
         }
 
-// The trash gets the viewmodel only as its TrashWrites interface, the hand-down the conventions prescribe.
-@Suppress("ViewModelForwarding")
 @Composable
 fun TrashScreen(
     session: LibrarySession,

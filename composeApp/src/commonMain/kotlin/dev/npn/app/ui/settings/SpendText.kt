@@ -7,19 +7,7 @@ import dev.npn.core.ai.AiProvider
 import dev.npn.core.ai.AiUsageKind
 import dev.npn.core.ai.AiUsageTotals
 import dev.npn.core.ai.spendTotal
-import no_papers_needed.composeapp.generated.resources.Res
-import no_papers_needed.composeapp.generated.resources.common_settings_ai_spend_approx
-import no_papers_needed.composeapp.generated.resources.common_settings_ai_spend_kind_chat
-import no_papers_needed.composeapp.generated.resources.common_settings_ai_spend_kind_enrichment
-import no_papers_needed.composeapp.generated.resources.common_settings_ai_spend_kind_ocr
-import no_papers_needed.composeapp.generated.resources.common_settings_ai_spend_kind_other
-import no_papers_needed.composeapp.generated.resources.common_settings_ai_spend_kind_suggest
-import no_papers_needed.composeapp.generated.resources.common_settings_ai_spend_model_line
-import no_papers_needed.composeapp.generated.resources.common_settings_ai_spend_model_line_partial
-import no_papers_needed.composeapp.generated.resources.common_settings_ai_spend_model_line_unpriced
-import no_papers_needed.composeapp.generated.resources.common_settings_ai_spend_total
-import no_papers_needed.composeapp.generated.resources.common_settings_ai_spend_total_partial
-import no_papers_needed.composeapp.generated.resources.common_settings_ai_spend_total_unpriced
+import no_papers_needed.composeapp.generated.resources.*
 
 /**
  * The spend ledger's lines as the AI pane shows them. A line is one provider, model and kind of

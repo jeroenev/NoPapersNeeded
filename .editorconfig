@@ -14,6 +14,9 @@ ij_kotlin_code_style_defaults = KOTLIN_OFFICIAL
 max_line_length = 120
 # ktlint removes unused imports only when asked to.
 ktlint_standard_no-unused-imports = enabled
+# The Compose resource accessors (Res and one extension property per string, plural and drawable) are
+# imported whole; nothing else is a wildcard import.
+ij_kotlin_packages_to_use_import_on_demand = no_papers_needed.composeapp.generated.resources.*
 
 [*.{md,yml,yaml}]
 indent_size = 2

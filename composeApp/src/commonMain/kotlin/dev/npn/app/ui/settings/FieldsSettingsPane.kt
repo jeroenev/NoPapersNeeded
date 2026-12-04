@@ -39,25 +39,7 @@ import dev.npn.app.ui.common.fieldTypeLabel
 import dev.npn.app.ui.common.jsonSaver
 import dev.npn.core.model.FieldDef
 import dev.npn.core.model.FieldKeys
-import no_papers_needed.composeapp.generated.resources.Res
-import no_papers_needed.composeapp.generated.resources.common_delete
-import no_papers_needed.composeapp.generated.resources.common_edit
-import no_papers_needed.composeapp.generated.resources.common_save
-import no_papers_needed.composeapp.generated.resources.common_settings_document_fields_help
-import no_papers_needed.composeapp.generated.resources.common_settings_field_clear_values
-import no_papers_needed.composeapp.generated.resources.common_settings_field_delete_message
-import no_papers_needed.composeapp.generated.resources.common_settings_field_delete_title
-import no_papers_needed.composeapp.generated.resources.common_settings_field_edit_title
-import no_papers_needed.composeapp.generated.resources.common_settings_field_move_down
-import no_papers_needed.composeapp.generated.resources.common_settings_field_move_up
-import no_papers_needed.composeapp.generated.resources.common_settings_field_summary
-import no_papers_needed.composeapp.generated.resources.common_settings_field_type_change_message
-import no_papers_needed.composeapp.generated.resources.common_settings_field_type_change_title
-import no_papers_needed.composeapp.generated.resources.common_settings_field_type_change_warning
-import no_papers_needed.composeapp.generated.resources.common_settings_field_usage
-import no_papers_needed.composeapp.generated.resources.common_settings_syncs_across_devices
-import no_papers_needed.composeapp.generated.resources.detail_add_field
-import no_papers_needed.composeapp.generated.resources.detail_new_field
+import no_papers_needed.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 

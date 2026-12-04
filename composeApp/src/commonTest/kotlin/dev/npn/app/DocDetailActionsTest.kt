@@ -19,21 +19,7 @@ import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
-import no_papers_needed.composeapp.generated.resources.Res
-import no_papers_needed.composeapp.generated.resources.common_rerun_ocr_failed
-import no_papers_needed.composeapp.generated.resources.detail_ai_ocr_failed
-import no_papers_needed.composeapp.generated.resources.detail_ai_ocr_no_endpoint
-import no_papers_needed.composeapp.generated.resources.detail_bake_failed
-import no_papers_needed.composeapp.generated.resources.detail_bake_failed_unsupported
-import no_papers_needed.composeapp.generated.resources.detail_baked_in_place
-import no_papers_needed.composeapp.generated.resources.detail_could_not_bake_copy
-import no_papers_needed.composeapp.generated.resources.detail_exported_baked_copy
-import no_papers_needed.composeapp.generated.resources.detail_moved_to_trash
-import no_papers_needed.composeapp.generated.resources.detail_rename_invalid
-import no_papers_needed.composeapp.generated.resources.detail_rename_taken
-import no_papers_needed.composeapp.generated.resources.detail_share_failed
-import no_papers_needed.composeapp.generated.resources.detail_split_failed_unreadable
-import no_papers_needed.composeapp.generated.resources.detail_trash_failed
+import no_papers_needed.composeapp.generated.resources.*
 import kotlin.test.Test
 
 /**

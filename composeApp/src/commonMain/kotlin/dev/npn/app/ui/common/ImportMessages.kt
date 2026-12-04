@@ -14,21 +14,7 @@ import dev.npn.core.settings.SettingsRepository
 import dev.npn.core.settings.SettingsSnapshot
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
-import no_papers_needed.composeapp.generated.resources.Res
-import no_papers_needed.composeapp.generated.resources.common_duplicate_count
-import no_papers_needed.composeapp.generated.resources.common_failed_count
-import no_papers_needed.composeapp.generated.resources.common_import_failure_copy
-import no_papers_needed.composeapp.generated.resources.common_import_failure_empty
-import no_papers_needed.composeapp.generated.resources.common_import_failure_images
-import no_papers_needed.composeapp.generated.resources.common_import_failure_superseded
-import no_papers_needed.composeapp.generated.resources.common_imported_count
-import no_papers_needed.composeapp.generated.resources.common_join_items
-import no_papers_needed.composeapp.generated.resources.common_scan_already_in_library
-import no_papers_needed.composeapp.generated.resources.common_scan_capture_failed
-import no_papers_needed.composeapp.generated.resources.common_scan_import_failed
-import no_papers_needed.composeapp.generated.resources.common_scan_imported
-import no_papers_needed.composeapp.generated.resources.library_import_reading_text
-import no_papers_needed.composeapp.generated.resources.library_search_tip
+import no_papers_needed.composeapp.generated.resources.*
 import kotlin.time.Duration.Companion.minutes
 
 /**

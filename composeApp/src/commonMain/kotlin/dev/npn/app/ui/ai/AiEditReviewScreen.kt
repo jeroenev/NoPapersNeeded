@@ -17,12 +17,7 @@ import dev.npn.app.ui.common.BackTopBar
 import dev.npn.app.ui.common.EmptyState
 import dev.npn.app.ui.common.rememberSnackbarMessages
 import dev.npn.core.app.LibrarySession
-import no_papers_needed.composeapp.generated.resources.Res
-import no_papers_needed.composeapp.generated.resources.ai_edit_applying
-import no_papers_needed.composeapp.generated.resources.ai_edit_queued_gone
-import no_papers_needed.composeapp.generated.resources.ai_edit_queued_gone_subtitle
-import no_papers_needed.composeapp.generated.resources.ai_edit_queued_loading
-import no_papers_needed.composeapp.generated.resources.ai_edit_queued_review_title
+import no_papers_needed.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.stringResource
 
 /**
@@ -30,8 +25,6 @@ import org.jetbrains.compose.resources.stringResource
  * queue. Renders the same batch widgets as the interactive run — the only difference is where the
  * suggestions came from.
  */
-@Suppress("ViewModelForwarding")
-// The batch gets the viewmodel only as its ReviewController interface, the hand-down the conventions prescribe.
 @Composable
 fun AiEditReviewScreen(
     session: LibrarySession,
