@@ -1,5 +1,6 @@
 package dev.npn.core.db
 
+import io.kotest.assertions.withClue
 import io.kotest.matchers.ints.shouldBeLessThan
 import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.test.runTest
@@ -23,34 +24,17 @@ class FtsQueryTest {
             }
         }
 
+    /** What [FtsQuery.sanitize] makes of what was typed into the search box: one row per rule. */
     @Test
-    fun singleTokenGetsQuotedAndStarred() {
-        FtsQuery.sanitize("invoice") shouldBe "\"invoice\"*"
-    }
-
-    @Test
-    fun trailingStarAddedToLastTokenOnly() {
-        FtsQuery.sanitize("tax invoice 2026") shouldBe "\"tax\" \"invoice\" \"2026\"*"
-    }
-
-    @Test
-    fun embeddedDoubleQuotesStripped() {
-        FtsQuery.sanitize("in\"voice") shouldBe "\"invoice\"*"
-    }
-
-    @Test
-    fun nulCharactersCannotBreakTheMatchExpression() {
-        FtsQuery.sanitize("inv\u0000oice") shouldBe "\"invoice\"*"
-    }
-
-    @Test
-    fun whitespaceCollapsed() {
-        FtsQuery.sanitize("  tax    invoice  ") shouldBe "\"tax\" \"invoice\"*"
-    }
-
-    @Test
-    fun blankInputReturnsEmptyQuotedString() {
-        FtsQuery.sanitize("") shouldBe "\"\""
-        FtsQuery.sanitize("   ") shouldBe "\"\""
+    fun sanitizeQuotesEachTokenAndStarsTheLast() {
+        listOf(
+            Triple("single token gets quoted and starred", "invoice", "\"invoice\"*"),
+            Triple("trailing star added to last token only", "tax invoice 2026", "\"tax\" \"invoice\" \"2026\"*"),
+            Triple("embedded double quotes stripped", "in\"voice", "\"invoice\"*"),
+            Triple("NUL characters cannot break the match expression", "inv\u0000oice", "\"invoice\"*"),
+            Triple("whitespace collapsed", "  tax    invoice  ", "\"tax\" \"invoice\"*"),
+            Triple("empty input returns an empty quoted string", "", "\"\""),
+            Triple("blank input returns an empty quoted string", "   ", "\"\""),
+        ).forEach { (name, input, expected) -> withClue(name) { FtsQuery.sanitize(input) shouldBe expected } }
     }
 }

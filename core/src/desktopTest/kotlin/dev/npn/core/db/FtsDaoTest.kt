@@ -14,76 +14,60 @@ import kotlin.test.Test
 class FtsDaoTest {
     private val temp = TempIndexDb("npn-db-test")
     private val db = temp.db
+    private val fts = db.ftsDao()
+    private val a = "a".repeat(64)
 
     @AfterTest
     fun teardown() = temp.close()
 
+    /** [id]'s FTS row: OCR text [content] (none when null) and the metadata columns. */
+    private fun row(
+        id: String,
+        content: String?,
+        fileName: String = "doc.pdf",
+        tags: List<String> = emptyList(),
+        fields: Map<String, String> = emptyMap(),
+    ) = FtsRows.row(id, fileName, tags, fields, content)
+
+    private val electricityFields =
+        mapOf(
+            FieldKeys.TITLE to "Electricity invoice",
+            FieldKeys.CORRESPONDENT to "acme",
+            FieldKeys.DOC_TYPE to "invoice",
+        )
+
     @Test
     fun ftsMatchReturnsRightDocIds() =
         runTest {
-            val fts = db.ftsDao()
+            val b = "b".repeat(64)
             fts.upsertContent(
-                FtsRows.row(
-                    "a".repeat(64),
-                    "invoice.pdf",
-                    tags = listOf("utilities"),
-                    fields =
-                        mapOf(
-                            FieldKeys.TITLE to "Electricity invoice",
-                            FieldKeys.CORRESPONDENT to "acme",
-                            FieldKeys.DOC_TYPE to "invoice",
-                        ),
-                    content = "total amount due for electricity usage",
-                ),
+                row(a, "total amount due for electricity usage", "invoice.pdf", listOf("utilities"), electricityFields),
             )
             fts.upsertContent(
-                FtsRows.row(
-                    "b".repeat(64),
+                row(
+                    b,
+                    "boil water add pasta and salt",
                     "recipe.pdf",
-                    tags = listOf("cooking"),
-                    fields =
-                        mapOf(
-                            FieldKeys.TITLE to "Pasta recipe",
-                            FieldKeys.DOC_TYPE to "note",
-                        ),
-                    content = "boil water add pasta and salt",
+                    listOf("cooking"),
+                    mapOf(FieldKeys.TITLE to "Pasta recipe", FieldKeys.DOC_TYPE to "note"),
                 ),
             )
-            fts.searchDocIds("electricity") shouldContainExactly listOf("a".repeat(64))
-            fts.searchDocIds("pasta") shouldContainExactly listOf("b".repeat(64))
+            fts.searchDocIds("electricity") shouldContainExactly listOf(a)
+            fts.searchDocIds("pasta") shouldContainExactly listOf(b)
         }
 
     @Test
     fun ftsIndexesNotesSeparatelyFromOcrContent() =
         runTest {
-            val fts = db.ftsDao()
             val id = "n".repeat(64)
-            fts.upsertContent(
-                FtsRows.row(
-                    id,
-                    "doc.pdf",
-                    tags = emptyList(),
-                    fields = mapOf(FieldKeys.NOTES to "note buffalo"),
-                    content = "ocr aardvark",
-                ),
-            )
+            fts.upsertContent(row(id, "ocr aardvark", fields = mapOf(FieldKeys.NOTES to "note buffalo")))
 
             fts.searchDocIds("aardvark") shouldContainExactly listOf(id)
             fts.searchDocIds("buffalo") shouldContainExactly listOf(id)
             fts.contentForDoc(id) shouldBe "ocr aardvark"
 
             // The fold's write replaces the metadata columns and leaves the OCR text alone.
-            fts.upsertMetadata(
-                listOf(
-                    FtsRows.row(
-                        id,
-                        "renamed.pdf",
-                        tags = emptyList(),
-                        fields = mapOf(FieldKeys.NOTES to "note condor"),
-                        content = null,
-                    ),
-                ),
-            )
+            fts.upsertMetadata(listOf(row(id, null, "renamed.pdf", fields = mapOf(FieldKeys.NOTES to "note condor"))))
             fts.searchDocIds("aardvark") shouldContainExactly listOf(id)
             fts.contentForDoc(id) shouldBe "ocr aardvark"
             fts.searchDocIds("buffalo") shouldBe emptyList()
@@ -93,23 +77,17 @@ class FtsDaoTest {
     @Test
     fun ftsSnippetHighlightsFragment() =
         runTest {
-            val fts = db.ftsDao()
             fts.upsertContent(
-                FtsRows.row(
-                    "a".repeat(64),
+                row(
+                    a,
+                    "the total amount due for your electricity usage this month",
                     "invoice.pdf",
-                    tags = listOf("utilities"),
-                    fields =
-                        mapOf(
-                            FieldKeys.TITLE to "Electricity invoice",
-                            FieldKeys.CORRESPONDENT to "acme",
-                            FieldKeys.DOC_TYPE to "invoice",
-                        ),
-                    content = "the total amount due for your electricity usage this month",
+                    listOf("utilities"),
+                    electricityFields,
                 ),
             )
-            fts.search("electricity") shouldContainExactly listOf("a".repeat(64))
-            val snippet = fts.snippetsFor("electricity", listOf("a".repeat(64))).getValue("a".repeat(64))
+            fts.search("electricity") shouldContainExactly listOf(a)
+            val snippet = fts.snippetsFor("electricity", listOf(a)).getValue(a)
             snippet.orEmpty().lowercase() shouldContain "\u0001electricity\u0002"
         }
 
@@ -117,80 +95,51 @@ class FtsDaoTest {
     @Test
     fun snippetsAreBuiltForTheDocumentsAskedAbout() =
         runTest {
-            val fts = db.ftsDao()
             for ((id, text) in listOf("a" to "electricity bill", "b" to "electricity meter", "c" to "water bill")) {
-                fts.upsertContent(
-                    FtsRows.row(id.repeat(64), "$id.pdf", tags = emptyList(), fields = emptyMap(), content = text),
-                )
+                fts.upsertContent(row(id.repeat(64), text, "$id.pdf"))
             }
 
-            fts.search("electricity") shouldContainExactlyInAnyOrder listOf("a".repeat(64), "b".repeat(64))
+            fts.search("electricity") shouldContainExactlyInAnyOrder listOf(a, "b".repeat(64))
             fts.snippetsFor("electricity", listOf("b".repeat(64), "c".repeat(64))).keys shouldBe setOf("b".repeat(64))
         }
 
     @Test
     fun ftsPrefixSearch() =
         runTest {
-            val fts = db.ftsDao()
-            fts.upsertContent(
-                FtsRows.row(
-                    "a".repeat(64),
-                    "doc.pdf",
-                    tags = emptyList(),
-                    fields = mapOf(FieldKeys.TITLE to "title"),
-                    content = "electrification of the grid",
-                ),
-            )
-            fts.searchDocIds("electr*") shouldContainExactly listOf("a".repeat(64))
+            fts.upsertContent(row(a, "electrification of the grid", fields = mapOf(FieldKeys.TITLE to "title")))
+            fts.searchDocIds("electr*") shouldContainExactly listOf(a)
             fts.searchDocIds("electr").shouldBe(emptyList()) // no prefix operator, no exact token match
         }
 
     @Test
     fun ftsPrefixRowsProvideAutocompleteSource() =
         runTest {
-            val fts = db.ftsDao()
-            val id = "a".repeat(64)
-            fts.upsertContent(
-                FtsRows.row(
-                    id,
-                    "invoice.pdf",
-                    tags = emptyList(),
-                    fields = mapOf(FieldKeys.TITLE to "Annual invoice"),
-                    content = "electricity total",
-                ),
-            )
-            fts.rowsForPrefix("\"invo\"*", 5).map { it.docId } shouldContainExactly listOf(id)
+            val fields = mapOf(FieldKeys.TITLE to "Annual invoice")
+            fts.upsertContent(row(a, "electricity total", "invoice.pdf", fields = fields))
+            fts.rowsForPrefix("\"invo\"*", 5).map { it.docId } shouldContainExactly listOf(a)
             fts.rowsForPrefix("\"absent\"*", 5) shouldBe emptyList()
         }
 
     @Test
     fun repositorySuggestionsCombineAndEscapeSources() =
         runTest {
-            val id = "a".repeat(64)
             db.documentDao().upsertAll(
-                listOf(documentEntity(id, correspondent = "Invoice Corp", docType = "Invoice type")),
+                listOf(documentEntity(a, correspondent = "Invoice Corp", docType = "Invoice type")),
             )
             // Field suggestions come from every registered TEXT field's rows, not the cache columns.
             db.fieldDefDao().replaceAll(FieldKeys.seedDefinitions())
             db.documentFieldDao().replaceForDocs(
                 mapOf(
-                    id to
+                    a to
                         listOf(
-                            DocumentFieldEntity(id, FieldKeys.CORRESPONDENT, "Invoice Corp"),
-                            DocumentFieldEntity(id, FieldKeys.DOC_TYPE, "Invoice type"),
+                            DocumentFieldEntity(a, FieldKeys.CORRESPONDENT, "Invoice Corp"),
+                            DocumentFieldEntity(a, FieldKeys.DOC_TYPE, "Invoice type"),
                         ),
                 ),
             )
             db.tagDao().upsertAll(listOf(TagEntity("Invoice tag")))
-            db.ftsDao().upsertContent(
-                FtsRows.row(
-                    id,
-                    "document.pdf",
-                    tags = emptyList(),
-                    fields = mapOf(FieldKeys.TITLE to "Invoice title"),
-                    content = "invoiced amount",
-                ),
-            )
+            val fields = mapOf(FieldKeys.TITLE to "Invoice title")
+            fts.upsertContent(row(a, "invoiced amount", "document.pdf", fields = fields))
 
             val suggestions = DocumentRepositoryImpl(db).searchSuggestions("invo", 8)
             suggestions shouldContainExactly
@@ -208,55 +157,25 @@ class FtsDaoTest {
     @Test
     fun ftsContentWriteReplacesOnlyTheText() =
         runTest {
-            val fts = db.ftsDao()
-            val id = "a".repeat(64)
-            fts.upsertContent(
-                FtsRows.row(
-                    id,
-                    "doc.pdf",
-                    tags = emptyList(),
-                    fields = mapOf(FieldKeys.TITLE to "tapir"),
-                    content = "aardvark content",
-                ),
-            )
-            fts.searchDocIds("aardvark") shouldContainExactly listOf(id)
+            fts.upsertContent(row(a, "aardvark content", fields = mapOf(FieldKeys.TITLE to "tapir")))
+            fts.searchDocIds("aardvark") shouldContainExactly listOf(a)
             // Re-index the same docId with new content: the old term must no longer match, there
             // must be no duplicate row for the new term, and the metadata columns stay the fold's.
-            fts.upsertContent(
-                FtsRows.row(
-                    id,
-                    "doc.pdf",
-                    tags = emptyList(),
-                    fields = mapOf(FieldKeys.TITLE to "ignored"),
-                    content = "buffalo content",
-                ),
-            )
+            fts.upsertContent(row(a, "buffalo content", fields = mapOf(FieldKeys.TITLE to "ignored")))
             fts.searchDocIds("aardvark") shouldBe emptyList()
-            fts.searchDocIds("buffalo") shouldContainExactly listOf(id)
-            fts.searchDocIds("tapir") shouldContainExactly listOf(id)
+            fts.searchDocIds("buffalo") shouldContainExactly listOf(a)
+            fts.searchDocIds("tapir") shouldContainExactly listOf(a)
             fts.searchDocIds("ignored") shouldBe emptyList()
         }
 
     @Test
     fun ftsSearchAcrossTagsAndCorrespondent() =
         runTest {
-            val fts = db.ftsDao()
-            fts.upsertContent(
-                FtsRows.row(
-                    "a".repeat(64),
-                    "doc.pdf",
-                    tags = listOf("taxes", "finance"),
-                    fields =
-                        mapOf(
-                            FieldKeys.TITLE to "title",
-                            FieldKeys.CORRESPONDENT to "cityhall",
-                            FieldKeys.DOC_TYPE to "letter",
-                        ),
-                    content = "body text",
-                ),
-            )
-            fts.searchDocIds("taxes") shouldContainExactly listOf("a".repeat(64))
-            fts.searchDocIds("cityhall") shouldContainExactly listOf("a".repeat(64))
-            fts.searchDocIds("letter") shouldContainExactly listOf("a".repeat(64))
+            val fields =
+                mapOf(FieldKeys.TITLE to "title", FieldKeys.CORRESPONDENT to "cityhall", FieldKeys.DOC_TYPE to "letter")
+            fts.upsertContent(row(a, "body text", tags = listOf("taxes", "finance"), fields = fields))
+            fts.searchDocIds("taxes") shouldContainExactly listOf(a)
+            fts.searchDocIds("cityhall") shouldContainExactly listOf(a)
+            fts.searchDocIds("letter") shouldContainExactly listOf(a)
         }
 }

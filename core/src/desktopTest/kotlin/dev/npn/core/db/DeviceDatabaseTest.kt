@@ -2,20 +2,15 @@ package dev.npn.core.db
 
 import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.test.runTest
-import java.io.File
-import java.nio.file.Files
 import kotlin.test.AfterTest
 import kotlin.test.Test
 
 class DeviceDatabaseTest {
-    private val dir: File = Files.createTempDirectory("npn-device-db").toFile()
-    private val db: DeviceDatabase = deviceDatabase(File(dir, "device.db"))
+    private val temp = TempIndexDb("npn-device-db")
+    private val db = temp.deviceDb
 
     @AfterTest
-    fun teardown() {
-        db.close()
-        dir.deleteRecursively()
-    }
+    fun teardown() = temp.close()
 
     @Test
     fun ocrQueueNextPending() =

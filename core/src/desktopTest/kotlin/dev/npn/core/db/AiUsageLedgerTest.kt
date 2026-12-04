@@ -9,21 +9,16 @@ import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldNotContain
 import kotlinx.coroutines.test.runTest
 import java.io.File
-import java.nio.file.Files
 import kotlin.test.AfterTest
 import kotlin.test.Test
 
 /** The device-local ledger: what it aggregates, how a run resumes, and what it refuses to store. */
 class AiUsageLedgerTest {
-    private val dir: File = Files.createTempDirectory("npn-ai-ledger").toFile()
-    private val db: DeviceDatabase = deviceDatabase(File(dir, "device.db"))
-    private val ledger: AiLedger = RoomAiLedger(db.aiUsageDao())
+    private val temp = TempIndexDb("npn-ai-ledger")
+    private val ledger: AiLedger = RoomAiLedger(temp.deviceDb.aiUsageDao())
 
     @AfterTest
-    fun teardown() {
-        db.close()
-        dir.deleteRecursively()
-    }
+    fun teardown() = temp.close()
 
     private fun record(
         provider: String = "OPENAI",

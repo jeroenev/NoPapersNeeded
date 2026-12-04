@@ -14,7 +14,7 @@ import kotlin.test.assertFailsWith
 /** Document rows: upserts, the live/trashed/missing views, and one row per path. */
 class DocumentDaoTest {
     private val temp = TempIndexDb("npn-db-test")
-    private val db = temp.db
+    private val dao = temp.db.documentDao()
 
     @AfterTest
     fun teardown() = temp.close()
@@ -22,7 +22,6 @@ class DocumentDaoTest {
     @Test
     fun documentUpsertAndLookup() =
         runTest {
-            val dao = db.documentDao()
             dao.upsert(documentEntity("a".repeat(64)))
             dao.requireByDocId("a".repeat(64)).fileName shouldBe "${"a".repeat(64)}.pdf"
             dao.allPathsAndMeta().single { it.relPath == "${"a".repeat(64)}.pdf" }.docId shouldBe "a".repeat(64)
@@ -35,7 +34,6 @@ class DocumentDaoTest {
     @Test
     fun observeAllExcludesTrashedDeletedMissing() =
         runTest {
-            val dao = db.documentDao()
             dao.upsertAll(
                 listOf(
                     documentEntity("a".repeat(64)),
@@ -52,7 +50,6 @@ class DocumentDaoTest {
     @Test
     fun idsByPrefixCoverLiveTrashedAndMissingDocumentsButNotDeletedOnes() =
         runTest {
-            val dao = db.documentDao()
             val live = "ab1" + "0".repeat(61)
             val trashed = "ab2" + "0".repeat(61)
             val deleted = "ab3" + "0".repeat(61)
@@ -89,7 +86,6 @@ class DocumentDaoTest {
     @Test
     fun reviewedFilterAndCounts() =
         runTest {
-            val dao = db.documentDao()
             dao.upsertAll(
                 listOf(
                     documentEntity("a".repeat(64), reviewed = false),
@@ -107,7 +103,6 @@ class DocumentDaoTest {
     @Test
     fun aLiveRowTakesThePathOfAHiddenOne() =
         runTest {
-            val dao = db.documentDao()
             val trashed = documentEntity("a".repeat(64), relPath = "t.pdf", trashed = true)
             val deleted = documentEntity("b".repeat(64), relPath = "d.pdf", deleted = true)
             val missing = documentEntity("c".repeat(64), relPath = "m.pdf", missing = true)
@@ -132,7 +127,6 @@ class DocumentDaoTest {
     @Test
     fun aHiddenRowTakesAHiddenRowsPath() =
         runTest {
-            val dao = db.documentDao()
             val first = documentEntity("a".repeat(64), relPath = "a.pdf", deleted = true)
             val second = documentEntity("b".repeat(64), relPath = "b.pdf", deleted = true)
             dao.upsertAll(listOf(first, second))
@@ -147,7 +141,6 @@ class DocumentDaoTest {
     @Test
     fun aHiddenRowFollowsTheLiveRowsWrittenBeforeIt() =
         runTest {
-            val dao = db.documentDao()
             val moving = documentEntity("a".repeat(64), relPath = "a.pdf")
             val hidden = documentEntity("b".repeat(64), relPath = "b.pdf", deleted = true)
             dao.upsertAll(listOf(moving, hidden))
@@ -165,7 +158,6 @@ class DocumentDaoTest {
     @Test
     fun aRowOnTheWayOfALiveOneFailsTheWrite() =
         runTest {
-            val dao = db.documentDao()
             val live = documentEntity("a".repeat(64), relPath = "a.pdf")
             val hidden = documentEntity("c".repeat(64), relPath = "c.pdf", deleted = true)
             dao.upsertAll(listOf(live, hidden))
@@ -187,7 +179,6 @@ class DocumentDaoTest {
     @Test
     fun allPathsAndMetaProjection() =
         runTest {
-            val dao = db.documentDao()
             dao.upsertAll(
                 listOf(
                     documentEntity("a".repeat(64), relPath = "docs/a.pdf"),

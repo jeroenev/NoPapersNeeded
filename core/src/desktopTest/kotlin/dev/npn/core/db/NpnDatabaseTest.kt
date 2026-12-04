@@ -24,6 +24,27 @@ class NpnDatabaseTest {
     @AfterTest
     fun teardown() = temp.close()
 
+    /** An applied snapshot at [path], as the accumulator records a source it read. */
+    private fun source(path: String) =
+        MetadataSourceEntity(path, SourceKind.SNAPSHOT, SourceFingerprint(path), null, SourceStatus.APPLIED)
+
+    /** [dev]'s first event, encoded as [canonical], at HLC 10 of [hlcDevice]. */
+    private fun event(
+        dev: String,
+        canonical: String,
+        hlcDevice: String = dev,
+        operation: String = "field-def",
+    ) = MetadataEventEntity(
+        deviceId = dev,
+        sequence = 1,
+        canonicalJson = canonical,
+        hlcPhysical = 10,
+        hlcCounter = 0,
+        hlcDevice = hlcDevice,
+        documentId = null,
+        operation = operation,
+    )
+
     @Test
     fun rawQueryFilterByReviewedAndTagJoin() =
         runTest {
@@ -96,38 +117,12 @@ class NpnDatabaseTest {
     fun metadataAccumulatorRejectsIdentityAndHlcCollisions() =
         runTest {
             val dao = db.metadataProjectionDao()
-
-            fun source(path: String) =
-                MetadataSourceEntity(
-                    path,
-                    SourceKind.SNAPSHOT,
-                    SourceFingerprint(path),
-                    null,
-                    SourceStatus.APPLIED,
-                )
-
-            fun event(
-                dev: String,
-                seq: Long,
-                canonical: String,
-                hlcDevice: String = dev,
-            ) = MetadataEventEntity(
-                deviceId = dev,
-                sequence = seq,
-                canonicalJson = canonical,
-                hlcPhysical = 10,
-                hlcCounter = 0,
-                hlcDevice = hlcDevice,
-                documentId = null,
-                operation = "future",
-            )
-
-            dao.ingest(source("one"), listOf(event("dev-a", 1, "a")))
+            dao.ingest(source("one"), listOf(event("dev-a", "a", operation = "future")))
             assertFailsWith<MetadataIdentityCollision> {
-                dao.ingest(source("two"), listOf(event("dev-a", 1, "different")))
+                dao.ingest(source("two"), listOf(event("dev-a", "different", operation = "future")))
             }
             assertFailsWith<MetadataIdentityCollision> {
-                dao.ingest(source("three"), listOf(event("dev-b", 1, "b", hlcDevice = "dev-a")))
+                dao.ingest(source("three"), listOf(event("dev-b", "b", hlcDevice = "dev-a", operation = "future")))
             }
         }
 
@@ -140,23 +135,6 @@ class NpnDatabaseTest {
     fun metadataAccumulatorKeepsTheRicherCopyOfOneEvent() =
         runTest {
             val dao = db.metadataProjectionDao()
-
-            fun source(path: String) =
-                MetadataSourceEntity(path, SourceKind.SNAPSHOT, SourceFingerprint(path), null, SourceStatus.APPLIED)
-
-            fun event(
-                dev: String,
-                canonical: String,
-            ) = MetadataEventEntity(
-                deviceId = dev,
-                sequence = 1,
-                canonicalJson = canonical,
-                hlcPhysical = 10,
-                hlcCounter = 0,
-                hlcDevice = dev,
-                documentId = null,
-                operation = "field-def",
-            )
             val poorer = """{"op":"field-def","p":{"def":{"label":"Title","type":"text"},"key":"title"}}"""
             val richer =
                 """{"op":"field-def","p":{"def":{"label":"Title","perDocument":true,"type":"text"},"key":"title"}}"""
