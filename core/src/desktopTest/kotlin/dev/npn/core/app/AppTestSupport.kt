@@ -2,6 +2,7 @@ package dev.npn.core.app
 
 import dev.npn.core.ai.AiConfig
 import dev.npn.core.db.DeviceDatabase
+import dev.npn.core.db.DocumentEntity
 import dev.npn.core.db.NpnDatabase
 import dev.npn.core.fs.FileMeta
 import dev.npn.core.fs.KeepStore
@@ -13,6 +14,7 @@ import dev.npn.core.index.DeviceIdentity
 import dev.npn.core.index.IndexRig
 import dev.npn.core.index.JournalCoordinator
 import dev.npn.core.index.MutableClock
+import dev.npn.core.index.requireByDocId
 import dev.npn.core.journal.ContentAddressedJournalWriter
 import dev.npn.core.journal.HlcWatermarkAllocator
 import dev.npn.core.journal.JournalOp
@@ -22,6 +24,7 @@ import dev.npn.core.ocr.FakeOcrEngine
 import dev.npn.core.ocr.OcrEngine
 import dev.npn.core.pathrules.StoragePathRule
 import dev.npn.core.pdf.PdfEngine
+import dev.npn.core.pdf.PdfFixtures
 import dev.npn.core.settings.AppDirs
 import dev.npn.core.settings.LegacyLibrarySettings
 import dev.npn.core.settings.SessionSettings
@@ -33,6 +36,7 @@ import dev.npn.core.util.JvmLog
 import dev.npn.core.util.NpnLog
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.TestResult
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
@@ -87,7 +91,33 @@ internal class AppSessionRig private constructor(
         Files.write(p, bytes)
     }
 
+    /** Write a PDF holding [text] at [relPath], rescan, and return its document id. */
+    suspend fun importPdf(
+        relPath: String,
+        text: String,
+    ): String = imported(relPath to text).single()
+
+    /** Write a PDF per path holding its text, rescan once, and return their document ids in order. */
+    suspend fun imported(vararg pathToText: Pair<String, String>): List<String> {
+        pathToText.forEach { (relPath, text) -> writePdf(relPath, PdfFixtures.embeddedTextPdf(text)) }
+        session.rescan()
+        return pathToText.map { docId(it.first) }
+    }
+
     fun exists(relPath: String): Boolean = Files.exists(libRoot.resolve(relPath))
+
+    /** [docId]'s index row; it must have one. */
+    suspend fun rowOf(docId: String): DocumentEntity = db.documentDao().requireByDocId(docId)
+
+    /** Every document the library lists, unfiltered and in the default order. */
+    suspend fun documentList(): List<DocListItem> =
+        session.documents.observeDocuments(LibraryFilter(), LibrarySort()).first()
+
+    /** The tags the Tags screen lists. */
+    suspend fun tagList(): List<TagInfo> = session.tags.observeTags().first()
+
+    /** The names of the tags the Tags screen lists. */
+    suspend fun tagNames(): List<String> = tagList().map { it.name }
 
     /** A document's id is the hash of its bytes, so the library path is enough to name it. */
     suspend fun docId(relPath: String): String = fs.sha256(relPath)

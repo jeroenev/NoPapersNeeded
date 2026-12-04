@@ -1,6 +1,5 @@
 package dev.npn.core.app
 
-import dev.npn.core.index.requireByDocId
 import dev.npn.core.ocr.FakeOcrEngine
 import dev.npn.core.pdf.PdfFixtures
 import io.kotest.matchers.nulls.shouldBeNull
@@ -49,11 +48,7 @@ class DocContentFacadeTest {
             rig.session.rescan()
             rig.session.work.drainOcr()
             val id = rig.docId("doc.pdf")
-            rig.db
-                .documentDao()
-                .requireByDocId(id)
-                .pageCount
-                .shouldBeNull()
+            rig.rowOf(id).pageCount.shouldBeNull()
             rig.writePdf("doc.pdf", PdfFixtures.imageOnlyPdf(pages = 3))
 
             val content = rig.session.content
@@ -61,9 +56,6 @@ class DocContentFacadeTest {
             content.streamDocument(id) { _, _ -> } shouldBe false
             content.bakedCopyBytes(id) shouldBe null
 
-            rig.db
-                .documentDao()
-                .requireByDocId(id)
-                .pageCount shouldBe null
+            rig.rowOf(id).pageCount shouldBe null
         }
 }

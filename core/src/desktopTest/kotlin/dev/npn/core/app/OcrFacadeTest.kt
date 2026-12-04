@@ -72,20 +72,13 @@ class OcrFacadeTest {
     fun aLongDocumentIsOfferedWithItsPageCountReadFromThePdf() =
         appSessionTest(aiConfig = { endpoint }) { rig ->
             val docId = rig.import(PdfFixtures.imageOnlyPdf(pages = LONG_PAGES))
-            rig.db
-                .documentDao()
-                .requireByDocId(docId)
-                .pageCount
-                .shouldBeNull()
+            rig.rowOf(docId).pageCount.shouldBeNull()
 
             val offer = rig.session.ocr.aiOcrOffer(docId)
             (offer as AiOcrOffer.Large).pages shouldBe LONG_PAGES
             offer.estimate?.requests shouldBe LONG_PAGES
 
-            rig.db
-                .documentDao()
-                .requireByDocId(docId)
-                .pageCount shouldBe LONG_PAGES
+            rig.rowOf(docId).pageCount shouldBe LONG_PAGES
         }
 
     @Test

@@ -29,9 +29,7 @@ class PermanentDeleteTest {
     @Test
     fun deletingForGoodADocumentRestoredSinceLeavesItAndItsFile() =
         appSessionTest { rig ->
-            rig.writePdf("a.pdf", PdfFixtures.embeddedTextPdf("restored before the delete"))
-            rig.session.rescan()
-            val id = rig.docId("a.pdf")
+            val id = rig.importPdf("a.pdf", "restored before the delete")
             rig.session.docLifecycle.trashDoc(id)
             rig.session.docLifecycle.restoreDoc(id)
             val objects = rig.journalObjectCount()
@@ -223,9 +221,7 @@ class PermanentDeleteTest {
     @Test
     fun deletingForGoodADocumentWithNoTrashCopyLeavesAnotherFileAtItsOldPath() =
         appSessionTest { rig ->
-            rig.writePdf("inbox/invoice.pdf", PdfFixtures.embeddedTextPdf("trashed"))
-            rig.session.rescan()
-            val trashed = rig.docId("inbox/invoice.pdf")
+            val trashed = rig.importPdf("inbox/invoice.pdf", "trashed")
             rig.session.docLifecycle.trashDoc(trashed)
             rig.fs
                 .listAllUnder(NpnPaths.TRASH_DIR)

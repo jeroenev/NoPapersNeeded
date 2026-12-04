@@ -11,7 +11,6 @@ import dev.npn.core.journal.JournalSourceRead
 import dev.npn.core.journal.StorageV2Reader
 import dev.npn.core.journal.compactAsAnEarlierBuild
 import dev.npn.core.journal.journalObjects
-import dev.npn.core.pdf.PdfFixtures
 import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.nulls.shouldNotBeNull
@@ -29,9 +28,7 @@ class MetadataReplicationTest {
     @Test
     fun twoWritersConvergeAfterRescan() =
         appSessionTest { rig ->
-            rig.writePdf("a.pdf", PdfFixtures.embeddedTextPdf("alpha"))
-            rig.session.rescan()
-            val id = rig.docId("a.pdf")
+            val id = rig.importPdf("a.pdf", "alpha")
 
             // Device 1 tags it.
             rig.session.meta.addTag(listOf(id), "fromA")
@@ -43,10 +40,7 @@ class MetadataReplicationTest {
 
             // Device 1 rescans, picking up device 2's object -> both tags present.
             rig.session.rescan()
-            val docs =
-                rig.session.documents
-                    .observeDocuments(LibraryFilter(), LibrarySort())
-                    .first()
+            val docs = rig.documentList()
             tagsOf(docs, id) shouldContainExactlyInAnyOrder listOf("fromA", "fromB")
 
             // Device 2 rescans -> also has both.
@@ -60,9 +54,7 @@ class MetadataReplicationTest {
     @Test
     fun confirmedDesktopWriterPublishesV2AndBridgeReaderRebuildsIt() =
         appSessionTest { rig ->
-            rig.writePdf("a.pdf", PdfFixtures.embeddedTextPdf("alpha"))
-            rig.session.rescan()
-            val id = rig.docId("a.pdf")
+            val id = rig.importPdf("a.pdf", "alpha")
             rig.session.meta.addTag(listOf(id), "v2")
             val firstAllocator =
                 rig.db
@@ -99,9 +91,7 @@ class MetadataReplicationTest {
     @Test
     fun bridgeReaderAppliesRemoteV2LifecycleEvents() =
         appSessionTest { rig ->
-            rig.writePdf("a.pdf", PdfFixtures.embeddedTextPdf("alpha"))
-            rig.session.rescan()
-            val id = rig.docId("a.pdf")
+            val id = rig.importPdf("a.pdf", "alpha")
             val (bridgeSession, db2) = rig.secondSession(backgroundScope)
             bridgeSession.rescan()
 
@@ -121,9 +111,7 @@ class MetadataReplicationTest {
     @Test
     fun remoteSnapshotSupersedesDeletedObjectsWithoutBlockingSecondDevice() =
         appSessionTest { rig ->
-            rig.writePdf("a.pdf", PdfFixtures.embeddedTextPdf("alpha"))
-            rig.session.rescan()
-            val id = rig.docId("a.pdf")
+            val id = rig.importPdf("a.pdf", "alpha")
             repeat(5) { i -> rig.session.meta.addTag(listOf(id), "tag$i") }
 
             // Device 2 folds all five objects first.
@@ -148,9 +136,7 @@ class MetadataReplicationTest {
     @Test
     fun invalidV2ObjectLatchesWriteBlock() =
         appSessionTest { rig ->
-            rig.writePdf("a.pdf", PdfFixtures.embeddedTextPdf("alpha"))
-            rig.session.rescan()
-            val id = rig.docId("a.pdf")
+            val id = rig.importPdf("a.pdf", "alpha")
             rig.session.meta.addTag(listOf(id), "preserved")
             val partial = "{".encodeToByteArray()
             val path = JournalPaths.objectPath(sha256Bytes(partial))
@@ -162,10 +148,7 @@ class MetadataReplicationTest {
                 .state()
                 .shouldNotBeNull()
                 .migrationState shouldBe ProjectionStatus.FAILED
-            val items =
-                rig.session.documents
-                    .observeDocuments(LibraryFilter(), LibrarySort())
-                    .first()
+            val items = rig.documentList()
             tagsOf(items, id) shouldContain "preserved"
             assertFailsWith<MetadataWriteBlocked> {
                 rig.session.meta.addTag(listOf(id), "must-not-write")
@@ -179,9 +162,7 @@ class MetadataReplicationTest {
     @Test
     fun anOpFromANewerBuildBlocksWritesAsANewerFormat() =
         appSessionTest { rig ->
-            rig.writePdf("a.pdf", PdfFixtures.embeddedTextPdf("alpha"))
-            rig.session.rescan()
-            val id = rig.docId("a.pdf")
+            val id = rig.importPdf("a.pdf", "alpha")
             rig.fs.writeNewerBuildsObject()
 
             assertFailsWith<MetadataWriteBlocked> { rig.session.rescan() }.block shouldBe WriteBlock.NEWER_FORMAT
@@ -193,9 +174,7 @@ class MetadataReplicationTest {
     @Test
     fun validConflictCopyPathReplacesCanonicalObjectPath() =
         appSessionTest { rig ->
-            rig.writePdf("a.pdf", PdfFixtures.embeddedTextPdf("alpha"))
-            rig.session.rescan()
-            val id = rig.docId("a.pdf")
+            val id = rig.importPdf("a.pdf", "alpha")
             val beforeTag =
                 rig.fs
                     .listAllUnder(NpnPaths.JOURNAL_DIR)
@@ -208,10 +187,7 @@ class MetadataReplicationTest {
             rig.fs.move(canonical.relPath, conflictPath)
 
             rig.session.rescan()
-            val items =
-                rig.session.documents
-                    .observeDocuments(LibraryFilter(), LibrarySort())
-                    .first()
+            val items = rig.documentList()
             tagsOf(items, id) shouldContain "kept"
         }
 }

@@ -119,11 +119,7 @@ class RemindersTest {
         appSessionTest { rig ->
             val today = ReminderWindow.today(rig.clock.now, zone)
             val due = today.plusDays(2)
-            rig.writePdf("a.pdf", PdfFixtures.embeddedTextPdf("alpha"))
-            rig.writePdf("b.pdf", PdfFixtures.embeddedTextPdf("bravo"))
-            rig.session.rescan()
-            val a = rig.docId("a.pdf")
-            val b = rig.docId("b.pdf")
+            val (a, b) = rig.imported("a.pdf" to "alpha", "b.pdf" to "bravo")
             rig.session.meta.setField(a, FieldKeys.DOC_DATE, due.toString())
             rig.session.meta.setField(b, FieldKeys.DOC_DATE, due.toString())
             rig.session.docLifecycle.trashDoc(b)
@@ -148,11 +144,7 @@ class RemindersTest {
     fun theNotificationWindowStopsAtTheLeadTime() =
         appSessionTest { rig ->
             val today = ReminderWindow.today(rig.clock.now, zone)
-            rig.writePdf("soon.pdf", PdfFixtures.embeddedTextPdf("soon"))
-            rig.writePdf("later.pdf", PdfFixtures.embeddedTextPdf("later"))
-            rig.session.rescan()
-            val soon = rig.docId("soon.pdf")
-            val later = rig.docId("later.pdf")
+            val (soon, later) = rig.imported("soon.pdf" to "soon", "later.pdf" to "later")
             rig.session.meta.setField(soon, FieldKeys.DOC_DATE, today.plusDays(2).toString())
             rig.session.meta.setField(later, FieldKeys.DOC_DATE, today.plusDays(20).toString())
 
@@ -179,9 +171,7 @@ class RemindersTest {
                     position = FieldDef.PLACE_LAST,
                 ),
             )
-            rig.writePdf("contract.pdf", PdfFixtures.embeddedTextPdf("contract"))
-            rig.session.rescan()
-            val doc = rig.docId("contract.pdf")
+            val doc = rig.importPdf("contract.pdf", "contract")
             rig.session.meta.setField(doc, FieldKeys.DOC_DATE, today.plusDays(1).toString())
             rig.session.meta.setField(doc, "renewal", today.plusDays(5).toString())
 
@@ -205,9 +195,7 @@ class RemindersTest {
     fun overdueDatesOutsideTheLeadWindowDoNotNotifyButStillShowUpcoming() =
         appSessionTest { rig ->
             val today = ReminderWindow.today(rig.clock.now, zone)
-            rig.writePdf("old.pdf", PdfFixtures.embeddedTextPdf("old"))
-            rig.session.rescan()
-            val doc = rig.docId("old.pdf")
+            val doc = rig.importPdf("old.pdf", "old")
             rig.session.meta.setField(doc, FieldKeys.DOC_DATE, today.plusDays(-30).toString())
 
             val reminders = rig.session.reminders
@@ -228,13 +216,8 @@ class RemindersTest {
     fun upcomingKeepsOneRowPerDocumentAndGroupsItByTheEarliestDate() =
         appSessionTest { rig ->
             val today = ReminderWindow.today(rig.clock.now, zone)
-            rig.writePdf("overdue.pdf", PdfFixtures.embeddedTextPdf("overdue"))
-            rig.writePdf("today.pdf", PdfFixtures.embeddedTextPdf("today"))
-            rig.writePdf("later.pdf", PdfFixtures.embeddedTextPdf("later"))
-            rig.session.rescan()
-            val overdue = rig.docId("overdue.pdf")
-            val dueToday = rig.docId("today.pdf")
-            val later = rig.docId("later.pdf")
+            val (overdue, dueToday, later) =
+                rig.imported("overdue.pdf" to "overdue", "today.pdf" to "today", "later.pdf" to "later")
             rig.session.meta.setField(overdue, FieldKeys.DOC_DATE, today.plusDays(-1).toString())
             rig.session.meta.setField(dueToday, FieldKeys.DOC_DATE, today.toString())
             rig.session.meta.setField(later, FieldKeys.DOC_DATE, today.plusDays(12).toString())
@@ -262,9 +245,7 @@ class RemindersTest {
     @Test
     fun aReminderShownBeforeABakeInPlaceIsNotShownAgainForTheBakedDocument() =
         appSessionTest { rig ->
-            rig.writePdf("bill.pdf", PdfFixtures.embeddedTextPdf("water bill"))
-            rig.session.rescan()
-            val before = rig.docId("bill.pdf")
+            val before = rig.importPdf("bill.pdf", "water bill")
             val today = rig.watchDocDate()
             rig.session.meta.setField(before, FieldKeys.DOC_DATE, today.plusDays(2).toString())
             rig.session.meta.setField(before, FieldKeys.TITLE, "Water bill")
@@ -287,11 +268,7 @@ class RemindersTest {
     @Test
     fun aReminderMarkedDoneLeavesUpcomingAndDoesNotNotifyUntilItsDateChanges() =
         appSessionTest { rig ->
-            rig.writePdf("paid.pdf", PdfFixtures.embeddedTextPdf("paid"))
-            rig.writePdf("open.pdf", PdfFixtures.embeddedTextPdf("open"))
-            rig.session.rescan()
-            val paid = rig.docId("paid.pdf")
-            val open = rig.docId("open.pdf")
+            val (paid, open) = rig.imported("paid.pdf" to "paid", "open.pdf" to "open")
             val today = rig.watchDocDate()
             rig.session.meta.setField(paid, FieldKeys.DOC_DATE, today.plusDays(1).toString())
             rig.session.meta.setField(open, FieldKeys.DOC_DATE, today.plusDays(2).toString())
@@ -322,9 +299,7 @@ class RemindersTest {
     @Test
     fun aDoneMarkFollowsTheDocumentThroughABakeInPlace() =
         appSessionTest { rig ->
-            rig.writePdf("bill.pdf", PdfFixtures.embeddedTextPdf("bill"))
-            rig.session.rescan()
-            val before = rig.docId("bill.pdf")
+            val before = rig.importPdf("bill.pdf", "bill")
             val today = rig.watchDocDate()
             rig.session.meta.setField(before, FieldKeys.DOC_DATE, today.toString())
             rig.session.reminders.markDone(before, FieldKeys.DOC_DATE, today)
@@ -369,9 +344,7 @@ class RemindersTest {
             rig.session.fieldRegistry.upsert(
                 FieldDef("renewal", "Renewal", FieldType.DATE, false, false, FieldDef.PLACE_LAST),
             )
-            rig.writePdf("policy.pdf", PdfFixtures.embeddedTextPdf("policy"))
-            rig.session.rescan()
-            val doc = rig.docId("policy.pdf")
+            val doc = rig.importPdf("policy.pdf", "policy")
             val today = ReminderWindow.today(rig.clock.now, zone)
             rig.session.meta.setField(doc, FieldKeys.DOC_DATE, today.plusDays(-400).toString())
             rig.session.meta.setField(doc, "renewal", today.plusDays(4).toString())
@@ -396,9 +369,7 @@ class RemindersTest {
     @Test
     fun aDeviceThatDoesNotNotifyClaimsNothingWhileAnotherStillDoes() =
         appSessionTest { rig ->
-            rig.writePdf("a.pdf", PdfFixtures.embeddedTextPdf("alpha"))
-            rig.session.rescan()
-            val doc = rig.docId("a.pdf")
+            val doc = rig.importPdf("a.pdf", "alpha")
             val today = rig.watchDocDate()
             rig.session.meta.setField(doc, FieldKeys.DOC_DATE, today.plusDays(1).toString())
             val reminders = rig.session.reminders
@@ -421,9 +392,7 @@ class RemindersTest {
     @Test
     fun theUpcomingBucketsFollowTheLeadTime() =
         appSessionTest { rig ->
-            rig.writePdf("a.pdf", PdfFixtures.embeddedTextPdf("alpha"))
-            rig.session.rescan()
-            val doc = rig.docId("a.pdf")
+            val doc = rig.importPdf("a.pdf", "alpha")
             val today = rig.watchDocDate(leadDays = 14)
             rig.session.meta.setField(doc, FieldKeys.DOC_DATE, today.plusDays(10).toString())
 

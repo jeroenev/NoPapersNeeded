@@ -25,11 +25,7 @@ class RestoreTargetTest {
     @Test
     fun aRenameOntoATrashedDocumentsPathTakesItAndTheRestoreGoesBesideIt() =
         appSessionTest { rig ->
-            rig.writePdf("inbox/invoice.pdf", PdfFixtures.embeddedTextPdf("trashed"))
-            rig.writePdf("inbox/q.pdf", PdfFixtures.embeddedTextPdf("renamed"))
-            rig.session.rescan()
-            val trashed = rig.docId("inbox/invoice.pdf")
-            val renamed = rig.docId("inbox/q.pdf")
+            val (trashed, renamed) = rig.imported("inbox/invoice.pdf" to "trashed", "inbox/q.pdf" to "renamed")
             rig.session.docLifecycle.trashDoc(trashed)
 
             rig.session.docLifecycle.renameFile(renamed, "invoice.pdf")
@@ -75,11 +71,7 @@ class RestoreTargetTest {
     @Test
     fun aRestoreWithNoTrashCopyLeavesTheDocumentAtItsOldPathAlone() =
         appSessionTest { rig ->
-            rig.writePdf("inbox/invoice.pdf", PdfFixtures.embeddedTextPdf("trashed"))
-            rig.writePdf("inbox/q.pdf", PdfFixtures.embeddedTextPdf("renamed"))
-            rig.session.rescan()
-            val trashed = rig.docId("inbox/invoice.pdf")
-            val renamed = rig.docId("inbox/q.pdf")
+            val (trashed, renamed) = rig.imported("inbox/invoice.pdf" to "trashed", "inbox/q.pdf" to "renamed")
             rig.session.docLifecycle.trashDoc(trashed)
             rig.fs
                 .listAllUnder(NpnPaths.TRASH_DIR)
@@ -153,9 +145,7 @@ class RestoreTargetTest {
      */
     private fun withPathTakenByAGoneFile(block: suspend (AppSessionRig, String, DocumentEntity) -> Unit) =
         appSessionTest { rig ->
-            rig.writePdf("inbox/x.pdf", PdfFixtures.embeddedTextPdf("trashed"))
-            rig.session.rescan()
-            val trashed = rig.docId("inbox/x.pdf")
+            val trashed = rig.importPdf("inbox/x.pdf", "trashed")
             rig.session.docLifecycle.trashDoc(trashed)
             val imported =
                 rig.session

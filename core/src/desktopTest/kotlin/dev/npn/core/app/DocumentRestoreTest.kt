@@ -369,9 +369,7 @@ class DocumentRestoreTest {
     @Test
     fun aDocumentTrashedWhileMissingIsRestoredToTheInbox() =
         withRig {
-            rig.writePdf("a.pdf", PdfFixtures.embeddedTextPdf("alpha"))
-            rig.session.rescan()
-            val id = rig.docId("a.pdf")
+            val id = rig.importPdf("a.pdf", "alpha")
             rig.writePdf("a.pdf", PdfFixtures.embeddedTextPdf("bravo"))
             rig.session.rescan()
             rig.db

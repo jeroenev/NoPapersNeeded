@@ -35,10 +35,7 @@ class AutoMatchRuleIntegrationTest {
                 ),
             )
 
-            rig.writePdf("inv.pdf", PdfFixtures.embeddedTextPdf("Invoice from ACME Corporation"))
-            rig.session.rescan()
-
-            val id = rig.fs.sha256("inv.pdf")
+            val id = rig.importPdf("inv.pdf", "Invoice from ACME Corporation")
             rig.session.ocr.ocrStatus
                 .first { it.pending == 0 && !it.running }
 
@@ -59,10 +56,7 @@ class AutoMatchRuleIntegrationTest {
     fun savingRuleAppliesToExistingDocumentsWithText() =
         appSessionTest { rig ->
             rig.session.start()
-            rig.writePdf("bill.pdf", PdfFixtures.embeddedTextPdf("Utility bill for July"))
-            rig.session.rescan()
-
-            val id = rig.fs.sha256("bill.pdf")
+            val id = rig.importPdf("bill.pdf", "Utility bill for July")
             rig.session.ocr.ocrStatus
                 .first { it.pending == 0 && !it.running }
 
@@ -104,10 +98,7 @@ class AutoMatchRuleIntegrationTest {
                     ),
                 )
 
-            rig.writePdf("doc.pdf", PdfFixtures.embeddedTextPdf("tagme here"))
-            rig.session.rescan()
-
-            val id = rig.fs.sha256("doc.pdf")
+            val id = rig.importPdf("doc.pdf", "tagme here")
             rig.session.ocr.ocrStatus
                 .first { it.pending == 0 && !it.running }
 
@@ -131,9 +122,7 @@ class AutoMatchRuleIntegrationTest {
     fun ruleOnAFieldSetsAnyRegistryFieldAndFiresOnceThenGoesQuiet() =
         appSessionTest { rig ->
             rig.session.start()
-            rig.writePdf("doc.pdf", PdfFixtures.embeddedTextPdf("plain text"))
-            rig.session.rescan()
-            val id = rig.fs.sha256("doc.pdf")
+            val id = rig.importPdf("doc.pdf", "plain text")
             rig.session.ocr.ocrStatus
                 .first { it.pending == 0 && !it.running }
             rig.session.fieldRegistry.upsert(

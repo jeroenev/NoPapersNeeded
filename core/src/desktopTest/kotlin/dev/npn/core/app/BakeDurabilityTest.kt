@@ -7,7 +7,6 @@ import dev.npn.core.fs.VerifiedPublicationFailedException
 import dev.npn.core.journal.JournalPath
 import dev.npn.core.journal.JournalPaths
 import dev.npn.core.model.FieldKeys
-import dev.npn.core.pdf.PdfFixtures
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
@@ -65,9 +64,7 @@ class BakeDurabilityTest {
         }
 
     private suspend fun filedDocument(rig: AppSessionRig): String {
-        rig.writePdf("doc.pdf", PdfFixtures.embeddedTextPdf("water"))
-        rig.session.rescan()
-        val original = rig.docId("doc.pdf")
+        val original = rig.importPdf("doc.pdf", "water")
         rig.session.meta.applyEdits(
             listOf(original),
             addTags = listOf("filed"),

@@ -4,7 +4,6 @@ import dev.npn.core.db.missingSentinel
 import dev.npn.core.model.FieldDef
 import dev.npn.core.model.FieldKeys
 import dev.npn.core.model.FieldType
-import dev.npn.core.pdf.PdfFixtures
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.collections.shouldNotContain
 import io.kotest.matchers.nulls.shouldNotBeNull
@@ -88,9 +87,7 @@ class FieldRegistryTest {
     @Test
     fun changingAFieldTypeReprojectsTheNumericShadow() =
         appSessionTest { rig ->
-            rig.writePdf("a.pdf", PdfFixtures.embeddedTextPdf("alpha"))
-            rig.session.rescan()
-            val id = rig.docId("a.pdf")
+            val id = rig.importPdf("a.pdf", "alpha")
             val registry = rig.session.fieldRegistry
             registry.fields.first { it.isNotEmpty() }
             registry.upsert(def("amount", type = FieldType.TEXT, position = 5))
@@ -115,9 +112,7 @@ class FieldRegistryTest {
     @Test
     fun removeWithClearValuesDropsTheDocumentsRowsInOneTransaction() =
         appSessionTest { rig ->
-            rig.writePdf("a.pdf", PdfFixtures.embeddedTextPdf("alpha"))
-            rig.session.rescan()
-            val id = rig.docId("a.pdf")
+            val id = rig.importPdf("a.pdf", "alpha")
             val registry = rig.session.fieldRegistry
             registry.fields.first { it.isNotEmpty() }
             registry.upsert(def("amount", type = FieldType.DECIMAL))
@@ -141,9 +136,7 @@ class FieldRegistryTest {
     @Test
     fun removeWithClearValuesClearsADocumentThisDeviceNeverSawTheFileOf() =
         appSessionTest { rig ->
-            rig.writePdf("a.pdf", PdfFixtures.embeddedTextPdf("alpha"))
-            rig.session.rescan()
-            val id = rig.docId("a.pdf")
+            val id = rig.importPdf("a.pdf", "alpha")
             val registry = rig.session.fieldRegistry
             registry.fields.first { it.isNotEmpty() }
             registry.upsert(def("amount", type = FieldType.DECIMAL))
@@ -169,9 +162,7 @@ class FieldRegistryTest {
     @Test
     fun removeWithoutClearLeavesOrphans() =
         appSessionTest { rig ->
-            rig.writePdf("a.pdf", PdfFixtures.embeddedTextPdf("alpha"))
-            rig.session.rescan()
-            val id = rig.docId("a.pdf")
+            val id = rig.importPdf("a.pdf", "alpha")
             val registry = rig.session.fieldRegistry
             registry.fields.first { it.isNotEmpty() }
             rig.session.meta.setField(id, "vendor", "Acme")

@@ -39,9 +39,7 @@ class BakeInPlaceTest {
     @Test
     fun aBakedDocumentKeepsItsMetadataOnTheNewHash() =
         appSessionTest { rig ->
-            rig.writePdf("a.pdf", PdfFixtures.embeddedTextPdf("alpha"))
-            rig.session.rescan()
-            val before = rig.docId("a.pdf")
+            val before = rig.importPdf("a.pdf", "alpha")
             rig.session.meta.applyEdits(
                 listOf(before),
                 addTags = listOf("filed"),
@@ -139,9 +137,7 @@ class BakeInPlaceTest {
     @Test
     fun theBakesRelinkIsTheOnlyEventItWrites() =
         appSessionTest(storagePath = StoragePathRule("{correspondent}/{title}.pdf", enabled = true)) { rig ->
-            rig.writePdf("a.pdf", PdfFixtures.embeddedTextPdf("alpha"))
-            rig.session.rescan()
-            val before = rig.docId("a.pdf")
+            val before = rig.importPdf("a.pdf", "alpha")
             rig.session.meta.applyEdits(listOf(before), addTags = listOf("filed"), fields = FILED)
             rig.session.meta.setReviewed(listOf(before), true)
             val filed = "Aquafin/Water bill.pdf"
@@ -215,9 +211,7 @@ class BakeInPlaceTest {
     @Test
     fun aBakeKeepsItsOriginalInTheStore() =
         appSessionTest { rig ->
-            rig.writePdf("a.pdf", PdfFixtures.embeddedTextPdf("alpha"))
-            rig.session.rescan()
-            val original = rig.docId("a.pdf")
+            val original = rig.importPdf("a.pdf", "alpha")
             rig.session.meta.applyEdits(listOf(original), fields = mapOf(FieldKeys.TITLE to "Water bill"))
             rig.session.keepGate.refresh() shouldBe true
 
@@ -320,9 +314,7 @@ class BakeInPlaceTest {
     @Test
     fun aDocumentThatIsGoneIsNotBaked() =
         appSessionTest { rig ->
-            rig.writePdf("a.pdf", PdfFixtures.embeddedTextPdf("alpha"))
-            rig.session.rescan()
-            val id = rig.docId("a.pdf")
+            val id = rig.importPdf("a.pdf", "alpha")
             rig.session.docLifecycle.trashDoc(id)
 
             rig.session.content.bakeInPlace(id) shouldBe BakeOutcome.Failed(BakeFailure.DOCUMENT_UNAVAILABLE)
@@ -407,9 +399,7 @@ class BakeInPlaceTest {
     @Test
     fun aLeftoverTempOfAFailedBakeIsDeleted() =
         appSessionTest { rig ->
-            rig.writePdf("a.pdf", PdfFixtures.embeddedTextPdf("alpha"))
-            rig.session.rescan()
-            val id = rig.docId("a.pdf")
+            val id = rig.importPdf("a.pdf", "alpha")
             rig.writePdf(NpnPaths.Temp.bakePath("a.pdf"), PdfFixtures.embeddedTextPdf("a failed bake's output"))
 
             rig.session.content.bakeInPlace(id) shouldBe BakeOutcome.Baked
@@ -425,9 +415,7 @@ class BakeInPlaceTest {
     @Test
     fun aDocumentWhosePathHoldsAnotherFileIsNotBaked() =
         appSessionTest { rig ->
-            rig.writePdf("a.pdf", PdfFixtures.embeddedTextPdf("alpha"))
-            rig.session.rescan()
-            val id = rig.docId("a.pdf")
+            val id = rig.importPdf("a.pdf", "alpha")
             val replacement = PdfFixtures.embeddedTextPdf("replacement")
             rig.fs.delete("a.pdf")
             rig.writePdf("a.pdf", replacement)
@@ -484,9 +472,7 @@ class BakeInPlaceTest {
             val readBacks = PausedReadBacks("a.pdf")
             val rig = AppSessionRig.create(backgroundScope, files = readBacks::over)
             try {
-                rig.writePdf("a.pdf", PdfFixtures.embeddedTextPdf("alpha"))
-                rig.session.rescan()
-                val id = rig.docId("a.pdf")
+                val id = rig.importPdf("a.pdf", "alpha")
                 rig.session.meta.setField(id, FieldKeys.TITLE, "Water bill")
 
                 val first = async { rig.session.content.bakeInPlace(id) }
@@ -538,9 +524,7 @@ class BakeInPlaceTest {
      * filed it; returns its id before the bake and after.
      */
     private suspend fun bakeFiled(rig: AppSessionRig): Pair<String, String> {
-        rig.writePdf("a.pdf", PdfFixtures.embeddedTextPdf("alpha"))
-        rig.session.rescan()
-        val before = rig.docId("a.pdf")
+        val before = rig.importPdf("a.pdf", "alpha")
         rig.session.meta.applyEdits(listOf(before), addTags = listOf("filed"), fields = FILED)
         val path = checkNotNull(rig.db.documentDao().getByDocId(before)).relPath
         rig.session.content.bakeInPlace(before) shouldBe BakeOutcome.Baked

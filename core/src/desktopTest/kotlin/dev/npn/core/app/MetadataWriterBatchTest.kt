@@ -1,13 +1,10 @@
 package dev.npn.core.app
 
-import dev.npn.core.index.requireByDocId
 import dev.npn.core.model.FieldKeys
 import dev.npn.core.pathrules.StoragePathRule
-import dev.npn.core.pdf.PdfFixtures
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 
@@ -24,9 +21,7 @@ class MetadataWriterBatchTest {
     @Test
     fun applyEditsCommitsMetadataAndPathIntentAndMovesOnce() =
         appSessionTest(storagePath = StoragePathRule("{correspondent}/{title}.pdf", enabled = true)) { rig ->
-            rig.writePdf("a.pdf", PdfFixtures.embeddedTextPdf("alpha"))
-            rig.session.rescan()
-            val id = rig.docId("a.pdf")
+            val id = rig.importPdf("a.pdf", "alpha")
             val objectsBefore = rig.journalObjectCount()
 
             rig.session.meta.applyEdits(
@@ -42,17 +37,14 @@ class MetadataWriterBatchTest {
             )
 
             rig.journalObjectCount() shouldBe objectsBefore + 2
-            val doc = rig.db.documentDao().requireByDocId(id)
+            val doc = rig.rowOf(id)
             doc.title shouldBe "Annual report"
             doc.correspondent shouldBe "Acme"
             doc.docDate shouldBe "2026-01-31"
             doc.relPath shouldBe "Acme/Annual report.pdf"
             rig.exists(doc.relPath) shouldBe true
 
-            val items =
-                rig.session.documents
-                    .observeDocuments(LibraryFilter(), LibrarySort())
-                    .first()
+            val items = rig.documentList()
             tagsOf(items, id) shouldContainExactlyInAnyOrder listOf("invoice")
         }
 
@@ -65,11 +57,7 @@ class MetadataWriterBatchTest {
         runTest {
             val rule = StoragePathRule("{correspondent}/{title}.pdf", enabled = true)
             AppSessionRig.create(backgroundScope, storagePath = rule).use { rig ->
-                rig.writePdf("a.pdf", PdfFixtures.embeddedTextPdf("alpha"))
-                rig.writePdf("b.pdf", PdfFixtures.embeddedTextPdf("beta"))
-                rig.session.rescan()
-                val a = rig.docId("a.pdf")
-                val b = rig.docId("b.pdf")
+                val (a, b) = rig.imported("a.pdf" to "alpha", "b.pdf" to "beta")
                 val objectsBefore = rig.journalObjectCount()
 
                 rig.session.meta.applyEdits(
@@ -81,8 +69,8 @@ class MetadataWriterBatchTest {
                 // One metadata object for both documents, followed by their two path intents.
                 rig.journalObjectCount() shouldBe objectsBefore + 3
 
-                val docA = rig.db.documentDao().requireByDocId(a)
-                val docB = rig.db.documentDao().requireByDocId(b)
+                val docA = rig.rowOf(a)
+                val docB = rig.rowOf(b)
                 docA.correspondent shouldBe "Acme"
                 docB.correspondent shouldBe "Acme"
                 // Titles are untouched, so each keeps its own rule path under the shared folder.
@@ -91,10 +79,7 @@ class MetadataWriterBatchTest {
                 rig.exists(docA.relPath) shouldBe true
                 rig.exists(docB.relPath) shouldBe true
 
-                val items =
-                    rig.session.documents
-                        .observeDocuments(LibraryFilter(), LibrarySort())
-                        .first()
+                val items = rig.documentList()
                 tagsOf(items, a) shouldContainExactlyInAnyOrder listOf("scan")
                 tagsOf(items, b) shouldContainExactlyInAnyOrder listOf("scan")
             }
@@ -104,9 +89,7 @@ class MetadataWriterBatchTest {
     @Test
     fun applyEditsClearsOnlyThePropertiesItCarries() =
         appSessionTest { rig ->
-            rig.writePdf("a.pdf", PdfFixtures.embeddedTextPdf("alpha"))
-            rig.session.rescan()
-            val id = rig.docId("a.pdf")
+            val id = rig.importPdf("a.pdf", "alpha")
             rig.session.meta.applyEdits(
                 listOf(id),
                 fields = mapOf(FieldKeys.TITLE to "Keep me", FieldKeys.CORRESPONDENT to "Acme"),
@@ -114,7 +97,7 @@ class MetadataWriterBatchTest {
 
             rig.session.meta.applyEdits(listOf(id), fields = mapOf(FieldKeys.CORRESPONDENT to null))
 
-            val doc = rig.db.documentDao().requireByDocId(id)
+            val doc = rig.rowOf(id)
             doc.title shouldBe "Keep me"
             doc.correspondent shouldBe null
         }
@@ -127,9 +110,7 @@ class MetadataWriterBatchTest {
     @Test
     fun aFillOnlyEditWritesOnlyWhatTheDocumentLacksWhenItCommits() =
         appSessionTest { rig ->
-            rig.writePdf("a.pdf", PdfFixtures.embeddedTextPdf("alpha"))
-            rig.session.rescan()
-            val id = rig.docId("a.pdf")
+            val id = rig.importPdf("a.pdf", "alpha")
             rig.session.meta.setField(id, FieldKeys.TITLE, "Mine")
             rig.session.meta.addTag(listOf(id), "Invoice")
 
@@ -147,10 +128,7 @@ class MetadataWriterBatchTest {
                     .shouldNotBeNull()
             doc.title shouldBe "Mine"
             doc.correspondent shouldBe "Acme"
-            val items =
-                rig.session.documents
-                    .observeDocuments(LibraryFilter(), LibrarySort())
-                    .first()
+            val items = rig.documentList()
             tagsOf(items, id) shouldContainExactlyInAnyOrder listOf("Invoice", "energy")
         }
 
@@ -158,9 +136,7 @@ class MetadataWriterBatchTest {
     @Test
     fun aFillOnlyEditOfAFilledDocumentWritesNothing() =
         appSessionTest { rig ->
-            rig.writePdf("a.pdf", PdfFixtures.embeddedTextPdf("alpha"))
-            rig.session.rescan()
-            val id = rig.docId("a.pdf")
+            val id = rig.importPdf("a.pdf", "alpha")
             rig.session.meta.applyEdits(
                 listOf(id),
                 addTags = listOf("invoice"),
