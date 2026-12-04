@@ -507,3 +507,9 @@ session checks it before starting another.
   per package. Progress: `~/.cache/npn-refactor/logs/status.txt`; logs beside it. The script died
   after the simulation passed (memory pressure); the PIT runs were restarted at 12:10 as the
   systemd user unit `npn-mutation-baseline` (`~/.cache/npn-refactor/run-mutation.sh`).
+- 2026-12-04 12:26: the journal PIT baseline and the branch's long simulation (`npn-sim-branch`, first
+  seed 7000500) were both lost when the kernel killed the shared Gradle daemon at the
+  `npn-gradle.slice` cap (19 GiB) while six delegates were building; the PIT run had also been
+  timing mutants out under the load, which would skew its score. Both are to be rerun alone, once
+  the delegates are done: the PIT baselines on `baseline-worktree`, then the branch simulation and
+  the branch PIT runs, each with nothing else building.
