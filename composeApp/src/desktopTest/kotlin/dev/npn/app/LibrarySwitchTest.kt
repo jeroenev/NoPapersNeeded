@@ -11,11 +11,11 @@ import androidx.compose.runtime.saveable.LocalSaveableStateRegistry
 import androidx.compose.runtime.saveable.SaveableStateRegistry
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.ImageComposeScene
-import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import dev.npn.app.ui.ClearedProbe
 import dev.npn.app.ui.hostedScene
 import dev.npn.app.ui.onUiThread
 import dev.npn.app.ui.viewModelStoreOwner
@@ -40,15 +40,6 @@ class LibrarySwitchTest : EnglishLocaleTest() {
     private var language by mutableStateOf<String?>(null)
     private val first = FakeLibrarySession()
     private var session by mutableStateOf<LibrarySession?>(first)
-
-    /** A screen's viewmodel, which says whether it was cleared. */
-    private class Probe : ViewModel() {
-        var cleared = false
-
-        override fun onCleared() {
-            cleared = true
-        }
-    }
 
     @AfterTest
     fun restore() {
@@ -99,7 +90,7 @@ class LibrarySwitchTest : EnglishLocaleTest() {
      */
     @Test
     fun aRecreatedWindowKeepsTheLibrarysScreens() {
-        var probes: List<Probe> = emptyList()
+        var probes: List<ClearedProbe> = emptyList()
         val (before, after, probe) =
             afterVisitingADocument { window, _ ->
                 checkNotNull(window.shown).apply {
@@ -162,11 +153,11 @@ class LibrarySwitchTest : EnglishLocaleTest() {
     private data class Outcome(
         val before: LibraryUi,
         val after: LibraryUi,
-        val probe: Probe,
+        val probe: ClearedProbe,
     )
 
     /** Open [first], go from its library screen to a document, then [change] something. */
-    private fun afterVisitingADocument(change: (Window, Probe) -> Unit): Outcome {
+    private fun afterVisitingADocument(change: (Window, ClearedProbe) -> Unit): Outcome {
         var outcome: Outcome? = null
         onUiThread {
             val window = Window()
@@ -191,7 +182,7 @@ class LibrarySwitchTest : EnglishLocaleTest() {
      */
     private inner class Window {
         var shown: LibraryUi? = null
-        val probes = mutableListOf<Probe>()
+        val probes = mutableListOf<ClearedProbe>()
         private var viewModels = viewModelStoreOwner()
         private var registry = SaveableStateRegistry(null) { true }
         private var scene = compose()
@@ -231,7 +222,7 @@ class LibrarySwitchTest : EnglishLocaleTest() {
                         NavHost(library.nav, startDestination = LIBRARY) {
                             composable(LIBRARY) { Text(LIBRARY) }
                             composable(DOCUMENT) {
-                                val probe = viewModel { Probe() }
+                                val probe = viewModel { ClearedProbe() }
                                 remember(probe) { probes += probe }
                                 Text(DOCUMENT)
                             }

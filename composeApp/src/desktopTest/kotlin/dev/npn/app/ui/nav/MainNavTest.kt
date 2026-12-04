@@ -178,7 +178,8 @@ class MainNavTest : EnglishLocaleTest() {
     }
 }
 
-private object NoWriteBlockActions : WriteBlockActions {
+/** A read-only banner whose actions do nothing. */
+internal object NoWriteBlockActions : WriteBlockActions {
     override fun retry() = Unit
 
     override fun rebuildIndex() = Unit

@@ -6,9 +6,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
-import androidx.compose.ui.semantics.SemanticsNode
-import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.text.input.KeyboardType
 import dev.npn.app.EnglishLocaleTest
 import dev.npn.app.platform.AppLockAuthenticator
@@ -18,6 +15,7 @@ import dev.npn.app.ui.closing
 import dev.npn.app.ui.editableField
 import dev.npn.app.ui.editableText
 import dev.npn.app.ui.focusFirst
+import dev.npn.app.ui.isFocused
 import dev.npn.app.ui.onUiThread
 import dev.npn.app.ui.texts
 import dev.npn.app.ui.themedScene
@@ -142,6 +140,4 @@ class LockScreenTest : EnglishLocaleTest() {
         secretKeyboard(numeric = true).keyboardType shouldBe KeyboardType.NumberPassword
         secretKeyboard(numeric = false).keyboardType shouldBe KeyboardType.Password
     }
-
-    private fun SemanticsNode.isFocused(): Boolean = config.getOrNull(SemanticsProperties.Focused) == true
 }

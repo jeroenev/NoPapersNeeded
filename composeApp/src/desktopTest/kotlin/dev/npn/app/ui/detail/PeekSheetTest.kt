@@ -25,6 +25,7 @@ import dev.npn.app.EnglishLocaleTest
 import dev.npn.app.ui.click
 import dev.npn.app.ui.closing
 import dev.npn.app.ui.common.LocalReducedMotion
+import dev.npn.app.ui.isFocused
 import dev.npn.app.ui.node
 import dev.npn.app.ui.nodes
 import dev.npn.app.ui.onUiThread
@@ -258,15 +259,11 @@ class PeekSheetTest : EnglishLocaleTest() {
 
     private fun SemanticsNode.stateDescription(): String? = config.getOrNull(SemanticsProperties.StateDescription)
 
-    private fun SemanticsNode.isFocused(): Boolean = config.getOrNull(SemanticsProperties.Focused) == true
-
     private fun SemanticsNode.requestFocus() {
         config[SemanticsActions.RequestFocus].action?.invoke()
     }
 
     private infix fun List<String>.shouldContainText(value: String) = apply { (value in this) shouldBe true }
-
-    private fun ImageComposeScene.texts(): List<String> = nodes().flatMap { it.texts() }
 
     private companion object {
         const val WIDTH = 360

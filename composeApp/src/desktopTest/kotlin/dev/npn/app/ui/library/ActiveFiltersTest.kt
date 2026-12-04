@@ -2,10 +2,8 @@
 
 package dev.npn.app.ui.library
 
-import androidx.compose.ui.ImageComposeScene
 import dev.npn.app.LocaleRestoringTest
 import dev.npn.app.ui.closing
-import dev.npn.app.ui.nodes
 import dev.npn.app.ui.onUiThread
 import dev.npn.app.ui.texts
 import dev.npn.app.ui.themedScene
@@ -31,8 +29,6 @@ class ActiveFiltersTest : LocaleRestoringTest() {
                 texts().single { "Bedrag" in it } shouldContain "12,5"
             }
         }
-
-    private fun ImageComposeScene.texts(): List<String> = nodes().flatMap { it.texts() }
 
     private companion object {
         const val WIDTH = 600

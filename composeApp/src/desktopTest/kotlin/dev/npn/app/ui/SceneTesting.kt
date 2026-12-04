@@ -27,6 +27,7 @@ import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.SAVED_STATE_REGISTRY_OWNER_KEY
 import androidx.lifecycle.VIEW_MODEL_STORE_OWNER_KEY
+import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -112,6 +113,15 @@ internal inline fun <T> ImageComposeScene.closing(block: ImageComposeScene.() ->
         close()
     }
 
+/** A screen's viewmodel, which says whether it was cleared. */
+internal class ClearedProbe : ViewModel() {
+    var cleared = false
+
+    override fun onCleared() {
+        cleared = true
+    }
+}
+
 /** A fresh store for a scene's viewmodels, which hands them saved state as a back-stack entry does. */
 internal fun viewModelStoreOwner(): ScreenOwner = ScreenOwner()
 
@@ -165,6 +175,9 @@ internal fun ImageComposeScene.node(match: (SemanticsNode) -> Boolean): Semantic
 
 internal fun ImageComposeScene.has(match: (SemanticsNode) -> Boolean): Boolean = nodes().any(match)
 
+/** Every text the scene shows, dialogs and popups included. */
+internal fun ImageComposeScene.texts(): List<String> = nodes().flatMap { it.texts() }
+
 /** Click the nearest clickable node at or above the first node [match] finds. */
 internal fun ImageComposeScene.click(match: (SemanticsNode) -> Boolean) {
     generateSequence(node(match)) { it.parent }
@@ -172,6 +185,20 @@ internal fun ImageComposeScene.click(match: (SemanticsNode) -> Boolean) {
         .config[SemanticsActions.OnClick]
         .action
         ?.invoke()
+}
+
+/**
+ * Long-click the nearest long-clickable node at or above the first node [match] finds, and render
+ * twice: once to collect the viewmodel's new selection, once to show it.
+ */
+internal fun ImageComposeScene.longClick(match: (SemanticsNode) -> Boolean) {
+    generateSequence(node(match)) { it.parent }
+        .first { it.config.getOrNull(SemanticsActions.OnLongClick) != null }
+        .config[SemanticsActions.OnLongClick]
+        .action
+        ?.invoke()
+    render()
+    render()
 }
 
 /** The scene's first editable field, if it shows one. */
@@ -263,6 +290,15 @@ internal fun ImageComposeScene.drag(
 }
 
 private const val NANOS_PER_MILLI = 1_000_000L
+
+/** A match for the node tagged [tag]. */
+internal fun tagged(tag: String): (SemanticsNode) -> Boolean =
+    { it.config.getOrNull(SemanticsProperties.TestTag) == tag }
+
+/** A match for a node showing [value] among its texts. */
+internal fun hasText(value: String): (SemanticsNode) -> Boolean = { value in it.texts() }
+
+internal fun SemanticsNode.isFocused(): Boolean = config.getOrNull(SemanticsProperties.Focused) == true
 
 internal fun SemanticsNode.isEditable(): Boolean = config.getOrNull(SemanticsProperties.EditableText) != null
 

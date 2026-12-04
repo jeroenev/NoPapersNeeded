@@ -9,7 +9,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.LocalSaveableStateRegistry
 import androidx.compose.runtime.saveable.SaveableStateRegistry
 import androidx.compose.ui.ImageComposeScene
-import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -298,20 +297,6 @@ class ScreenRestorationTest : EnglishLocaleTest() {
     /** Click as [click] does, and render what the click opened. */
     private fun ImageComposeScene.tap(match: (SemanticsNode) -> Boolean) {
         click(match)
-        render()
-    }
-
-    /**
-     * Long-click the nearest long-clickable node at or above the first node [match] finds, and render
-     * twice: once to collect the viewmodel's new selection, once to show it.
-     */
-    private fun ImageComposeScene.longClick(match: (SemanticsNode) -> Boolean) {
-        generateSequence(nodes().first(match)) { it.parent }
-            .first { it.config.getOrNull(SemanticsActions.OnLongClick) != null }
-            .config[SemanticsActions.OnLongClick]
-            .action
-            ?.invoke()
-        render()
         render()
     }
 

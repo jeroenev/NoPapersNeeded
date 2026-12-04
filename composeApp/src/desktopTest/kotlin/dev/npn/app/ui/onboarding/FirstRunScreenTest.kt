@@ -6,9 +6,6 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.ImageComposeScene
-import androidx.compose.ui.semantics.SemanticsNode
-import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.semantics.getOrNull
 import dev.npn.app.FakeLibrarySession
 import dev.npn.app.FakeSettingsRepository
 import dev.npn.app.platform.OcrModelSource
@@ -17,9 +14,10 @@ import dev.npn.app.ui.click
 import dev.npn.app.ui.closing
 import dev.npn.app.ui.common.TestTags
 import dev.npn.app.ui.has
+import dev.npn.app.ui.hasText
 import dev.npn.app.ui.hostedScene
 import dev.npn.app.ui.onUiThread
-import dev.npn.app.ui.texts
+import dev.npn.app.ui.tagged
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.shouldBe
 import kotlin.test.Test
@@ -37,12 +35,12 @@ class FirstRunScreenTest {
         onUiThread {
             scene().closing {
                 settle()
-                has(text("Which languages are your documents in?")) shouldBe true
+                has(hasText("Which languages are your documents in?")) shouldBe true
 
                 click(tagged(TestTags.FIRST_RUN_CONTINUE))
                 settle()
-                has(text("Add your first document")) shouldBe true
-                has(text("Or drop PDF files anywhere on this window")) shouldBe true
+                has(hasText("Add your first document")) shouldBe true
+                has(hasText("Or drop PDF files anywhere on this window")) shouldBe true
                 (dropTarget != null) shouldBe true
 
                 click(tagged(TestTags.FIRST_RUN_SKIP))
@@ -68,11 +66,6 @@ class FirstRunScreenTest {
         }
 
     private fun ImageComposeScene.settle() = repeat(FRAMES) { render() }
-
-    private fun tagged(tag: String): (SemanticsNode) -> Boolean =
-        { it.config.getOrNull(SemanticsProperties.TestTag) == tag }
-
-    private fun text(value: String): (SemanticsNode) -> Boolean = { value in it.texts() }
 
     private companion object {
         const val WIDTH = 800
