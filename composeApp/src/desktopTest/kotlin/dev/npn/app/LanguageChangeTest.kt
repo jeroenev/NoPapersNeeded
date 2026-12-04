@@ -4,6 +4,7 @@ package dev.npn.app
 
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -12,7 +13,6 @@ import androidx.compose.ui.ImageComposeScene
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import dev.npn.app.ui.closing
-import dev.npn.app.ui.detail.DocumentDraftHost
 import dev.npn.app.ui.detail.DocumentDrafts
 import dev.npn.app.ui.detail.LocalDocumentDrafts
 import dev.npn.app.ui.has
@@ -48,7 +48,10 @@ class LanguageChangeTest : EnglishLocaleTest() {
                 scene {
                     LocalizedApp(language, session, scope) { library ->
                         if (library != null) {
-                            DocumentDraftHost(library.drafts) { drafts = LocalDocumentDrafts.current }
+                            CompositionLocalProvider(LocalDocumentDrafts provides library.drafts) {
+                                drafts =
+                                    LocalDocumentDrafts.current
+                            }
                         }
                     }
                 }

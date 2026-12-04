@@ -15,7 +15,7 @@ import dev.npn.app.LibraryUi
 import dev.npn.app.LocalizedApp
 import dev.npn.app.ui.click
 import dev.npn.app.ui.contentDescription
-import dev.npn.app.ui.detail.DocumentDraftHost
+import dev.npn.app.ui.detail.LocalDocumentDrafts
 import dev.npn.app.ui.has
 import dev.npn.app.ui.hostedScene
 import dev.npn.app.ui.lock.LocalAppLock
@@ -132,20 +132,19 @@ class MainNavTest : EnglishLocaleTest() {
                         NpnTheme(darkTheme = false) {
                             CompositionLocalProvider(
                                 LocalAppLock provides AppLock(AppLockSettings(), MonotonicClock { 0L }),
+                                LocalDocumentDrafts provides library.drafts,
                             ) {
-                                DocumentDraftHost(library.drafts) {
-                                    MainNav(
-                                        settings = settings,
-                                        session = session,
-                                        library = library,
-                                        aiConfigured = true,
-                                        queue = QueueStatus.None,
-                                        writeBlock = null,
-                                        snackbar = remember { SnackbarHostState() },
-                                        onOpenLibrary = {},
-                                        writeBlockActions = NoWriteBlockActions,
-                                    )
-                                }
+                                MainNav(
+                                    settings = settings,
+                                    session = session,
+                                    library = library,
+                                    aiConfigured = true,
+                                    queue = QueueStatus.None,
+                                    writeBlock = null,
+                                    snackbar = remember { SnackbarHostState() },
+                                    onOpenLibrary = {},
+                                    writeBlockActions = NoWriteBlockActions,
+                                )
                             }
                         }
                     }

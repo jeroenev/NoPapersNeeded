@@ -3,6 +3,7 @@
 package dev.npn.app.ui.nav
 
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.input.key.Key
@@ -21,7 +22,7 @@ import dev.npn.app.LibraryUi
 import dev.npn.app.LocalizedApp
 import dev.npn.app.ui.click
 import dev.npn.app.ui.contentDescription
-import dev.npn.app.ui.detail.DocumentDraftHost
+import dev.npn.app.ui.detail.LocalDocumentDrafts
 import dev.npn.app.ui.has
 import dev.npn.app.ui.hostedScene
 import dev.npn.app.ui.lock.LocalAppLock
@@ -161,7 +162,7 @@ class DetailBackTest : EnglishLocaleTest() {
                     shown = library
                     if (library != null) {
                         NpnTheme(darkTheme = false) {
-                            DocumentDraftHost(library.drafts) {
+                            CompositionLocalProvider(LocalDocumentDrafts provides library.drafts) {
                                 MainNav(
                                     settings = settings,
                                     session = session,

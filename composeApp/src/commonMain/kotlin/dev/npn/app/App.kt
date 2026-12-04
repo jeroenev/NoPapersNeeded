@@ -50,8 +50,8 @@ import dev.npn.app.ui.common.PublishWindowTitle
 import dev.npn.app.ui.common.rememberSnackbarMessages
 import dev.npn.app.ui.common.testTagsAsResourceIds
 import dev.npn.app.ui.detail.BrowseContext
-import dev.npn.app.ui.detail.DocumentDraftHost
 import dev.npn.app.ui.detail.DocumentDrafts
+import dev.npn.app.ui.detail.LocalDocumentDrafts
 import dev.npn.app.ui.diagnostics.ProblemReportHandler
 import dev.npn.app.ui.library.DropOverlay
 import dev.npn.app.ui.lock.LocalAppLock
@@ -350,20 +350,21 @@ private fun AppRoot(
                                         ) { dropTarget = it }
                                     } else {
                                         // Settings asks it for the current PIN before the lock is changed.
-                                        CompositionLocalProvider(LocalAppLock provides env.lock) {
-                                            DocumentDraftHost(library.drafts) {
-                                                MainNav(
-                                                    settings = env.settings,
-                                                    session = current.session,
-                                                    library = library,
-                                                    aiConfigured = aiConfigured,
-                                                    queue = queue,
-                                                    writeBlock = writeBlock,
-                                                    snackbar = snackbar,
-                                                    onOpenLibrary = vm::open,
-                                                    writeBlockActions = writeBlockActions,
-                                                )
-                                            }
+                                        CompositionLocalProvider(
+                                            LocalAppLock provides env.lock,
+                                            LocalDocumentDrafts provides library.drafts,
+                                        ) {
+                                            MainNav(
+                                                settings = env.settings,
+                                                session = current.session,
+                                                library = library,
+                                                aiConfigured = aiConfigured,
+                                                queue = queue,
+                                                writeBlock = writeBlock,
+                                                snackbar = snackbar,
+                                                onOpenLibrary = vm::open,
+                                                writeBlockActions = writeBlockActions,
+                                            )
                                         }
                                         firstRun.landing?.let { exit ->
                                             DisposableEffect(exit) {

@@ -5,22 +5,12 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import dev.npn.app.ui.common.SnackbarMessages
 import dev.npn.app.ui.common.TopBanner
 import dev.npn.app.ui.common.WithTopBanner
 import no_papers_needed.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
-
-/** Makes [store] the drafts every document editor in [content] works on. */
-@Composable
-internal fun DocumentDraftHost(
-    store: DocumentDrafts,
-    content: @Composable () -> Unit,
-) {
-    CompositionLocalProvider(LocalDocumentDrafts provides store, content = content)
-}
 
 /**
  * Puts the "documents with unsaved changes" banner above [content] (see [WithTopBanner]), so a draft
