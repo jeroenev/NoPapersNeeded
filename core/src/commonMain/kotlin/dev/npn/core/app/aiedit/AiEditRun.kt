@@ -18,6 +18,7 @@ import dev.npn.core.app.TagRepository
 import dev.npn.core.app.displayTitleOf
 import dev.npn.core.app.reviewQueueFilter
 import dev.npn.core.model.ReviewMode
+import dev.npn.core.util.IdSource
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -202,7 +203,7 @@ internal class AiEditRunImpl(
      * This run's identity in the spend ledger, and the shared request counter the run's whole life
      * uses. One id across batches is what makes queued and interactive runs groupable in settings.
      */
-    private val runId: String = randomRunId()
+    private val runId: String = IdSource.Random.next()
     private var budget: AiRunBudget? = null
 
     private val _processed = MutableStateFlow(emptySet<String>())
@@ -351,9 +352,3 @@ internal class AiEditRunImpl(
         val SORT = LibrarySort()
     }
 }
-
-@OptIn(kotlin.uuid.ExperimentalUuidApi::class)
-private fun randomRunId(): String =
-    kotlin.uuid.Uuid
-        .random()
-        .toString()
