@@ -1,8 +1,6 @@
 package dev.npn.app.ui.ai
 
-import dev.npn.app.FakeLibrarySession
-import dev.npn.app.FakeSettingsRepository
-import dev.npn.app.MainDispatcherTest
+import dev.npn.app.FakeSessionTest
 import dev.npn.app.collecting
 import dev.npn.app.recreatable
 import dev.npn.core.ai.AiFieldMode
@@ -20,7 +18,7 @@ import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 
 /** What the setup form asks the run for: the request and the batch size a Start sends. */
-class AiEditRequestTest : MainDispatcherTest() {
+class AiEditRequestTest : FakeSessionTest() {
     private fun extraField(
         key: String,
         position: Int,
@@ -34,7 +32,6 @@ class AiEditRequestTest : MainDispatcherTest() {
     @Test
     fun aRestoredProcessKeepsTheRequestAsConfigured() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession()
             val screen = recreatable { vm(FakeAiEditRun().apply { inScope("a") }, session, task = null, saved = it) }
             collecting(screen.vm.ui)
             advanceUntilIdle()
@@ -54,13 +51,8 @@ class AiEditRequestTest : MainDispatcherTest() {
     @Test
     fun settingsDefaultsAreSeededIntoUiState() =
         runTest(dispatcher) {
-            val settings =
-                FakeSettingsRepository().apply {
-                    updateSettings { it.copy(aiMaxTagsPerDoc = 12, aiMaxNewTagsPerDoc = 3) }
-                }
-            val model = vm(settings = settings)
-            collecting(model.ui)
-            advanceUntilIdle()
+            settings.updateSettings { it.copy(aiMaxTagsPerDoc = 12, aiMaxNewTagsPerDoc = 3) }
+            val model = shown(vm(settings = settings))
 
             model.ui.value.maxTags shouldBe 12
             model.ui.value.maxNewTags shouldBe 3
@@ -71,9 +63,7 @@ class AiEditRequestTest : MainDispatcherTest() {
     fun theDefaultRequestCoversEveryAiFieldUnfilledAndTagAdditions() =
         runTest(dispatcher) {
             val run = FakeAiEditRun().apply { inScope("a") }
-            val model = vm(run)
-            collecting(model.ui)
-            advanceUntilIdle()
+            val model = shown(vm(run))
 
             model.start()
             advanceUntilIdle()
@@ -91,9 +81,7 @@ class AiEditRequestTest : MainDispatcherTest() {
     fun overridesReachTheRequestAndTheBatch() =
         runTest(dispatcher) {
             val run = FakeAiEditRun().apply { inScope("a") }
-            val model = vm(run)
-            collecting(model.ui)
-            advanceUntilIdle()
+            val model = shown(vm(run))
 
             model.setMaxTags(11)
             model.setMaxNewTags(2)
@@ -123,11 +111,8 @@ class AiEditRequestTest : MainDispatcherTest() {
         runTest(dispatcher) {
             val run = FakeAiEditRun().apply { inScope("a") }
             // A registered but not-aiEnabled field the seed left out of the run.
-            val session = FakeLibrarySession()
             session.fieldRegistry.defs.value += extraField("amount", position = 5, type = FieldType.DECIMAL)
-            val model = vm(run, session)
-            collecting(model.ui)
-            advanceUntilIdle()
+            val model = shown(vm(run, session))
 
             // Not in the run until explicitly added from the picker.
             model.ui.value.fieldOptions.keys shouldContainExactlyInAnyOrder seededAiFieldKeys
@@ -149,11 +134,8 @@ class AiEditRequestTest : MainDispatcherTest() {
     fun tooManyFieldsBlocksTheRun() =
         runTest(dispatcher) {
             // Register enough extra fields that thirteen can be enabled at once (the cap is 12).
-            val session = FakeLibrarySession()
             session.fieldRegistry.defs.value += (1..13).map { extraField("extra$it", position = 10 + it) }
-            val model = vm(session = session)
-            collecting(model.ui)
-            advanceUntilIdle()
+            val model = shown(vm(session = session))
 
             model.ui.value.fieldOptions.keys
                 .forEach { model.setFieldEnabled(it, false) }
@@ -167,9 +149,7 @@ class AiEditRequestTest : MainDispatcherTest() {
     fun fieldOptionsTagsAndPromptFlowIntoTheRequest() =
         runTest(dispatcher) {
             val run = FakeAiEditRun().apply { inScope("a") }
-            val model = vm(run)
-            collecting(model.ui)
-            advanceUntilIdle()
+            val model = shown(vm(run))
 
             model.setFieldEnabled(FieldKeys.TITLE, false)
             model.setFieldMode(FieldKeys.CORRESPONDENT, AiFieldMode.ALL)
@@ -191,9 +171,7 @@ class AiEditRequestTest : MainDispatcherTest() {
     fun disallowingNewTagsCapsNewTagsAtZeroButKeepsTagging() =
         runTest(dispatcher) {
             val run = FakeAiEditRun().apply { inScope("a") }
-            val model = vm(run)
-            collecting(model.ui)
-            advanceUntilIdle()
+            val model = shown(vm(run))
 
             model.setMaxNewTags(4)
             model.setAllowNewTags(false)
@@ -211,9 +189,7 @@ class AiEditRequestTest : MainDispatcherTest() {
     fun taggingCanBeDisabledLeavingFieldsOnly() =
         runTest(dispatcher) {
             val run = FakeAiEditRun().apply { inScope("a") }
-            val model = vm(run)
-            collecting(model.ui)
-            advanceUntilIdle()
+            val model = shown(vm(run))
 
             model.setIncludeTags(false)
             model.start()
@@ -228,9 +204,7 @@ class AiEditRequestTest : MainDispatcherTest() {
     fun startIsRefusedWhenNothingIsRequested() =
         runTest(dispatcher) {
             val run = FakeAiEditRun().apply { inScope("a") }
-            val model = vm(run)
-            collecting(model.ui)
-            advanceUntilIdle()
+            val model = shown(vm(run))
 
             model.setIncludeTags(false)
             model.setIncludeTagRemovals(false)
@@ -252,9 +226,7 @@ class AiEditRequestTest : MainDispatcherTest() {
                     inScope("a")
                     batch = review(reviewDoc("a", tags = listOf("t")))
                 }
-            val model = vm(run)
-            collecting(model.ui)
-            advanceUntilIdle()
+            val model = shown(vm(run))
             model.setMaxTags(11)
             model.start()
             advanceUntilIdle()
@@ -282,9 +254,7 @@ class AiEditRequestTest : MainDispatcherTest() {
     @Test
     fun settersClampToRange() =
         runTest(dispatcher) {
-            val model = vm()
-            collecting(model.ui)
-            advanceUntilIdle()
+            val model = shown(vm())
 
             model.setMaxTags(999)
             model.setMaxNewTags(-5)

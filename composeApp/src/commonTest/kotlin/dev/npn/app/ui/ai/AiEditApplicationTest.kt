@@ -1,8 +1,8 @@
 package dev.npn.app.ui.ai
 
 import dev.npn.app.FakeLibrarySession
+import dev.npn.app.FakeSessionTest
 import dev.npn.app.FakeSettingsRepository
-import dev.npn.app.MainDispatcherTest
 import dev.npn.app.collecting
 import dev.npn.app.failure
 import dev.npn.app.ui.common.uiText
@@ -26,7 +26,7 @@ import no_papers_needed.composeapp.generated.resources.*
 import kotlin.test.Test
 
 /** Review → Apply: selecting in the review, and how the run's apply outcome shows on the page. */
-class AiEditApplicationTest : MainDispatcherTest() {
+class AiEditApplicationTest : FakeSessionTest() {
     /** A page in Review over [rows], which the run answered for a scope of the same documents. */
     private fun TestScope.reviewing(vararg rows: ReviewDoc): Pair<FakeAiEditRun, AiEditViewModel> {
         val run =
@@ -34,9 +34,7 @@ class AiEditApplicationTest : MainDispatcherTest() {
                 inScope(*rows.map { it.docId }.toTypedArray())
                 batch = review(*rows)
             }
-        val model = vm(run)
-        collecting(model.ui)
-        advanceUntilIdle()
+        val model = shown(vm(run))
         model.start()
         advanceUntilIdle()
         return run to model
@@ -159,7 +157,6 @@ class AiEditApplicationTest : MainDispatcherTest() {
     @Test
     fun selectingRecommendedOnARetryNeverSendsWhatLanded() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession()
             val model = reviewingTheRealRun(session)
             session.meta.failApplyEditsForDocs = setOf("a")
             model.apply()
@@ -242,7 +239,6 @@ class AiEditApplicationTest : MainDispatcherTest() {
     @Test
     fun leavingTheReviewAfterAPartlyFailedApplyReportsWhatLanded() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession()
             val model = reviewingTheRealRun(session)
             session.meta.failApplyEditsForDocs = setOf("a")
             model.apply()
