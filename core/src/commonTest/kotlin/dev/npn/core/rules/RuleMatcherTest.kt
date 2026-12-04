@@ -17,11 +17,6 @@ class RuleMatcherTest {
         field = field,
     )
 
-    private fun matches(
-        rule: AutoMatchRule,
-        text: String?,
-    ) = RuleMatcher.compile(rule).matches(text)
-
     @Test
     fun thePublicMatcherTestsAsTheCompiledRuleDoes() {
         val test = RuleMatcher.matcher(rule(MatchAlgorithm.ANY_WORD, "invoice receipt"))
@@ -33,39 +28,35 @@ class RuleMatcherTest {
 
     @Test
     fun eachAlgorithmMatchesItsOwnWay() {
-        val cases =
-            listOf(
-                // Exact matches a substring, ignoring case.
-                Case(MatchAlgorithm.EXACT, "INVOICE", "Monthly invoice", true),
-                Case(MatchAlgorithm.EXACT, "receipt", "Monthly invoice", false),
-                // Any word matches one whole word.
-                Case(MatchAlgorithm.ANY_WORD, "invoice receipt", "The invoice arrived", true),
-                Case(MatchAlgorithm.ANY_WORD, "invo receipt", "The invoice arrived", false),
-                // All words matches every whole word.
-                Case(MatchAlgorithm.ALL_WORDS, "invoice acme", "Invoice from ACME", true),
-                Case(MatchAlgorithm.ALL_WORDS, "invoice beta", "Invoice from ACME", false),
-                // Regex matches its pattern; one that does not compile matches nothing.
-                Case(MatchAlgorithm.REGEX, "\\binv\\d+", "inv123 here", true),
-                Case(MatchAlgorithm.REGEX, "\\binv\\d+", "invoice here", false),
-                Case(MatchAlgorithm.REGEX, "[invalid", "text", false),
-                // Fuzzy matches a similar substring.
-                Case(MatchAlgorithm.FUZZY, "electricity", "electrcty bill", true),
-                Case(MatchAlgorithm.FUZZY, "electricity", "water bill", false),
-                // A blank pattern never matches.
-                Case(MatchAlgorithm.EXACT, "   ", "text", false),
-                Case(MatchAlgorithm.ANY_WORD, "", "text", false),
-            )
-        for (case in cases) {
-            withClue(case) { matches(rule(case.algorithm, case.pattern), case.text) shouldBe case.matches }
+        fun matches(
+            algorithm: MatchAlgorithm,
+            pattern: String,
+            text: String,
+            expected: Boolean,
+        ) = withClue("$algorithm \"$pattern\" in \"$text\"") {
+            RuleMatcher.compile(rule(algorithm, pattern)).matches(text) shouldBe expected
         }
-    }
 
-    private data class Case(
-        val algorithm: MatchAlgorithm,
-        val pattern: String,
-        val text: String,
-        val matches: Boolean,
-    )
+        // Exact matches a substring, ignoring case.
+        matches(MatchAlgorithm.EXACT, "INVOICE", "Monthly invoice", true)
+        matches(MatchAlgorithm.EXACT, "receipt", "Monthly invoice", false)
+        // Any word matches one whole word.
+        matches(MatchAlgorithm.ANY_WORD, "invoice receipt", "The invoice arrived", true)
+        matches(MatchAlgorithm.ANY_WORD, "invo receipt", "The invoice arrived", false)
+        // All words matches every whole word.
+        matches(MatchAlgorithm.ALL_WORDS, "invoice acme", "Invoice from ACME", true)
+        matches(MatchAlgorithm.ALL_WORDS, "invoice beta", "Invoice from ACME", false)
+        // Regex matches its pattern; one that does not compile matches nothing.
+        matches(MatchAlgorithm.REGEX, "\\binv\\d+", "inv123 here", true)
+        matches(MatchAlgorithm.REGEX, "\\binv\\d+", "invoice here", false)
+        matches(MatchAlgorithm.REGEX, "[invalid", "text", false)
+        // Fuzzy matches a similar substring.
+        matches(MatchAlgorithm.FUZZY, "electricity", "electrcty bill", true)
+        matches(MatchAlgorithm.FUZZY, "electricity", "water bill", false)
+        // A blank pattern never matches.
+        matches(MatchAlgorithm.EXACT, "   ", "text", false)
+        matches(MatchAlgorithm.ANY_WORD, "", "text", false)
+    }
 
     /** A pattern is valid when the matcher can run it: only a regular expression can fail to compile. */
     @Test
