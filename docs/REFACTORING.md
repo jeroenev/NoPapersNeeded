@@ -464,7 +464,7 @@ report; then Phase 4, Phase 3.1/3.3/3.4/3.5, Phase 5 `core.ai`/`core.sync`, 3.6,
 | Baseline (`dd8a4e90`) | Recorded | 102,553 | 98,986 | 201,539 | 0% | pending | pending |
 | 0 (worktree) | Done | | | | | | |
 | 1 | Items 5, 6 done; 2–4 running | | | | −1,951 | | |
-| 2 | Pending | | | | | | |
+| 2 | Dropped (spike +116) | | | | | | |
 | 3 | Pending | | | | | | |
 | 4 | Pending | | | | | | |
 | 5 | Pending | | | | | | |
@@ -489,6 +489,7 @@ after, gates run and their results, and for a dropped step the spike's numbers a
 | 2026-12-04 | 0 worktree | none | | | Files brought up to `dd8a4e90`; plan checked against it |
 | 2026-12-04 | 1.5, 1.6 | `feature/major-refactor` | −1,951 | pre-commit, composeApp/desktopApp tests, Android compile, detektTyped: green | ViewModel rules off; resource imports one wildcard per file (ktlint `ij_kotlin_packages_to_use_import_on_demand`, detekt `WildcardImport.excludeImports`) |
 | 2026-12-04 | 5 read path | dropped | spike +23 main | compile only | Spike moved `LibraryReads` into `core.app` and rebuilt `list_tags`/`get_document_text`: +178/−155 main, 30 test call sites (`toolSetFor`, `AiFacadeImpl(db, …)`) broken. The tools and facets differ in filters (lifecycle, OCR/review state, added range), totals, tie order, caps, history depth and error handling, so only three tools truly overlap. "Live" is already written once (`isLive`, `LIVE_DOCUMENT`). Found on the way: `AiFacadeImpl` reads `fieldDefDao().defs()` unfiltered, so hidden `emailMessageId` reaches the model (to become an issue) |
+| 2026-12-04 | 2 PDF/XMP | dropped | spike 581 → 697 main | none (not compiled) | The two PDFBox builds are one API under two package names, so an adapter re-wraps nearly every call (the two adapters differ in 32 of ~140 lines); only ~60 lines per platform are rules. `expect`/`actual` class mapping cannot express the static calls (`Loader.loadPDF`, `JPEGFactory`, `COSName`). Android has no engine tests to merge |
 
 ### Running long jobs
 
