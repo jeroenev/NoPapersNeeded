@@ -17,18 +17,10 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardWatchEventKinds.ENTRY_CREATE
 import java.nio.file.StandardWatchEventKinds.ENTRY_MODIFY
-import kotlin.test.AfterTest
 import kotlin.test.Test
 
 /** [watchDirs] over a real [java.nio.file.WatchService], so each test waits on real time, bounded. */
-class WatchDirsTest {
-    private val root: Path = Files.createTempDirectory("npn-watch-test")
-
-    @AfterTest
-    fun teardown() {
-        root.toFile().deleteRecursively()
-    }
-
+class WatchDirsTest : TempDirTest("npn-watch-test") {
     @Test
     fun aRecursiveWatchAlsoWatchesADirectoryCreatedLater() =
         watching(watchDirs(root, recursive = true)) { changes ->

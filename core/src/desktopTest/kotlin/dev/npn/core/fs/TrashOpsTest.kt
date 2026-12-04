@@ -8,20 +8,11 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Assume.assumeTrue
 import java.io.File
 import java.nio.file.Files
-import java.nio.file.Path
 import java.nio.file.attribute.FileTime
-import kotlin.test.AfterTest
 import kotlin.test.Test
 
-class TrashOpsTest {
-    private val root: Path = Files.createTempDirectory("npn-trash-test")
-    private val fs = JvmLibraryFileSystem(root, PathExternalIo)
+class TrashOpsTest : TempDirTest("npn-trash-test") {
     private val trash = TrashOps(fs)
-
-    @AfterTest
-    fun teardown() {
-        root.toFile().deleteRecursively()
-    }
 
     @Test
     fun moveToTrashAndRestoreRoundtrip() =

@@ -15,22 +15,12 @@ import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.Assume.assumeTrue
 import java.io.File
 import java.nio.file.Files
-import java.nio.file.Path
 import java.security.MessageDigest
 import java.util.Locale
-import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertFailsWith
 
-class JvmLibraryFileSystemTest {
-    private val root: Path = Files.createTempDirectory("npn-fs-test")
-    private val fs = JvmLibraryFileSystem(root, PathExternalIo)
-
-    @AfterTest
-    fun teardown() {
-        root.toFile().deleteRecursively()
-    }
-
+class JvmLibraryFileSystemTest : TempDirTest("npn-fs-test") {
     /** What does not exist has no metadata; nothing throws. */
     @Test
     fun statReturnsNullForWhatIsGone() =

@@ -6,22 +6,12 @@ import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.test.runTest
 import java.io.IOException
-import java.nio.file.Files
-import java.nio.file.Path
-import kotlin.test.AfterTest
 import kotlin.test.Test
 
 /** The keep store on a filesystem that cannot do everything a local disk can. */
-class KeepStoreTest {
-    private val root: Path = Files.createTempDirectory("npn-keep-store-test")
-    private val disk = JvmLibraryFileSystem(root, PathExternalIo)
+class KeepStoreTest : TempDirTest("npn-keep-store-test") {
     private val bytes = "the document".encodeToByteArray()
     private val docId = sha256Bytes(bytes)
-
-    @AfterTest
-    fun teardown() {
-        root.toFile().deleteRecursively()
-    }
 
     /**
      * A filesystem that refuses to set a file's modification time (an SMB mount the user does not
@@ -31,22 +21,22 @@ class KeepStoreTest {
     @Test
     fun aFilesystemThatRefusesModificationTimesStillKeepsAndPutsBack() =
         runTest {
-            val fs =
-                object : LibraryFileSystem by disk {
+            val mount =
+                object : LibraryFileSystem by fs {
                     override suspend fun setModifiedTime(
                         relPath: String,
                         mtimeMillis: Long,
                     ) = throw IOException("Operation not permitted")
                 }
-            val store = KeepStore(fs, "test-installation")
-            fs.writeBytesOnce("a.pdf", bytes)
+            val store = KeepStore(mount, "test-installation")
+            mount.writeBytesOnce("a.pdf", bytes)
 
             val entry = store.put("a.pdf", docId, episodeMillis = 1).shouldNotBeNull()
-            fs.delete("a.pdf")
+            mount.delete("a.pdf")
             store.materialize(docId, "a.pdf").shouldBeTrue()
 
-            fs.sha256("a.pdf") shouldBe docId
-            fs
+            mount.sha256("a.pdf") shouldBe docId
+            mount
                 .listAllUnder(NpnPaths.KEEP_DIR)
                 .filter { !it.isDirectory }
                 .map { it.relPath }

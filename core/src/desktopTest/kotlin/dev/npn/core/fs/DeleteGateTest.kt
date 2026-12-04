@@ -5,23 +5,14 @@ import io.kotest.matchers.booleans.shouldBeTrue
 import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.test.runTest
 import java.nio.file.Files
-import java.nio.file.Path
 import java.nio.file.attribute.FileTime
-import kotlin.test.AfterTest
 import kotlin.test.Test
 
 /** The app deletes a copy of a document's bytes only by a fact it holds, and only while the file still holds them. */
-class DeleteGateTest {
-    private val root: Path = Files.createTempDirectory("npn-delete-gate-test")
-    private val fs = JvmLibraryFileSystem(root, PathExternalIo)
+class DeleteGateTest : TempDirTest("npn-delete-gate-test") {
     private val gate = DeleteGate(fs)
     private val bytes = "the document".encodeToByteArray()
     private val docId = sha256Bytes(bytes)
-
-    @AfterTest
-    fun teardown() {
-        root.toFile().deleteRecursively()
-    }
 
     /** Each journal fact lets the delete it is for, and only while the journal has it. */
     @Test
