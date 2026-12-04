@@ -1,8 +1,14 @@
 package dev.npn.cli
 
+import dev.npn.core.app.HistoryOrigin
+import dev.npn.core.app.LibraryFilter
+import dev.npn.core.app.LibrarySort
+import dev.npn.core.app.SavedView
+import dev.npn.core.app.SortField
+import dev.npn.core.index.WriteBlock
+import dev.npn.core.ocr.OcrState
 import dev.npn.core.settings.CliAccess
 import dev.npn.core.util.NpnJson
-import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import java.io.File
@@ -20,39 +26,22 @@ class CliOutputTest {
     @Test
     fun everyEnumOnTheWireHasAFixedName() {
         // Schema 1's words: renaming a constant, in core or here, must not change what a script reads.
+        // Constants whose wire name is their own name: all of them, by name.
+        fun same(vararg names: String) = names.associateWith { it }
         assertEquals(
-            mapOf(
-                "NONE" to "NONE",
-                "PENDING" to "PENDING",
-                "DONE" to "DONE",
-                "FAILED" to "FAILED",
-                "ADOPTED" to "ADOPTED",
-            ),
-            dev.npn.core.ocr.OcrState.entries
-                .associate { it.name to it.wire },
+            same("NONE", "PENDING", "DONE", "FAILED", "ADOPTED"),
+            OcrState.entries.associate { it.name to it.wire },
         )
         assertEquals(
-            mapOf("THIS_DEVICE" to "THIS_DEVICE", "ANOTHER_DEVICE" to "ANOTHER_DEVICE", "UNKNOWN" to "UNKNOWN"),
-            dev.npn.core.app.HistoryOrigin.entries
-                .associate { it.name to it.wire },
+            same("THIS_DEVICE", "ANOTHER_DEVICE", "UNKNOWN"),
+            HistoryOrigin.entries.associate { it.name to it.wire },
         )
         assertEquals(
-            mapOf(
-                "NEWER_FORMAT" to "NEWER_FORMAT",
-                "JOURNAL_DAMAGED" to "JOURNAL_DAMAGED",
-                "RECONCILE_FAILED" to "RECONCILE_FAILED",
-            ),
-            dev.npn.core.index.WriteBlock.entries
-                .associate { it.name to it.wire },
+            same("NEWER_FORMAT", "JOURNAL_DAMAGED", "RECONCILE_FAILED"),
+            WriteBlock.entries.associate { it.name to it.wire },
         )
-        assertEquals(
-            mapOf("OFF" to "OFF", "READ_ONLY" to "READ_ONLY", "READ_WRITE" to "READ_WRITE"),
-            CliAccess.entries.associate { it.name to it.wire },
-        )
-        assertEquals(
-            mapOf("APP" to "APP", "HEADLESS" to "HEADLESS", "COMMAND" to "COMMAND"),
-            Host.entries.associate { it.name to it.wire },
-        )
+        assertEquals(same("OFF", "READ_ONLY", "READ_WRITE"), CliAccess.entries.associate { it.name to it.wire })
+        assertEquals(same("APP", "HEADLESS", "COMMAND"), Host.entries.associate { it.name to it.wire })
         assertEquals(
             mapOf(
                 0 to "OK",
@@ -76,16 +65,13 @@ class CliOutputTest {
     @Test
     fun aViewIsPrintedAsListsOptionsNameIt() {
         val view =
-            dev.npn.core.app.SavedView(
+            SavedView(
                 id = "v",
                 name = "Bills",
                 filter =
-                    dev.npn.core.app
-                        .LibraryFilter(tagsAll = listOf("invoice"), reviewed = false)
+                    LibraryFilter(tagsAll = listOf("invoice"), reviewed = false)
                         .withFieldBounds("docDate", from = "2026-01-01"),
-                sort =
-                    dev.npn.core.app
-                        .LibrarySort(dev.npn.core.app.SortField.Created, ascending = true),
+                sort = LibrarySort(SortField.Created, ascending = true),
             )
         val json = view.toJson()
         assertEquals("created", json.sort)
@@ -94,12 +80,7 @@ class CliOutputTest {
         assertEquals(false, json.filter.reviewed)
         assertEquals(mapOf("docDate" to "2026-01-01"), json.filter.from)
         assertEquals(emptyMap(), json.filter.to)
-        assertEquals(
-            "field:amount",
-            dev.npn.core.app.SortField
-                .Field("amount")
-                .listName(),
-        )
+        assertEquals("field:amount", SortField.Field("amount").listName())
     }
 
     /**
@@ -136,51 +117,45 @@ class CliOutputTest {
 
     @Test
     fun withJsonStdoutHoldsJsonAndStderrNothingButAnError() =
-        runBlocking {
-            CliRig().use { rig ->
-                rig.twoDocuments()
-                val cut = rig.run("list", "--ids", "--json", "--limit", "1")
-                assertEquals(1, cut.documents().documents.size, cut.toString())
-                assertEquals("", cut.err, cut.toString())
-                val skill = rig.run("skill", "--json")
-                assertEquals(0, skill.code, skill.toString())
-                val text =
-                    NpnJson.Lenient
-                        .parseToJsonElement(skill.out)
-                        .jsonObject["skill"]
-                        ?.jsonPrimitive
-                        ?.content
-                assertTrue(text.orEmpty().startsWith("---\nname: no-papers-needed"), skill.toString())
-            }
+        rigTest { rig ->
+            rig.twoDocuments()
+            val cut = rig.run("list", "--ids", "--json", "--limit", "1")
+            assertEquals(1, cut.documents().documents.size, cut.toString())
+            assertEquals("", cut.err, cut.toString())
+            val skill = rig.run("skill", "--json").exits()
+            val text =
+                NpnJson.Lenient
+                    .parseToJsonElement(skill.out)
+                    .jsonObject["skill"]
+                    ?.jsonPrimitive
+                    ?.content
+            assertTrue(text.orEmpty().startsWith("---\nname: no-papers-needed"), skill.toString())
         }
 
     @Test
     fun documentTextReachesTheTerminalWithItsControlCharactersShown() =
-        runBlocking {
-            CliRig().use { rig ->
-                val (bill, _) = rig.twoDocuments()
-                val title = "Bill\u001b[2J\u001b]0;owned\u0007 March\rX"
-                assertEquals(0, rig.run("set", "title=$title", bill).code)
+        rigTest { rig ->
+            val (bill, _) = rig.twoDocuments()
+            val title = "Bill\u001b[2J\u001b]0;owned\u0007 March\rX"
+            rig.run("set", "title=$title", bill).exits()
 
-                fun Ran.isClean() = out.none { it.isISOControl() && it != '\n' && it != '\t' }
-                for (argv in listOf(listOf("list"), listOf("show", bill), listOf("trash", bill, "--dry-run"))) {
-                    val ran = rig.run(*argv.toTypedArray())
-                    assertEquals(0, ran.code, "$argv\n$ran")
-                    assertTrue(ran.isClean(), "$argv\n$ran")
-                    assertTrue("Bill\\x1b[2J\\x1b]0;owned\\x07 March\\x0dX" in ran.out, "$argv\n$ran")
-                }
-                // JSON carries the title as it is: a script gets what the library holds.
-                assertEquals(title, rig.listed().getValue(bill).title)
-
-                val text =
-                    rig.runWrapped("text", bill, reads = { real ->
-                        object : LibraryReads by real {
-                            override suspend fun text(docId: String) = "page\u001b[31m one\r\nnext\tcolumn"
-                        }
-                    })
-                assertEquals(0, text.code, text.toString())
-                assertEquals("page\\x1b[31m one\nnext\tcolumn\n", text.out)
+            fun Ran.isClean() = out.none { it.isISOControl() && it != '\n' && it != '\t' }
+            for (argv in listOf(listOf("list"), listOf("show", bill), listOf("trash", bill, "--dry-run"))) {
+                val ran = rig.run(*argv.toTypedArray()).exits(case = argv)
+                assertTrue(ran.isClean(), "$argv\n$ran")
+                assertTrue("Bill\\x1b[2J\\x1b]0;owned\\x07 March\\x0dX" in ran.out, "$argv\n$ran")
             }
+            // JSON carries the title as it is: a script gets what the library holds.
+            assertEquals(title, rig.listed().getValue(bill).title)
+
+            val text =
+                rig.runWrapped("text", bill, reads = { real ->
+                    object : LibraryReads by real {
+                        override suspend fun text(docId: String) = "page\u001b[31m one\r\nnext\tcolumn"
+                    }
+                })
+            text.exits()
+            assertEquals("page\\x1b[31m one\nnext\tcolumn\n", text.out)
         }
 
     @Test
