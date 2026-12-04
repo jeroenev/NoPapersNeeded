@@ -219,11 +219,7 @@ class KeepStoreLifecycleTest {
         return rig.fs.sha256(path)
     }
 
-    private suspend fun rowOf(docId: String) =
-        rig.db
-            .documentDao()
-            .getByDocId(docId)
-            .shouldNotBeNull()
+    private suspend fun rowOf(docId: String) = rig.rowOf(docId)
 
     private suspend fun trashOf(docId: String): JournalOp =
         rig.db

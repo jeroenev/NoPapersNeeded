@@ -3,7 +3,6 @@ package dev.npn.core.app
 import dev.npn.core.model.FieldKeys
 import dev.npn.core.pathrules.StoragePathRule
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
-import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
@@ -121,11 +120,7 @@ class MetadataWriterBatchTest {
                 fillOnly = true,
             )
 
-            val doc =
-                rig.db
-                    .documentDao()
-                    .getByDocId(id)
-                    .shouldNotBeNull()
+            val doc = rig.rowOf(id)
             doc.title shouldBe "Mine"
             doc.correspondent shouldBe "Acme"
             val items = rig.documentList()
@@ -153,10 +148,6 @@ class MetadataWriterBatchTest {
             )
 
             rig.journalObjectCount() shouldBe objectsBefore
-            rig.db
-                .documentDao()
-                .getByDocId(id)
-                .shouldNotBeNull()
-                .title shouldBe "Mine"
+            rig.rowOf(id).title shouldBe "Mine"
         }
 }

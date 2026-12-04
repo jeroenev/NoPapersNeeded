@@ -17,9 +17,7 @@ class DocContentFacadeTest {
     fun aStreamedDocumentIsTheDocumentAndNeverAFileWrittenOverIt() =
         appSessionTest { rig ->
             val pdf = PdfFixtures.imageOnlyPdf(pages = 1)
-            rig.writePdf("doc.pdf", pdf)
-            rig.session.rescan()
-            val id = rig.docId("doc.pdf")
+            val id = rig.importPdf("doc.pdf", pdf)
 
             val streamed = ByteArrayOutputStream()
             rig.session.content.streamDocument(id) { bytes, length -> streamed.write(bytes, 0, length) } shouldBe true

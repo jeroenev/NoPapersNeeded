@@ -15,7 +15,6 @@ import dev.npn.core.ocr.OcrState
 import dev.npn.core.pdf.PdfFixtures
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldNotContain
-import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
 import kotlinx.coroutines.test.runTest
@@ -61,11 +60,7 @@ class BakedTextTest {
 
                 local.calls shouldBe 0
                 rig.db.ftsDao().contentForDoc(baked) shouldBe TRANSCRIPTION
-                val row =
-                    rig.db
-                        .documentDao()
-                        .getByDocId(baked)
-                        .shouldNotBeNull()
+                val row = rig.rowOf(baked)
                 row.ocrEngine shouldBe OcrEngineId.AI.column
                 row.ocrState shouldBe OcrState.DONE.column
                 rig.deviceDb.aiEnrichQueueDao().getByDocId(baked) shouldBe null

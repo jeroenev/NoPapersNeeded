@@ -275,9 +275,7 @@ class TrashPurgeTest {
             val now = 400 * DAY
             rig.clock.now = now
             val bytes = PdfFixtures.embeddedTextPdf("brought back by an import")
-            rig.writePdf("a.pdf", bytes)
-            rig.session.rescan()
-            val id = rig.docId("a.pdf")
+            val id = rig.importPdf("a.pdf", bytes)
             rig.session.docLifecycle.trashDoc(id)
             val entry =
                 rig.fs

@@ -50,9 +50,8 @@ class BakeInPlaceTest {
 
             val after = rig.docId("a.pdf")
             after shouldNotBe before
-            rig.db
-                .documentDao()
-                .getByDocId(after)
+            rig
+                .rowOrNull(after)
                 ?.relPath shouldBe "a.pdf"
             rig.db
                 .documentFieldDao()
@@ -61,9 +60,8 @@ class BakeInPlaceTest {
             rig.db
                 .tagDao()
                 .tagsForDocument(after) shouldContainExactly listOf("filed")
-            rig.db
-                .documentDao()
-                .getByDocId(before)
+            rig
+                .rowOrNull(before)
                 ?.deleted shouldBe true
         }
 
@@ -84,10 +82,10 @@ class BakeInPlaceTest {
                 .tagsForDocument(after) shouldContainExactly listOf("filed")
             rig.db.ftsDao().searchDocIds("water") shouldContain after
             // Projected with it, the original stays superseded, as a rescan leaves it.
-            val superseded = rig.db.documentDao().getByDocId(before)
+            val superseded = rig.rowOrNull(before)
             superseded?.deleted shouldBe true
             rig.session.rescan()
-            rig.db.documentDao().getByDocId(before) shouldBe superseded
+            rig.rowOrNull(before) shouldBe superseded
         }
 
     /** The storage-path rule after an edit to a baked document files it by what it inherited. */
@@ -100,9 +98,8 @@ class BakeInPlaceTest {
 
             rig.session.meta.addTag(listOf(after), "x")
 
-            rig.db
-                .documentDao()
-                .getByDocId(after)
+            rig
+                .rowOrNull(after)
                 ?.relPath shouldBe filed
             rig.docId(filed) shouldBe after
         }
@@ -154,9 +151,8 @@ class BakeInPlaceTest {
             val relinkObject = written.single { meta -> eventsOf(rig, meta.relPath).any { it.op is JournalOp.Relink } }
             eventsOf(rig, relinkObject.relPath).map { it.doc to it.op } shouldBe
                 listOf(before to JournalOp.Relink(after))
-            rig.db
-                .documentDao()
-                .getByDocId(after)
+            rig
+                .rowOrNull(after)
                 ?.reviewed shouldBe true
             fieldsOf(rig, after) shouldBe FILED
         }
@@ -231,7 +227,7 @@ class BakeInPlaceTest {
         appSessionTest { rig ->
             val original = PdfFixtures.embeddedTextPdf("alpha")
             val (before, after) = baked(rig, original)
-            val superseded = rig.db.documentDao().getByDocId(before)
+            val superseded = rig.rowOrNull(before)
             val objects = rig.journalObjectCount()
 
             rig.session.importPdfBytes(original, "a.pdf") shouldBe ImportOutcome.Duplicate(after, "a.pdf")
@@ -239,7 +235,7 @@ class BakeInPlaceTest {
             rig.fs.libraryPdfs() shouldContainExactly listOf("a.pdf")
             rig.journalObjectCount() shouldBe objects
             rig.session.rescan().added shouldBe 0
-            rig.db.documentDao().getByDocId(before) shouldBe superseded
+            rig.rowOrNull(before) shouldBe superseded
             rig.fs.libraryPdfs() shouldContainExactly listOf("a.pdf")
         }
 
@@ -250,7 +246,7 @@ class BakeInPlaceTest {
             val original = PdfFixtures.embeddedTextPdf("alpha")
             val (before, after) = baked(rig, original)
             rig.session.docLifecycle.trashDoc(after)
-            val superseded = rig.db.documentDao().getByDocId(before)
+            val superseded = rig.rowOrNull(before)
             val objects = rig.journalObjectCount()
 
             rig.session.importPdfBytes(original, "a.pdf") shouldBe
@@ -259,10 +255,9 @@ class BakeInPlaceTest {
             rig.fs.libraryPdfs().shouldBeEmpty()
             rig.journalObjectCount() shouldBe objects
             rig.session.rescan().added shouldBe 0
-            rig.db.documentDao().getByDocId(before) shouldBe superseded
-            rig.db
-                .documentDao()
-                .getByDocId(after)
+            rig.rowOrNull(before) shouldBe superseded
+            rig
+                .rowOrNull(after)
                 ?.trashed shouldBe true
             rig.fs.libraryPdfs().shouldBeEmpty()
         }
@@ -276,7 +271,7 @@ class BakeInPlaceTest {
         appSessionTest { rig ->
             val original = PdfFixtures.embeddedTextPdf("alpha")
             val (before, _) = baked(rig, original)
-            val superseded = rig.db.documentDao().getByDocId(before)
+            val superseded = rig.rowOrNull(before)
             rig.writePdf("copy.pdf", original)
 
             repeat(2) {
@@ -285,7 +280,7 @@ class BakeInPlaceTest {
                 report.relinkCandidates.shouldBeEmpty()
             }
 
-            rig.db.documentDao().getByDocId(before) shouldBe superseded
+            rig.rowOrNull(before) shouldBe superseded
         }
 
     /**
@@ -346,9 +341,8 @@ class BakeInPlaceTest {
             val aside = rig.fs.libraryPdfs().filter { NpnPaths.Temp.isRecovery(it) }
             aside.map { rig.fs.sha256(it) } shouldContainExactly listOf(onlyId)
             rig.session.rescan()
-            rig.db
-                .documentDao()
-                .getByDocId(onlyId)
+            rig
+                .rowOrNull(onlyId)
                 ?.let { it.isLive && it.relPath == aside.single() } shouldBe true
         }
 
@@ -491,9 +485,8 @@ class BakeInPlaceTest {
                 rig.session.rescan()
                 val baked = rig.docId("a.pdf")
                 fieldsOf(rig, baked)[FieldKeys.TITLE] shouldBe "Sewer bill"
-                rig.db
-                    .documentDao()
-                    .getByDocId(id)
+                rig
+                    .rowOrNull(id)
                     ?.deleted shouldBe true
                 rig.fs.libraryPdfs() shouldContainExactly listOf("a.pdf")
             } finally {
@@ -508,9 +501,7 @@ class BakeInPlaceTest {
             val log = RecordingLog()
             AppSessionRig.create(backgroundScope, log = log).use { rig ->
                 val bytes = "not really a pdf".encodeToByteArray()
-                rig.writePdf("broken.pdf", bytes)
-                rig.session.rescan()
-                val id = rig.docId("broken.pdf")
+                val id = rig.importPdf("broken.pdf", bytes)
 
                 rig.session.content.bakeInPlace(id) shouldBe BakeOutcome.Failed(BakeFailure.UNSUPPORTED_PDF)
 
@@ -526,7 +517,7 @@ class BakeInPlaceTest {
     private suspend fun bakeFiled(rig: AppSessionRig): Pair<String, String> {
         val before = rig.importPdf("a.pdf", "alpha")
         rig.session.meta.applyEdits(listOf(before), addTags = listOf("filed"), fields = FILED)
-        val path = checkNotNull(rig.db.documentDao().getByDocId(before)).relPath
+        val path = checkNotNull(rig.rowOrNull(before)).relPath
         rig.session.content.bakeInPlace(before) shouldBe BakeOutcome.Baked
         return before to rig.docId(path)
     }
@@ -551,9 +542,7 @@ class BakeInPlaceTest {
         rig: AppSessionRig,
         original: ByteArray,
     ): Pair<String, String> {
-        rig.writePdf("a.pdf", original)
-        rig.session.rescan()
-        val before = rig.docId("a.pdf")
+        val before = rig.importPdf("a.pdf", original)
         rig.session.content.bakeInPlace(before) shouldBe BakeOutcome.Baked
         return before to rig.docId("a.pdf")
     }

@@ -12,7 +12,6 @@ import dev.npn.core.journal.JournalOp
 import io.kotest.matchers.booleans.shouldBeFalse
 import io.kotest.matchers.booleans.shouldBeTrue
 import io.kotest.matchers.collections.shouldBeEmpty
-import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.test.runTest
 import java.nio.file.Files
@@ -54,20 +53,11 @@ class TrashOwnFileTest {
 
             rig.fs.readBytes("inbox/invoice.pdf").decodeToString() shouldBe "another file, written over it"
             rig.fs.trashEntries().shouldBeEmpty()
-            rig.db
-                .documentDao()
-                .getByDocId(trashed)
-                .shouldNotBeNull()
-                .trashed
-                .shouldBeTrue()
+            rig.rowOf(trashed).trashed.shouldBeTrue()
             // The journal holds the trash: a rescan, which folds it, keeps the document in the trash
             // and indexes the other file.
             coordinator.rescan()
-            val row =
-                rig.db
-                    .documentDao()
-                    .getByDocId(trashed)
-                    .shouldNotBeNull()
+            val row = rig.rowOf(trashed)
             row.trashed.shouldBeTrue()
             row.missing.shouldBeFalse()
             val other = rig.fs.sha256("inbox/invoice.pdf")
@@ -80,11 +70,7 @@ class TrashOwnFileTest {
             lifecycle.restoreDoc(trashed)
 
             rig.fs.sha256("inbox/invoice.pdf") shouldBe other
-            rig.db
-                .documentDao()
-                .getByDocId(trashed)
-                .shouldNotBeNull()
-                .relPath shouldBe withNameToken("inbox/invoice.pdf", trashed, label = "restored")
+            rig.rowOf(trashed).relPath shouldBe withNameToken("inbox/invoice.pdf", trashed, label = "restored")
         }
 
     /**
@@ -145,12 +131,7 @@ class TrashOwnFileTest {
                     "${name}__${id.take(NpnPaths.TRASH_HASH_PREFIX_LENGTH)}-${rig.clock.now}.pdf"
                 }
             ids.forEach {
-                rig.db
-                    .documentDao()
-                    .getByDocId(it)
-                    .shouldNotBeNull()
-                    .trashed
-                    .shouldBeTrue()
+                rig.rowOf(it).trashed.shouldBeTrue()
             }
         }
 
@@ -216,9 +197,5 @@ class TrashOwnFileTest {
             }
         }
 
-    private suspend fun rowOf(docId: String) =
-        rig.db
-            .documentDao()
-            .getByDocId(docId)
-            .shouldNotBeNull()
+    private suspend fun rowOf(docId: String) = rig.rowOf(docId)
 }

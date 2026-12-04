@@ -54,18 +54,13 @@ class TrashDuringABakeTest {
                 rig.exists("a.pdf") shouldBe false
                 val baked = receipt.docId
                 baked shouldNotBe id
-                rig.db
-                    .documentDao()
-                    .getByDocId(baked)
+                rig
+                    .rowOrNull(baked)
                     ?.trashed shouldBe true
 
                 rig.session.docLifecycle.undoTrash(listOf(receipt)) shouldBe 0
                 rig.session.rescan()
-                val restored =
-                    rig.db
-                        .documentDao()
-                        .getByDocId(baked)
-                        .shouldNotBeNull()
+                val restored = rig.rowOf(baked)
                 restored.isLive shouldBe true
                 restored.relPath shouldBe "a.pdf"
                 rig.docId("a.pdf") shouldBe baked

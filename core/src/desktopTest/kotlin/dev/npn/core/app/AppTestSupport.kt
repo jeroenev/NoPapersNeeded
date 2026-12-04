@@ -97,6 +97,16 @@ internal class AppSessionRig private constructor(
         text: String,
     ): String = imported(relPath to text).single()
 
+    /** Write [bytes] at [relPath], rescan, and return its document id. */
+    suspend fun importPdf(
+        relPath: String,
+        bytes: ByteArray,
+    ): String {
+        writePdf(relPath, bytes)
+        session.rescan()
+        return docId(relPath)
+    }
+
     /** Write a PDF per path holding its text, rescan once, and return their document ids in order. */
     suspend fun imported(vararg pathToText: Pair<String, String>): List<String> {
         pathToText.forEach { (relPath, text) -> writePdf(relPath, PdfFixtures.embeddedTextPdf(text)) }
@@ -108,6 +118,9 @@ internal class AppSessionRig private constructor(
 
     /** [docId]'s index row; it must have one. */
     suspend fun rowOf(docId: String): DocumentEntity = db.documentDao().requireByDocId(docId)
+
+    /** [docId]'s index row, if it has one. */
+    suspend fun rowOrNull(docId: String): DocumentEntity? = db.documentDao().getByDocId(docId)
 
     /** Every document the library lists, unfiltered and in the default order. */
     suspend fun documentList(): List<DocListItem> =

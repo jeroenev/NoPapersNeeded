@@ -38,12 +38,7 @@ class PermanentDeleteTest {
 
             rig.fs.sha256("a.pdf") shouldBe id
             rig.journalObjectCount() shouldBe objects
-            rig.db
-                .documentDao()
-                .getByDocId(id)
-                .shouldNotBeNull()
-                .isLive
-                .shouldBeTrue()
+            rig.rowOf(id).isLive.shouldBeTrue()
         }
 
     /**
@@ -67,11 +62,7 @@ class PermanentDeleteTest {
                 imported shouldBe ImportOutcome.Imported(id, "a.pdf")
                 rig.fs.sha256("a.pdf") shouldBe id
                 rig.session.rescan()
-                val row =
-                    rig.db
-                        .documentDao()
-                        .getByDocId(id)
-                        .shouldNotBeNull()
+                val row = rig.rowOf(id)
                 row.deleted.shouldBeFalse()
                 row.relPath shouldBe "a.pdf"
             }
@@ -95,12 +86,7 @@ class PermanentDeleteTest {
 
                 rig.exists("a.pdf").shouldBeFalse()
                 rig.session.rescan()
-                rig.db
-                    .documentDao()
-                    .getByDocId(id)
-                    .shouldNotBeNull()
-                    .deleted
-                    .shouldBeTrue()
+                rig.rowOf(id).deleted.shouldBeTrue()
             }
         }
 
@@ -233,21 +219,11 @@ class PermanentDeleteTest {
             rig.session.docLifecycle.deleteDocPermanently(trashed)
 
             rig.fs.readBytes("inbox/invoice.pdf") shouldBe newcomer
-            rig.db
-                .documentDao()
-                .getByDocId(trashed)
-                .shouldNotBeNull()
-                .deleted
-                .shouldBeTrue()
+            rig.rowOf(trashed).deleted.shouldBeTrue()
             // The journal holds the deletion: a rescan, which folds it, keeps the document gone
             // and indexes the newcomer.
             rig.session.rescan()
-            rig.db
-                .documentDao()
-                .getByDocId(trashed)
-                .shouldNotBeNull()
-                .deleted
-                .shouldBeTrue()
+            rig.rowOf(trashed).deleted.shouldBeTrue()
             rig.db
                 .documentDao()
                 .getByRelPath("inbox/invoice.pdf")
@@ -262,9 +238,7 @@ class PermanentDeleteTest {
     fun deletingForGoodRemovesTheCopyInTheTrashAndTheOneAtItsPath() =
         appSessionTest { rig ->
             val bytes = PdfFixtures.embeddedTextPdf("in the trash, and back at its path")
-            rig.writePdf("a.pdf", bytes)
-            rig.session.rescan()
-            val id = rig.docId("a.pdf")
+            val id = rig.importPdf("a.pdf", bytes)
             rig.session.docLifecycle.trashDoc(id)
             rig.writePdf("a.pdf", bytes)
 
@@ -280,12 +254,7 @@ class PermanentDeleteTest {
                 .listAllIndexable()
                 .filter { !it.isDirectory }
                 .shouldBeEmpty()
-            rig.db
-                .documentDao()
-                .getByDocId(id)
-                .shouldNotBeNull()
-                .deleted
-                .shouldBeTrue()
+            rig.rowOf(id).deleted.shouldBeTrue()
         }
 
     /**
@@ -312,12 +281,7 @@ class PermanentDeleteTest {
                     .listAllIndexable()
                     .filter { !it.isDirectory }
                     .map { it.relPath } shouldBe listOf("inbox/invoice.pdf")
-                rig.db
-                    .documentDao()
-                    .getByDocId(id)
-                    .shouldNotBeNull()
-                    .deleted
-                    .shouldBeTrue()
+                rig.rowOf(id).deleted.shouldBeTrue()
             }
         }
 
@@ -382,12 +346,7 @@ class PermanentDeleteTest {
                 PermanentDeleteTally(failed = 0, filesLeft = 2)
 
             ids.forEach {
-                rig.db
-                    .documentDao()
-                    .getByDocId(it)
-                    .shouldNotBeNull()
-                    .deleted
-                    .shouldBeTrue()
+                rig.rowOf(it).deleted.shouldBeTrue()
             }
             rig.fs.listAllUnder(NpnPaths.TRASH_DIR).filter { !it.isDirectory } shouldHaveSize 3
         }

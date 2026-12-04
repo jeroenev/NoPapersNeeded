@@ -54,9 +54,8 @@ class KeepStagingSweepTest {
 
             keptOf(rig) shouldContainExactly listOf(doc)
             rig.exists("a.pdf").shouldBeFalse()
-            rig.db
-                .documentDao()
-                .getByDocId(doc)
+            rig
+                .rowOrNull(doc)
                 ?.trashed shouldBe true
         }
 
@@ -81,17 +80,15 @@ class KeepStagingSweepTest {
 
             rig.exists("a.pdf").shouldBeFalse()
             keptOf(rig) shouldContainExactly listOf(doc)
-            rig.db
-                .documentDao()
-                .getByDocId(doc)
+            rig
+                .rowOrNull(doc)
                 ?.trashed shouldBe true
 
             rig.session.docLifecycle.restoreDoc(doc)
 
             rig.fs.sha256("a.pdf") shouldBe doc
-            rig.db
-                .documentDao()
-                .getByDocId(doc)
+            rig
+                .rowOrNull(doc)
                 ?.let { !it.trashed && !it.missing } shouldBe true
         }
 

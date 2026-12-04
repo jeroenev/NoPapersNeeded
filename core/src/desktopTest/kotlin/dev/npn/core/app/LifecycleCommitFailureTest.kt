@@ -16,7 +16,6 @@ import io.kotest.matchers.booleans.shouldBeFalse
 import io.kotest.matchers.booleans.shouldBeTrue
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldHaveSize
-import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import java.io.IOException
 import kotlin.test.Test
@@ -49,12 +48,7 @@ class LifecycleCommitFailureTest {
 
             lifecycle.docs.trashDoc(id)
             rig.exists("a.pdf").shouldBeFalse()
-            rig.db
-                .documentDao()
-                .getByDocId(id)
-                .shouldNotBeNull()
-                .trashed
-                .shouldBeTrue()
+            rig.rowOf(id).trashed.shouldBeTrue()
         }
 
     /** A restore whose commit fails after the move puts the PDF back, as a failed trash does. */
@@ -78,12 +72,7 @@ class LifecycleCommitFailureTest {
             lifecycle.docs.restoreDoc(id)
             rig.exists("a.pdf").shouldBeTrue()
             rig.fs.trashEntries().shouldBeEmpty()
-            rig.db
-                .documentDao()
-                .getByDocId(id)
-                .shouldNotBeNull()
-                .isLive
-                .shouldBeTrue()
+            rig.rowOf(id).isLive.shouldBeTrue()
         }
 
     /** A delete whose commit fails leaves the document in the trash, file and row, for a retry. */
@@ -105,12 +94,7 @@ class LifecycleCommitFailureTest {
 
             lifecycle.docs.deleteDocPermanently(id)
             rig.fs.trashEntries().shouldBeEmpty()
-            rig.db
-                .documentDao()
-                .getByDocId(id)
-                .shouldNotBeNull()
-                .deleted
-                .shouldBeTrue()
+            rig.rowOf(id).deleted.shouldBeTrue()
         }
 
     /**
@@ -130,12 +114,7 @@ class LifecycleCommitFailureTest {
             rig.exists("a.pdf").shouldBeFalse()
             rig.fs.trashEntries() shouldHaveSize 1
             lifecycle.coordinator.rescan()
-            rig.db
-                .documentDao()
-                .getByDocId(id)
-                .shouldNotBeNull()
-                .trashed
-                .shouldBeTrue()
+            rig.rowOf(id).trashed.shouldBeTrue()
         }
 
     /** A relink whose publish fails changed nothing, and says so: a bake then puts its original back. */

@@ -31,9 +31,8 @@ class BakeDurabilityTest {
                 rig.journalObjectCount() shouldBe count
                 rig.session.rescan()
                 rig.db.tagDao().tagsForDocument(original) shouldContainExactly listOf("filed")
-                rig.db
-                    .documentDao()
-                    .getByDocId(original)
+                rig
+                    .rowOrNull(original)
                     ?.deleted shouldBe false
             }
         }

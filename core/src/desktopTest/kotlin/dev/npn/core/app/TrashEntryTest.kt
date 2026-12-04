@@ -7,7 +7,6 @@ import io.kotest.matchers.booleans.shouldBeFalse
 import io.kotest.matchers.booleans.shouldBeTrue
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldHaveSize
-import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
@@ -119,12 +118,7 @@ class TrashEntryTest {
 
                 rig.fs.readBytes(entry).decodeToString() shouldBe "another file"
                 rig.exists(doc.path).shouldBeFalse()
-                rig.db
-                    .documentDao()
-                    .getByDocId(doc.id)
-                    .shouldNotBeNull()
-                    .trashed
-                    .shouldBeFalse()
+                rig.rowOf(doc.id).trashed.shouldBeFalse()
             }
         }
 
@@ -139,12 +133,7 @@ class TrashEntryTest {
                 lifecycle.deleteDocPermanently(doc.id)
 
                 rig.fs.readBytes(entry).decodeToString() shouldBe "another file"
-                rig.db
-                    .documentDao()
-                    .getByDocId(doc.id)
-                    .shouldNotBeNull()
-                    .deleted
-                    .shouldBeTrue()
+                rig.rowOf(doc.id).deleted.shouldBeTrue()
             }
         }
 

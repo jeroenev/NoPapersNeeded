@@ -7,7 +7,6 @@ import dev.npn.core.fs.withNameToken
 import dev.npn.core.pdf.PdfFixtures
 import io.kotest.matchers.booleans.shouldBeFalse
 import io.kotest.matchers.booleans.shouldBeTrue
-import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
 import java.nio.file.Files
@@ -32,16 +31,8 @@ class RestoreTargetTest {
 
             rig.exists("inbox/q.pdf").shouldBeFalse()
             rig.fs.sha256("inbox/invoice.pdf") shouldBe renamed
-            rig.db
-                .documentDao()
-                .getByDocId(renamed)
-                .shouldNotBeNull()
-                .relPath shouldBe "inbox/invoice.pdf"
-            val hidden =
-                rig.db
-                    .documentDao()
-                    .getByDocId(trashed)
-                    .shouldNotBeNull()
+            rig.rowOf(renamed).relPath shouldBe "inbox/invoice.pdf"
+            val hidden = rig.rowOf(trashed)
             hidden.trashed.shouldBeTrue()
             hidden.missing.shouldBeFalse()
             hidden.trashedOrigPath shouldBe "inbox/invoice.pdf"
@@ -53,18 +44,10 @@ class RestoreTargetTest {
             rig.fs.sha256("inbox/invoice.pdf") shouldBe renamed
             rig.fs.sha256(withNameToken("inbox/invoice.pdf", trashed, label = "restored")) shouldBe trashed
             rig.session.rescan()
-            val restored =
-                rig.db
-                    .documentDao()
-                    .getByDocId(trashed)
-                    .shouldNotBeNull()
+            val restored = rig.rowOf(trashed)
             restored.isLive.shouldBeTrue()
             restored.relPath shouldBe withNameToken("inbox/invoice.pdf", trashed, label = "restored")
-            rig.db
-                .documentDao()
-                .getByDocId(renamed)
-                .shouldNotBeNull()
-                .relPath shouldBe "inbox/invoice.pdf"
+            rig.rowOf(renamed).relPath shouldBe "inbox/invoice.pdf"
         }
 
     /** Nor does a restore with no copy left in the trash take the path another document holds. */
@@ -82,16 +65,8 @@ class RestoreTargetTest {
             rig.session.docLifecycle.restoreDoc(trashed)
 
             rig.fs.sha256("inbox/invoice.pdf") shouldBe renamed
-            rig.db
-                .documentDao()
-                .getByDocId(renamed)
-                .shouldNotBeNull()
-                .relPath shouldBe "inbox/invoice.pdf"
-            val restored =
-                rig.db
-                    .documentDao()
-                    .getByDocId(trashed)
-                    .shouldNotBeNull()
+            rig.rowOf(renamed).relPath shouldBe "inbox/invoice.pdf"
+            val restored = rig.rowOf(trashed)
             restored.trashed.shouldBeFalse()
             restored.relPath shouldBe withNameToken("inbox/invoice.pdf", trashed, label = "restored")
         }
@@ -106,15 +81,11 @@ class RestoreTargetTest {
         withPathTakenByAGoneFile { rig, trashed, later ->
             rig.session.docLifecycle.restoreDoc(trashed)
 
-            val restored =
-                rig.db
-                    .documentDao()
-                    .getByDocId(trashed)
-                    .shouldNotBeNull()
+            val restored = rig.rowOf(trashed)
             restored.isLive.shouldBeTrue()
             restored.relPath shouldBe withNameToken("inbox/x.pdf", trashed, label = "restored")
             rig.fs.sha256(restored.relPath) shouldBe trashed
-            rig.db.documentDao().getByDocId(later.docId) shouldBe later
+            rig.rowOrNull(later.docId) shouldBe later
         }
 
     /** The same with no copy left in the trash: the restored row does not take that path either. */
@@ -128,14 +99,10 @@ class RestoreTargetTest {
 
             rig.session.docLifecycle.restoreDoc(trashed)
 
-            val restored =
-                rig.db
-                    .documentDao()
-                    .getByDocId(trashed)
-                    .shouldNotBeNull()
+            val restored = rig.rowOf(trashed)
             restored.trashed.shouldBeFalse()
             restored.relPath shouldBe withNameToken("inbox/x.pdf", trashed, label = "restored")
-            rig.db.documentDao().getByDocId(later.docId) shouldBe later
+            rig.rowOrNull(later.docId) shouldBe later
         }
 
     /**
@@ -154,11 +121,7 @@ class RestoreTargetTest {
             imported.relPath shouldBe "inbox/x.pdf"
             rig.session.work.drainOcr()
             Files.delete(rig.libRoot.resolve("inbox/x.pdf"))
-            val later =
-                rig.db
-                    .documentDao()
-                    .getByDocId(imported.docId)
-                    .shouldNotBeNull()
+            val later = rig.rowOf(imported.docId)
             block(rig, trashed, later)
         }
 }

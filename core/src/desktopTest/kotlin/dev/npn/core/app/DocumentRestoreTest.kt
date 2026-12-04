@@ -48,9 +48,7 @@ class DocumentRestoreTest {
     fun aReImportedDeletedDocumentStaysVisibleAfterAnEdit() =
         withRig(writeUndelete = true) {
             val bytes = PdfFixtures.embeddedTextPdf("alpha")
-            rig.writePdf("a.pdf", bytes)
-            rig.session.rescan()
-            val id = rig.docId("a.pdf")
+            val id = rig.importPdf("a.pdf", bytes)
             deleteForGood(id)
 
             rig.session
@@ -72,9 +70,7 @@ class DocumentRestoreTest {
     fun aDeleteNewerThanTheRestoreWins() =
         withRig(writeUndelete = true) {
             val bytes = PdfFixtures.embeddedTextPdf("alpha")
-            rig.writePdf("a.pdf", bytes)
-            rig.session.rescan()
-            val id = rig.docId("a.pdf")
+            val id = rig.importPdf("a.pdf", bytes)
             deleteForGood(id)
             rig.session
                 .importPdfBytes(bytes, "a.pdf")
@@ -83,12 +79,7 @@ class DocumentRestoreTest {
             deleteForGood(id)
             rig.session.rescan()
 
-            rig.db
-                .documentDao()
-                .getByDocId(id)
-                .shouldNotBeNull()
-                .deleted
-                .shouldBeTrue()
+            rig.rowOf(id).deleted.shouldBeTrue()
         }
 
     /**
@@ -100,9 +91,7 @@ class DocumentRestoreTest {
     fun aFileBroughtBackLongAfterItsDeleteIsRestoredForGood() =
         withRig(writeUndelete = true) {
             val bytes = PdfFixtures.embeddedTextPdf("alpha")
-            rig.writePdf("a.pdf", bytes)
-            rig.session.rescan()
-            val id = rig.docId("a.pdf")
+            val id = rig.importPdf("a.pdf", bytes)
             deleteForGood(id)
 
             rig.clock.advance(2 * DAY)
@@ -123,9 +112,7 @@ class DocumentRestoreTest {
     fun aTrashedFileBroughtBackWithANewMtimeIsRestoredForGoodAtOnce() =
         withRig {
             val bytes = PdfFixtures.embeddedTextPdf("alpha")
-            rig.writePdf("a.pdf", bytes)
-            rig.session.rescan()
-            val id = rig.docId("a.pdf")
+            val id = rig.importPdf("a.pdf", bytes)
             val stat = rig.fs.stat("a.pdf").shouldNotBeNull()
             rig.session.docLifecycle.trashDoc(id)
 
@@ -145,9 +132,7 @@ class DocumentRestoreTest {
     fun aFileStillThereRightAfterItsDeleteIsNotRestoredForGood() =
         withRig {
             val bytes = PdfFixtures.embeddedTextPdf("alpha")
-            rig.writePdf("a.pdf", bytes)
-            rig.session.rescan()
-            val id = rig.docId("a.pdf")
+            val id = rig.importPdf("a.pdf", bytes)
             deleteForGood(id)
             val objects = rig.journalObjectCount()
 
@@ -166,9 +151,7 @@ class DocumentRestoreTest {
     fun aTrashedFileBackWithItsTrashsStatStaysInTheTrash() =
         withRig {
             val bytes = PdfFixtures.embeddedTextPdf("alpha")
-            rig.writePdf("a.pdf", bytes)
-            rig.session.rescan()
-            val id = rig.docId("a.pdf")
+            val id = rig.importPdf("a.pdf", bytes)
             val stat = rig.fs.stat("a.pdf").shouldNotBeNull()
             rig.session.docLifecycle.trashDoc(id)
             val objects = rig.journalObjectCount()
@@ -180,12 +163,7 @@ class DocumentRestoreTest {
             rig.session.rescan()
 
             rig.journalObjectCount() shouldBe objects
-            rig.db
-                .documentDao()
-                .getByDocId(id)
-                .shouldNotBeNull()
-                .trashed
-                .shouldBeTrue()
+            rig.rowOf(id).trashed.shouldBeTrue()
         }
 
     /**
@@ -197,9 +175,7 @@ class DocumentRestoreTest {
     fun aReImportedDeletedDocumentWritesNoUndeleteByDefault() =
         withRig {
             val bytes = PdfFixtures.embeddedTextPdf("alpha")
-            rig.writePdf("a.pdf", bytes)
-            rig.session.rescan()
-            val id = rig.docId("a.pdf")
+            val id = rig.importPdf("a.pdf", bytes)
             deleteForGood(id)
             val objects = rig.journalObjectCount()
 
@@ -224,9 +200,7 @@ class DocumentRestoreTest {
     fun aFileBroughtBackLongAfterItsDeleteWritesNoUndeleteByDefault() =
         withRig {
             val bytes = PdfFixtures.embeddedTextPdf("alpha")
-            rig.writePdf("a.pdf", bytes)
-            rig.session.rescan()
-            val id = rig.docId("a.pdf")
+            val id = rig.importPdf("a.pdf", bytes)
             deleteForGood(id)
             val objects = rig.journalObjectCount()
 
@@ -247,9 +221,7 @@ class DocumentRestoreTest {
     fun anUndeleteFromAnotherDeviceIsFoldedByDefault() =
         withRig {
             val bytes = PdfFixtures.embeddedTextPdf("alpha")
-            rig.writePdf("a.pdf", bytes)
-            rig.session.rescan()
-            val id = rig.docId("a.pdf")
+            val id = rig.importPdf("a.pdf", bytes)
             deleteForGood(id)
 
             rig.clock.advance(2 * DAY)
@@ -261,9 +233,8 @@ class DocumentRestoreTest {
             rig.session.meta.setField(id, FieldKeys.TITLE, "Back again")
 
             assertVisible(id)
-            rig.db
-                .documentDao()
-                .getByDocId(id)
+            rig
+                .rowOrNull(id)
                 ?.relPath shouldBe "a.pdf"
         }
 
@@ -281,16 +252,10 @@ class DocumentRestoreTest {
 
             rig.session.rescan()
 
-            rig.db
-                .documentDao()
-                .getByDocId(second)
+            rig
+                .rowOrNull(second)
                 ?.relPath shouldBe SCAN_PATH
-            rig.db
-                .documentDao()
-                .getByDocId(first)
-                .shouldNotBeNull()
-                .trashed
-                .shouldBeTrue()
+            rig.rowOf(first).trashed.shouldBeTrue()
             rig.session.meta.setField(second, FieldKeys.TITLE, "Second scan")
             rig.session.rescan()
             assertVisible(second)
@@ -313,12 +278,7 @@ class DocumentRestoreTest {
                 .journalObjectTexts()
                 .filter { it.contains(JournalOp.DocUndelete.WIRE) || it.contains(JournalOp.DocRestore.WIRE) }
                 .shouldBeEmpty()
-            rig.db
-                .documentDao()
-                .getByDocId(first)
-                .shouldNotBeNull()
-                .deleted
-                .shouldBeTrue()
+            rig.rowOf(first).deleted.shouldBeTrue()
             assertVisible(second)
         }
 
@@ -331,9 +291,7 @@ class DocumentRestoreTest {
     fun aRestoreNeverFollowsATrashedPathIntoTheLibrarysOwnFolder() =
         withRig {
             val bytes = PdfFixtures.embeddedTextPdf("alpha")
-            rig.writePdf("a.pdf", bytes)
-            rig.session.rescan()
-            val id = rig.docId("a.pdf")
+            val id = rig.importPdf("a.pdf", bytes)
             val bucketPath = JournalPaths.objectPath("ab" + "0".repeat(62))
             // That device moved the file into the trash, and the move synced with its event.
             val trashed = rig.libRoot.resolve(NpnPaths.trashPath("a.pdf", id, rig.clock.nowMillis()))
@@ -343,22 +301,14 @@ class DocumentRestoreTest {
                 .writer("other-installation")
                 .commit(listOf(PendingOp.docTrash(id, bucketPath)))
             rig.session.rescan()
-            rig.db
-                .documentDao()
-                .getByDocId(id)
-                .shouldNotBeNull()
-                .trashedOrigPath shouldBe bucketPath
+            rig.rowOf(id).trashedOrigPath shouldBe bucketPath
 
             rig.session.docLifecycle.restoreDoc(id)
 
             rig.exists(bucketPath).shouldBeFalse()
             rig.exists("inbox/a.pdf").shouldBeTrue()
             rig.session.rescan()
-            rig.db
-                .documentDao()
-                .getByDocId(id)
-                .shouldNotBeNull()
-                .relPath shouldBe "inbox/a.pdf"
+            rig.rowOf(id).relPath shouldBe "inbox/a.pdf"
             assertVisible(id)
         }
 
@@ -372,20 +322,12 @@ class DocumentRestoreTest {
             val id = rig.importPdf("a.pdf", "alpha")
             rig.writePdf("a.pdf", PdfFixtures.embeddedTextPdf("bravo"))
             rig.session.rescan()
-            rig.db
-                .documentDao()
-                .getByDocId(id)
-                .shouldNotBeNull()
-                .relPath shouldStartWith "${NpnPaths.NPN_DIR}/"
+            rig.rowOf(id).relPath shouldStartWith "${NpnPaths.NPN_DIR}/"
 
             rig.session.docLifecycle.trashDoc(id)
             rig.session.docLifecycle.restoreDoc(id)
 
-            rig.db
-                .documentDao()
-                .getByDocId(id)
-                .shouldNotBeNull()
-                .relPath shouldBe "inbox/a.pdf"
+            rig.rowOf(id).relPath shouldBe "inbox/a.pdf"
             rig.fs
                 .journalObjectTexts()
                 .filter { NpnPaths.NPN_DIR in it && SystemProperty.STORAGE_PATH.wire in it }
@@ -400,9 +342,7 @@ class DocumentRestoreTest {
     fun aReImportedDeletedDocumentIsUndeletedOnceEveryDeviceReadsTheOp() =
         withRig {
             val bytes = PdfFixtures.embeddedTextPdf("alpha")
-            rig.writePdf("a.pdf", bytes)
-            rig.session.rescan()
-            val id = rig.docId("a.pdf")
+            val id = rig.importPdf("a.pdf", bytes)
             deleteForGood(id)
             rig.session.keepGate
                 .refresh()
@@ -436,11 +376,7 @@ class DocumentRestoreTest {
     }
 
     private suspend fun assertVisible(id: String) {
-        val row =
-            rig.db
-                .documentDao()
-                .getByDocId(id)
-                .shouldNotBeNull()
+        val row = rig.rowOf(id)
         row.deleted.shouldBeFalse()
         row.trashed.shouldBeFalse()
         rig.session.documents

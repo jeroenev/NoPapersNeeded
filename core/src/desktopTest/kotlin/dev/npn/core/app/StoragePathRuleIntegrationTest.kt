@@ -11,7 +11,6 @@ import dev.npn.core.model.SystemProperty
 import dev.npn.core.pathrules.StoragePathRule
 import dev.npn.core.pdf.PdfFixtures
 import io.kotest.matchers.collections.shouldContainExactly
-import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.async
 import kotlinx.coroutines.test.runTest
@@ -150,11 +149,7 @@ class StoragePathRuleIntegrationTest {
             rig.session.meta.addTag(listOf(id), "second")
 
             rig.storagePathEvents() shouldContainExactly listOf(id to "organized/scan.pdf")
-            rig.db
-                .documentDao()
-                .getByDocId(id)
-                .shouldNotBeNull()
-                .relPath shouldBe "scan.pdf"
+            rig.rowOf(id).relPath shouldBe "scan.pdf"
         }
 
     /** [fs] as storage where every move of a document fails: the file never reaches its journaled path. */

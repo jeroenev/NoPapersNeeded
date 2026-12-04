@@ -5,12 +5,10 @@ import dev.npn.core.fs.VerifiedPublicationFailedException
 import dev.npn.core.fs.trashEntries
 import dev.npn.core.journal.PendingOp
 import dev.npn.core.model.SystemProperty
-import dev.npn.core.pdf.PdfFixtures
 import io.kotest.matchers.booleans.shouldBeFalse
 import io.kotest.matchers.booleans.shouldBeTrue
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldHaveSize
-import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import java.io.IOException
 import kotlin.test.Test
@@ -47,11 +45,7 @@ class StrandedTrashCopyTest {
 
             rig.exists(PATH).shouldBeTrue()
             rig.exists(entry).shouldBeFalse()
-            val row =
-                rig.db
-                    .documentDao()
-                    .getByDocId(id)
-                    .shouldNotBeNull()
+            val row = rig.rowOf(id)
             row.missing.shouldBeFalse()
             row.trashed.shouldBeFalse()
             row.relPath shouldBe PATH
@@ -79,12 +73,7 @@ class StrandedTrashCopyTest {
 
             rig.exists(PATH).shouldBeFalse()
             rig.exists(entry).shouldBeTrue()
-            rig.db
-                .documentDao()
-                .getByDocId(id)
-                .shouldNotBeNull()
-                .missing
-                .shouldBeTrue()
+            rig.rowOf(id).missing.shouldBeTrue()
         }
 
     /**
@@ -157,28 +146,15 @@ class StrandedTrashCopyTest {
 
             rig.exists(PATH).shouldBeTrue()
             rig.fs.trashEntries().shouldBeEmpty()
-            rig.db
-                .documentDao()
-                .getByDocId(id)
-                .shouldNotBeNull()
-                .missing
-                .shouldBeFalse()
+            rig.rowOf(id).missing.shouldBeFalse()
         }
     }
 
     /** The row's lifecycle and file, which a failed change must leave as it found them; OCR may move on. */
     private suspend fun lifecycleOf(id: String) =
-        rig.db
-            .documentDao()
-            .getByDocId(id)
-            .shouldNotBeNull()
-            .let { listOf(it.relPath, it.size, it.mtime, it.trashed, it.trashedAt, it.deleted, it.missing) }
+        rig.rowOf(id).let { listOf(it.relPath, it.size, it.mtime, it.trashed, it.trashedAt, it.deleted, it.missing) }
 
-    private suspend fun importAlpha(): String {
-        rig.writePdf(PATH, PdfFixtures.embeddedTextPdf("alpha"))
-        rig.session.rescan()
-        return rig.docId(PATH)
-    }
+    private suspend fun importAlpha(): String = rig.importPdf(PATH, "alpha")
 
     private companion object {
         const val MINUTE = 60_000L
