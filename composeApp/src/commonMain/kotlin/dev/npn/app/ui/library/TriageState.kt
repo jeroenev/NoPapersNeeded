@@ -53,33 +53,3 @@ data class TriageState(
     /** The document to seed its viewmodel with, or null for an id the mode no longer knows. */
     val current: DocListItem? get() = known[currentId]
 }
-
-/** The Inbox triage mode's movement and exit, as its screen and keys call them. */
-interface TriageActions {
-    fun exitTriage()
-
-    /** Move on without marking anything: a skip. At the last document this stays put. */
-    fun triageNext()
-
-    /** Move back without marking anything: a skip backwards. At the first document this stays put. */
-    fun triagePrevious()
-
-    /**
-     * [docId]'s draft and reviewed marker landed: count it reviewed and move on to the next unreviewed
-     * document ([TriageState.nextUnreviewed]), wrapping around to ones skipped earlier, or finish
-     * when none is left. A save from an earlier
-     * session is ignored; after a move it counts only the saved document and does not advance the one
-     * now on screen.
-     */
-    fun triageReviewedAndAdvance(
-        sessionId: Any,
-        docId: String,
-    )
-
-    /**
-     * An Undo put [docId]'s reviewed marker back: when the session's result set holds it, it counts
-     * unreviewed again, so "Mark reviewed & next" offers it once more and the mode does not finish
-     * before it is reviewed.
-     */
-    fun triageReviewUndone(docId: String)
-}
