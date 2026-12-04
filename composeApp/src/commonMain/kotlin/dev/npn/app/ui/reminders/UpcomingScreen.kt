@@ -20,7 +20,6 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
@@ -113,7 +112,7 @@ internal fun UpcomingScreen(
             else -> {
                 UpcomingList(
                     state = state,
-                    actions = remember(vm) { object : UpcomingActions by vm {} },
+                    vm = vm,
                     onOpenDoc = onOpenDoc,
                     modifier = Modifier.padding(padding),
                 )
@@ -126,7 +125,7 @@ internal fun UpcomingScreen(
 @Composable
 private fun UpcomingList(
     state: UpcomingUiState,
-    actions: UpcomingActions,
+    vm: UpcomingViewModel,
     onOpenDoc: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -152,7 +151,7 @@ private fun UpcomingList(
                 UpcomingRow(
                     reminder = reminder,
                     onOpen = { onOpenDoc(reminder.doc.docId) },
-                    onDone = { actions.markDone(reminder) },
+                    onDone = { vm.markDone(reminder) },
                 )
             }
         }
