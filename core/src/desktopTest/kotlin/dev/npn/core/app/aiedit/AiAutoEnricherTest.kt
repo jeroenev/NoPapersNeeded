@@ -24,7 +24,6 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runCurrent
-import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 
 /**
@@ -35,16 +34,14 @@ class AiAutoEnricherTest {
     /** The whole point of the queue: the OCR drain thread must never wait on the endpoint. */
     @Test
     fun enqueueRecordsTheIntentWithoutCallingTheModel() =
-        runTest {
-            withRig { rig ->
-                rig.insert("d1")
+        enricherTest { rig ->
+            rig.insert("d1")
 
-                rig.enricher.enqueue("d1")
+            rig.enricher.enqueue("d1")
 
-                rig.ai.suggestEditsCalls.shouldBeEmpty()
-                rig.row("d1").shouldNotBeNull().attempts shouldBe 0
-                rig.enrichedAt("d1").shouldBeNull()
-            }
+            rig.ai.suggestEditsCalls.shouldBeEmpty()
+            rig.row("d1").shouldNotBeNull().attempts shouldBe 0
+            rig.enrichedAt("d1").shouldBeNull()
         }
 
     /**
@@ -53,72 +50,64 @@ class AiAutoEnricherTest {
      */
     @Test
     fun theSpendingLimitPausesTheDrainAndRaisingItResumesIt() =
-        runTest {
-            withRig { rig ->
-                rig.ai.edit = edit()
-                rig.config = ACTIVE.copy(unattendedLimitUsd = 10)
-                rig.spentLast30Days = listOf(spent(6.0), spent(4.0))
-                rig.insert("d1")
+        enricherTest { rig ->
+            rig.ai.edit = edit()
+            rig.config = ACTIVE.copy(unattendedLimitUsd = 10)
+            rig.spentLast30Days = listOf(spent(6.0), spent(4.0))
+            rig.insert("d1")
 
-                rig.enricher.enqueue("d1") shouldBe true
-                rig.enricher.processNext() shouldBe false
-                rig.ai.suggestEditsCalls.shouldBeEmpty()
-                rig.row("d1").shouldNotBeNull().attempts shouldBe 0
+            rig.enricher.enqueue("d1") shouldBe true
+            rig.enricher.processNext() shouldBe false
+            rig.ai.suggestEditsCalls.shouldBeEmpty()
+            rig.row("d1").shouldNotBeNull().attempts shouldBe 0
 
-                rig.config = ACTIVE.copy(unattendedLimitUsd = 20)
-                rig.enricher.processNext() shouldBe true
-                rig.ai.suggestEditsCalls shouldContainExactly listOf("d1")
-            }
+            rig.config = ACTIVE.copy(unattendedLimitUsd = 20)
+            rig.enricher.processNext() shouldBe true
+            rig.ai.suggestEditsCalls shouldContainExactly listOf("d1")
         }
 
     @Test
     fun doesNotQueueWhenTheSettingIsOffOrTheEndpointIsUnconfigured() =
-        runTest {
-            withRig { rig ->
-                rig.insert("d1")
+        enricherTest { rig ->
+            rig.insert("d1")
 
-                rig.config = ACTIVE.copy(autoOnOcr = false)
-                rig.enricher.enqueue("d1")
-                rig.row("d1").shouldBeNull()
+            rig.config = ACTIVE.copy(autoOnOcr = false)
+            rig.enricher.enqueue("d1")
+            rig.row("d1").shouldBeNull()
 
-                // Automation on, but no model chosen: nothing to call.
-                rig.config = ACTIVE.copy(model = "")
-                rig.enricher.enqueue("d1")
-                rig.row("d1").shouldBeNull()
-            }
+            // Automation on, but no model chosen: nothing to call.
+            rig.config = ACTIVE.copy(model = "")
+            rig.enricher.enqueue("d1")
+            rig.row("d1").shouldBeNull()
         }
 
     @Test
     fun doesNotQueueAnAlreadyEnrichedOrTrashedDocument() =
-        runTest {
-            withRig { rig ->
-                rig.insert("done", aiEnrichedAt = 1L)
-                rig.insert("bin", trashed = true)
+        enricherTest { rig ->
+            rig.insert("done", aiEnrichedAt = 1L)
+            rig.insert("bin", trashed = true)
 
-                rig.enricher.enqueue("done")
-                rig.enricher.enqueue("bin")
+            rig.enricher.enqueue("done")
+            rig.enricher.enqueue("bin")
 
-                rig.row("done").shouldBeNull()
-                rig.row("bin").shouldBeNull()
-            }
+            rig.row("done").shouldBeNull()
+            rig.row("bin").shouldBeNull()
         }
 
     /** Re-OCR, sidecar adoption and engine re-selection all re-fire the hook for the same doc. */
     @Test
     fun repeatEnqueuesNeverResetAnExistingRow() =
-        runTest {
-            withRig { rig ->
-                rig.insert("d1")
-                rig.ai.failWith = { error("endpoint down") }
-                rig.enricher.enqueue("d1")
-                rig.drain()
-                val backedOff = rig.row("d1").shouldNotBeNull()
+        enricherTest { rig ->
+            rig.insert("d1")
+            rig.ai.failWith = { error("endpoint down") }
+            rig.enricher.enqueue("d1")
+            rig.drain()
+            val backedOff = rig.row("d1").shouldNotBeNull()
 
-                rig.clock.advance(1_000L)
-                rig.enricher.enqueue("d1")
+            rig.clock.advance(1_000L)
+            rig.enricher.enqueue("d1")
 
-                rig.row("d1").shouldNotBeNull() shouldBe backedOff
-            }
+            rig.row("d1").shouldNotBeNull() shouldBe backedOff
         }
 
     /**
@@ -128,70 +117,66 @@ class AiAutoEnricherTest {
      */
     @Test
     fun enqueueReportsNewWorkOnlyWhenItActuallyQueuedSomething() =
-        runTest {
-            withRig { rig ->
-                rig.insert("fresh")
-                rig.insert("done", aiEnrichedAt = 1L)
+        enricherTest { rig ->
+            rig.insert("fresh")
+            rig.insert("done", aiEnrichedAt = 1L)
 
-                rig.enricher.enqueue("fresh") shouldBe true
-                // Already queued: the row is left alone, so there is nothing new to wake up for.
-                rig.enricher.enqueue("fresh") shouldBe false
-                rig.enricher.enqueue("done") shouldBe false
-                rig.enricher.enqueue("never-imported") shouldBe false
+            rig.enricher.enqueue("fresh") shouldBe true
+            // Already queued: the row is left alone, so there is nothing new to wake up for.
+            rig.enricher.enqueue("fresh") shouldBe false
+            rig.enricher.enqueue("done") shouldBe false
+            rig.enricher.enqueue("never-imported") shouldBe false
 
-                rig.config = rig.config.copy(autoOnOcr = false)
-                rig.insert("off")
-                rig.enricher.enqueue("off") shouldBe false
-                rig.deviceDb
-                    .aiEnrichQueueDao()
-                    .observeQueue()
-                    .first()
-                    .size shouldBe 1
-                rig.kicks shouldBe 1
-            }
+            rig.config = rig.config.copy(autoOnOcr = false)
+            rig.insert("off")
+            rig.enricher.enqueue("off") shouldBe false
+            rig.deviceDb
+                .aiEnrichQueueDao()
+                .observeQueue()
+                .first()
+                .size shouldBe 1
+            rig.kicks shouldBe 1
         }
 
     @Test
     fun writesVocabularyTagsAndUnfilledFieldsThenStampsAndDequeues() =
-        runTest {
-            withRig { rig ->
-                rig.insert("d1")
-                rig.ai.edit =
-                    AiEditSuggestion(
-                        addTags = listOf(TagSuggestion("invoice", isNew = false)),
-                        removeTags = listOf("draft"),
-                        metadata =
-                            FieldSuggestion(
-                                mapOf(
-                                    FieldKeys.TITLE to "Electricity invoice",
-                                    FieldKeys.CORRESPONDENT to "Acme",
-                                    FieldKeys.DOC_DATE to "2026-01-31",
-                                ),
+        enricherTest { rig ->
+            rig.insert("d1")
+            rig.ai.edit =
+                AiEditSuggestion(
+                    addTags = listOf(TagSuggestion("invoice", isNew = false)),
+                    removeTags = listOf("draft"),
+                    metadata =
+                        FieldSuggestion(
+                            mapOf(
+                                FieldKeys.TITLE to "Electricity invoice",
+                                FieldKeys.CORRESPONDENT to "Acme",
+                                FieldKeys.DOC_DATE to "2026-01-31",
                             ),
-                    )
-                rig.enricher.enqueue("d1")
+                        ),
+                )
+            rig.enricher.enqueue("d1")
 
-                rig.drain() shouldBe 1
+            rig.drain() shouldBe 1
 
-                // One write for the whole suggestion, so the file is renamed at most once. Removals
-                // are dropped, not applied: the pass is additive even if the facade proposes them.
-                val edit =
-                    rig.meta.batchedEdits
-                        .shouldBeSingleton()
-                        .single()
-                edit.docId shouldBe "d1"
-                // Settled under the journal's lock: only what the document still lacks then.
-                edit.fillOnly shouldBe true
-                edit.addTags shouldContainExactly listOf("invoice")
-                edit.fields shouldBe
-                    mapOf(
-                        FieldKeys.TITLE to "Electricity invoice",
-                        FieldKeys.CORRESPONDENT to "Acme",
-                        FieldKeys.DOC_DATE to "2026-01-31",
-                    )
-                rig.enrichedAt("d1") shouldBe 5_000L
-                rig.row("d1").shouldBeNull()
-            }
+            // One write for the whole suggestion, so the file is renamed at most once. Removals
+            // are dropped, not applied: the pass is additive even if the facade proposes them.
+            val edit =
+                rig.meta.batchedEdits
+                    .shouldBeSingleton()
+                    .single()
+            edit.docId shouldBe "d1"
+            // Settled under the journal's lock: only what the document still lacks then.
+            edit.fillOnly shouldBe true
+            edit.addTags shouldContainExactly listOf("invoice")
+            edit.fields shouldBe
+                mapOf(
+                    FieldKeys.TITLE to "Electricity invoice",
+                    FieldKeys.CORRESPONDENT to "Acme",
+                    FieldKeys.DOC_DATE to "2026-01-31",
+                )
+            rig.enrichedAt("d1") shouldBe 5_000L
+            rig.row("d1").shouldBeNull()
         }
 
     /**
@@ -203,51 +188,47 @@ class AiAutoEnricherTest {
      */
     @Test
     fun commitsATagAndAFieldTogetherInExactlyOneWrite() =
-        runTest {
-            withRig { rig ->
-                rig.insert("d1")
-                rig.ai.edit =
-                    AiEditSuggestion(
-                        addTags = listOf(TagSuggestion("invoice", isNew = false)),
-                        metadata = FieldSuggestion(mapOf(FieldKeys.TITLE to "Electricity invoice")),
-                    )
-                rig.enricher.enqueue("d1")
+        enricherTest { rig ->
+            rig.insert("d1")
+            rig.ai.edit =
+                AiEditSuggestion(
+                    addTags = listOf(TagSuggestion("invoice", isNew = false)),
+                    metadata = FieldSuggestion(mapOf(FieldKeys.TITLE to "Electricity invoice")),
+                )
+            rig.enricher.enqueue("d1")
 
-                rig.drain() shouldBe 1
+            rig.drain() shouldBe 1
 
-                // Exactly one write, carrying the tag AND the field. Two writes would mean the
-                // enricher had regressed to the Edit Run's per-tag/per-doc split, losing atomicity.
-                val edit =
-                    rig.meta.batchedEdits
-                        .shouldBeSingleton()
-                        .single()
-                edit.addTags shouldContainExactly listOf("invoice")
-                edit.fields shouldBe mapOf(FieldKeys.TITLE to "Electricity invoice")
-            }
+            // Exactly one write, carrying the tag AND the field. Two writes would mean the
+            // enricher had regressed to the Edit Run's per-tag/per-doc split, losing atomicity.
+            val edit =
+                rig.meta.batchedEdits
+                    .shouldBeSingleton()
+                    .single()
+            edit.addTags shouldContainExactly listOf("invoice")
+            edit.fields shouldBe mapOf(FieldKeys.TITLE to "Electricity invoice")
         }
 
     @Test
     fun asksForOneAdditiveClosedVocabularyRequestCoveringTagsAndUnfilledFields() =
-        runTest {
-            withRig { rig ->
-                rig.insert("d1")
-                rig.enricher.enqueue("d1")
+        enricherTest { rig ->
+            rig.insert("d1")
+            rig.enricher.enqueue("d1")
 
-                rig.drain()
+            rig.drain()
 
-                rig.ai.suggestEditsCalls shouldContainExactly listOf("d1")
-                rig.ai.suggestEditsKinds shouldContainExactly listOf(dev.npn.core.ai.AiUsageKind.ENRICHMENT)
-                val request = rig.ai.suggestEditsRequests.single()
-                request.tags shouldBe true
-                // No removals: nothing reviews this pass, so it must not undo a rule or a user.
-                request.tagRemovals shouldBe false
-                // 0 makes the library vocabulary a closed set for this unattended flow.
-                request.maxNewTags shouldBe 0
-                request.fields.map { it.key } shouldContainExactly
-                    listOf(FieldKeys.TITLE, FieldKeys.CORRESPONDENT, FieldKeys.DOC_TYPE, FieldKeys.DOC_DATE)
-                // UNFILLED throughout: an automatic pass must never overwrite a human's value.
-                request.fields.map { it.mode }.toSet() shouldBe setOf(AiFieldMode.UNFILLED)
-            }
+            rig.ai.suggestEditsCalls shouldContainExactly listOf("d1")
+            rig.ai.suggestEditsKinds shouldContainExactly listOf(dev.npn.core.ai.AiUsageKind.ENRICHMENT)
+            val request = rig.ai.suggestEditsRequests.single()
+            request.tags shouldBe true
+            // No removals: nothing reviews this pass, so it must not undo a rule or a user.
+            request.tagRemovals shouldBe false
+            // 0 makes the library vocabulary a closed set for this unattended flow.
+            request.maxNewTags shouldBe 0
+            request.fields.map { it.key } shouldContainExactly
+                listOf(FieldKeys.TITLE, FieldKeys.CORRESPONDENT, FieldKeys.DOC_TYPE, FieldKeys.DOC_DATE)
+            // UNFILLED throughout: an automatic pass must never overwrite a human's value.
+            request.fields.map { it.mode }.toSet() shouldBe setOf(AiFieldMode.UNFILLED)
         }
 
     /**
@@ -257,73 +238,67 @@ class AiAutoEnricherTest {
      */
     @Test
     fun theRequestCoversEveryAiEnabledRegistryFieldIncludingACustomOne() =
-        runTest {
-            withRig { rig ->
-                rig.fieldRegistry.upsert(
-                    FieldDef(
-                        key = "amount",
-                        label = "Amount",
-                        type = FieldType.DECIMAL,
-                        showByDefault = true,
-                        aiEnabled = true,
-                        position = 5,
-                    ),
-                )
-                rig.insert("d1")
-                rig.enricher.enqueue("d1")
+        enricherTest { rig ->
+            rig.fieldRegistry.upsert(
+                FieldDef(
+                    key = "amount",
+                    label = "Amount",
+                    type = FieldType.DECIMAL,
+                    showByDefault = true,
+                    aiEnabled = true,
+                    position = 5,
+                ),
+            )
+            rig.insert("d1")
+            rig.enricher.enqueue("d1")
 
-                rig.drain()
+            rig.drain()
 
-                val request = rig.ai.suggestEditsRequests.single()
-                val aiKeys =
-                    rig.fieldRegistry
-                        .current()
-                        .filter { it.aiEnabled }
-                        .map { it.key }
-                aiKeys shouldContainExactly
-                    listOf(FieldKeys.TITLE, FieldKeys.CORRESPONDENT, FieldKeys.DOC_TYPE, FieldKeys.DOC_DATE, "amount")
-                request.fields.map { it.key } shouldContainExactly aiKeys
-                request.fields.map { it.mode }.toSet() shouldBe setOf(AiFieldMode.UNFILLED)
-            }
+            val request = rig.ai.suggestEditsRequests.single()
+            val aiKeys =
+                rig.fieldRegistry
+                    .current()
+                    .filter { it.aiEnabled }
+                    .map { it.key }
+            aiKeys shouldContainExactly
+                listOf(FieldKeys.TITLE, FieldKeys.CORRESPONDENT, FieldKeys.DOC_TYPE, FieldKeys.DOC_DATE, "amount")
+            request.fields.map { it.key } shouldContainExactly aiKeys
+            request.fields.map { it.mode }.toSet() shouldBe setOf(AiFieldMode.UNFILLED)
         }
 
     @Test
     fun neverWritesABrandNewTagEvenWhenTheFacadeProposesOne() =
-        runTest {
-            withRig { rig ->
-                rig.insert("d1")
-                rig.ai.edit =
-                    AiEditSuggestion(
-                        addTags =
-                            listOf(
-                                TagSuggestion("invoice", isNew = false),
-                                TagSuggestion("brand-new-topic", isNew = true),
-                            ),
-                    )
-                rig.enricher.enqueue("d1")
+        enricherTest { rig ->
+            rig.insert("d1")
+            rig.ai.edit =
+                AiEditSuggestion(
+                    addTags =
+                        listOf(
+                            TagSuggestion("invoice", isNew = false),
+                            TagSuggestion("brand-new-topic", isNew = true),
+                        ),
+                )
+            rig.enricher.enqueue("d1")
 
-                rig.drain()
+            rig.drain()
 
-                rig.meta.batchedEdits.map { it.docId to it.addTags } shouldContainExactly
-                    listOf("d1" to listOf("invoice"))
-            }
+            rig.meta.batchedEdits.map { it.docId to it.addTags } shouldContainExactly
+                listOf("d1" to listOf("invoice"))
         }
 
     @Test
     fun stampsADocumentTheModelHadNoSuggestionForSoItIsNotQueuedAgain() =
-        runTest {
-            withRig { rig ->
-                rig.insert("d1")
-                rig.ai.edit = AiEditSuggestion.EMPTY
-                rig.enricher.enqueue("d1")
+        enricherTest { rig ->
+            rig.insert("d1")
+            rig.ai.edit = AiEditSuggestion.EMPTY
+            rig.enricher.enqueue("d1")
 
-                rig.drain()
+            rig.drain()
 
-                // Nothing to write at all, so not even an empty transaction is committed.
-                rig.meta.batchedEdits.shouldBeEmpty()
-                rig.enrichedAt("d1").shouldNotBeNull()
-                rig.row("d1").shouldBeNull()
-            }
+            // Nothing to write at all, so not even an empty transaction is committed.
+            rig.meta.batchedEdits.shouldBeEmpty()
+            rig.enrichedAt("d1").shouldNotBeNull()
+            rig.row("d1").shouldBeNull()
         }
 
     /**
@@ -333,45 +308,41 @@ class AiAutoEnricherTest {
      */
     @Test
     fun aDocumentWithoutTextIsNotAskedAboutOrMarkedAndIsQueuedAgainOnceItHasText() =
-        runTest {
-            withRig { rig ->
-                rig.insert("d1", text = " ")
-                rig.ai.edit = edit(addTags = listOf(TagSuggestion("invoice", isNew = false)))
-                rig.enricher.enqueue("d1") shouldBe true
+        enricherTest { rig ->
+            rig.insert("d1", text = " ")
+            rig.ai.edit = edit(addTags = listOf(TagSuggestion("invoice", isNew = false)))
+            rig.enricher.enqueue("d1") shouldBe true
 
-                rig.drain()
+            rig.drain()
 
-                rig.ai.suggestEditsCalls.shouldBeEmpty()
-                rig.enrichedAt("d1").shouldBeNull()
-                rig.row("d1").shouldBeNull()
+            rig.ai.suggestEditsCalls.shouldBeEmpty()
+            rig.enrichedAt("d1").shouldBeNull()
+            rig.row("d1").shouldBeNull()
 
-                rig.indexText("d1", "Invoice 42 from Acme")
-                rig.enricher.enqueue("d1") shouldBe true
-                rig.drain()
+            rig.indexText("d1", "Invoice 42 from Acme")
+            rig.enricher.enqueue("d1") shouldBe true
+            rig.drain()
 
-                rig.ai.suggestEditsCalls shouldContainExactly listOf("d1")
-                rig.meta.batchedEdits.map { it.docId to it.addTags } shouldContainExactly
-                    listOf("d1" to listOf("invoice"))
-                rig.enrichedAt("d1").shouldNotBeNull()
-            }
+            rig.ai.suggestEditsCalls shouldContainExactly listOf("d1")
+            rig.meta.batchedEdits.map { it.docId to it.addTags } shouldContainExactly
+                listOf("d1" to listOf("invoice"))
+            rig.enrichedAt("d1").shouldNotBeNull()
         }
 
     /** Tags need no text: with no field to fill, a document without any is still asked about. */
     @Test
     fun aDocumentWithoutTextIsAskedAboutItsTagsWhenNoFieldIsToBeFilled() =
-        runTest {
-            withRig { rig ->
-                rig.fieldRegistry.defs.value =
-                    rig.fieldRegistry.defs.value
-                        .map { it.copy(aiEnabled = false) }
-                rig.insert("d1", text = null)
-                rig.enricher.enqueue("d1")
+        enricherTest { rig ->
+            rig.fieldRegistry.defs.value =
+                rig.fieldRegistry.defs.value
+                    .map { it.copy(aiEnabled = false) }
+            rig.insert("d1", text = null)
+            rig.enricher.enqueue("d1")
 
-                rig.drain()
+            rig.drain()
 
-                rig.ai.suggestEditsCalls shouldContainExactly listOf("d1")
-                rig.enrichedAt("d1").shouldNotBeNull()
-            }
+            rig.ai.suggestEditsCalls shouldContainExactly listOf("d1")
+            rig.enrichedAt("d1").shouldNotBeNull()
         }
 }
 

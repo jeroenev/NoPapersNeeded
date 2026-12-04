@@ -20,7 +20,9 @@ import dev.npn.core.testing.FakeMetadataWriter
 import dev.npn.core.work.EndpointHealth
 import dev.npn.core.work.QueueDrainer
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.test.TestResult
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runTest
 
 // Shared fixtures for the AiAutoEnricher suites: AiAutoEnricherTest covers what a pass writes,
 // AiAutoEnricherRetryTest covers when it runs again.
@@ -140,11 +142,9 @@ internal class Rig(
     override fun close() = dbs.close()
 }
 
-// The rig's drainers run in the test's backgroundScope, which only a TestScope has.
-@Suppress("SuspendFunWithCoroutineScopeReceiver")
-internal suspend fun TestScope.withRig(block: suspend (Rig) -> Unit) {
-    Rig(TempIndexDb("npn-enrich-db"), backgroundScope).use { block(it) }
-}
+/** A test over a fresh [Rig], its drainers in the test's background scope, closed before the test ends. */
+internal fun enricherTest(block: suspend TestScope.(Rig) -> Unit): TestResult =
+    runTest { Rig(TempIndexDb("npn-enrich-db"), backgroundScope).use { block(it) } }
 
 /** One ledger line of [usd] spent on automatic enrichment, as the spending limit reads it. */
 internal fun spent(usd: Double) =

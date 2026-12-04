@@ -9,6 +9,7 @@ import dev.npn.core.model.FieldKeys
 import dev.npn.core.model.ReviewMode
 import dev.npn.core.testing.doc
 import dev.npn.core.testing.listItem
+import io.kotest.assertions.withClue
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.flow.first
@@ -35,15 +36,30 @@ class AiEditRunScopeTest {
                 .first shouldBe LibraryFilter(docIds = listOf("a", "c"))
         }
 
+    /**
+     * A scope with nothing to select asks the library nothing: an empty id list is no constraint at
+     * all to the library query, and no autofill field enabled must not degrade into "all documents".
+     */
     @Test
-    fun selectionScopeWithoutSelectionSelectsNothing() =
+    fun aScopeWithNothingToSelectSelectsNothing() =
         runTest {
-            // An empty id list is no constraint at all to the library query, so it must not get one.
-            val h = AiEditRunHarness()
-            h.documents.documents.value = listOf(listItem("a"))
+            suspend fun selectsNothing(
+                name: String,
+                key: ScopeKey,
+            ) = withClue(name) {
+                val h = AiEditRunHarness()
+                h.documents.documents.value = listOf(listItem("a"))
 
-            h.run.docsFor(key(scope = EditScope.SELECTION)).first() shouldBe emptyList()
-            h.documents.observedFilters shouldBe emptyList()
+                h.run.docsFor(key).first() shouldBe emptyList()
+                h.documents.observedFilters shouldBe emptyList()
+            }
+
+            selectsNothing("a selection scope without a selection", key(scope = EditScope.SELECTION))
+            selectsNothing("a saved-view scope without a view", key(scope = EditScope.SAVED_VIEW, savedView = null))
+            selectsNothing(
+                "a missing-fields scope with no fields",
+                key(scope = EditScope.MISSING_FIELDS, missing = emptyList()),
+            )
         }
 
     @Test
@@ -64,16 +80,6 @@ class AiEditRunScopeTest {
         }
 
     @Test
-    fun savedViewScopeWithoutViewSelectsNothing() =
-        runTest {
-            val h = AiEditRunHarness()
-            h.documents.documents.value = listOf(listItem("a"))
-
-            h.run.docsFor(key(scope = EditScope.SAVED_VIEW, savedView = null)).first() shouldBe emptyList()
-            h.documents.observedFilters shouldBe emptyList()
-        }
-
-    @Test
     fun missingFieldsScopeFiltersOnTheChosenFields() =
         runTest {
             val h = AiEditRunHarness()
@@ -84,19 +90,6 @@ class AiEditRunScopeTest {
             h.documents.observedFilters
                 .single()
                 .first.missingFields shouldContainExactly missing
-        }
-
-    @Test
-    fun missingFieldsScopeWithNoFieldsSelectsNothing() =
-        runTest {
-            // No autofill field enabled must select nothing, not degrade into "all documents".
-            val h = AiEditRunHarness()
-            h.documents.documents.value = listOf(listItem("a"))
-
-            h.run
-                .docsFor(key(scope = EditScope.MISSING_FIELDS, missing = emptyList()))
-                .first() shouldBe emptyList()
-            h.documents.observedFilters shouldBe emptyList()
         }
 
     @Test

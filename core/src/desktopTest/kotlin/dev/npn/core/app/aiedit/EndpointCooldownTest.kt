@@ -13,7 +13,6 @@ import dev.npn.core.work.EndpointHealth
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
-import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 
 /**
@@ -40,22 +39,20 @@ class EndpointCooldownTest {
 
     @Test
     fun aFailedEnrichmentHoldsQueuedEditRunsBackUntilTheCooldownHasPassed() =
-        runTest {
-            withRig { rig ->
-                val edits = rig.editQueue()
-                edits.enqueueEditRun(listOf("a"), AiEditRequest())
-                rig.insertAndQueue("d1")
-                rig.ai.failWith = { error("endpoint down") }
-                rig.drain() shouldBe 0
-                rig.ai.failWith = null
+        enricherTest { rig ->
+            val edits = rig.editQueue()
+            edits.enqueueEditRun(listOf("a"), AiEditRequest())
+            rig.insertAndQueue("d1")
+            rig.ai.failWith = { error("endpoint down") }
+            rig.drain() shouldBe 0
+            rig.ai.failWith = null
 
-                edits.processNext() shouldBe false
-                rig.ai.suggestEditsCalls shouldContainExactly listOf("d1")
+            edits.processNext() shouldBe false
+            rig.ai.suggestEditsCalls shouldContainExactly listOf("d1")
 
-                rig.clock.advance(EndpointHealth.ENDPOINT_COOLDOWN_MS)
-                edits.processNext() shouldBe true
-                rig.ai.suggestEditsCalls shouldContainExactly listOf("d1", "a")
-            }
+            rig.clock.advance(EndpointHealth.ENDPOINT_COOLDOWN_MS)
+            edits.processNext() shouldBe true
+            rig.ai.suggestEditsCalls shouldContainExactly listOf("d1", "a")
         }
 
     /**
@@ -64,42 +61,38 @@ class EndpointCooldownTest {
      */
     @Test
     fun aWriteThatFailsAfterAnAnswerLeavesTheEndpointHealthyForQueuedEditRuns() =
-        runTest {
-            withRig { rig ->
-                val edits = rig.editQueue()
-                edits.enqueueEditRun(listOf("a"), AiEditRequest())
-                rig.insertAndQueue("d1")
-                rig.ai.edit = AiEditSuggestion(metadata = FieldSuggestion(mapOf(FieldKeys.TITLE to "Invoice")))
-                rig.meta.failBatchOps = { throw IllegalStateException("journal rejected the write") }
+        enricherTest { rig ->
+            val edits = rig.editQueue()
+            edits.enqueueEditRun(listOf("a"), AiEditRequest())
+            rig.insertAndQueue("d1")
+            rig.ai.edit = AiEditSuggestion(metadata = FieldSuggestion(mapOf(FieldKeys.TITLE to "Invoice")))
+            rig.meta.failBatchOps = { throw IllegalStateException("journal rejected the write") }
 
-                rig.drain() shouldBe 0
-                rig.health.coolingDown(rig.clock.nowMillis()) shouldBe false
-                rig.row("d1").shouldNotBeNull().lastError shouldBe "journal rejected the write"
+            rig.drain() shouldBe 0
+            rig.health.coolingDown(rig.clock.nowMillis()) shouldBe false
+            rig.row("d1").shouldNotBeNull().lastError shouldBe "journal rejected the write"
 
-                edits.processNext() shouldBe true
-                rig.ai.suggestEditsCalls shouldContainExactly listOf("d1", "a")
-            }
+            edits.processNext() shouldBe true
+            rig.ai.suggestEditsCalls shouldContainExactly listOf("d1", "a")
         }
 
     @Test
     fun aFailedEditRunHoldsEnrichmentBackAndAnAnswerToEitherLiftsItForBoth() =
-        runTest {
-            withRig { rig ->
-                val edits = rig.editQueue()
-                edits.enqueueEditRun(listOf("a"), AiEditRequest())
-                rig.insertAndQueue("d1")
-                rig.ai.failWith = { if (it == "a") error("endpoint down") }
-                edits.processNext() shouldBe false
+        enricherTest { rig ->
+            val edits = rig.editQueue()
+            edits.enqueueEditRun(listOf("a"), AiEditRequest())
+            rig.insertAndQueue("d1")
+            rig.ai.failWith = { if (it == "a") error("endpoint down") }
+            edits.processNext() shouldBe false
 
-                rig.drain() shouldBe 0
-                rig.ai.suggestEditsCalls shouldContainExactly listOf("a")
+            rig.drain() shouldBe 0
+            rig.ai.suggestEditsCalls shouldContainExactly listOf("a")
 
-                // The endpoint answers the edit queue's retry; enrichment need not wait any longer.
-                rig.ai.failWith = null
-                rig.clock.advance(EndpointHealth.ENDPOINT_COOLDOWN_MS + 60_000L)
-                edits.processNext() shouldBe true
-                rig.drain() shouldBe 1
-                rig.ai.suggestEditsCalls shouldContainExactly listOf("a", "a", "d1")
-            }
+            // The endpoint answers the edit queue's retry; enrichment need not wait any longer.
+            rig.ai.failWith = null
+            rig.clock.advance(EndpointHealth.ENDPOINT_COOLDOWN_MS + 60_000L)
+            edits.processNext() shouldBe true
+            rig.drain() shouldBe 1
+            rig.ai.suggestEditsCalls shouldContainExactly listOf("a", "a", "d1")
         }
 }
