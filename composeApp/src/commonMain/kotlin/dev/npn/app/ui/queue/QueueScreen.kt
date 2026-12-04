@@ -525,14 +525,19 @@ private fun MailRow(
     }
 }
 
-/** An icon beside a column of content, the layout every Activity row shares. */
+/**
+ * An icon beside a column of content, the layout every Activity row shares; [modifier] makes a row
+ * clickable, and [trailing] holds the button at its end.
+ */
 @Composable
 private fun ActivityRow(
     icon: ImageVector,
+    modifier: Modifier = Modifier,
+    trailing: @Composable () -> Unit = {},
     content: @Composable () -> Unit,
 ) {
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+        Modifier.fillMaxWidth().then(modifier).padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.Top,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -543,6 +548,7 @@ private fun ActivityRow(
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) { content() }
+        trailing()
     }
 }
 
@@ -560,62 +566,49 @@ private fun EditRunRow(
 ) {
     val ready = run.state == WorkState.READY
     var confirmingDiscard by rememberSaveable(run.jobId) { mutableStateOf(false) }
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .focusRing()
-            .then(
-                if (ready) {
-                    Modifier.clickable(role = Role.Button) { onOpen(run.jobId) }
-                } else {
-                    Modifier
-                },
-            ).padding(horizontal = 16.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.Top,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    // Invoice data an email brought is held for review the same way, but nobody asked a model.
+    val heldInvoice = run.source == EditRunSource.EINVOICE
+    ActivityRow(
+        if (heldInvoice) Icons.AutoMirrored.Filled.ReceiptLong else Icons.Filled.AutoAwesome,
+        modifier =
+            Modifier.focusRing().then(
+                if (ready) Modifier.clickable(role = Role.Button) { onOpen(run.jobId) } else Modifier,
+            ),
+        trailing = {
+            if (ready) {
+                TextButton(onClick = { onOpen(run.jobId) }) {
+                    Text(stringResource(Res.string.queue_edit_run_review))
+                }
+            } else {
+                TextButton(onClick = { if (run.done > 0) confirmingDiscard = true else onDiscard(run.jobId) }) {
+                    Text(stringResource(Res.string.queue_edit_run_discard))
+                }
+            }
+        },
     ) {
-        // Invoice data an email brought is held for review the same way, but nobody asked a model.
-        val heldInvoice = run.source == EditRunSource.EINVOICE
-        Icon(
-            if (heldInvoice) Icons.AutoMirrored.Filled.ReceiptLong else Icons.Filled.AutoAwesome,
-            contentDescription = null,
-            modifier = Modifier.size(20.dp),
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        Text(
+            if (heldInvoice) {
+                stringResource(Res.string.einvoice_review_run)
+            } else {
+                pluralStringResource(Res.plurals.queue_edit_run_documents, run.total, run.total)
+            },
+            style = MaterialTheme.typography.titleSmall,
         )
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(
-                if (heldInvoice) {
-                    stringResource(Res.string.einvoice_review_run)
-                } else {
-                    pluralStringResource(Res.plurals.queue_edit_run_documents, run.total, run.total)
-                },
-                style = MaterialTheme.typography.titleSmall,
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            HelpText(formatEpochDateTime(run.createdAt))
+            StateBadge(run.state)
+        }
+        if (!ready) {
+            LinearProgressIndicator(
+                progress = { if (run.total == 0) 0f else run.done.toFloat() / run.total },
+                modifier = Modifier.fillMaxWidth(),
             )
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                HelpText(formatEpochDateTime(run.createdAt))
-                StateBadge(run.state)
-            }
-            if (!ready) {
-                LinearProgressIndicator(
-                    progress = { if (run.total == 0) 0f else run.done.toFloat() / run.total },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                HelpText(stringResource(Res.string.queue_edit_run_progress, run.done, run.total))
-            }
-            EditRunTrouble(run)
+            HelpText(stringResource(Res.string.queue_edit_run_progress, run.done, run.total))
         }
-        if (ready) {
-            TextButton(onClick = { onOpen(run.jobId) }) {
-                Text(stringResource(Res.string.queue_edit_run_review))
-            }
-        } else {
-            TextButton(onClick = { if (run.done > 0) confirmingDiscard = true else onDiscard(run.jobId) }) {
-                Text(stringResource(Res.string.queue_edit_run_discard))
-            }
-        }
+        EditRunTrouble(run)
     }
     // A run that finished meanwhile has nothing left to stop: the row offers its review instead.
     if (confirmingDiscard && !ready) {
@@ -660,45 +653,36 @@ private fun QueueRow(
     onRetry: (String) -> Unit,
 ) {
     val openLabel = stringResource(Res.string.queue_open_document)
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .focusRing()
-            .clickable(
+    ActivityRow(
+        entry.stage.icon,
+        modifier =
+            Modifier.focusRing().clickable(
                 role = Role.Button,
                 onClickLabel = openLabel,
                 onClick = { onOpenDoc(entry.docId) },
-            ).padding(horizontal = 16.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.Top,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ),
+        trailing = {
+            if (entry.state == WorkState.FAILED) {
+                TextButton(onClick = { onRetry(entry.docId) }) {
+                    Text(stringResource(Res.string.common_retry))
+                }
+            }
+        },
     ) {
-        Icon(
-            entry.stage.icon,
-            contentDescription = null,
-            modifier = Modifier.size(20.dp),
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        Text(
+            entry.displayTitle,
+            style = MaterialTheme.typography.titleSmall,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
         )
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(
-                entry.displayTitle,
-                style = MaterialTheme.typography.titleSmall,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                HelpText(stringResource(entry.stage.label))
-                StateBadge(entry.state)
-            }
-            QueueRowTrouble(entry)
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            HelpText(stringResource(entry.stage.label))
+            StateBadge(entry.state)
         }
-        if (entry.state == WorkState.FAILED) {
-            TextButton(onClick = { onRetry(entry.docId) }) {
-                Text(stringResource(Res.string.common_retry))
-            }
-        }
+        QueueRowTrouble(entry)
     }
 }
 
