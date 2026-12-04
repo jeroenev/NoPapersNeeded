@@ -369,9 +369,15 @@ internal class MailService(
             password?.takeIf(String::isNotEmpty)
                 ?: storedPassword(normalized)
                 ?: return MailTestOutcome.Failed(MailFailureReason.NO_PASSWORD)
-        return when (val reason = transport.testConnection(normalized, secret)) {
-            null -> MailTestOutcome.Ok
-            else -> MailTestOutcome.Failed(reason)
+        return when (val opened = transport.open(normalized, secret)) {
+            is MailOpenResult.Failed -> {
+                MailTestOutcome.Failed(opened.reason)
+            }
+
+            is MailOpenResult.Opened -> {
+                opened.connection.close()
+                MailTestOutcome.Ok
+            }
         }
     }
 

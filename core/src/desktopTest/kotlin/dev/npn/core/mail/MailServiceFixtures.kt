@@ -223,7 +223,6 @@ internal class FakeTransport(
     var validity: Long = 7,
     var fetchFailure: MailFailureReason? = null,
     var postFailure: MailFailureReason? = null,
-    var testFailure: MailFailureReason? = null,
     var openFailure: MailFailureReason? = null,
     var searchFails: Boolean = false,
     /** Fetches that fail as a dropped connection would, before fetches work again. */
@@ -258,11 +257,6 @@ internal class FakeTransport(
 
     /** Calls made on a connection after it was closed; a correct check makes none. */
     var callsAfterClose = 0
-
-    override suspend fun testConnection(
-        account: MailAccount,
-        password: String,
-    ): MailFailureReason? = testFailure
 
     override suspend fun open(
         account: MailAccount,
