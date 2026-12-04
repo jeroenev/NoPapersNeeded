@@ -142,12 +142,7 @@ internal class MailMessageImporter(
             val considered = consider(account, connection, message)
             val outcome = considered.outcome
             if (outcome is MessageOutcome.Lost) return Retried(report, cursor, outcome.error)
-            report =
-                report
-                    .copy(
-                        messagesSeen = report.messagesSeen + 1,
-                        droppedAttachments = report.droppedAttachments + considered.dropped.size,
-                    ).tallied(outcome)
+            report = report.tallied(considered)
             if (outcome is MessageOutcome.Failed) report = report.copy(unreadable = report.unreadable + 1)
             val imported = outcome !is MessageOutcome.Unreadable && outcome !is MessageOutcome.Failed
             if (imported && considered.dropped.isEmpty()) {
@@ -263,7 +258,7 @@ private suspend fun postAction(
         MailPostAction.MOVE -> connection.moveTo(uid, account.moveToFolder)
     }
 
-internal fun MailCheckReport.counting(
+private fun MailCheckReport.counting(
     docIds: List<String>,
     duplicates: Int,
 ): MailCheckReport =
@@ -274,10 +269,18 @@ internal fun MailCheckReport.counting(
     )
 
 /**
+ * [this] with one more message seen: the attachments it dropped and its outcome counted. Never for
+ * a message the connection was lost under, which is read again.
+ */
+internal fun MailCheckReport.tallied(considered: Considered): MailCheckReport =
+    copy(messagesSeen = messagesSeen + 1, droppedAttachments = droppedAttachments + considered.dropped.size)
+        .tallied(considered.outcome)
+
+/**
  * [this] with one message's [outcome] counted. A failure counts what it imported; whether it stops
  * the page or is passed over is decided with the cursor, and counted there.
  */
-internal fun MailCheckReport.tallied(outcome: MessageOutcome): MailCheckReport =
+private fun MailCheckReport.tallied(outcome: MessageOutcome): MailCheckReport =
     when (outcome) {
         is MessageOutcome.Lost -> this
         MessageOutcome.Skipped -> copy(skipped = skipped + 1)

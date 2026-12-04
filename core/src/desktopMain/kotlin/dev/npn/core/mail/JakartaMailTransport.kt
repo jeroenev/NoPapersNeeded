@@ -343,61 +343,60 @@ private class JakartaMailConnection(
         }
 
     override suspend fun markRead(uid: Long): MailFailureReason? =
-        withMessage(uid) { message -> message.setFlag(Flags.Flag.SEEN, true) }
+        withMessage(uid) { message ->
+            message.setFlag(Flags.Flag.SEEN, true)
+            null
+        }
 
+    /**
+     * Move one message to the post-action's folder, checked on open: IMAP MOVE where the server has
+     * it, else a copy and a UID EXPUNGE of that one message (UIDPLUS), never a plain expunge, which
+     * would also take every message another client marked deleted. [open] already refused a server
+     * with neither.
+     */
     override suspend fun moveTo(
         uid: Long,
         folder: String,
-    ): MailFailureReason? = moveOne(uid, postActionFolder ?: folder, MailFailureReason.MOVE_FOLDER_NOT_FOUND)
-
-    /**
-     * Move one message to [target]: IMAP MOVE where the server has it, else a copy and a UID
-     * EXPUNGE of that one message (UIDPLUS), never a plain expunge, which would also take every
-     * message another client marked deleted. [open] already refused a server with neither.
-     */
-    private suspend fun moveOne(
-        uid: Long,
-        target: String,
-        missing: MailFailureReason,
     ): MailFailureReason? =
-        withContext(io) {
-            try {
-                val message = message(uid) ?: return@withContext MailFailureReason.FETCH_FAILED
-                val destination = store.getFolder(target)
-                if (destination == null || !destination.exists()) return@withContext missing
-                val imapFolder =
-                    folder as? IMAPFolder ?: return@withContext MailFailureReason.POST_ACTION_UNSUPPORTED
-                val imapStore = store as IMAPStore
-                when {
-                    imapStore.hasCapability("MOVE") -> {
-                        imapFolder.moveMessages(arrayOf(message), destination)
-                    }
-
-                    imapStore.hasCapability("UIDPLUS") -> {
-                        imapFolder.copyMessages(arrayOf(message), destination)
-                        message.setFlag(Flags.Flag.DELETED, true)
-                        imapFolder.expunge(arrayOf(message))
-                    }
-
-                    else -> {
-                        return@withContext MailFailureReason.POST_ACTION_UNSUPPORTED
-                    }
+        withMessage(uid) { message ->
+            val destination = store.getFolder(postActionFolder ?: folder)
+            if (destination == null || !destination.exists()) {
+                return@withMessage MailFailureReason.MOVE_FOLDER_NOT_FOUND
+            }
+            val imapFolder =
+                this.folder as? IMAPFolder ?: return@withMessage MailFailureReason.POST_ACTION_UNSUPPORTED
+            val imapStore = store as IMAPStore
+            when {
+                imapStore.hasCapability("MOVE") -> {
+                    imapFolder.moveMessages(arrayOf(message), destination)
+                    null
                 }
-                null
-            } catch (failure: Exception) {
-                reason(failure, MailFailureReason.POST_ACTION_FAILED)
+
+                imapStore.hasCapability("UIDPLUS") -> {
+                    imapFolder.copyMessages(arrayOf(message), destination)
+                    message.setFlag(Flags.Flag.DELETED, true)
+                    imapFolder.expunge(arrayOf(message))
+                    null
+                }
+
+                else -> {
+                    MailFailureReason.POST_ACTION_UNSUPPORTED
+                }
             }
         }
 
+    /**
+     * [action] on [uid]'s message, on [io]: a message the folder no longer holds is a fetch failure,
+     * a throw the post-action's.
+     */
     private suspend fun withMessage(
         uid: Long,
-        action: (Message) -> Unit,
+        action: (Message) -> MailFailureReason?,
     ): MailFailureReason? =
         withContext(io) {
             try {
                 val message = message(uid) ?: return@withContext MailFailureReason.FETCH_FAILED
                 action(message)
-                null
             } catch (failure: Exception) {
                 reason(failure, MailFailureReason.POST_ACTION_FAILED)
             }
