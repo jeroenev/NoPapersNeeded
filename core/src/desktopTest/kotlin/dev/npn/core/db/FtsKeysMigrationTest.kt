@@ -4,9 +4,6 @@ import androidx.sqlite.execSQL
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.test.runTest
-import java.io.File
-import java.nio.file.Files
-import kotlin.test.AfterTest
 import kotlin.test.Test
 
 /**
@@ -14,38 +11,31 @@ import kotlin.test.Test
  * output is not refolded from the journal), so the migration keys the rows that are already there.
  */
 class FtsKeysMigrationTest {
-    private val dir: File = Files.createTempDirectory("npn-fts-migration").toFile()
-    private val file = File(dir, "index.db")
-
-    @AfterTest
-    fun teardown() {
-        dir.deleteRecursively()
-    }
-
     @Test
     fun existingRowsKeepTheirTextAndGetKeys() =
         runTest {
             val a = "a".repeat(64)
             val b = "b".repeat(64)
-            createFromSchema(file, version = 21) { connection ->
-                connection.execSQL(
-                    "INSERT INTO documents (docId, relPath, fileName, size, mtime, addedAt, reviewed, trashed, " +
-                        "deleted, missing, ocrState) VALUES ('$a', 'a.pdf', 'a.pdf', 1, 1, 1, 0, 0, 0, 0, 'done')",
-                )
-                connection.execSQL(
-                    "INSERT INTO fts_documents (docId, fileName, content) VALUES ('$a', 'a.pdf', 'aardvark')",
-                )
-                connection.execSQL(
-                    "INSERT INTO fts_documents (docId, fileName, content) VALUES ('$b', 'b.pdf', 'buffalo')",
-                )
-                // A document indexed twice: only its first row survives.
-                connection.execSQL(
-                    "INSERT INTO fts_documents (docId, fileName, content) VALUES ('$b', 'b.pdf', 'buffalo')",
-                )
-            }
-
-            val db = npnDatabase(file)
-            try {
+            openedFromSchema(
+                version = 21,
+                open = ::npnDatabase,
+                seed = { connection ->
+                    connection.execSQL(
+                        "INSERT INTO documents (docId, relPath, fileName, size, mtime, addedAt, reviewed, trashed, " +
+                            "deleted, missing, ocrState) VALUES ('$a', 'a.pdf', 'a.pdf', 1, 1, 1, 0, 0, 0, 0, 'done')",
+                    )
+                    connection.execSQL(
+                        "INSERT INTO fts_documents (docId, fileName, content) VALUES ('$a', 'a.pdf', 'aardvark')",
+                    )
+                    connection.execSQL(
+                        "INSERT INTO fts_documents (docId, fileName, content) VALUES ('$b', 'b.pdf', 'buffalo')",
+                    )
+                    // A document indexed twice: only its first row survives.
+                    connection.execSQL(
+                        "INSERT INTO fts_documents (docId, fileName, content) VALUES ('$b', 'b.pdf', 'buffalo')",
+                    )
+                },
+            ) { db ->
                 // A destructive fallback would have emptied every table.
                 db.documentDao().getByDocId(a)?.relPath shouldBe "a.pdf"
                 val fts = db.ftsDao()
@@ -60,8 +50,6 @@ class FtsKeysMigrationTest {
                 fts.searchDocIds("condor") shouldContainExactly listOf(c)
                 fts.searchDocIds("aardvark") shouldBe emptyList()
                 fts.searchDocIds("anteater") shouldContainExactly listOf(a)
-            } finally {
-                db.close()
             }
         }
 }

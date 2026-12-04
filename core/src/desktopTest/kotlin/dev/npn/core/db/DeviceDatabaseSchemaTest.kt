@@ -1,13 +1,12 @@
 package dev.npn.core.db
 
+import androidx.sqlite.SQLiteConnection
 import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import java.io.File
-import java.nio.file.Files
-import kotlin.test.AfterTest
 import kotlin.test.Test
 
 /**
@@ -17,13 +16,6 @@ import kotlin.test.Test
  * new version without a migration, fails here rather than on a user's device.
  */
 class DeviceDatabaseSchemaTest {
-    private val dir: File = Files.createTempDirectory("npn-device-schema").toFile()
-
-    @AfterTest
-    fun teardown() {
-        dir.deleteRecursively()
-    }
-
     @Test
     fun everyExportedSchemaIsTheOneThatShipped() {
         val exported = schemaFiles()
@@ -35,13 +27,8 @@ class DeviceDatabaseSchemaTest {
     fun everyShippedVersionOpensThroughTheProductionBuilder() =
         runTest {
             for (version in SHIPPED.keys) {
-                val file = File(dir, "device-$version.db")
-                createFromSchema(file, version, database = DATABASE) {}
-                val db = deviceDatabase(file)
-                try {
+                openedFromSchema(version, ::deviceDatabase, DATABASE) { db ->
                     db.ocrQueueDao().nextPending(now = 0) shouldBe null
-                } finally {
-                    db.close()
                 }
             }
         }
@@ -54,8 +41,7 @@ class DeviceDatabaseSchemaTest {
     @Test
     fun aVersionTwoDatabaseWithAQueuedRunMigratesToVersionThree() =
         runTest {
-            val file = File(dir, "device-2-to-3.db")
-            createFromSchema(file, version = 2, database = DATABASE) { connection ->
+            val seed = { connection: SQLiteConnection ->
                 connection.exec(
                     "INSERT INTO ai_edit_jobs (jobId, requestJson, createdAt, updatedAt, attempts, nextAttemptAt, " +
                         "lastError) VALUES (?, ?, ?, ?, ?, ?, ?)",
@@ -79,16 +65,13 @@ class DeviceDatabaseSchemaTest {
                     null,
                 )
             }
-            val db = deviceDatabase(file)
-            try {
+            openedFromSchema(version = 2, open = ::deviceDatabase, database = DATABASE, seed = seed) { db ->
                 val job = db.aiEditJobDao().job("job-1")
                 job?.requestsUsed shouldBe 0
                 job?.attempts shouldBe 2
                 job?.lastError shouldBe "endpoint down"
                 db.aiEditJobDao().docsFor("job-1").map { it.docId } shouldBe listOf("doc-a")
                 db.aiUsageDao().totals() shouldBe emptyList()
-            } finally {
-                db.close()
             }
         }
 

@@ -11,7 +11,8 @@ import kotlin.test.Test
 /** Tags in the index: per-document sets, counts over live documents, and tag filters. */
 class TagDaoTest {
     private val temp = TempIndexDb("npn-db-test")
-    private val db = temp.db
+    private val docDao = temp.db.documentDao()
+    private val tagDao = temp.db.tagDao()
 
     @AfterTest
     fun teardown() = temp.close()
@@ -19,8 +20,6 @@ class TagDaoTest {
     @Test
     fun untaggedQueryAndTagCounts() =
         runTest {
-            val docDao = db.documentDao()
-            val tagDao = db.tagDao()
             val tagged = "a".repeat(64)
             val untagged = "b".repeat(64)
             docDao.upsertAll(listOf(documentEntity(tagged), documentEntity(untagged, relPath = "b.pdf")))
@@ -38,8 +37,6 @@ class TagDaoTest {
     @Test
     fun tagCountsIncludeOnlyLiveDocuments() =
         runTest {
-            val docDao = db.documentDao()
-            val tagDao = db.tagDao()
             val live = "a".repeat(64)
             val trashed = "b".repeat(64)
             val missing = "c".repeat(64)
@@ -69,8 +66,6 @@ class TagDaoTest {
     @Test
     fun pruneKeepsRetainedTagsAndDropsOtherUnreferencedOnes() =
         runTest {
-            val docDao = db.documentDao()
-            val tagDao = db.tagDao()
             val doc = "a".repeat(64)
             docDao.upsert(documentEntity(doc))
             tagDao.upsertAll(
@@ -91,8 +86,6 @@ class TagDaoTest {
     @Test
     fun setForDocumentReplacesTags() =
         runTest {
-            val docDao = db.documentDao()
-            val tagDao = db.tagDao()
             val id = "a".repeat(64)
             docDao.upsert(documentEntity(id))
             tagDao.setForDocuments(mapOf(id to listOf("x", "y")))
@@ -104,8 +97,6 @@ class TagDaoTest {
     @Test
     fun getLiveWithTagFiltersAndLimitsInDatabase() =
         runTest {
-            val docDao = db.documentDao()
-            val tagDao = db.tagDao()
             val liveA = "a".repeat(64)
             val liveB = "b".repeat(64)
             val trashed = "c".repeat(64)
@@ -128,8 +119,6 @@ class TagDaoTest {
     @Test
     fun setForDocumentAddsAndClearsTags() =
         runTest {
-            val docDao = db.documentDao()
-            val tagDao = db.tagDao()
             val a = "a".repeat(64)
             val b = "b".repeat(64)
             docDao.upsertAll(listOf(documentEntity(a), documentEntity(b, relPath = "b.pdf")))
