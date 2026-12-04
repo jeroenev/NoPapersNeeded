@@ -71,9 +71,7 @@ class AiEditBatchWorkflowTest : MainDispatcherTest() {
                     batch = review(reviewDoc("a", tags = listOf("t")))
                     outcome = ApplyOutcome.Done(ApplyResult(1, 1, moreRemain = true))
                 }
-            val model = vm(run)
-            collecting(model.ui)
-            advanceUntilIdle()
+            val model = shown(vm(run))
             model.start()
             advanceUntilIdle()
             model.apply()
@@ -100,9 +98,7 @@ class AiEditBatchWorkflowTest : MainDispatcherTest() {
                     batch = review(reviewDoc("a", tags = listOf("t")))
                     outcome = ApplyOutcome.Done(ApplyResult(1, 1, moreRemain = true))
                 }
-            val model = vm(run)
-            collecting(model.ui)
-            advanceUntilIdle()
+            val model = shown(vm(run))
             model.start()
             advanceUntilIdle()
             model.apply()

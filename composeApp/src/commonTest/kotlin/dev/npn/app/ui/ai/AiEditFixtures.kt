@@ -3,6 +3,7 @@ package dev.npn.app.ui.ai
 import androidx.lifecycle.SavedStateHandle
 import dev.npn.app.FakeLibrarySession
 import dev.npn.app.FakeSettingsRepository
+import dev.npn.app.collecting
 import dev.npn.core.ai.AiEditRequest
 import dev.npn.core.app.DocListItem
 import dev.npn.core.app.aiedit.AiEditRun
@@ -20,6 +21,8 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceUntilIdle
 
 // Fixtures for the AiEditViewModel suites. The viewmodel drives an AiEditRun, which has its own
 // suites (AiEditRun*Test in core), so these run it against a scripted one and check only what the viewmodel
@@ -154,6 +157,13 @@ internal fun review(
     empty: List<ReviewDoc> = emptyList(),
     failures: Int = 0,
 ): BatchResult.Review = BatchResult.Review(docs.toList(), empty, failures, total = docs.size + empty.size + failures)
+
+/** [model] with its page state collected, as the screen collects it, once that state has settled. */
+internal fun TestScope.shown(model: AiEditViewModel): AiEditViewModel =
+    model.also {
+        collecting(it.ui)
+        advanceUntilIdle()
+    }
 
 /**
  * A viewmodel over [run], pinned to the foreground unless a test says otherwise. Left to itself

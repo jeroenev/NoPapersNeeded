@@ -2,7 +2,7 @@ package dev.npn.app.ui.ai
 
 import androidx.lifecycle.SavedStateHandle
 import dev.npn.app.FakeLibrarySession
-import dev.npn.app.MainDispatcherTest
+import dev.npn.app.FakeSessionTest
 import dev.npn.app.afterProcessDeath
 import dev.npn.app.collecting
 import dev.npn.app.failure
@@ -82,7 +82,7 @@ private class ScriptedReview(
 private fun sessionWith(review: EditRunReview) =
     FakeLibrarySession().apply { aiEditQueue.reviews[review.jobId] = review }
 
-class AiEditReviewViewModelTest : MainDispatcherTest() {
+class AiEditReviewViewModelTest : FakeSessionTest() {
     /**
      * What the user ticked is not saved: a restored process reopens the run with nothing ticked, never
      * with the run's own selection, which could tick again what the user had taken off. The run's

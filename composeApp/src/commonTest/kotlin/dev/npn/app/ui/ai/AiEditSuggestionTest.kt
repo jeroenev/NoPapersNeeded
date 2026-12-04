@@ -54,9 +54,7 @@ class AiEditSuggestionTest : MainDispatcherTest() {
                     inScope("a", "b")
                     batch = review(reviewDoc("a", tags = listOf("t")), empty = listOf(reviewDoc("b")))
                 }
-            val model = vm(run)
-            collecting(model.ui)
-            advanceUntilIdle()
+            val model = shown(vm(run))
 
             model.start()
             advanceUntilIdle()
@@ -73,9 +71,7 @@ class AiEditSuggestionTest : MainDispatcherTest() {
         runTest(dispatcher) {
             // The scope still lists a document, but the run has nothing left to ask about.
             val run = FakeAiEditRun().apply { inScope("a") }
-            val model = vm(run)
-            collecting(model.ui)
-            advanceUntilIdle()
+            val model = shown(vm(run))
 
             model.start()
             advanceUntilIdle()
@@ -116,9 +112,7 @@ class AiEditSuggestionTest : MainDispatcherTest() {
                     gate = CompletableDeferred()
                     batch = review(reviewDoc("a", tags = listOf("t")))
                 }
-            val model = vm(run)
-            collecting(model.ui)
-            advanceUntilIdle()
+            val model = shown(vm(run))
 
             model.start()
             advanceUntilIdle()
@@ -163,9 +157,7 @@ class AiEditSuggestionTest : MainDispatcherTest() {
                     gate = CompletableDeferred()
                     batch = review(reviewDoc("a", tags = listOf("t")))
                 }
-            val model = vm(run)
-            collecting(model.ui)
-            advanceUntilIdle()
+            val model = shown(vm(run))
 
             model.start()
             advanceUntilIdle()

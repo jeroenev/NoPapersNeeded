@@ -1,7 +1,7 @@
 package dev.npn.app.ui.ai
 
 import dev.npn.app.FakeLibrarySession
-import dev.npn.app.MainDispatcherTest
+import dev.npn.app.FakeSessionTest
 import dev.npn.app.collecting
 import dev.npn.app.failure
 import dev.npn.core.app.aiedit.EditScope
@@ -20,7 +20,7 @@ import kotlin.test.Test
  * Where a run executes. The default follows the scope size, an explicit choice overrides it, and a
  * backgrounded run hands over the WHOLE scope rather than one review-sized batch.
  */
-class AiEditBackgroundTest : MainDispatcherTest() {
+class AiEditBackgroundTest : FakeSessionTest() {
     private fun runOver(count: Int) =
         FakeAiEditRun().apply {
             inScope(*Array(count) { "d${it + 1}" })
@@ -31,10 +31,7 @@ class AiEditBackgroundTest : MainDispatcherTest() {
     fun aScopeOverTheThresholdIsQueuedByDefault() =
         runTest(dispatcher) {
             val run = runOver(AiEditLimits.BACKGROUND_THRESHOLD_DOCS + 1)
-            val session = FakeLibrarySession()
-            val model = vm(run, session, background = null)
-            collecting(model.ui)
-            advanceUntilIdle()
+            val model = shown(vm(run, session, background = null))
             model.setScope(EditScope.ALL)
 
             model.start()
@@ -51,10 +48,7 @@ class AiEditBackgroundTest : MainDispatcherTest() {
     fun aScopeAtOrUnderTheThresholdRunsHere() =
         runTest(dispatcher) {
             val run = runOver(AiEditLimits.BACKGROUND_THRESHOLD_DOCS)
-            val session = FakeLibrarySession()
-            val model = vm(run, session, background = null)
-            collecting(model.ui)
-            advanceUntilIdle()
+            val model = shown(vm(run, session, background = null))
             model.setScope(EditScope.ALL)
 
             model.start()
@@ -93,10 +87,7 @@ class AiEditBackgroundTest : MainDispatcherTest() {
     @Test
     fun aQueuedRunCoversTheWholeScopeNotOneBatch() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession()
-            val model = vm(runOver(AiEditLimits.DEFAULT_BATCH_DOCS + 7), session, background = true)
-            collecting(model.ui)
-            advanceUntilIdle()
+            val model = shown(vm(runOver(AiEditLimits.DEFAULT_BATCH_DOCS + 7), session, background = true))
             model.setScope(EditScope.ALL)
 
             model.start()
@@ -126,7 +117,6 @@ class AiEditBackgroundTest : MainDispatcherTest() {
     @Test
     fun aFailedQueueingReportsAndStaysOnTheSetupPage() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession()
             session.aiEditQueue.enqueueFailure = IllegalStateException("disk full")
             val run = runOver(3)
             val model = vm(run, session, background = true)

@@ -1,8 +1,7 @@
 package dev.npn.app.ui.ai
 
 import androidx.lifecycle.SavedStateHandle
-import dev.npn.app.FakeLibrarySession
-import dev.npn.app.MainDispatcherTest
+import dev.npn.app.FakeSessionTest
 import dev.npn.app.afterProcessDeath
 import dev.npn.app.collecting
 import dev.npn.app.recreatable
@@ -22,7 +21,7 @@ import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 
 /** Which documents the page offers to the run: the scope it picks and the preview of it. */
-class AiEditScopeTest : MainDispatcherTest() {
+class AiEditScopeTest : FakeSessionTest() {
     private val invoices =
         SavedView(
             id = "v1",
@@ -36,7 +35,7 @@ class AiEditScopeTest : MainDispatcherTest() {
     fun aRestoredProcessKeepsTheSavedViewScope() =
         runTest(dispatcher) {
             val other = invoices.copy(id = "v2", name = "Receipts")
-            val session = FakeLibrarySession().apply { savedViews.views.value = listOf(invoices, other) }
+            session.savedViews.views.value = listOf(invoices, other)
             val screen =
                 recreatable { vm(FakeAiEditRun().apply { inScope("a", "b") }, session, saved = it, task = null) }
             collecting(screen.vm.ui)
@@ -59,9 +58,7 @@ class AiEditScopeTest : MainDispatcherTest() {
         runTest(dispatcher) {
             val ids = List(UNSAVABLE_SELECTION) { it.toString().padStart(DOC_ID_LENGTH, '0') }
             val handle = SavedStateHandle()
-            val model = vm(selection = ids, saved = handle, task = null)
-            collecting(model.ui)
-            advanceUntilIdle()
+            val model = shown(vm(selection = ids, saved = handle, task = null))
             model.ui.value.scope shouldBe EditScope.SELECTION
             model.setCustomPrompt("Only invoices")
 
@@ -109,9 +106,7 @@ class AiEditScopeTest : MainDispatcherTest() {
     @Test
     fun aHandedOverSelectionIsTheScope() =
         runTest(dispatcher) {
-            val model = vm(selection = listOf("a", "c"))
-            collecting(model.ui)
-            advanceUntilIdle()
+            val model = shown(vm(selection = listOf("a", "c")))
 
             model.ui.value.scope shouldBe EditScope.SELECTION
             model.ui.value.selectionSize shouldBe 2
@@ -147,7 +142,7 @@ class AiEditScopeTest : MainDispatcherTest() {
     fun aSavedViewScopeCarriesTheView() =
         runTest(dispatcher) {
             val run = FakeAiEditRun()
-            val session = FakeLibrarySession().apply { savedViews.views.value = listOf(invoices) }
+            session.savedViews.views.value = listOf(invoices)
             val model = vm(run, session)
             collecting(model.ui)
             collecting(model.preview)
@@ -164,10 +159,8 @@ class AiEditScopeTest : MainDispatcherTest() {
     @Test
     fun unavailableScopesAreRejected() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession().apply { reviewConfig.reviewModeFlow.value = ReviewMode.UNTAGGED_ONLY }
-            val model = vm(session = session)
-            collecting(model.ui)
-            advanceUntilIdle()
+            session.reviewConfig.reviewModeFlow.value = ReviewMode.UNTAGGED_ONLY
+            val model = shown(vm(session = session))
 
             // No hand-off, no saved views, no inbox workflow.
             model.ui.value.reviewQueueAvailable shouldBe false
@@ -183,7 +176,7 @@ class AiEditScopeTest : MainDispatcherTest() {
     fun theReviewQueueScopeComesWithTheInboxWorkflow() =
         runTest(dispatcher) {
             val run = FakeAiEditRun()
-            val session = FakeLibrarySession().apply { reviewConfig.reviewModeFlow.value = ReviewMode.INBOX_WORKFLOW }
+            session.reviewConfig.reviewModeFlow.value = ReviewMode.INBOX_WORKFLOW
             val model = vm(run, session)
             collecting(model.ui)
             collecting(model.preview)
@@ -201,10 +194,8 @@ class AiEditScopeTest : MainDispatcherTest() {
     fun startRefusesASavedViewThatIsGone() =
         runTest(dispatcher) {
             val run = FakeAiEditRun().apply { inScope("a") }
-            val session = FakeLibrarySession().apply { savedViews.views.value = listOf(invoices) }
-            val model = vm(run, session)
-            collecting(model.ui)
-            advanceUntilIdle()
+            session.savedViews.views.value = listOf(invoices)
+            val model = shown(vm(run, session))
             model.setScope(EditScope.SAVED_VIEW)
             // Deleted elsewhere: the scope keeps pointing at a view that no longer exists.
             session.savedViews.views.value = emptyList()
@@ -222,9 +213,7 @@ class AiEditScopeTest : MainDispatcherTest() {
     fun startRefusesAnEmptyScope() =
         runTest(dispatcher) {
             val run = FakeAiEditRun()
-            val model = vm(run)
-            collecting(model.ui)
-            advanceUntilIdle()
+            val model = shown(vm(run))
 
             model.start()
             advanceUntilIdle()

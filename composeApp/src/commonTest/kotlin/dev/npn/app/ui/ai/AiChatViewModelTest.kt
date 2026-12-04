@@ -1,7 +1,6 @@
 package dev.npn.app.ui.ai
 
-import dev.npn.app.FakeLibrarySession
-import dev.npn.app.MainDispatcherTest
+import dev.npn.app.FakeSessionTest
 import dev.npn.app.Transient
 import dev.npn.app.collecting
 import dev.npn.app.failure
@@ -20,6 +19,7 @@ import io.kotest.matchers.types.shouldBeInstanceOf
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
@@ -32,8 +32,11 @@ import kotlin.test.Test
  * history capture, and the blank-answer message. The fold rules themselves live in
  * [ChatTranscriptTest] — do not re-assert them here.
  */
-class AiChatViewModelTest : MainDispatcherTest() {
-    private fun vm(session: FakeLibrarySession = FakeLibrarySession()) = AiChatViewModel(session)
+class AiChatViewModelTest : FakeSessionTest() {
+    private fun vm() = AiChatViewModel(session)
+
+    /** A [vm] whose chat state is collected, as the screen collects it. */
+    private fun TestScope.shownVm() = vm().also { collecting(it.ui) }
 
     /**
      * A restored process opens the conversation the user had open, not a new one, with the
@@ -43,11 +46,10 @@ class AiChatViewModelTest : MainDispatcherTest() {
     fun aRestoredProcessReopensTheOpenConversationAndItsTypedQuestion() =
         runTest(dispatcher) {
             val saved = AiChatSession("saved", "Previous chat", 2L)
-            val session =
-                FakeLibrarySession().apply {
-                    aiChat.savedChatSessions = listOf(saved)
-                    aiChat.chatTranscripts = mapOf(saved.id to listOf(AiChatHistoryItem.UserTurn("old question")))
-                }
+            session.apply {
+                aiChat.savedChatSessions = listOf(saved)
+                aiChat.chatTranscripts = mapOf(saved.id to listOf(AiChatHistoryItem.UserTurn("old question")))
+            }
             val screen = recreatable { AiChatViewModel(session, it) }
             advanceUntilIdle()
             screen.vm.switchSession(saved.id)
@@ -64,8 +66,8 @@ class AiChatViewModelTest : MainDispatcherTest() {
     @Test
     fun anUnreadableSessionListIsReportedWhileANewChatCanStillOpen() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession().apply { aiChat.failChatSessions = { error("unreadable sessions") } }
-            val model = vm(session)
+            session.aiChat.failChatSessions = { error("unreadable sessions") }
+            val model = vm()
             val messages = collecting(model.messages.map { it.text })
             advanceUntilIdle()
 
@@ -78,13 +80,11 @@ class AiChatViewModelTest : MainDispatcherTest() {
     fun aChatThatCannotBeDeletedIsReportedNotCrashed() =
         runTest(dispatcher) {
             val saved = AiChatSession("saved", "Previous chat", 2L)
-            val session =
-                FakeLibrarySession().apply {
-                    aiChat.savedChatSessions = listOf(saved)
-                    aiChat.failDeleteChatSession = { error("store locked") }
-                }
-            val model = vm(session)
-            collecting(model.ui)
+            session.apply {
+                aiChat.savedChatSessions = listOf(saved)
+                aiChat.failDeleteChatSession = { error("store locked") }
+            }
+            val model = shownVm()
             val messages = collecting(model.messages.map { it.text })
             advanceUntilIdle()
 
@@ -99,17 +99,15 @@ class AiChatViewModelTest : MainDispatcherTest() {
         runTest(dispatcher) {
             val saved = AiChatSession("saved", "Previous chat", 2L)
             val fresh = AiChatSession("fresh", null, 3L)
-            val session =
-                FakeLibrarySession().apply {
-                    aiChat.savedChatSessions = listOf(saved)
-                    aiChat.createdChatSession = fresh
-                    aiChat.chatTranscripts =
-                        mapOf(
-                            saved.id to listOf(AiChatHistoryItem.UserTurn("old question")),
-                        )
-                }
-            val model = vm(session)
-            collecting(model.ui)
+            session.apply {
+                aiChat.savedChatSessions = listOf(saved)
+                aiChat.createdChatSession = fresh
+                aiChat.chatTranscripts =
+                    mapOf(
+                        saved.id to listOf(AiChatHistoryItem.UserTurn("old question")),
+                    )
+            }
+            val model = shownVm()
             advanceUntilIdle()
 
             model.ui.value.currentSessionId shouldBe fresh.id
@@ -122,8 +120,8 @@ class AiChatViewModelTest : MainDispatcherTest() {
     fun sendingDuringInitialHistoryLoadWaitsForTheSelectedSession() =
         runTest(dispatcher) {
             val gate = CompletableDeferred<Unit>()
-            val session = FakeLibrarySession().apply { aiChat.transcriptGate = gate }
-            val model = vm(session)
+            session.aiChat.transcriptGate = gate
+            val model = vm()
             runCurrent()
             model.ui.value.loading shouldBe true
 
@@ -140,12 +138,11 @@ class AiChatViewModelTest : MainDispatcherTest() {
     fun switchingChatsBlocksActionsUntilTheNewHistoryIsReady() =
         runTest(dispatcher) {
             val other = AiChatSession("other", "Other chat", 1L)
-            val session =
-                FakeLibrarySession().apply {
-                    aiChat.savedChatSessions = listOf(other)
-                    aiChat.chatTranscripts = mapOf(other.id to listOf(AiChatHistoryItem.UserTurn("old question")))
-                }
-            val model = vm(session)
+            session.apply {
+                aiChat.savedChatSessions = listOf(other)
+                aiChat.chatTranscripts = mapOf(other.id to listOf(AiChatHistoryItem.UserTurn("old question")))
+            }
+            val model = vm()
             advanceUntilIdle()
             val gate = CompletableDeferred<Unit>()
             session.aiChat.transcriptGate = gate
@@ -177,11 +174,8 @@ class AiChatViewModelTest : MainDispatcherTest() {
     fun switchingToAChatWhoseHistoryCannotBeReadSaysSoAndStaysPut() =
         runTest(dispatcher) {
             val other = AiChatSession("other", "Other chat", 1L)
-            val session =
-                FakeLibrarySession().apply {
-                    aiChat.savedChatSessions = listOf(other)
-                }
-            val model = vm(session)
+            session.aiChat.savedChatSessions = listOf(other)
+            val model = vm()
             advanceUntilIdle()
             val before = model.ui.value.currentSessionId
             val messages = collecting(model.messages.map { it.text })
@@ -198,8 +192,7 @@ class AiChatViewModelTest : MainDispatcherTest() {
     @Test
     fun creatingAChatBlocksSendingIntoTheOneBeforeIt() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession()
-            val model = vm(session)
+            val model = vm()
             advanceUntilIdle()
             val gate = CompletableDeferred<Unit>()
             session.aiChat.sessionsGate = gate
@@ -221,12 +214,11 @@ class AiChatViewModelTest : MainDispatcherTest() {
         runTest(dispatcher) {
             val open = AiChatSession("open", "Open chat", 2L)
             val other = AiChatSession("other", "Other chat", 1L)
-            val session =
-                FakeLibrarySession().apply {
-                    aiChat.createdChatSession = open
-                    aiChat.savedChatSessions = listOf(open, other)
-                }
-            val model = vm(session)
+            session.apply {
+                aiChat.createdChatSession = open
+                aiChat.savedChatSessions = listOf(open, other)
+            }
+            val model = vm()
             advanceUntilIdle()
             val gate = CompletableDeferred<Unit>()
             session.aiChat.deleteGate = gate
@@ -249,13 +241,11 @@ class AiChatViewModelTest : MainDispatcherTest() {
             val saved = AiChatSession("saved", "Previous chat", 2L)
             val other = AiChatSession("other", "Older chat", 1L)
             val fresh = AiChatSession("fresh", null, 3L)
-            val session =
-                FakeLibrarySession().apply {
-                    aiChat.savedChatSessions = listOf(saved, other)
-                    aiChat.createdChatSession = fresh
-                }
-            val model = vm(session)
-            collecting(model.ui)
+            session.apply {
+                aiChat.savedChatSessions = listOf(saved, other)
+                aiChat.createdChatSession = fresh
+            }
+            val model = shownVm()
             advanceUntilIdle()
 
             model.deleteSession(saved.id)
@@ -280,8 +270,7 @@ class AiChatViewModelTest : MainDispatcherTest() {
     @Test
     fun aNewChatIsUntitledUntilItsFirstQuestionAndAgainAfterClear() =
         runTest(dispatcher) {
-            val model = vm()
-            collecting(model.ui)
+            val model = shownVm()
             advanceUntilIdle()
             model.currentTitle() shouldBe null
 
@@ -302,9 +291,8 @@ class AiChatViewModelTest : MainDispatcherTest() {
     @Test
     fun sendAppendsUserTurnAndClearsBusy() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession().apply { aiChat.askResponses = listOf("hello back") }
-            val model = vm(session)
-            collecting(model.ui)
+            session.aiChat.askResponses = listOf("hello back")
+            val model = shownVm()
             advanceUntilIdle()
 
             model.send("hi")
@@ -319,16 +307,14 @@ class AiChatViewModelTest : MainDispatcherTest() {
     @Test
     fun busyIsTrueWhileStreamingAndFalseWhenDone() =
         runTest(dispatcher) {
-            val session =
-                FakeLibrarySession().apply {
-                    aiChat.askDelayMillis = 1_000
-                    aiChat.askScripts =
-                        listOf(
-                            listOf(AiChatEvent.TextDelta("partial"), AiChatEvent.Done("partial")),
-                        )
-                }
-            val model = vm(session)
-            collecting(model.ui)
+            session.apply {
+                aiChat.askDelayMillis = 1_000
+                aiChat.askScripts =
+                    listOf(
+                        listOf(AiChatEvent.TextDelta("partial"), AiChatEvent.Done("partial")),
+                    )
+            }
+            val model = shownVm()
             advanceUntilIdle()
 
             model.send("hi")
@@ -343,16 +329,14 @@ class AiChatViewModelTest : MainDispatcherTest() {
     @Test
     fun sendPassesOnlyTheQuestionToTheSession() =
         runTest(dispatcher) {
-            val session =
-                FakeLibrarySession().apply {
-                    aiChat.askScripts =
-                        listOf(
-                            listOf(AiChatEvent.TextDelta("a1"), AiChatEvent.Done("a1")),
-                            listOf(AiChatEvent.TextDelta("a2"), AiChatEvent.Done("a2")),
-                        )
-                }
-            val model = vm(session)
-            collecting(model.ui)
+            session.apply {
+                aiChat.askScripts =
+                    listOf(
+                        listOf(AiChatEvent.TextDelta("a1"), AiChatEvent.Done("a1")),
+                        listOf(AiChatEvent.TextDelta("a2"), AiChatEvent.Done("a2")),
+                    )
+            }
+            val model = shownVm()
             advanceUntilIdle()
 
             model.send("q1")
@@ -372,9 +356,8 @@ class AiChatViewModelTest : MainDispatcherTest() {
     @Test
     fun failedAskKeepsUserTurnAndSurfacesMessage() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession().apply { aiChat.failAsk = { error("connection refused") } }
-            val model = vm(session)
-            collecting(model.ui)
+            session.aiChat.failAsk = { error("connection refused") }
+            val model = shownVm()
             val messages = collecting(model.messages.map { it.text })
             advanceUntilIdle()
 
@@ -392,20 +375,18 @@ class AiChatViewModelTest : MainDispatcherTest() {
     @Test
     fun midStreamFailureKeepsPartialTextAndSurfacesMessage() =
         runTest(dispatcher) {
-            val session =
-                FakeLibrarySession().apply {
-                    aiChat.askScripts =
+            session.apply {
+                aiChat.askScripts =
+                    listOf(
                         listOf(
-                            listOf(
-                                AiChatEvent.TextDelta("partial"),
-                                AiChatEvent.TextDelta(" more"),
-                                AiChatEvent.Done("partial more"),
-                            ),
-                        )
-                    aiChat.failAskAfter = 1
-                }
-            val model = vm(session)
-            collecting(model.ui)
+                            AiChatEvent.TextDelta("partial"),
+                            AiChatEvent.TextDelta(" more"),
+                            AiChatEvent.Done("partial more"),
+                        ),
+                    )
+                aiChat.failAskAfter = 1
+            }
+            val model = shownVm()
             val messages = collecting(model.messages.map { it.text })
             advanceUntilIdle()
 
@@ -428,12 +409,8 @@ class AiChatViewModelTest : MainDispatcherTest() {
         runTest(dispatcher) {
             // A run that ends with only Done("") produced no visible content (no text bubble, no tool
             // rows). Busy must clear and the user must get a one-shot message so the run leaves a trace.
-            val session =
-                FakeLibrarySession().apply {
-                    aiChat.askScripts = listOf(listOf(AiChatEvent.Done("")))
-                }
-            val model = vm(session)
-            collecting(model.ui)
+            session.aiChat.askScripts = listOf(listOf(AiChatEvent.Done("")))
+            val model = shownVm()
             val messages = collecting(model.messages.map { it.text })
             advanceUntilIdle()
 
@@ -447,20 +424,18 @@ class AiChatViewModelTest : MainDispatcherTest() {
     @Test
     fun stopCancelsAndFinalisesPartialTurn() =
         runTest(dispatcher) {
-            val session =
-                FakeLibrarySession().apply {
-                    aiChat.askDelayMillis = 1_000
-                    aiChat.askScripts =
+            session.apply {
+                aiChat.askDelayMillis = 1_000
+                aiChat.askScripts =
+                    listOf(
                         listOf(
-                            listOf(
-                                AiChatEvent.TextDelta("partial"),
-                                AiChatEvent.TextDelta(" more"),
-                                AiChatEvent.Done("partial more"),
-                            ),
-                        )
-                }
-            val model = vm(session)
-            collecting(model.ui)
+                            AiChatEvent.TextDelta("partial"),
+                            AiChatEvent.TextDelta(" more"),
+                            AiChatEvent.Done("partial more"),
+                        ),
+                    )
+            }
+            val model = shownVm()
             advanceUntilIdle()
 
             model.send("hi")
@@ -482,9 +457,7 @@ class AiChatViewModelTest : MainDispatcherTest() {
     @Test
     fun blankOrBusySendIsIgnored() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession()
-            val model = vm(session)
-            collecting(model.ui)
+            val model = shownVm()
             advanceUntilIdle()
 
             model.send("   ")
@@ -502,9 +475,8 @@ class AiChatViewModelTest : MainDispatcherTest() {
     @Test
     fun aQuestionSentRightAfterClearWaitsForTheClear() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession().apply { aiChat.askResponses = listOf("old answer", "new answer") }
-            val model = vm(session)
-            collecting(model.ui)
+            session.aiChat.askResponses = listOf("old answer", "new answer")
+            val model = shownVm()
             advanceUntilIdle()
             model.send("old question")
             advanceUntilIdle()
@@ -530,9 +502,8 @@ class AiChatViewModelTest : MainDispatcherTest() {
     @Test
     fun clearResetsTranscript() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession().apply { aiChat.askResponses = listOf("hi") }
-            val model = vm(session)
-            collecting(model.ui)
+            session.aiChat.askResponses = listOf("hi")
+            val model = shownVm()
             advanceUntilIdle()
 
             model.send("hello")
@@ -547,7 +518,6 @@ class AiChatViewModelTest : MainDispatcherTest() {
     @Test
     fun aDocumentAToolReadIsNamedByItsTitle() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession()
             val chat = AiChatSession("a", "Bills", 1L)
             session.aiChat.createdChatSession = chat
             session.aiChat.savedChatSessions = listOf(chat)
@@ -560,8 +530,7 @@ class AiChatViewModelTest : MainDispatcherTest() {
                         ),
                 )
             session.documents.singleDoc.value = listItem(doc("doc-1", title = "Electricity bill"))
-            val model = vm(session)
-            collecting(model.ui)
+            val model = shownVm()
             advanceUntilIdle()
 
             model.ui.value.docTitles shouldBe mapOf("doc-1" to "Electricity bill")
@@ -571,8 +540,7 @@ class AiChatViewModelTest : MainDispatcherTest() {
     @Test
     fun theChatKnowsEachFieldsLabel() =
         runTest(dispatcher) {
-            val model = vm()
-            collecting(model.ui)
+            val model = shownVm()
             advanceUntilIdle()
 
             model.ui.value.fieldLabels[FieldKeys.CORRESPONDENT] shouldBe "Correspondent"

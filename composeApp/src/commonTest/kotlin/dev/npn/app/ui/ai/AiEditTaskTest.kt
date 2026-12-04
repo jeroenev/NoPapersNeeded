@@ -1,7 +1,7 @@
 package dev.npn.app.ui.ai
 
 import dev.npn.app.FakeLibrarySession
-import dev.npn.app.MainDispatcherTest
+import dev.npn.app.FakeSessionTest
 import dev.npn.app.collecting
 import dev.npn.core.ai.AiFieldMode
 import dev.npn.core.app.LibraryFilter
@@ -21,7 +21,7 @@ import kotlin.test.Test
  * matters is that picking one lands on that combination and that editing it away is honest about
  * having done so.
  */
-class AiEditTaskTest : MainDispatcherTest() {
+class AiEditTaskTest : FakeSessionTest() {
     /** A page as it opens: no task chosen, and the size of the scope picks where it runs. */
     private fun model(
         run: FakeAiEditRun = FakeAiEditRun(),
@@ -128,10 +128,7 @@ class AiEditTaskTest : MainDispatcherTest() {
     @Test
     fun choosingWhereToRunOrWhichDocumentsKeepsTheTask() =
         runTest(dispatcher) {
-            val session =
-                FakeLibrarySession().apply {
-                    savedViews.views.value = listOf(SavedView("v1", "Invoices", LibraryFilter(), LibrarySort()))
-                }
+            session.savedViews.views.value = listOf(SavedView("v1", "Invoices", LibraryFilter(), LibrarySort()))
             val model = model(session = session)
             collecting(model.ui)
             advanceUntilIdle()

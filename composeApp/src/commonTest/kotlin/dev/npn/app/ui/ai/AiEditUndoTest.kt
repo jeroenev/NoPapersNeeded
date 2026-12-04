@@ -40,9 +40,7 @@ class AiEditUndoTest : MainDispatcherTest() {
                 batch = review(*rows)
                 this.outcomes += outcomes
             }
-        val model = vm(run, session)
-        collecting(model.ui)
-        advanceUntilIdle()
+        val model = shown(vm(run, session))
         model.start()
         advanceUntilIdle()
         return model
