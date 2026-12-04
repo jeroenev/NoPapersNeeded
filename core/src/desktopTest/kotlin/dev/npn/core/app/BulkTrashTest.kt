@@ -9,7 +9,6 @@ import dev.npn.core.index.IndexRig
 import io.kotest.matchers.booleans.shouldBeFalse
 import io.kotest.matchers.booleans.shouldBeTrue
 import io.kotest.matchers.collections.shouldBeEmpty
-import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -62,12 +61,7 @@ class BulkTrashTest {
 
             files.listings shouldBe listOf(false)
             docs.keys.forEach {
-                rig.db
-                    .documentDao()
-                    .getByDocId(it)
-                    .shouldNotBeNull()
-                    .deleted
-                    .shouldBeTrue()
+                rig.rowOf(it).deleted.shouldBeTrue()
             }
             rig.fs.trashEntries().shouldBeEmpty()
         }
@@ -87,18 +81,8 @@ class BulkTrashTest {
             lifecycle.deleteDocsPermanently(listOf(first, second)) shouldBe PermanentDeleteTally()
 
             rig.fs.sha256(docs.getValue(second)) shouldBe second
-            rig.db
-                .documentDao()
-                .getByDocId(second)
-                .shouldNotBeNull()
-                .isLive
-                .shouldBeTrue()
-            rig.db
-                .documentDao()
-                .getByDocId(first)
-                .shouldNotBeNull()
-                .deleted
-                .shouldBeTrue()
+            rig.rowOf(second).isLive.shouldBeTrue()
+            rig.rowOf(first).deleted.shouldBeTrue()
             rig.exists(docs.getValue(first)).shouldBeFalse()
         }
 

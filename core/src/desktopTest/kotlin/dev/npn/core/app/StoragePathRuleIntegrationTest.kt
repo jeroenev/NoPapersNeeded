@@ -2,7 +2,6 @@ package dev.npn.core.app
 
 import dev.npn.core.fs.LibraryFileSystem
 import dev.npn.core.fs.withNameToken
-import dev.npn.core.index.requireByDocId
 import dev.npn.core.journal.JournalOp
 import dev.npn.core.journal.journalObjectEvents
 import dev.npn.core.model.FieldDef
@@ -12,7 +11,6 @@ import dev.npn.core.model.SystemProperty
 import dev.npn.core.pathrules.StoragePathRule
 import dev.npn.core.pdf.PdfFixtures
 import io.kotest.matchers.collections.shouldContainExactly
-import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.async
 import kotlinx.coroutines.test.runTest
@@ -78,10 +76,7 @@ class StoragePathRuleIntegrationTest {
             imported.relPath shouldBe "organized/scan.pdf"
 
             rig.session.meta.setField(imported.docId, "invoiceDate", "2026-03-14")
-            rig.db
-                .documentDao()
-                .requireByDocId(imported.docId)
-                .relPath shouldBe "organized/2026/scan.pdf"
+            rig.rowOf(imported.docId).relPath shouldBe "organized/2026/scan.pdf"
         }
 
     @Test
@@ -92,17 +87,14 @@ class StoragePathRuleIntegrationTest {
                     as ImportOutcome.Imported
             rig.session.meta.setField(imported.docId, FieldKeys.TITLE, "Annual report")
 
-            val moved = rig.db.documentDao().requireByDocId(imported.docId)
+            val moved = rig.rowOf(imported.docId)
             moved.relPath shouldBe "by-title/Annual report.pdf"
             moved.fileName shouldBe "Annual report.pdf"
             rig.exists(moved.relPath) shouldBe true
             rig.exists(imported.relPath) shouldBe false
 
             rig.session.meta.setField(imported.docId, FieldKeys.TITLE, "Annual report")
-            rig.db
-                .documentDao()
-                .requireByDocId(imported.docId)
-                .relPath shouldBe moved.relPath
+            rig.rowOf(imported.docId).relPath shouldBe moved.relPath
             rig.exists(withNameToken("by-title/Annual report.pdf", imported.docId)) shouldBe false
         }
 
@@ -129,7 +121,7 @@ class StoragePathRuleIntegrationTest {
                 first.await()
                 second.await()
 
-                val doc = rig.db.documentDao().requireByDocId(imported.docId)
+                val doc = rig.rowOf(imported.docId)
                 doc.relPath shouldBe "by-title/New.pdf"
                 rig.exists("by-title/New.pdf") shouldBe true
                 rig.exists("by-title/Old.pdf") shouldBe false
@@ -151,19 +143,13 @@ class StoragePathRuleIntegrationTest {
             storagePath = StoragePathRule("organized/{title}.pdf", enabled = true),
             files = ::notRelocating,
         ) { rig ->
-            rig.writePdf("scan.pdf", PdfFixtures.embeddedTextPdf("content"))
-            rig.session.rescan()
-            val id = rig.docId("scan.pdf")
+            val id = rig.addPdf("scan.pdf", "content")
 
             rig.session.meta.addTag(listOf(id), "first")
             rig.session.meta.addTag(listOf(id), "second")
 
             rig.storagePathEvents() shouldContainExactly listOf(id to "organized/scan.pdf")
-            rig.db
-                .documentDao()
-                .getByDocId(id)
-                .shouldNotBeNull()
-                .relPath shouldBe "scan.pdf"
+            rig.rowOf(id).relPath shouldBe "scan.pdf"
         }
 
     /** [fs] as storage where every move of a document fails: the file never reaches its journaled path. */

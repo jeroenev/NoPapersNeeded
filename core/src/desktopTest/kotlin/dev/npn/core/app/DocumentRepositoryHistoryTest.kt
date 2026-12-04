@@ -13,7 +13,6 @@ import dev.npn.core.journal.JournalOp
 import dev.npn.core.model.SystemProperty
 import dev.npn.core.ocr.OcrEngineId
 import dev.npn.core.ocr.OcrEngineRef
-import dev.npn.core.pdf.PdfFixtures
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.test.runTest
@@ -139,9 +138,7 @@ class DocumentRepositoryHistoryTest {
     @Test
     fun aWriteThroughTheSessionIsThisDevice() =
         appSessionTest { rig ->
-            rig.writePdf("a.pdf", PdfFixtures.embeddedTextPdf("alpha"))
-            rig.session.rescan()
-            val id = rig.docId("a.pdf")
+            val id = rig.addPdf("a.pdf", "alpha")
 
             rig.session.meta.addTag(listOf(id), "invoice")
 
@@ -159,9 +156,7 @@ class DocumentRepositoryHistoryTest {
     @Test
     fun aBakeInPlaceIsThisDevice() =
         appSessionTest { rig ->
-            rig.writePdf("a.pdf", PdfFixtures.embeddedTextPdf("alpha"))
-            rig.session.rescan()
-            val before = rig.docId("a.pdf")
+            val before = rig.addPdf("a.pdf", "alpha")
             rig.session.meta.addTag(listOf(before), "filed")
 
             rig.session.content.bakeInPlace(before) shouldBe BakeOutcome.Baked

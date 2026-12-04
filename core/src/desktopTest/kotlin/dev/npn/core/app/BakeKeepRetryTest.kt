@@ -4,7 +4,6 @@ import dev.npn.core.fs.LibraryFileSystem
 import dev.npn.core.fs.NpnPaths
 import dev.npn.core.fs.libraryPdfs
 import dev.npn.core.model.FieldKeys
-import dev.npn.core.pdf.PdfFixtures
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.shouldBe
@@ -66,9 +65,7 @@ class BakeKeepRetryTest {
         rig: AppSessionRig,
         refuse: () -> Unit,
     ): String {
-        rig.writePdf("a.pdf", PdfFixtures.embeddedTextPdf("alpha"))
-        rig.session.rescan()
-        val original = rig.docId("a.pdf")
+        val original = rig.addPdf("a.pdf", "alpha")
         rig.session.meta.applyEdits(listOf(original), fields = mapOf(FieldKeys.TITLE to "Water bill"))
         rig.session.keepGate.refresh() shouldBe true
         refuse()

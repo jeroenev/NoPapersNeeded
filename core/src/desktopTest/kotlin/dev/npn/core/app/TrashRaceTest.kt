@@ -46,12 +46,7 @@ class TrashRaceTest {
             replaced.shouldBeTrue()
             rig.fs.readBytes("a.pdf").decodeToString() shouldBe "another process's file"
             rig.fs.trashEntries().shouldBeEmpty()
-            rig.db
-                .documentDao()
-                .getByDocId(id)
-                .shouldNotBeNull()
-                .trashed
-                .shouldBeTrue()
+            rig.rowOf(id).trashed.shouldBeTrue()
         }
 
     /** Untouched, the document's own file goes into the trash, as always. */

@@ -1,6 +1,7 @@
 package dev.npn.core.app
 
 import dev.npn.core.fs.sha256Bytes
+import dev.npn.core.index.requireDoc
 import dev.npn.core.journal.ContentAddressedJournalWriter
 import dev.npn.core.journal.HlcWatermarkAllocator
 import dev.npn.core.journal.PendingOp
@@ -20,7 +21,6 @@ import dev.npn.core.rules.MatchAlgorithm
 import dev.npn.core.rules.RuleField
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContainExactly
-import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.first
@@ -86,11 +86,7 @@ class AutoMatchRuleApplicationTest {
                         .first { it?.ocrState == OcrState.DONE.column }
                     session.ocr.ocrStatus.first { it.pending == 0 && !it.running }
 
-                    val item =
-                        session.documents
-                            .observeDoc(id)
-                            .first()
-                            .shouldNotBeNull()
+                    val item = session.documents.requireDoc(id)
                     item.doc.correspondent shouldBe "Globex"
                     // As the first rule set it: the later one's "Receipt" never reached the document.
                     item.doc.docType shouldBe "Invoice"
@@ -135,10 +131,7 @@ class AutoMatchRuleApplicationTest {
             rig.session.ocr.ocrStatus
                 .first { it.pending == 0 && !it.running }
 
-            rig.db
-                .documentDao()
-                .getByDocId(id)
-                ?.ocrState shouldBe OcrState.ADOPTED.column
+            rig.rowOrNull(id)?.ocrState shouldBe OcrState.ADOPTED.column
             rig.db
                 .tagDao()
                 .tagsForDocument(id)
@@ -146,11 +139,7 @@ class AutoMatchRuleApplicationTest {
             rig.journalObjectCount() shouldBe objects
 
             rig.session.rules.setEnabled(INVOICES.id, true)
-            val item =
-                rig.session.documents
-                    .observeDoc(id)
-                    .first()
-                    .shouldNotBeNull()
+            val item = rig.session.documents.requireDoc(id)
             item.tags shouldContainExactly listOf("invoice")
             item.doc.correspondent shouldBe "ACME"
         }
@@ -178,11 +167,7 @@ class AutoMatchRuleApplicationTest {
                 .first { it?.tags?.contains("invoice") == true }
             rig.session.ocr.ocrStatus
                 .first { it.pending == 0 && !it.running }
-            val item =
-                rig.session.documents
-                    .observeDoc(id)
-                    .first()
-                    .shouldNotBeNull()
+            val item = rig.session.documents.requireDoc(id)
             item.doc.correspondent shouldBe "Globex"
             item.doc.docType shouldBe "Invoice"
 
@@ -218,19 +203,11 @@ class AutoMatchRuleApplicationTest {
 
             rig.session.rules.save(INVOICES)
 
-            val filled =
-                rig.session.documents
-                    .observeDoc(untouched)
-                    .first()
-                    .shouldNotBeNull()
+            val filled = rig.session.documents.requireDoc(untouched)
             filled.doc.correspondent shouldBe "ACME"
             filled.doc.docType shouldBe "Invoice"
             filled.tags shouldContainExactly listOf("invoice")
-            val kept =
-                rig.session.documents
-                    .observeDoc(edited)
-                    .first()
-                    .shouldNotBeNull()
+            val kept = rig.session.documents.requireDoc(edited)
             kept.doc.correspondent shouldBe "Globex"
             kept.doc.docType shouldBe null
             kept.tags.shouldBeEmpty()
@@ -242,9 +219,7 @@ class AutoMatchRuleApplicationTest {
             // The rule list's own three writes (disable, enable, edit); nothing on a document.
             rig.journalObjectCount() shouldBe objects + 3
             rig.session.documents
-                .observeDoc(untouched)
-                .first()
-                .shouldNotBeNull()
+                .requireDoc(untouched)
                 .doc.correspondent shouldBe "ACME"
         }
 

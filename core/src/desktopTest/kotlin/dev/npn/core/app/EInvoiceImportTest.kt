@@ -27,12 +27,12 @@ class EInvoiceImportTest {
             deleted.forEach { rig.session.fieldRegistry.remove(it.key) }
 
             val imported = importInvoice(rig, "factur-x.xml", "cii.xml")
-            val fields = rig.db.documentFieldDao().valuesOf(imported.docId)
+            val fields = rig.fieldsOf(imported.docId)
             keys.forEach { fields[it].shouldBeNull() }
             fields[FieldKeys.INVOICE_NUMBER] shouldBe "INV-2024-0042"
 
             deleted.forEach { rig.session.fieldRegistry.upsert(it) }
-            val restored = rig.db.documentFieldDao().valuesOf(imported.docId)
+            val restored = rig.fieldsOf(imported.docId)
             keys.forEach { restored[it].shouldBeNull() }
         }
 
@@ -40,7 +40,7 @@ class EInvoiceImportTest {
     fun importingACiiInvoiceFillsBlankFields() =
         invoiceTest { rig ->
             val imported = importInvoice(rig, "factur-x.xml", "cii.xml")
-            val fields = rig.db.documentFieldDao().valuesOf(imported.docId)
+            val fields = rig.fieldsOf(imported.docId)
 
             fields[FieldKeys.INVOICE_NUMBER] shouldBe "INV-2024-0042"
             fields[FieldKeys.DOC_DATE] shouldBe "2024-01-15"
@@ -58,7 +58,7 @@ class EInvoiceImportTest {
     fun importingAUblInvoiceFillsBlankFields() =
         invoiceTest { rig ->
             val imported = importInvoice(rig, "xrechnung.xml", "ubl.xml")
-            val fields = rig.db.documentFieldDao().valuesOf(imported.docId)
+            val fields = rig.fieldsOf(imported.docId)
 
             fields[FieldKeys.INVOICE_NUMBER] shouldBe "UBL-2024-77"
             fields[FieldKeys.INVOICE_TOTAL] shouldBe "250.5"
@@ -75,7 +75,7 @@ class EInvoiceImportTest {
                     .single { it.key == FieldKeys.INVOICE_NUMBER }
             rig.session.fieldRegistry.upsert(def.copy(type = FieldType.NUMBER))
             val imported = importInvoice(rig, "factur-x.xml", "cii.xml")
-            val fields = rig.db.documentFieldDao().valuesOf(imported.docId)
+            val fields = rig.fieldsOf(imported.docId)
             fields[FieldKeys.INVOICE_NUMBER].shouldBeNull()
             fields[FieldKeys.INVOICE_TOTAL] shouldBe "121"
             fields[FieldKeys.EINVOICE] shouldBe EInvoiceFormat.CII.wire
@@ -95,7 +95,7 @@ class EInvoiceImportTest {
             rig.session.meta.setField(first.docId, FieldKeys.INVOICE_TOTAL, null)
             rig.session.docLifecycle.trashDoc(first.docId)
             val again = rig.session.importPdfBytes(bytes, "invoice.pdf").shouldBeInstanceOf<ImportOutcome.Imported>()
-            val fields = rig.db.documentFieldDao().valuesOf(again.docId)
+            val fields = rig.fieldsOf(again.docId)
             fields[FieldKeys.INVOICE_NUMBER] shouldBe "123"
             fields[FieldKeys.INVOICE_TOTAL] shouldBe "121"
         }
@@ -108,10 +108,7 @@ class EInvoiceImportTest {
                     .importPdfBytes(PdfFixtures.embeddedTextPdf("ordinary invoice"), "ordinary.pdf")
                     .shouldBeInstanceOf<ImportOutcome.Imported>()
 
-            rig.db
-                .documentFieldDao()
-                .valuesOf(imported.docId)[FieldKeys.EINVOICE]
-                .shouldBeNull()
+            rig.fieldsOf(imported.docId)[FieldKeys.EINVOICE].shouldBeNull()
         }
 
     /** The badge says the metadata came from an invoice, so an invoice that filled nothing gets none. */
@@ -126,25 +123,17 @@ class EInvoiceImportTest {
 
             val imported = importInvoice(rig, "factur-x.xml", "cii.xml")
 
-            rig.db
-                .documentFieldDao()
-                .valuesOf(imported.docId) shouldBe emptyMap()
+            rig.fieldsOf(imported.docId) shouldBe emptyMap()
         }
 
     @Test
     fun malformedAndXxeAttachmentsAreIgnored() =
         invoiceTest { rig ->
             val malformed = importInvoice(rig, "factur-x.xml", "malformed.xml")
-            rig.db
-                .documentFieldDao()
-                .valuesOf(malformed.docId)[FieldKeys.EINVOICE]
-                .shouldBeNull()
+            rig.fieldsOf(malformed.docId)[FieldKeys.EINVOICE].shouldBeNull()
 
             val xxe = importInvoice(rig, "factur-x.xml", "xxe.xml")
-            rig.db
-                .documentFieldDao()
-                .valuesOf(xxe.docId)[FieldKeys.EINVOICE]
-                .shouldBeNull()
+            rig.fieldsOf(xxe.docId)[FieldKeys.EINVOICE].shouldBeNull()
         }
 
     @Test
@@ -159,7 +148,7 @@ class EInvoiceImportTest {
 
             val again = rig.session.importPdfBytes(bytes, "invoice.pdf").shouldBeInstanceOf<ImportOutcome.Imported>()
 
-            val fields = rig.db.documentFieldDao().valuesOf(again.docId)
+            val fields = rig.fieldsOf(again.docId)
             fields[FieldKeys.CORRESPONDENT] shouldBe "A person chose this"
             fields[FieldKeys.INVOICE_NUMBER] shouldBe "INV-2024-0042"
         }
@@ -172,10 +161,7 @@ class EInvoiceImportTest {
 
             rig.session.rescan()
 
-            rig.db
-                .documentFieldDao()
-                .valuesOf(imported.docId)[FieldKeys.INVOICE_NUMBER]
-                .shouldBeNull()
+            rig.fieldsOf(imported.docId)[FieldKeys.INVOICE_NUMBER].shouldBeNull()
         }
 
     /** An [appSessionTest] in a library with the E-invoice fields on. */

@@ -4,7 +4,6 @@ import dev.npn.core.index.MutableClock
 import dev.npn.core.index.requireByDocId
 import dev.npn.core.index.requireDoc
 import dev.npn.core.model.FieldKeys
-import dev.npn.core.pdf.PdfFixtures
 import dev.npn.core.testing.copy
 import io.kotest.matchers.shouldBe
 import kotlin.test.Test
@@ -22,9 +21,7 @@ class HlcSeedingTest {
     @Test
     fun editsWinOverPeerDeviceWithFasterClock() =
         appSessionTest { rig ->
-            rig.writePdf("a.pdf", PdfFixtures.embeddedTextPdf("alpha"))
-            rig.session.rescan()
-            val id = rig.docId("a.pdf")
+            val id = rig.addPdf("a.pdf", "alpha")
 
             // Device 2's wall clock (50_000) runs far ahead of device 1's (~1_000).
             val (session2, db2) = rig.secondSession(backgroundScope)
@@ -39,10 +36,7 @@ class HlcSeedingTest {
             rig.session.meta.setField(id, "amount", null) // delete must stick
             rig.session.meta.setField(id, "amount", "2") // re-add must stick
 
-            rig.db
-                .documentDao()
-                .requireByDocId(id)
-                .correspondent shouldBe "from-a"
+            rig.rowOf(id).correspondent shouldBe "from-a"
             rig.session.documents
                 .requireDoc(id)
                 .doc.fields shouldBe mapOf(FieldKeys.CORRESPONDENT to "from-a", "amount" to "2")
@@ -56,9 +50,7 @@ class HlcSeedingTest {
     @Test
     fun reopenedSessionWithRegressedClockStillWinsLww() =
         appSessionTest { rig ->
-            rig.writePdf("a.pdf", PdfFixtures.embeddedTextPdf("alpha"))
-            rig.session.rescan()
-            val id = rig.docId("a.pdf")
+            val id = rig.addPdf("a.pdf", "alpha")
             rig.session.meta.setField(id, FieldKeys.TITLE, "first")
             rig.session.meta.setField(id, "amount", "42")
             rig.session.close()
@@ -68,10 +60,7 @@ class HlcSeedingTest {
             val session2 = openSession(rig.deps.copy(clock = MutableClock(1L, autoTick = true)))
 
             session2.meta.setField(id, FieldKeys.TITLE, "second")
-            rig.db
-                .documentDao()
-                .requireByDocId(id)
-                .title shouldBe "second"
+            rig.rowOf(id).title shouldBe "second"
 
             // Deleting the field written by the previous session must stick...
             session2.meta.setField(id, "amount", null)

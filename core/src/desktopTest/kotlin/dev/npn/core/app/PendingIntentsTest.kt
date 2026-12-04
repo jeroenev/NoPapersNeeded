@@ -3,7 +3,6 @@ package dev.npn.core.app
 import dev.npn.core.fs.NpnPaths
 import dev.npn.core.journal.FileStat
 import dev.npn.core.journal.PendingOp
-import dev.npn.core.pdf.PdfFixtures
 import io.kotest.matchers.booleans.shouldBeFalse
 import io.kotest.matchers.booleans.shouldBeTrue
 import io.kotest.matchers.collections.shouldBeEmpty
@@ -20,9 +19,7 @@ class PendingIntentsTest {
     @Test
     fun aTrashWhoseEventStoodIsFinished() =
         appSessionTest { rig ->
-            rig.writePdf("a.pdf", PdfFixtures.embeddedTextPdf("trashed, then the crash"))
-            rig.session.rescan()
-            val doc = rig.docId("a.pdf")
+            val doc = rig.addPdf("a.pdf", "trashed, then the crash")
             val stat = rig.fs.stat("a.pdf").shouldNotBeNull()
             val intents = rig.session.intents
             val id = intents.trashKept(doc, "a.pdf", stat, rig.clock.now, "npn-recovery-1.pdf")
@@ -44,9 +41,7 @@ class PendingIntentsTest {
     @Test
     fun aTrashWhoseEventNeverStoodLeavesTheFile() =
         appSessionTest { rig ->
-            rig.writePdf("a.pdf", PdfFixtures.embeddedTextPdf("never trashed"))
-            rig.session.rescan()
-            val doc = rig.docId("a.pdf")
+            val doc = rig.addPdf("a.pdf", "never trashed")
             val intents = rig.session.intents
             val stat = rig.fs.stat("a.pdf").shouldNotBeNull()
             intents.release(intents.trashKept(doc, "a.pdf", stat, rig.clock.now, "npn-recovery-1.pdf"))
@@ -61,9 +56,7 @@ class PendingIntentsTest {
     @Test
     fun aBakeWithoutItsRelinkGetsItsOriginalBack() =
         appSessionTest { rig ->
-            rig.writePdf("b.pdf", PdfFixtures.embeddedTextPdf("baked, then the crash"))
-            rig.session.rescan()
-            val doc = rig.docId("b.pdf")
+            val doc = rig.addPdf("b.pdf", "baked, then the crash")
             val intents = rig.session.intents
             val id = intents.bakeAside(doc, "b.pdf", "npn-recovery-2.pdf", "f".repeat(64))
             rig.fs.move("b.pdf", "npn-recovery-2.pdf")

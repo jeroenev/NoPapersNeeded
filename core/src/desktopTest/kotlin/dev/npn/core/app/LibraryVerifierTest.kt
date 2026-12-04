@@ -17,6 +17,7 @@ import dev.npn.core.sim.SimFaults
 import dev.npn.core.sync.JournalDocView
 import dev.npn.core.util.EpochClock
 import dev.npn.core.util.NpnJson
+import io.kotest.assertions.withClue
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.nulls.shouldNotBeNull
@@ -29,19 +30,10 @@ import kotlin.test.assertFailsWith
 
 /** Verify library: what it finds, in both the document folder and the journal object store. */
 class LibraryVerifierTest {
-    private class Fixture(
-        val fs: InMemoryLibraryFileSystem,
-        over: LibraryFileSystem = fs,
-    ) {
-        val verifier =
-            LibraryVerifier(
-                over,
-                EpochClock { NOW },
-            )
-    }
+    private val fs = InMemoryLibraryFileSystem(now = { NOW }, faults = SimFaults())
+    private val verifier = verifierOver(fs)
 
-    private fun fixture(faults: SimFaults = SimFaults()): Fixture =
-        Fixture(InMemoryLibraryFileSystem(now = { NOW }, faults = faults))
+    private fun verifierOver(files: LibraryFileSystem) = LibraryVerifier(files, EpochClock { NOW })
 
     private fun row(
         bytes: ByteArray,
@@ -102,13 +94,12 @@ class LibraryVerifierTest {
     @Test
     fun aCleanLibraryHasNoProblems() =
         runTest {
-            val f = fixture()
             val bytes = "a clean document".encodeToByteArray()
-            f.fs.writeBytesOnce("Invoice.pdf", bytes)
+            fs.writeBytesOnce("Invoice.pdf", bytes)
             val objectBytes = "{}".encodeToByteArray()
-            f.fs.writeBytesOnce(objectPath(objectBytes), objectBytes)
+            fs.writeBytesOnce(objectPath(objectBytes), objectBytes)
 
-            val report = f.verifier.run(rows = listOf(row(bytes)), sources = listOf(objectPath(objectBytes)))
+            val report = verifier.run(rows = listOf(row(bytes)), sources = listOf(objectPath(objectBytes)))
 
             report.ok shouldBe true
             report.documentsChecked shouldBe 1
@@ -119,10 +110,9 @@ class LibraryVerifierTest {
     @Test
     fun aMissingDocumentFileIsReportedWithItsName() =
         runTest {
-            val f = fixture()
             val bytes = "never written".encodeToByteArray()
 
-            val report = f.verifier.run(listOf(row(bytes)))
+            val report = verifier.run(listOf(row(bytes)))
 
             report.documentProblems.single().kind shouldBe VerificationProblemKind.DOCUMENT_MISSING
             report.documentProblems.single().docId shouldBe sha256Bytes(bytes)
@@ -132,7 +122,6 @@ class LibraryVerifierTest {
     @Test
     fun knownMissingDocumentsAreTheirOwnResultNamedByTheirLibraryPath() =
         runTest {
-            val f = fixture()
             val known = row("known missing".encodeToByteArray(), relPath = "Taxes/2024.pdf").copy(missing = true)
             // A row whose path another document took waits at its sentinel; the journal still knows
             // where it belongs, and the report names that, never the internal name.
@@ -144,7 +133,7 @@ class LibraryVerifierTest {
 
             val progress = mutableListOf<LibraryVerificationProgress>()
             val report =
-                f.verifier.run(
+                verifier.run(
                     listOf(known, parked, newlyMissing),
                     folded = mapOf(parked.docId to shown("Archive/Parked.pdf")),
                     onProgress = progress::add,
@@ -163,11 +152,10 @@ class LibraryVerifierTest {
     @Test
     fun aKnownMissingDocumentWhoseFileIsBackIsNoProblem() =
         runTest {
-            val f = fixture()
             val bytes = "back again".encodeToByteArray()
-            f.fs.writeBytesOnce("Back.pdf", bytes)
+            fs.writeBytesOnce("Back.pdf", bytes)
 
-            val report = f.verifier.run(listOf(row(bytes, relPath = "Back.pdf").copy(missing = true)))
+            val report = verifier.run(listOf(row(bytes, relPath = "Back.pdf").copy(missing = true)))
 
             report.ok shouldBe true
         }
@@ -175,14 +163,13 @@ class LibraryVerifierTest {
     @Test
     fun aDocumentTheJournalShowsIsExpectedEvenWhenTheIndexLostItsRow() =
         runTest {
-            val f = fixture()
             val lost = sha256Bytes("lost with its row".encodeToByteArray())
             val untitled = sha256Bytes("lost, no path".encodeToByteArray())
             val here = "still here".encodeToByteArray()
-            f.fs.writeBytesOnce("Filed/Here.pdf", here)
+            fs.writeBytesOnce("Filed/Here.pdf", here)
 
             val report =
-                f.verifier.run(
+                verifier.run(
                     rows = emptyList(),
                     folded =
                         mapOf(
@@ -203,11 +190,10 @@ class LibraryVerifierTest {
     @Test
     fun aDocumentTheJournalHidesIsNotExpectedWhateverItsRowSays() =
         runTest {
-            val f = fixture()
             val superseded = row("the old version".encodeToByteArray(), relPath = "Old.pdf")
 
             val report =
-                f.verifier.run(
+                verifier.run(
                     rows = listOf(superseded),
                     folded =
                         mapOf(
@@ -228,16 +214,15 @@ class LibraryVerifierTest {
     @Test
     fun aDocumentMovedDuringTheWalkIsCheckedWhereItIsNow() =
         runTest {
-            val f = fixture()
             val bytes = "moved while checked".encodeToByteArray()
             val before = row(bytes, relPath = "Inbox/Scan.pdf")
             // The walk lists the folder once the file has moved, and reads the row from before.
-            f.fs.writeBytesOnce("Filed/Scan.pdf", bytes)
+            fs.writeBytesOnce("Filed/Scan.pdf", bytes)
             val source = Source(listOf(before), emptyList(), emptyMap())
             val moved = before.copy(relPath = "Filed/Scan.pdf", fileName = "Scan.pdf")
 
             val report =
-                f.verifier.verify(source) { progress ->
+                verifier.verify(source) { progress ->
                     if (progress.phase == VerificationPhase.DOCUMENTS && progress.done == 1) source.rows = listOf(moved)
                 }
 
@@ -248,12 +233,11 @@ class LibraryVerifierTest {
     @Test
     fun aDocumentTrashedDuringTheWalkIsNoProblem() =
         runTest {
-            val f = fixture()
             val doc = row("trashed while checked".encodeToByteArray())
             val source = Source(listOf(doc), emptyList(), emptyMap())
 
             val report =
-                f.verifier.verify(source) { progress ->
+                verifier.verify(source) { progress ->
                     if (progress.phase == VerificationPhase.DOCUMENTS && progress.done == 1) {
                         source.folded = mapOf(doc.docId to JournalDocView(null, deleted = false, trashed = true))
                     }
@@ -265,14 +249,13 @@ class LibraryVerifierTest {
     @Test
     fun aFileOfTheWrongSizeIsASizeMismatchAndIsNotHashed() =
         runTest {
-            val f = fixture()
             val bytes = "abcdef".encodeToByteArray()
-            f.fs.writeBytesOnce("Invoice.pdf", bytes)
-            val faults = f.fs.faults
+            fs.writeBytesOnce("Invoice.pdf", bytes)
+            val faults = fs.faults
             // Any hash would be a second finding; the size already proves the file is not the document's.
             faults.arm(SimFaults.Rule(FsMethod.SHA256, "Invoice.pdf", SimFaults.Point.BEFORE, 1))
 
-            val report = f.verifier.run(listOf(row(bytes, size = bytes.size + 5L)))
+            val report = verifier.run(listOf(row(bytes, size = bytes.size + 5L)))
 
             val problem = report.documentProblems.single()
             problem.kind shouldBe VerificationProblemKind.DOCUMENT_SIZE_MISMATCH
@@ -283,12 +266,11 @@ class LibraryVerifierTest {
     @Test
     fun bytesThatAreNotTheDocumentsAreAHashMismatch() =
         runTest {
-            val f = fixture()
             val expected = "the document's bytes".encodeToByteArray()
             val other = "someone else's".encodeToByteArray()
-            f.fs.writeBytesOnce("Invoice.pdf", other)
+            fs.writeBytesOnce("Invoice.pdf", other)
 
-            val report = f.verifier.run(listOf(row(expected, size = other.size.toLong())))
+            val report = verifier.run(listOf(row(expected, size = other.size.toLong())))
 
             val problem = report.documentProblems.single()
             problem.kind shouldBe VerificationProblemKind.DOCUMENT_HASH_MISMATCH
@@ -299,13 +281,12 @@ class LibraryVerifierTest {
     @Test
     fun anUnreadableDocumentIsReported() =
         runTest {
-            val f = fixture()
             val bytes = "cannot be read".encodeToByteArray()
-            f.fs.writeBytesOnce("Invoice.pdf", bytes)
+            fs.writeBytesOnce("Invoice.pdf", bytes)
             // Once in the walk and once more in the re-check before the report.
-            f.fs.faults.arm(SimFaults.Rule(FsMethod.SHA256, "Invoice.pdf", SimFaults.Point.BEFORE, 2))
+            fs.faults.arm(SimFaults.Rule(FsMethod.SHA256, "Invoice.pdf", SimFaults.Point.BEFORE, 2))
 
-            val report = f.verifier.run(listOf(row(bytes)))
+            val report = verifier.run(listOf(row(bytes)))
 
             report.documentProblems.single().kind shouldBe VerificationProblemKind.DOCUMENT_UNREADABLE
         }
@@ -313,24 +294,22 @@ class LibraryVerifierTest {
     @Test
     fun aReadThatFailsOnceIsNoProblemOnceTheRecheckReadsIt() =
         runTest {
-            val f = fixture()
             val bytes = "read on the second try".encodeToByteArray()
-            f.fs.writeBytesOnce("Invoice.pdf", bytes)
-            f.fs.faults.arm(SimFaults.Rule(FsMethod.SHA256, "Invoice.pdf", SimFaults.Point.BEFORE, 1))
+            fs.writeBytesOnce("Invoice.pdf", bytes)
+            fs.faults.arm(SimFaults.Rule(FsMethod.SHA256, "Invoice.pdf", SimFaults.Point.BEFORE, 1))
 
-            f.verifier.run(listOf(row(bytes))).ok shouldBe true
+            verifier.run(listOf(row(bytes))).ok shouldBe true
         }
 
     @Test
     fun aTamperedJournalObjectIsAHashMismatch() =
         runTest {
-            val f = fixture()
             val expected = "{\"event\":1}".encodeToByteArray()
             val tampered = "{\"event\":2}".encodeToByteArray()
             val path = objectPath(expected)
-            f.fs.writeBytesOnce(path, tampered)
+            fs.writeBytesOnce(path, tampered)
 
-            val report = f.verifier.run(rows = emptyList(), sources = listOf(path))
+            val report = verifier.run(rows = emptyList(), sources = listOf(path))
 
             val problem = report.objectProblems.single()
             problem.kind shouldBe VerificationProblemKind.OBJECT_HASH_MISMATCH
@@ -339,39 +318,69 @@ class LibraryVerifierTest {
             problem.actualHash shouldBe sha256Bytes(tampered)
         }
 
+    /** What the check makes of a lone file in the journal folder, by its name. */
     @Test
-    fun aFileTheJournalCannotReadAsAnObjectIsOrphaned() =
+    fun aFileInTheJournalFolderIsCheckedByWhatItsNameSays() =
         runTest {
-            val f = fixture()
-            f.fs.writeBytesOnce(".npn/journal/objects-v2-aa/not-an-object.jsonl", "{}".encodeToByteArray())
+            suspend fun checks(
+                name: String,
+                relPath: String,
+                bytes: String,
+                finding: VerificationProblemKind?,
+                objectsChecked: Int? = null,
+            ) = withClue(name) {
+                val files = InMemoryLibraryFileSystem(now = { NOW }, faults = SimFaults())
+                files.writeBytesOnce(relPath, bytes.encodeToByteArray())
 
-            val report = f.verifier.run(rows = emptyList())
+                val report = verifierOver(files).run(rows = emptyList())
 
-            report.objectProblems.single().kind shouldBe VerificationProblemKind.OBJECT_ORPHANED
-        }
+                report.problems.map { it.kind } shouldBe listOfNotNull(finding)
+                objectsChecked?.let { report.objectsChecked shouldBe it }
+            }
+            val hash = "e".repeat(64)
+            val conflictCopy =
+                objectPath("{}".encodeToByteArray()).removeSuffix(".jsonl") + " (conflicted copy laptop).jsonl"
 
-    @Test
-    fun conflictCopiesAreHashChecked() =
-        runTest {
-            val f = fixture()
-            val bytes = "{}".encodeToByteArray()
-            val canonical = objectPath(bytes)
-            val copy = canonical.removeSuffix(".jsonl") + " (conflicted copy laptop).jsonl"
-            f.fs.writeBytesOnce(copy, "bad".encodeToByteArray())
-
-            val report = f.verifier.run(rows = emptyList())
-
-            report.objectProblems.single().kind shouldBe VerificationProblemKind.OBJECT_HASH_MISMATCH
-            report.objectsChecked shouldBe 1
+            checks(
+                "a file the journal cannot read as an object is orphaned",
+                ".npn/journal/objects-v2-aa/not-an-object.jsonl",
+                "{}",
+                VerificationProblemKind.OBJECT_ORPHANED,
+            )
+            checks(
+                "conflict copies are hash-checked",
+                conflictCopy,
+                "bad",
+                VerificationProblemKind.OBJECT_HASH_MISMATCH,
+                objectsChecked = 1,
+            )
+            checks(
+                "the app's own staging file is not an orphan",
+                JournalPaths.stagingPath("d".repeat(64), "install", "nonce"),
+                "{}",
+                finding = null,
+            )
+            checks(
+                "an object store of a newer build is no damage",
+                ".npn/journal/objects-v3-${hash.take(2)}/$hash.jsonl",
+                "{}",
+                finding = null,
+                objectsChecked = 1,
+            )
+            checks(
+                "a file beside the buckets is no object and no damage",
+                "${NpnPaths.JOURNAL_DIR}/README.txt",
+                "notes",
+                finding = null,
+            )
         }
 
     @Test
     fun anObjectTheIndexAppliedButTheStoreLostIsMissing() =
         runTest {
-            val f = fixture()
             val lost = "b".repeat(64)
 
-            val report = f.verifier.run(rows = emptyList(), sources = listOf(JournalPaths.objectPath(lost)))
+            val report = verifier.run(rows = emptyList(), sources = listOf(JournalPaths.objectPath(lost)))
 
             val problem = report.objectProblems.single()
             problem.kind shouldBe VerificationProblemKind.OBJECT_MISSING
@@ -381,13 +390,12 @@ class LibraryVerifierTest {
     @Test
     fun aGoneSourceWhoseEventsAnotherHoldsIsNotMissing() =
         runTest {
-            val f = fixture()
             val copy =
                 JournalPaths.objectPath("b".repeat(64)).removeSuffix(".jsonl") +
                     ".sync-conflict-20260101-000000-ABC.jsonl"
             val lost = JournalPaths.objectPath("c".repeat(64))
 
-            val report = f.verifier.run(rows = emptyList(), sources = listOf(copy, lost), held = setOf(copy))
+            val report = verifier.run(rows = emptyList(), sources = listOf(copy, lost), held = setOf(copy))
 
             report.objectProblems.map { it.relPath } shouldContainExactly listOf(lost)
         }
@@ -395,11 +403,10 @@ class LibraryVerifierTest {
     @Test
     fun aFailedJournalWalkIsReportedOnceAndNotAsThousandsOfMissingObjects() =
         runTest {
-            val f = fixture()
             val source = JournalPaths.objectPath("c".repeat(64))
-            f.fs.faults.arm(SimFaults.Rule(FsMethod.LIST_UNDER, NpnPaths.JOURNAL_DIR, SimFaults.Point.BEFORE, 1))
+            fs.faults.arm(SimFaults.Rule(FsMethod.LIST_UNDER, NpnPaths.JOURNAL_DIR, SimFaults.Point.BEFORE, 1))
 
-            val report = f.verifier.run(rows = emptyList(), sources = listOf(source))
+            val report = verifier.run(rows = emptyList(), sources = listOf(source))
 
             report.storeProblems.single().kind shouldBe VerificationProblemKind.STORE_UNREADABLE
             report.objectProblems.shouldBeEmpty()
@@ -409,12 +416,11 @@ class LibraryVerifierTest {
     @Test
     fun aFolderAtADocumentsPathIsNotAFileNotASizeMismatch() =
         runTest {
-            val f = fixture()
             val bytes = "a document".encodeToByteArray()
-            f.fs.writeBytesOnce("Lease.pdf/inside.pdf", bytes)
+            fs.writeBytesOnce("Lease.pdf/inside.pdf", bytes)
             val row = row(bytes, relPath = "Lease.pdf")
 
-            val report = f.verifier.run(listOf(row))
+            val report = verifier.run(listOf(row))
 
             report.documentProblems.single().kind shouldBe VerificationProblemKind.DOCUMENT_NOT_A_FILE
         }
@@ -422,65 +428,27 @@ class LibraryVerifierTest {
     @Test
     fun anUnreadableJournalObjectIsReported() =
         runTest {
-            val f = fixture()
             val bytes = "{}".encodeToByteArray()
             val path = objectPath(bytes)
-            f.fs.writeBytesOnce(path, bytes)
-            f.fs.faults.arm(SimFaults.Rule(FsMethod.SHA256, path, SimFaults.Point.BEFORE, 1))
+            fs.writeBytesOnce(path, bytes)
+            fs.faults.arm(SimFaults.Rule(FsMethod.SHA256, path, SimFaults.Point.BEFORE, 1))
 
-            val report = f.verifier.run(rows = emptyList())
+            val report = verifier.run(rows = emptyList())
 
             report.objectProblems.single().kind shouldBe VerificationProblemKind.OBJECT_UNREADABLE
             report.objectsChecked shouldBe 1
         }
 
     @Test
-    fun theAppsOwnStagingFileIsNotAnOrphan() =
-        runTest {
-            val f = fixture()
-            val hash = "d".repeat(64)
-            f.fs.writeBytesOnce(JournalPaths.stagingPath(hash, "install", "nonce"), "{}".encodeToByteArray())
-
-            val report = f.verifier.run(rows = emptyList())
-
-            report.problems.shouldBeEmpty()
-        }
-
-    @Test
-    fun anObjectStoreOfANewerBuildIsNoDamage() =
-        runTest {
-            val f = fixture()
-            val hash = "e".repeat(64)
-            f.fs.writeBytesOnce(".npn/journal/objects-v3-${hash.take(2)}/$hash.jsonl", "{}".encodeToByteArray())
-
-            val report = f.verifier.run(rows = emptyList())
-
-            report.problems.shouldBeEmpty()
-            report.objectsChecked shouldBe 1
-        }
-
-    @Test
-    fun aFileBesideTheBucketsIsNoObjectAndNoDamage() =
-        runTest {
-            val f = fixture()
-            f.fs.writeBytesOnce("${NpnPaths.JOURNAL_DIR}/README.txt", "notes".encodeToByteArray())
-
-            val report = f.verifier.run(rows = emptyList())
-
-            report.problems.shouldBeEmpty()
-        }
-
-    @Test
     fun progressWalksBothPhasesAndEndsAtTheirTotals() =
         runTest {
-            val f = fixture()
             val bytes = "a document".encodeToByteArray()
-            f.fs.writeBytesOnce("Invoice.pdf", bytes)
+            fs.writeBytesOnce("Invoice.pdf", bytes)
             val objectBytes = "{}".encodeToByteArray()
-            f.fs.writeBytesOnce(objectPath(objectBytes), objectBytes)
+            fs.writeBytesOnce(objectPath(objectBytes), objectBytes)
 
             val progress = mutableListOf<LibraryVerificationProgress>()
-            f.verifier.run(listOf(row(bytes)), onProgress = progress::add)
+            verifier.run(listOf(row(bytes)), onProgress = progress::add)
 
             progress.first() shouldBe LibraryVerificationProgress(VerificationPhase.DOCUMENTS, 0, 1)
             progress.last { it.phase == VerificationPhase.DOCUMENTS }.done shouldBe 1
@@ -491,11 +459,10 @@ class LibraryVerifierTest {
     @Test
     fun cancellationStopsTheWalk() =
         runTest {
-            val f = fixture()
-            f.fs.writeBytesOnce("Invoice.pdf", "a document".encodeToByteArray())
+            fs.writeBytesOnce("Invoice.pdf", "a document".encodeToByteArray())
 
             assertFailsWith<CancellationException> {
-                f.verifier.run(rows = listOf(row("a document".encodeToByteArray()))) {
+                verifier.run(rows = listOf(row("a document".encodeToByteArray()))) {
                     throw CancellationException("stop")
                 }
             }
@@ -504,12 +471,11 @@ class LibraryVerifierTest {
     @Test
     fun aFailedDocumentWalkIsReportedOnceAndTheObjectStoreIsStillChecked() =
         runTest {
-            val f = fixture()
             val bytes = "{}".encodeToByteArray()
-            f.fs.writeBytesOnce(objectPath(bytes), bytes)
-            f.fs.faults.arm(SimFaults.Rule(FsMethod.LIST_INDEXABLE, null, SimFaults.Point.BEFORE, 1))
+            fs.writeBytesOnce(objectPath(bytes), bytes)
+            fs.faults.arm(SimFaults.Rule(FsMethod.LIST_INDEXABLE, null, SimFaults.Point.BEFORE, 1))
 
-            val report = f.verifier.run(rows = listOf(row("a document".encodeToByteArray())))
+            val report = verifier.run(rows = listOf(row("a document".encodeToByteArray())))
 
             report.problems
                 .map { it.kind } shouldContainExactly
@@ -533,21 +499,20 @@ class LibraryVerifierTest {
             .encodeToByteArray()
 
     /** Every file the fixture's folder holds, so a test can show a check took nothing. */
-    private suspend fun Fixture.everyFile(): Set<String> =
+    private suspend fun everyFile(): Set<String> =
         fs.listAllUnder("").filter { !it.isDirectory }.mapTo(HashSet()) { it.relPath }
 
     @Test
     fun aKeepStoreEntryIsCheckedAgainstTheHashInItsName() =
         runTest {
-            val f = fixture()
             val kept = "a trashed document".encodeToByteArray()
-            f.fs.writeBytesOnce(keepPath(kept), kept)
+            fs.writeBytesOnce(keepPath(kept), kept)
             // Bytes other than its name's: no restore may take them for the document.
             val damaged = keepPath("the bytes its name claims".encodeToByteArray(), episode = 2L)
-            f.fs.writeBytesOnce(damaged, "other bytes".encodeToByteArray())
+            fs.writeBytesOnce(damaged, "other bytes".encodeToByteArray())
 
             val progress = mutableListOf<LibraryVerificationProgress>()
-            val report = f.verifier.run(rows = emptyList(), onProgress = progress::add)
+            val report = verifier.run(rows = emptyList(), onProgress = progress::add)
 
             report.keptChecked shouldBe 2
             report.keepProblems.map { it.kind to it.relPath } shouldContainExactly
@@ -566,32 +531,31 @@ class LibraryVerifierTest {
     @Test
     fun keepStoreLeftoversAreReportedAndKept() =
         runTest {
-            val f = fixture()
             val sha = sha256Bytes("kept".encodeToByteArray())
             val bucket = NpnPaths.Keep.dir(sha)
             val stale = "$bucket/${NpnPaths.Temp.journalStagingName(sha, "installation", "old")}"
-            f.fs.externalWriteAtomic(
+            fs.externalWriteAtomic(
                 stale,
                 "half a copy".encodeToByteArray(),
                 mtime =
                     NOW - TempFileSweep.STALE_AFTER_MS - 1,
             )
-            f.fs.writeBytesOnce(
+            fs.writeBytesOnce(
                 "$bucket/${NpnPaths.Temp.journalStagingName(sha, "installation", "new")}",
                 "copying".encodeToByteArray(),
             )
             val misnamed = "$bucket/renamed.pdf"
-            f.fs.writeBytesOnce(misnamed, "kept".encodeToByteArray())
-            f.fs.writeBytesOnce("$bucket/.DS_Store", "view".encodeToByteArray())
-            f.fs.writeBytesOnce("$bucket/.syncthing.$sha-1.pdf.tmp", "arriving".encodeToByteArray())
-            val before = f.everyFile()
+            fs.writeBytesOnce(misnamed, "kept".encodeToByteArray())
+            fs.writeBytesOnce("$bucket/.DS_Store", "view".encodeToByteArray())
+            fs.writeBytesOnce("$bucket/.syncthing.$sha-1.pdf.tmp", "arriving".encodeToByteArray())
+            val before = everyFile()
 
-            val report = f.verifier.run(rows = emptyList())
+            val report = verifier.run(rows = emptyList())
 
             report.keepProblems.map { it.kind to it.relPath } shouldContainExactly
                 listOf(VerificationProblemKind.KEEP_ORPHANED to misnamed)
             report.keptChecked shouldBe 0
-            f.everyFile() shouldBe before
+            everyFile() shouldBe before
         }
 
     /**
@@ -601,21 +565,20 @@ class LibraryVerifierTest {
     @Test
     fun aRestoresCopyLeftBehindJustNowIsNoFinding() =
         runTest {
-            val faults = SimFaults()
-            val f = fixture(faults)
+            val faults = fs.faults
             val bytes = "a trashed document".encodeToByteArray()
             val sha = sha256Bytes(bytes)
             // Kept two days ago, from a file older still.
-            f.fs.externalWriteAtomic("Invoice.pdf", bytes, mtime = NOW - 3 * TempFileSweep.STALE_AFTER_MS)
-            val store = KeepStore(f.fs, "installation")
+            fs.externalWriteAtomic("Invoice.pdf", bytes, mtime = NOW - 3 * TempFileSweep.STALE_AFTER_MS)
+            val store = KeepStore(fs, "installation")
             store.put("Invoice.pdf", sha, episodeMillis = NOW - 2 * TempFileSweep.STALE_AFTER_MS).shouldNotBeNull()
             // The restore's move into place fails, and so does the delete of its copy.
             faults.arm(SimFaults.Rule(FsMethod.MOVE, "Restored.pdf", SimFaults.Point.BEFORE, 1))
             faults.arm(SimFaults.Rule(FsMethod.DELETE, NpnPaths.Keep.dir(sha) + "/.", SimFaults.Point.BEFORE, 1))
             assertFailsWith<SimFaultException> { store.materialize(sha, "Restored.pdf") }
-            f.fs.listAllUnder(NpnPaths.Keep.dir(sha)).count { it.name.endsWith(NpnPaths.Temp.PART) } shouldBe 1
+            fs.listAllUnder(NpnPaths.Keep.dir(sha)).count { it.name.endsWith(NpnPaths.Temp.PART) } shouldBe 1
 
-            val report = f.verifier.run(rows = emptyList())
+            val report = verifier.run(rows = emptyList())
 
             report.keepProblems.shouldBeEmpty()
         }
@@ -623,13 +586,11 @@ class LibraryVerifierTest {
     @Test
     fun anUnreadableKeepEntryIsReportedButOneTakenDuringTheWalkIsNot() =
         runTest {
-            val faults = SimFaults()
-            val fs = InMemoryLibraryFileSystem(now = { NOW }, faults = faults)
             val unreadable = keepPath("unreadable".encodeToByteArray())
             val purged = keepPath("purged".encodeToByteArray())
             fs.writeBytesOnce(unreadable, "unreadable".encodeToByteArray())
             fs.writeBytesOnce(purged, "purged".encodeToByteArray())
-            faults.arm(SimFaults.Rule(FsMethod.SHA256, unreadable, SimFaults.Point.BEFORE, 1))
+            fs.faults.arm(SimFaults.Rule(FsMethod.SHA256, unreadable, SimFaults.Point.BEFORE, 1))
             // The purge takes this entry between the listing and its hash.
             val purging =
                 object : LibraryFileSystem by fs {
@@ -642,7 +603,7 @@ class LibraryVerifierTest {
                     }
                 }
 
-            val report = Fixture(fs, purging).verifier.run(rows = emptyList())
+            val report = verifierOver(purging).run(rows = emptyList())
 
             report.keepProblems.map { it.kind to it.relPath } shouldContainExactly
                 listOf(VerificationProblemKind.KEEP_UNREADABLE to unreadable)
@@ -651,26 +612,25 @@ class LibraryVerifierTest {
     @Test
     fun anAckRecordThatDoesNotDecodeOrIsNotTheRecordItsNameSaysIsReported() =
         runTest {
-            val f = fixture()
-            f.fs.writeBytesOnce(AckRecords.path("device-a", 1), ackBytes("device-a", 1))
+            fs.writeBytesOnce(AckRecords.path("device-a", 1), ackBytes("device-a", 1))
             val garbled = AckRecords.path("device-a", 2)
-            f.fs.writeBytesOnce(garbled, "{\"device\": ".encodeToByteArray())
+            fs.writeBytesOnce(garbled, "{\"device\": ".encodeToByteArray())
             // Record 3's bytes under record 4's name: no device would take it for either.
             val misplaced = AckRecords.path("device-a", 4)
-            f.fs.writeBytesOnce(misplaced, ackBytes("device-a", 3))
+            fs.writeBytesOnce(misplaced, ackBytes("device-a", 3))
             val unreadable = AckRecords.path("device-b", 1)
-            f.fs.writeBytesOnce(unreadable, ackBytes("device-b", 1))
-            f.fs.faults.arm(SimFaults.Rule(FsMethod.READ, unreadable, SimFaults.Point.BEFORE, 1))
+            fs.writeBytesOnce(unreadable, ackBytes("device-b", 1))
+            fs.faults.arm(SimFaults.Rule(FsMethod.READ, unreadable, SimFaults.Point.BEFORE, 1))
             // A record still being published, and a file beside the records that names none.
-            f.fs.writeBytesOnce(
+            fs.writeBytesOnce(
                 "${NpnPaths.ACKS_DIR}/device-a/${NpnPaths.Temp.markerStagingName("installation", "n")}",
                 "{".encodeToByteArray(),
             )
-            f.fs.writeBytesOnce("${NpnPaths.ACKS_DIR}/README.txt", "notes".encodeToByteArray())
-            val before = f.everyFile()
+            fs.writeBytesOnce("${NpnPaths.ACKS_DIR}/README.txt", "notes".encodeToByteArray())
+            val before = everyFile()
 
             val progress = mutableListOf<LibraryVerificationProgress>()
-            val report = f.verifier.run(rows = emptyList(), onProgress = progress::add)
+            val report = verifier.run(rows = emptyList(), onProgress = progress::add)
 
             report.acksChecked shouldBe 4
             report.ackProblems.map { it.kind to it.relPath } shouldContainExactly
@@ -681,18 +641,17 @@ class LibraryVerifierTest {
                 )
             report.ackProblems.all { it.kind.area == VerificationArea.ACKS } shouldBe true
             progress.last() shouldBe LibraryVerificationProgress(VerificationPhase.ACKS, 4, 4)
-            f.everyFile() shouldBe before
+            everyFile() shouldBe before
         }
 
     @Test
     fun aKeepStoreThatCannotBeListedIsReportedOnceAndTheRecordsAreStillChecked() =
         runTest {
-            val f = fixture()
-            f.fs.writeBytesOnce(keepPath("kept".encodeToByteArray()), "kept".encodeToByteArray())
-            f.fs.writeBytesOnce(AckRecords.path("device-a", 1), ackBytes("device-a", 1))
-            f.fs.faults.arm(SimFaults.Rule(FsMethod.LIST_UNDER, NpnPaths.KEEP_DIR, SimFaults.Point.BEFORE, 1))
+            fs.writeBytesOnce(keepPath("kept".encodeToByteArray()), "kept".encodeToByteArray())
+            fs.writeBytesOnce(AckRecords.path("device-a", 1), ackBytes("device-a", 1))
+            fs.faults.arm(SimFaults.Rule(FsMethod.LIST_UNDER, NpnPaths.KEEP_DIR, SimFaults.Point.BEFORE, 1))
 
-            val report = f.verifier.run(rows = emptyList())
+            val report = verifier.run(rows = emptyList())
 
             report.storeProblems.map { it.relPath } shouldContainExactly listOf(NpnPaths.KEEP_DIR)
             report.keepProblems.shouldBeEmpty()

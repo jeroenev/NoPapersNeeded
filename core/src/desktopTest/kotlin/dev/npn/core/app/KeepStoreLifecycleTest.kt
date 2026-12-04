@@ -66,7 +66,7 @@ class KeepStoreLifecycleTest {
             rig.fs.trashEntries().shouldBeEmpty()
             rig.fs.sha256(keep.entry(doc).shouldNotBeNull().path) shouldBe doc
             trashOf(doc) shouldBe JournalOp.DocTrash("inbox/a.pdf", FileStat(stat.size, stat.mtimeMillis))
-            rowOf(doc).trashed.shouldBeTrue()
+            rig.rowOf(doc).trashed.shouldBeTrue()
         }
 
     /** A restore copies the document back from the store, which keeps its copy until the purge. */
@@ -81,7 +81,7 @@ class KeepStoreLifecycleTest {
             rig.fs.sha256("inbox/a.pdf") shouldBe doc
             keep.entry(doc).shouldNotBeNull()
             coordinator.rescan()
-            rowOf(doc).let {
+            rig.rowOf(doc).let {
                 it.trashed.shouldBeFalse()
                 it.missing.shouldBeFalse()
                 it.relPath shouldBe "inbox/a.pdf"
@@ -108,7 +108,7 @@ class KeepStoreLifecycleTest {
             keep.entry(doc).shouldBeNull()
             rig.fs.sha256("inbox/a.pdf") shouldBe doc
             coordinator.rescan()
-            rowOf(doc).let {
+            rig.rowOf(doc).let {
                 it.trashed.shouldBeFalse()
                 it.missing.shouldBeFalse()
                 it.relPath shouldBe "inbox/a.pdf"
@@ -148,9 +148,9 @@ class KeepStoreLifecycleTest {
             coordinator.rescan()
 
             rig.fs.sha256("a.pdf") shouldBe restored
-            rowOf(restored).missing.shouldBeFalse()
+            rig.rowOf(restored).missing.shouldBeFalse()
             rig.exists("b.pdf").shouldBeFalse()
-            rowOf(never).missing.shouldBeTrue()
+            rig.rowOf(never).missing.shouldBeTrue()
         }
 
     /**
@@ -172,7 +172,7 @@ class KeepStoreLifecycleTest {
 
             coordinator.rescan()
             rig.exists("a.pdf").shouldBeFalse()
-            rowOf(doc).missing.shouldBeTrue()
+            rig.rowOf(doc).missing.shouldBeTrue()
 
             rig.clock.advance(JournalCoordinator.RESTORE_SETTLE_MS + MINUTE)
             coordinator.rescan()
@@ -218,12 +218,6 @@ class KeepStoreLifecycleTest {
         coordinator.rescan()
         return rig.fs.sha256(path)
     }
-
-    private suspend fun rowOf(docId: String) =
-        rig.db
-            .documentDao()
-            .getByDocId(docId)
-            .shouldNotBeNull()
 
     private suspend fun trashOf(docId: String): JournalOp =
         rig.db

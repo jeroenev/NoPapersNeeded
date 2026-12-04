@@ -18,6 +18,9 @@ import dev.npn.core.testing.FakeTagRepository
 import dev.npn.core.testing.edit
 import dev.npn.core.testing.listItem
 import dev.npn.core.work.EndpointHealth
+import kotlinx.coroutines.test.TestResult
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runTest
 
 /**
  * Real device database (the queue owns job and document rows) + the shared AI-edit fakes for the
@@ -116,9 +119,9 @@ internal const val OUTAGE_STEP_MS = 25L * 60L * 60L * 1000L
 /** Enough rounds to burn the systemic budget and then the per-document attempt cap. */
 private const val DRAIN_ROUNDS = AiEditQueue.MAX_JOB_ATTEMPTS + AiEditQueue.MAX_DOC_ATTEMPTS + 2
 
-internal suspend fun withQueue(block: suspend (AiEditQueueRig) -> Unit) {
-    AiEditQueueRig(TempIndexDb("npn-edit-queue-db")).use { block(it) }
-}
+/** A test over a fresh [AiEditQueueRig], closed before the test ends. */
+internal fun queueTest(block: suspend TestScope.(AiEditQueueRig) -> Unit): TestResult =
+    runTest { AiEditQueueRig(TempIndexDb("npn-edit-queue-db")).use { block(it) } }
 
 internal fun suggestion(
     tag: String = "t",

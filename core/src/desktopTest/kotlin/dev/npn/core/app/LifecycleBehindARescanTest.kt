@@ -13,7 +13,6 @@ import dev.npn.core.model.SystemProperty
 import io.kotest.matchers.booleans.shouldBeFalse
 import io.kotest.matchers.booleans.shouldBeTrue
 import io.kotest.matchers.collections.shouldHaveSize
-import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineName
@@ -75,20 +74,11 @@ class LifecycleBehindARescanTest {
 
             rig.exists("archive/a.pdf").shouldBeFalse()
             rig.fs.trashEntries().map { rig.fs.sha256(it.relPath) } shouldBe listOf(id)
-            val row =
-                rig.db
-                    .documentDao()
-                    .getByDocId(id)
-                    .shouldNotBeNull()
+            val row = rig.rowOf(id)
             row.trashed.shouldBeTrue()
             row.trashedOrigPath shouldBe "archive/a.pdf"
             coordinator.rescan()
-            rig.db
-                .documentDao()
-                .getByDocId(id)
-                .shouldNotBeNull()
-                .trashed
-                .shouldBeTrue()
+            rig.rowOf(id).trashed.shouldBeTrue()
         }
 
     /**
@@ -123,11 +113,7 @@ class LifecycleBehindARescanTest {
                 rig.accumulator.loadState().effectiveProp(id, SystemProperty.STORAGE_PATH) shouldBe "c.pdf"
                 rig.exists("a.pdf").shouldBeFalse()
                 rig.fs.sha256("c.pdf") shouldBe id
-                val row =
-                    rig.db
-                        .documentDao()
-                        .getByDocId(id)
-                        .shouldNotBeNull()
+                val row = rig.rowOf(id)
                 row.isLive.shouldBeTrue()
                 row.relPath shouldBe "c.pdf"
             }

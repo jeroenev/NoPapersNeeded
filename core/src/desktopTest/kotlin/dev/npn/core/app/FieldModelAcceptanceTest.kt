@@ -16,7 +16,6 @@ import dev.npn.core.model.FieldType
 import dev.npn.core.pathrules.StoragePathContext
 import dev.npn.core.pathrules.StoragePathTemplate
 import dev.npn.core.pathrules.pathOrNull
-import dev.npn.core.pdf.PdfFixtures
 import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.collections.shouldNotContain
@@ -33,11 +32,7 @@ class FieldModelAcceptanceTest {
     @Test
     fun oneDefinitionReachesEverySeam() =
         appSessionTest { rig ->
-            rig.writePdf("a.pdf", PdfFixtures.embeddedTextPdf("alpha"))
-            rig.writePdf("b.pdf", PdfFixtures.embeddedTextPdf("bravo"))
-            rig.session.rescan()
-            val a = rig.fs.sha256("a.pdf")
-            val b = rig.fs.sha256("b.pdf")
+            val (a, b) = rig.imported("a.pdf" to "alpha", "b.pdf" to "bravo")
 
             val amount =
                 FieldDef(

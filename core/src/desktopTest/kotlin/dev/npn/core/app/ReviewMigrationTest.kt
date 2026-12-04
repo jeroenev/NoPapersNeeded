@@ -26,11 +26,7 @@ class ReviewMigrationTest {
     @Test
     fun onlyDocumentsNotYetReviewedAreMarked() =
         appSessionTest { rig ->
-            rig.writePdf("a.pdf", PdfFixtures.embeddedTextPdf("alpha"))
-            rig.writePdf("b.pdf", PdfFixtures.embeddedTextPdf("bravo"))
-            rig.session.rescan()
-            val a = rig.docId("a.pdf")
-            val b = rig.docId("b.pdf")
+            val (a, b) = rig.imported("a.pdf" to "alpha", "b.pdf" to "bravo")
             rig.session.meta.setReviewed(listOf(a), true)
 
             rig.session.reviewConfig.markReviewedForMigration(onlyTagged = false)
@@ -41,12 +37,7 @@ class ReviewMigrationTest {
     @Test
     fun theTaggedMigrationMarksOnlyTaggedDocumentsNotYetReviewed() =
         appSessionTest { rig ->
-            rig.writePdf("a.pdf", PdfFixtures.embeddedTextPdf("alpha"))
-            rig.writePdf("b.pdf", PdfFixtures.embeddedTextPdf("bravo"))
-            rig.writePdf("c.pdf", PdfFixtures.embeddedTextPdf("charlie"))
-            rig.session.rescan()
-            val a = rig.docId("a.pdf")
-            val b = rig.docId("b.pdf")
+            val (a, b) = rig.imported("a.pdf" to "alpha", "b.pdf" to "bravo", "c.pdf" to "charlie")
             rig.session.meta.addTag(listOf(a, b), "invoice")
             rig.session.meta.setReviewed(listOf(a), true)
 

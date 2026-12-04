@@ -103,7 +103,7 @@ class SplitPdfTest {
             // The queues drain once the session has had its first rescan, which start() runs.
             rig.session.rescan()
             rig.session.work.drainOcr()
-            val original = checkNotNull(rig.db.documentDao().getByDocId(imported.docId))
+            val original = checkNotNull(rig.rowOrNull(imported.docId))
             original.relPath shouldBe "acme/contract.pdf"
             rig.blockTrash()
 
@@ -130,7 +130,7 @@ class SplitPdfTest {
             // The queues drain once the session has had its first rescan, which start() runs.
             rig.session.rescan()
             rig.session.work.drainOcr()
-            val original = checkNotNull(rig.db.documentDao().getByDocId(imported.docId))
+            val original = checkNotNull(rig.rowOrNull(imported.docId))
             val replacement = PdfFixtures.embeddedTextPdf("another document")
             rig.fs.delete(original.relPath)
             rig.writePdf(original.relPath, replacement)
@@ -186,7 +186,7 @@ class SplitPdfTest {
                 val done = rig.splitInTwo(source).shouldBeInstanceOf<SplitOutcome.Done>()
 
                 done.partDocIds[0] shouldBe receipt
-                checkNotNull(rig.db.documentDao().getByDocId(receipt)).isLive shouldBe true
+                checkNotNull(rig.rowOrNull(receipt)).isLive shouldBe true
                 rig.metadataOf(receipt) shouldBe before
             }
         }
@@ -204,14 +204,14 @@ class SplitPdfTest {
                 // The queues drain once the session has had its first rescan, which start() runs.
                 rig.session.rescan()
                 rig.session.work.drainOcr()
-                val receiptRow = rig.db.documentDao().getByDocId(receipt)
+                val receiptRow = rig.rowOrNull(receipt)
                 val before = rig.metadataOf(receipt)
                 hook.firstPart = receiptBytes
                 rig.blockTrash()
 
                 rig.splitInTwo(source) shouldBe SplitOutcome.Failed(SplitFailure.NOT_COMPLETED)
 
-                rig.db.documentDao().getByDocId(receipt) shouldBe receiptRow
+                rig.rowOrNull(receipt) shouldBe receiptRow
                 rig.metadataOf(receipt) shouldBe before
                 val rows = rig.db.documentDao().allPathsAndMeta()
                 rows.map { it.docId } shouldContainExactlyInAnyOrder listOf(receipt, source)
@@ -237,10 +237,10 @@ class SplitPdfTest {
                 val done = rig.splitInTwo(source).shouldBeInstanceOf<SplitOutcome.Done>()
 
                 for (part in done.partDocIds) {
-                    checkNotNull(rig.db.documentDao().getByDocId(part)).isLive shouldBe true
+                    checkNotNull(rig.rowOrNull(part)).isLive shouldBe true
                     rig.metadataOf(part).first shouldBe listOf("invoice")
                 }
-                checkNotNull(rig.db.documentDao().getByDocId(source)).trashed shouldBe true
+                checkNotNull(rig.rowOrNull(source)).trashed shouldBe true
             }
         }
 

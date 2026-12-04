@@ -3,7 +3,6 @@ package dev.npn.core.app
 import dev.npn.core.fs.NpnPaths
 import dev.npn.core.fs.trashEntries
 import dev.npn.core.index.requireByDocId
-import dev.npn.core.pdf.PdfFixtures
 import io.kotest.matchers.booleans.shouldBeFalse
 import io.kotest.matchers.booleans.shouldBeTrue
 import io.kotest.matchers.collections.shouldBeEmpty
@@ -25,9 +24,7 @@ class TrashLifecycleTest {
     @Test
     fun aRebuiltIndexHasTheTrashAndRestoresFromIt() =
         appSessionTest { rig ->
-            rig.writePdf("inbox/a.pdf", PdfFixtures.embeddedTextPdf("trashed before the rebuild"))
-            rig.session.rescan()
-            val id = rig.docId("inbox/a.pdf")
+            val id = rig.addPdf("inbox/a.pdf", "trashed before the rebuild")
             rig.session.meta.addTag(listOf(id), "kept")
             rig.session.docLifecycle.trashDoc(id)
 
@@ -62,14 +59,12 @@ class TrashLifecycleTest {
     @Test
     fun trashMovesFileAndSetsFlag() =
         appSessionTest { rig ->
-            rig.writePdf("a.pdf", PdfFixtures.embeddedTextPdf("alpha"))
-            rig.session.rescan()
-            val id = rig.fs.sha256("a.pdf")
+            val id = rig.addPdf("a.pdf", "alpha")
 
             rig.session.docLifecycle.trashDoc(id)
 
             rig.exists("a.pdf").shouldBeFalse()
-            val doc = rig.db.documentDao().requireByDocId(id)
+            val doc = rig.rowOf(id)
             doc.trashed.shouldBeTrue()
             // A file now exists under .npn/trash/.
             val trash =
@@ -83,9 +78,7 @@ class TrashLifecycleTest {
     @Test
     fun trashingADocumentAlreadyInTheTrashJournalsNothing() =
         appSessionTest { rig ->
-            rig.writePdf("a.pdf", PdfFixtures.embeddedTextPdf("alpha"))
-            rig.session.rescan()
-            val id = rig.docId("a.pdf")
+            val id = rig.addPdf("a.pdf", "alpha")
             rig.session.docLifecycle
                 .trashDoc(id)
                 .shouldNotBeNull()
@@ -107,37 +100,24 @@ class TrashLifecycleTest {
     @Test
     fun anUndoLeavesADocumentTrashedAgainSinceInTheTrash() =
         appSessionTest { rig ->
-            rig.writePdf("a.pdf", PdfFixtures.embeddedTextPdf("alpha"))
-            rig.session.rescan()
-            val id = rig.docId("a.pdf")
+            val id = rig.addPdf("a.pdf", "alpha")
             val lifecycle = rig.session.docLifecycle
             val first = lifecycle.trashDoc(id).shouldNotBeNull()
             lifecycle.restoreDoc(id)
             val second = lifecycle.trashDoc(id).shouldNotBeNull()
             second.trashedAt shouldBe
-                rig.db
-                    .documentDao()
-                    .getByDocId(id)
-                    ?.trashedAt
+                rig.rowOrNull(id)?.trashedAt
             val objects = rig.journalObjectCount()
 
             lifecycle.undoTrash(listOf(first)) shouldBe 0
 
             rig.journalObjectCount() shouldBe objects
-            rig.db
-                .documentDao()
-                .requireByDocId(id)
-                .trashed
-                .shouldBeTrue()
+            rig.rowOf(id).trashed.shouldBeTrue()
             rig.exists("a.pdf").shouldBeFalse()
 
             lifecycle.undoTrash(listOf(second)) shouldBe 0
 
-            rig.db
-                .documentDao()
-                .requireByDocId(id)
-                .trashed
-                .shouldBeFalse()
+            rig.rowOf(id).trashed.shouldBeFalse()
             rig.exists("a.pdf").shouldBeTrue()
         }
 
@@ -145,9 +125,7 @@ class TrashLifecycleTest {
     @Test
     fun anUndoOfADocumentRestoredSinceWritesNothing() =
         appSessionTest { rig ->
-            rig.writePdf("a.pdf", PdfFixtures.embeddedTextPdf("alpha"))
-            rig.session.rescan()
-            val id = rig.docId("a.pdf")
+            val id = rig.addPdf("a.pdf", "alpha")
             val lifecycle = rig.session.docLifecycle
             val trash = lifecycle.trashDoc(id).shouldNotBeNull()
             lifecycle.restoreDoc(id)
@@ -162,89 +140,61 @@ class TrashLifecycleTest {
     @Test
     fun restoreBringsFileBack() =
         appSessionTest { rig ->
-            rig.writePdf("docs/a.pdf", PdfFixtures.embeddedTextPdf("alpha"))
-            rig.session.rescan()
-            val id = rig.fs.sha256("docs/a.pdf")
+            val id = rig.addPdf("docs/a.pdf", "alpha")
 
             rig.session.docLifecycle.trashDoc(id)
             rig.exists("docs/a.pdf").shouldBeFalse()
 
             rig.session.docLifecycle.restoreDoc(id)
             rig.exists("docs/a.pdf").shouldBeTrue()
-            rig.db
-                .documentDao()
-                .requireByDocId(id)
-                .trashed
-                .shouldBeFalse()
+            rig.rowOf(id).trashed.shouldBeFalse()
         }
 
     @Test
     fun permanentDeleteRemovesFileAndStaysHiddenAfterRescan() =
         appSessionTest { rig ->
-            rig.writePdf("a.pdf", PdfFixtures.embeddedTextPdf("alpha"))
-            rig.session.rescan()
-            val id = rig.fs.sha256("a.pdf")
+            val id = rig.addPdf("a.pdf", "alpha")
             rig.session.docLifecycle.trashDoc(id)
 
             rig.session.docLifecycle.deleteDocPermanently(id) shouldBe PermanentDeleteOutcome.DELETED
             rig.exists("a.pdf").shouldBeFalse()
             rig.fs.trashEntries().shouldBeEmpty()
-            rig.db
-                .documentDao()
-                .requireByDocId(id)
-                .deleted
-                .shouldBeTrue()
+            rig.rowOf(id).deleted.shouldBeTrue()
 
             // After a rescan the tombstone keeps it hidden.
             rig.session.rescan()
-            rig.db
-                .documentDao()
-                .requireByDocId(id)
-                .deleted
-                .shouldBeTrue()
+            rig.rowOf(id).deleted.shouldBeTrue()
         }
 
     @Test
     fun trashingWhileWritesAreBlockedLeavesThePdfWhereItWas() =
         appSessionTest { rig ->
-            rig.writePdf("a.pdf", PdfFixtures.embeddedTextPdf("alpha"))
-            rig.session.rescan()
-            val id = rig.docId("a.pdf")
+            val id = rig.addPdf("a.pdf", "alpha")
             rig.blockMetadataWrites()
 
             assertFailsWith<IllegalStateException> { rig.session.docLifecycle.trashDoc(id) }
 
             rig.exists("a.pdf").shouldBeTrue()
-            rig.db
-                .documentDao()
-                .getByDocId(id)
-                ?.trashed shouldBe false
+            rig.rowOrNull(id)?.trashed shouldBe false
         }
 
     @Test
     fun deletingWhileWritesAreBlockedKeepsTheFile() =
         appSessionTest { rig ->
-            rig.writePdf("a.pdf", PdfFixtures.embeddedTextPdf("alpha"))
-            rig.session.rescan()
-            val id = rig.docId("a.pdf")
+            val id = rig.addPdf("a.pdf", "alpha")
             rig.session.docLifecycle.trashDoc(id)
             rig.blockMetadataWrites()
 
             assertFailsWith<IllegalStateException> { rig.session.docLifecycle.deleteDocPermanently(id) }
 
             rig.fs.trashEntries() shouldHaveSize 1
-            rig.db
-                .documentDao()
-                .getByDocId(id)
-                ?.deleted shouldBe false
+            rig.rowOrNull(id)?.deleted shouldBe false
         }
 
     @Test
     fun restoringWhileWritesAreBlockedLeavesThePdfInTheTrash() =
         appSessionTest { rig ->
-            rig.writePdf("a.pdf", PdfFixtures.embeddedTextPdf("alpha"))
-            rig.session.rescan()
-            val id = rig.docId("a.pdf")
+            val id = rig.addPdf("a.pdf", "alpha")
             rig.session.docLifecycle.trashDoc(id)
             rig.blockMetadataWrites()
 
@@ -252,9 +202,6 @@ class TrashLifecycleTest {
 
             rig.exists("a.pdf").shouldBeFalse()
             rig.fs.trashEntries() shouldHaveSize 1
-            rig.db
-                .documentDao()
-                .getByDocId(id)
-                ?.trashed shouldBe true
+            rig.rowOrNull(id)?.trashed shouldBe true
         }
 }

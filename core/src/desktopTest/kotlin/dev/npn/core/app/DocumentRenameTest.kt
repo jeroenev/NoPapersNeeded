@@ -1,7 +1,5 @@
 package dev.npn.core.app
 
-import dev.npn.core.index.requireByDocId
-import dev.npn.core.pdf.PdfFixtures
 import io.kotest.matchers.booleans.shouldBeFalse
 import io.kotest.matchers.booleans.shouldBeTrue
 import io.kotest.matchers.shouldBe
@@ -14,24 +12,16 @@ class DocumentRenameTest {
     @Test
     fun renameFileUpdatesPathSameDocId() =
         appSessionTest { rig ->
-            rig.writePdf("a.pdf", PdfFixtures.embeddedTextPdf("alpha"))
-            rig.session.rescan()
-            val id = rig.fs.sha256("a.pdf")
+            val id = rig.addPdf("a.pdf", "alpha")
 
             rig.session.docLifecycle.renameFile(id, "renamed.pdf") shouldBe RelocationOutcome.MOVED
             rig.exists("renamed.pdf").shouldBeTrue()
             rig.exists("a.pdf").shouldBeFalse()
-            rig.db
-                .documentDao()
-                .requireByDocId(id)
-                .relPath shouldBe "renamed.pdf"
+            rig.rowOf(id).relPath shouldBe "renamed.pdf"
 
             // Survives rescan with the same docId.
             rig.session.rescan()
-            rig.db
-                .documentDao()
-                .requireByDocId(id)
-                .relPath shouldBe "renamed.pdf"
+            rig.rowOf(id).relPath shouldBe "renamed.pdf"
         }
 
     /**
@@ -41,27 +31,18 @@ class DocumentRenameTest {
     @Test
     fun renameOntoATakenOrUnusableNameIsATypedOutcome() =
         appSessionTest { rig ->
-            rig.writePdf("a.pdf", PdfFixtures.embeddedTextPdf("alpha"))
-            rig.writePdf("b.pdf", PdfFixtures.embeddedTextPdf("beta"))
-            rig.session.rescan()
-            val id = rig.fs.sha256("a.pdf")
+            val (id) = rig.imported("a.pdf" to "alpha", "b.pdf" to "beta")
             val lifecycle = rig.session.docLifecycle
 
             lifecycle.renameFile(id, "b.pdf") shouldBe RelocationOutcome.TAKEN
             lifecycle.renameFile(id, "a (conflicted copy)") shouldBe RelocationOutcome.INVALID_NAME
             lifecycle.moveFile(id, "../outside") shouldBe RelocationOutcome.INVALID_NAME
-            rig.db
-                .documentDao()
-                .requireByDocId(id)
-                .relPath shouldBe "a.pdf"
+            rig.rowOf(id).relPath shouldBe "a.pdf"
             rig.fs.sha256("b.pdf") shouldNotBe id
 
             lifecycle.renameFile(id, "c") shouldBe RelocationOutcome.MOVED
             rig.exists("c.pdf").shouldBeTrue()
-            rig.db
-                .documentDao()
-                .requireByDocId(id)
-                .relPath shouldBe "c.pdf"
+            rig.rowOf(id).relPath shouldBe "c.pdf"
         }
 
     /**
@@ -72,39 +53,26 @@ class DocumentRenameTest {
     @Test
     fun renameOntoTheDocumentsOwnFileUnderAnotherNameIsUnchanged() =
         appSessionTest { rig ->
-            rig.writePdf("a.pdf", PdfFixtures.embeddedTextPdf("alpha"))
-            rig.session.rescan()
-            val id = rig.fs.sha256("a.pdf")
+            val id = rig.addPdf("a.pdf", "alpha")
             Files.createLink(rig.libRoot.resolve("b.pdf"), rig.libRoot.resolve("a.pdf"))
             val objects = rig.journalObjectCount()
 
             rig.session.docLifecycle.renameFile(id, "b.pdf") shouldBe RelocationOutcome.UNCHANGED
 
             rig.journalObjectCount() shouldBe objects
-            rig.db
-                .documentDao()
-                .requireByDocId(id)
-                .relPath shouldBe "a.pdf"
+            rig.rowOf(id).relPath shouldBe "a.pdf"
         }
 
     @Test
     fun moveFileUpdatesPathSameDocId() =
         appSessionTest { rig ->
-            rig.writePdf("a.pdf", PdfFixtures.embeddedTextPdf("alpha"))
-            rig.session.rescan()
-            val id = rig.fs.sha256("a.pdf")
+            val id = rig.addPdf("a.pdf", "alpha")
 
             rig.session.docLifecycle.moveFile(id, "archive") shouldBe RelocationOutcome.MOVED
             rig.exists("archive/a.pdf").shouldBeTrue()
-            rig.db
-                .documentDao()
-                .requireByDocId(id)
-                .relPath shouldBe "archive/a.pdf"
+            rig.rowOf(id).relPath shouldBe "archive/a.pdf"
 
             rig.session.rescan()
-            rig.db
-                .documentDao()
-                .requireByDocId(id)
-                .relPath shouldBe "archive/a.pdf"
+            rig.rowOf(id).relPath shouldBe "archive/a.pdf"
         }
 }

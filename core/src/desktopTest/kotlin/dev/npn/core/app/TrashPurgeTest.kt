@@ -132,9 +132,7 @@ class TrashPurgeTest {
             AppSessionRig.create(backgroundScope, files = faults::over).use { rig ->
                 val now = 400 * DAY
                 rig.clock.now = now - 10 * DAY
-                rig.writePdf("a.pdf", PdfFixtures.embeddedTextPdf("deleted for good, its file left"))
-                rig.session.rescan()
-                val id = rig.docId("a.pdf")
+                val id = rig.addPdf("a.pdf", "deleted for good, its file left")
                 rig.session.docLifecycle.trashDoc(id)
                 rig.clock.now = now
                 rig.session.docLifecycle.deleteDocPermanently(id) shouldBe PermanentDeleteOutcome.FILE_LEFT
@@ -172,9 +170,7 @@ class TrashPurgeTest {
                 .use { rig ->
                     val now = 400 * DAY
                     rig.clock.now = now
-                    rig.writePdf("a.pdf", PdfFixtures.embeddedTextPdf("trashed, restored and trashed again"))
-                    rig.session.rescan()
-                    val id = rig.docId("a.pdf")
+                    val id = rig.addPdf("a.pdf", "trashed, restored and trashed again")
                     rig.session.docLifecycle.trashDoc(id)
                     val entry =
                         rig.fs
@@ -208,11 +204,7 @@ class TrashPurgeTest {
         appSessionTest { rig ->
             val now = 400 * DAY
             rig.clock.now = now - 60 * DAY
-            rig.writePdf("trashed.pdf", PdfFixtures.embeddedTextPdf("trashed"))
-            rig.writePdf("restored.pdf", PdfFixtures.embeddedTextPdf("restored"))
-            rig.session.rescan()
-            val trashed = rig.docId("trashed.pdf")
-            val restored = rig.docId("restored.pdf")
+            val (trashed, restored) = rig.imported("trashed.pdf" to "trashed", "restored.pdf" to "restored")
             rig.session.keepGate
                 .refresh()
                 .shouldBeTrue()
@@ -246,9 +238,7 @@ class TrashPurgeTest {
         appSessionTest { rig ->
             val now = 400 * DAY
             rig.clock.now = now
-            rig.writePdf("a.pdf", PdfFixtures.embeddedTextPdf("restored in place"))
-            rig.session.rescan()
-            val id = rig.docId("a.pdf")
+            val id = rig.addPdf("a.pdf", "restored in place")
             rig.session.docLifecycle.trashDoc(id)
             val entry =
                 rig.fs
@@ -285,9 +275,7 @@ class TrashPurgeTest {
             val now = 400 * DAY
             rig.clock.now = now
             val bytes = PdfFixtures.embeddedTextPdf("brought back by an import")
-            rig.writePdf("a.pdf", bytes)
-            rig.session.rescan()
-            val id = rig.docId("a.pdf")
+            val id = rig.addPdf("a.pdf", bytes)
             rig.session.docLifecycle.trashDoc(id)
             val entry =
                 rig.fs
@@ -317,9 +305,7 @@ class TrashPurgeTest {
         appSessionTest { rig ->
             val now = 400 * DAY
             rig.clock.now = now
-            rig.writePdf("a.pdf", PdfFixtures.embeddedTextPdf("restored, then its file went"))
-            rig.session.rescan()
-            val id = rig.docId("a.pdf")
+            val id = rig.addPdf("a.pdf", "restored, then its file went")
             rig.session.docLifecycle.trashDoc(id)
             val entry =
                 rig.fs

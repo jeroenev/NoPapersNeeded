@@ -48,10 +48,7 @@ class SessionSmokeTest {
             val report = rig.session.rescan()
             report.added shouldBe 2
 
-            val docs =
-                rig.session.documents
-                    .observeDocuments(LibraryFilter(), LibrarySort())
-                    .first()
+            val docs = rig.documentList()
             docs shouldHaveSize 2
         }
 
@@ -77,9 +74,7 @@ class SessionSmokeTest {
     @Test
     fun bakedCopyBytesContainsBakedTag() =
         appSessionTest { rig ->
-            rig.writePdf("a.pdf", PdfFixtures.embeddedTextPdf("bakeable"))
-            rig.session.rescan()
-            val id = rig.fs.sha256("a.pdf")
+            val id = rig.addPdf("a.pdf", "bakeable")
             rig.session.meta.addTag(listOf(id), "receipt")
 
             val baked = rig.session.content.bakedCopyBytes(id)
@@ -243,15 +238,10 @@ class SessionSmokeTest {
     @Test
     fun aiOcrWithoutAnEndpointChangesNothingAndSaysWhy() =
         appSessionTest { rig ->
-            rig.writePdf("one.pdf", PdfFixtures.embeddedTextPdf("first document"))
-            rig.session.rescan()
-            val id = rig.docId("one.pdf")
+            val id = rig.addPdf("one.pdf", "first document")
 
             rig.session.ocr.ocrWithAi(id) shouldBe AiOcrOutcome.NO_ENDPOINT
-            rig.db
-                .documentDao()
-                .getByDocId(id)
-                ?.ocrEngineOverride shouldBe null
+            rig.rowOrNull(id)?.ocrEngineOverride shouldBe null
             (
                 rig.deviceDb
                     .ocrQueueDao()
@@ -266,9 +256,7 @@ class SessionSmokeTest {
     @Test
     fun closeIsFinalAndEveryLaterCallFailsFast() =
         appSessionTest { rig ->
-            rig.writePdf("one.pdf", PdfFixtures.embeddedTextPdf("first document"))
-            rig.session.rescan()
-            val id = rig.docId("one.pdf")
+            val id = rig.addPdf("one.pdf", "first document")
             rig.session.close()
 
             val calls: List<suspend () -> Unit> =
@@ -355,9 +343,7 @@ class SessionSmokeTest {
         runTest {
             val trashListing = BeforeTrashListing()
             AppSessionRig.create(backgroundScope, files = trashListing::over).use { rig ->
-                rig.writePdf("one.pdf", PdfFixtures.embeddedTextPdf("first document"))
-                rig.session.rescan()
-                val id = rig.docId("one.pdf")
+                val id = rig.addPdf("one.pdf", "first document")
                 rig.session.docLifecycle.trashDoc(id)
                 val listing = CompletableDeferred<Unit>()
                 val release = CompletableDeferred<Unit>()

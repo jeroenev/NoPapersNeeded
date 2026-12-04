@@ -29,61 +29,38 @@ class MetadataWriterTest {
     @Test
     fun addTagThenRemoveTag() =
         appSessionTest { rig ->
-            rig.writePdf("a.pdf", PdfFixtures.embeddedTextPdf("alpha"))
-            rig.session.rescan()
-            val id = rig.docId("a.pdf")
+            val id = rig.addPdf("a.pdf", "alpha")
 
             rig.session.meta.addTag(listOf(id), "invoice")
-            var docs =
-                rig.session.documents
-                    .observeDocuments(LibraryFilter(), LibrarySort())
-                    .first()
+            var docs = rig.documentList()
             tagsOf(docs, id) shouldContain "invoice"
 
             rig.session.meta.removeTag(listOf(id), "invoice")
-            docs =
-                rig.session.documents
-                    .observeDocuments(LibraryFilter(), LibrarySort())
-                    .first()
+            docs = rig.documentList()
             tagsOf(docs, id) shouldNotContain "invoice"
         }
 
     @Test
     fun setReviewedReflected() =
         appSessionTest { rig ->
-            rig.writePdf("a.pdf", PdfFixtures.embeddedTextPdf("alpha"))
-            rig.session.rescan()
-            val id = rig.docId("a.pdf")
+            val id = rig.addPdf("a.pdf", "alpha")
 
             rig.session.meta.setReviewed(listOf(id), true)
-            rig.db
-                .documentDao()
-                .requireByDocId(id)
-                .reviewed shouldBe true
+            rig.rowOf(id).reviewed shouldBe true
         }
 
     @Test
     fun deleteTagRemovesFromAllDocs() =
         appSessionTest { rig ->
-            rig.writePdf("a.pdf", PdfFixtures.embeddedTextPdf("alpha"))
-            rig.writePdf("b.pdf", PdfFixtures.embeddedTextPdf("bravo"))
-            rig.session.rescan()
-            val a = rig.docId("a.pdf")
-            val b = rig.docId("b.pdf")
+            val (a, b) = rig.imported("a.pdf" to "alpha", "b.pdf" to "bravo")
 
             rig.session.meta.addTag(listOf(a, b), "shared")
-            var docs =
-                rig.session.documents
-                    .observeDocuments(LibraryFilter(), LibrarySort())
-                    .first()
+            var docs = rig.documentList()
             tagsOf(docs, a) shouldContain "shared"
             tagsOf(docs, b) shouldContain "shared"
 
             rig.session.tagAdmin.deleteTag("shared")
-            docs =
-                rig.session.documents
-                    .observeDocuments(LibraryFilter(), LibrarySort())
-                    .first()
+            docs = rig.documentList()
             tagsOf(docs, a) shouldNotContain "shared"
             tagsOf(docs, b) shouldNotContain "shared"
         }
@@ -91,46 +68,28 @@ class MetadataWriterTest {
     @Test
     fun unusedTagsArePrunedFromTagList() =
         appSessionTest { rig ->
-            rig.writePdf("a.pdf", PdfFixtures.embeddedTextPdf("alpha"))
-            rig.session.rescan()
-            val id = rig.docId("a.pdf")
+            val id = rig.addPdf("a.pdf", "alpha")
 
             rig.session.meta.addTag(listOf(id), "fleeting")
-            rig.session.tags
-                .observeTags()
-                .first()
-                .map { it.name } shouldContain "fleeting"
+            rig.tagNames() shouldContain "fleeting"
 
             // Untagging the last document drops an unstyled tag from the list entirely (no count-0
             // rows): nothing was given to it but a document.
             rig.session.meta.removeTag(listOf(id), "fleeting")
-            rig.session.tags
-                .observeTags()
-                .first()
-                .map { it.name } shouldNotContain "fleeting"
+            rig.tagNames() shouldNotContain "fleeting"
 
             // A style alone does not retain a tag no document carries.
             rig.session.tagAdmin.setTagStyle("styled", "#ff0000", null)
-            rig.session.tags
-                .observeTags()
-                .first()
-                .map { it.name } shouldNotContain "styled"
+            rig.tagNames() shouldNotContain "styled"
 
             // Reusing the name projects the old style again.
             rig.session.meta.addTag(listOf(id), "styled")
-            rig.session.tags
-                .observeTags()
-                .first()
-                .first { it.name == "styled" }
-                .color shouldBe "#ff0000"
+            rig.tagList().first { it.name == "styled" }.color shouldBe "#ff0000"
             rig.session.meta.removeTag(listOf(id), "styled")
 
             // Deleting it clears the style in the same write.
             rig.session.tagAdmin.deleteTag("styled")
-            rig.session.tags
-                .observeTags()
-                .first()
-                .map { it.name } shouldNotContain "styled"
+            rig.tagNames() shouldNotContain "styled"
         }
 
     /** The Tags screen's "new tag": a tag with no document, kept by its marker until deleted. */
@@ -142,19 +101,12 @@ class MetadataWriterTest {
 
             // No color needed: the marker keeps it, not a style.
             rig.session.tagAdmin.createTag("unused", color = null)
-            val created =
-                rig.session.tags
-                    .observeTags()
-                    .first()
-                    .first { it.name == "unused" }
+            val created = rig.tagList().first { it.name == "unused" }
             created.count shouldBe 0
             created.color shouldBe null
 
             rig.session.tagAdmin.deleteTag("unused")
-            rig.session.tags
-                .observeTags()
-                .first()
-                .map { it.name } shouldNotContain "unused"
+            rig.tagNames() shouldNotContain "unused"
         }
 
     /**
@@ -167,16 +119,10 @@ class MetadataWriterTest {
             rig.session.tagAdmin.createTag("a")
             // What 0.1.0 wrote for a rename: the rename alone, the marker left under "a".
             rig.session.coordinator.commitAndApply(listOf(PendingOp.tagRename("a", "b")))
-            rig.session.tags
-                .observeTags()
-                .first()
-                .map { it.name } shouldContain "b"
+            rig.tagNames() shouldContain "b"
 
             rig.session.tagAdmin.deleteTag("b")
-            rig.session.tags
-                .observeTags()
-                .first()
-                .map { it.name } shouldNotContain "b"
+            rig.tagNames() shouldNotContain "b"
         }
 
     /**
@@ -190,10 +136,7 @@ class MetadataWriterTest {
             rig.session.coordinator.commitAndApply(listOf(PendingOp.tagRename("a", "b")))
 
             rig.session.tagAdmin.createTag("a") shouldBe TagCreateOutcome.Created
-            rig.session.tags
-                .observeTags()
-                .first()
-                .map { it.name } shouldContainExactlyInAnyOrder listOf("a", "b")
+            rig.tagNames() shouldContainExactlyInAnyOrder listOf("a", "b")
         }
 
     /**
@@ -203,25 +146,16 @@ class MetadataWriterTest {
     @Test
     fun creatingATagThatExistsIsRefused() =
         appSessionTest { rig ->
-            rig.writePdf("a.pdf", PdfFixtures.embeddedTextPdf("alpha"))
-            rig.session.rescan()
-            val id = rig.docId("a.pdf")
+            val id = rig.addPdf("a.pdf", "alpha")
             rig.session.meta.addTag(listOf(id), "Invoices")
             rig.session.tagAdmin.setTagStyle("Invoices", "#C62828", null)
 
             rig.session.tagAdmin.createTag("Invoices", "#4C5CC7") shouldBe
                 TagCreateOutcome.Failed(TagCreateFailure.ALREADY_EXISTS)
-            rig.session.tags
-                .observeTags()
-                .first()
-                .first { it.name == "Invoices" }
-                .color shouldBe "#C62828"
+            rig.tagList().first { it.name == "Invoices" }.color shouldBe "#C62828"
 
             rig.session.meta.removeTag(listOf(id), "Invoices")
-            rig.session.tags
-                .observeTags()
-                .first()
-                .map { it.name } shouldNotContain "Invoices"
+            rig.tagNames() shouldNotContain "Invoices"
         }
 
     /**
@@ -238,10 +172,7 @@ class MetadataWriterTest {
             rig.session.coordinator.setting(TagRetention.key("Tax")) shouldBe null
 
             rig.session.meta.removeTag(listOf(id), "Tax")
-            rig.session.tags
-                .observeTags()
-                .first()
-                .map { it.name } shouldNotContain "Tax"
+            rig.tagNames() shouldNotContain "Tax"
         }
 
     /** As for a create: a created tag renamed onto a name such a document carries leaves its marker. */
@@ -255,10 +186,7 @@ class MetadataWriterTest {
             rig.session.coordinator.setting(TagRetention.key("Tax")) shouldBe null
 
             rig.session.meta.removeTag(listOf(id), "Tax")
-            rig.session.tags
-                .observeTags()
-                .first()
-                .map { it.name } shouldNotContain "Tax"
+            rig.tagNames() shouldNotContain "Tax"
         }
 
     /**
@@ -291,11 +219,7 @@ class MetadataWriterTest {
             rig.session.tagAdmin.createTag("kept", "#2E7D32") shouldBe TagCreateOutcome.Created
             rig.session.tagAdmin.createTag("kept", "#4C5CC7") shouldBe
                 TagCreateOutcome.Failed(TagCreateFailure.ALREADY_EXISTS)
-            rig.session.tags
-                .observeTags()
-                .first()
-                .first { it.name == "kept" }
-                .color shouldBe "#2E7D32"
+            rig.tagList().first { it.name == "kept" }.color shouldBe "#2E7D32"
         }
 
     @Test
@@ -303,38 +227,25 @@ class MetadataWriterTest {
         appSessionTest { rig ->
             rig.session.tagAdmin.createTag("source", "#ff0000")
             rig.session.tagAdmin.renameTag("source", "renamed")
-            var names =
-                rig.session.tags
-                    .observeTags()
-                    .first()
-                    .map { it.name }
+            var names = rig.tagNames()
             names shouldNotContain "source"
             names shouldContain "renamed"
             rig.session.tagAdmin.mergeTag("renamed", "merged")
-            names =
-                rig.session.tags
-                    .observeTags()
-                    .first()
-                    .map { it.name }
+            names = rig.tagNames()
             names shouldNotContain "renamed"
             names shouldContain "merged"
             rig.session.tagAdmin.deleteTag("merged")
-            rig.session.tags
-                .observeTags()
-                .first()
-                .map { it.name } shouldNotContain "merged"
+            rig.tagNames() shouldNotContain "merged"
         }
 
     @Test
     fun setCorrespondentAndDocType() =
         appSessionTest { rig ->
-            rig.writePdf("a.pdf", PdfFixtures.embeddedTextPdf("alpha"))
-            rig.session.rescan()
-            val id = rig.docId("a.pdf")
+            val id = rig.addPdf("a.pdf", "alpha")
 
             rig.session.meta.setField(listOf(id), "correspondent", "ACME")
             rig.session.meta.setField(listOf(id), "docType", "Invoice")
-            val doc = rig.db.documentDao().requireByDocId(id)
+            val doc = rig.rowOf(id)
             doc.correspondent shouldBe "ACME"
             doc.docType shouldBe "Invoice"
 
@@ -351,9 +262,7 @@ class MetadataWriterTest {
     @Test
     fun setFieldProjectsToDbAndObserveDocAndKeys() =
         appSessionTest { rig ->
-            rig.writePdf("a.pdf", PdfFixtures.embeddedTextPdf("alpha"))
-            rig.session.rescan()
-            val id = rig.docId("a.pdf")
+            val id = rig.addPdf("a.pdf", "alpha")
 
             rig.session.meta.setField(id, "amount", "42.50")
             rig.session.meta.setField(id, "vendor", "ACME")
@@ -385,9 +294,7 @@ class MetadataWriterTest {
     @Test
     fun setFieldRejectsOffTypeDateAndBlankClears() =
         appSessionTest { rig ->
-            rig.writePdf("a.pdf", PdfFixtures.embeddedTextPdf("alpha"))
-            rig.session.rescan()
-            val id = rig.docId("a.pdf")
+            val id = rig.addPdf("a.pdf", "alpha")
 
             // An off-type docDate is rejected and writes nothing.
             val before = rig.journalObjectCount()
@@ -416,9 +323,7 @@ class MetadataWriterTest {
     @Test
     fun setOcrEngineCommitsPropSetAndProjectsOverride() =
         appSessionTest { rig ->
-            rig.writePdf("a.pdf", PdfFixtures.embeddedTextPdf("alpha"))
-            rig.session.rescan()
-            val id = rig.docId("a.pdf")
+            val id = rig.addPdf("a.pdf", "alpha")
 
             rig.session.ocr.setOcrEngine(id, OcrEngineRef.Known(OcrEngineId.TESSERACT))
 
@@ -429,17 +334,11 @@ class MetadataWriterTest {
             propSet.any { it.canonicalJson.contains("\"ocrEngine\"") } shouldBe true
 
             // Projected onto the override column (not the indexed-version column).
-            rig.db
-                .documentDao()
-                .requireByDocId(id)
-                .ocrEngineOverride shouldBe "tesseract"
+            rig.rowOf(id).ocrEngineOverride shouldBe "tesseract"
 
             // Clearing removes the override.
             rig.session.ocr.setOcrEngine(id, null)
-            rig.db
-                .documentDao()
-                .requireByDocId(id)
-                .ocrEngineOverride shouldBe null
+            rig.rowOf(id).ocrEngineOverride shouldBe null
         }
 
     /**
@@ -452,9 +351,7 @@ class MetadataWriterTest {
     @Test
     fun observeDocReEmitsTagEditsOnLiveSubscription() =
         appSessionTest { rig ->
-            rig.writePdf("a.pdf", PdfFixtures.embeddedTextPdf("alpha"))
-            rig.session.rescan()
-            val id = rig.docId("a.pdf")
+            val id = rig.addPdf("a.pdf", "alpha")
             val flow = rig.session.documents.observeDoc(id)
 
             coroutineScope {
@@ -502,9 +399,7 @@ class MetadataWriterTest {
                         }
                     },
                 ).use { rig ->
-                    rig.writePdf("a.pdf", PdfFixtures.embeddedTextPdf("alpha"))
-                    rig.session.rescan()
-                    val id = rig.docId("a.pdf")
+                    val id = rig.addPdf("a.pdf", "alpha")
                     val before = rig.journalObjectCount()
                     existsFails = true
 

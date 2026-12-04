@@ -3,7 +3,6 @@ package dev.npn.core.app
 import dev.npn.core.db.isLive
 import dev.npn.core.fs.LibraryFileSystem
 import dev.npn.core.fs.NpnPaths
-import dev.npn.core.pdf.PdfFixtures
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
@@ -35,9 +34,7 @@ class TrashDuringABakeTest {
             val paused = PausedBake("a.pdf", moment)
             val rig = AppSessionRig.create(backgroundScope, files = paused::over)
             try {
-                rig.writePdf("a.pdf", PdfFixtures.embeddedTextPdf("alpha"))
-                rig.session.rescan()
-                val id = rig.docId("a.pdf")
+                val id = rig.addPdf("a.pdf", "alpha")
                 paused.armed.set(true)
 
                 val bake = async { rig.session.content.bakeInPlace(id) }
@@ -57,18 +54,11 @@ class TrashDuringABakeTest {
                 rig.exists("a.pdf") shouldBe false
                 val baked = receipt.docId
                 baked shouldNotBe id
-                rig.db
-                    .documentDao()
-                    .getByDocId(baked)
-                    ?.trashed shouldBe true
+                rig.rowOrNull(baked)?.trashed shouldBe true
 
                 rig.session.docLifecycle.undoTrash(listOf(receipt)) shouldBe 0
                 rig.session.rescan()
-                val restored =
-                    rig.db
-                        .documentDao()
-                        .getByDocId(baked)
-                        .shouldNotBeNull()
+                val restored = rig.rowOf(baked)
                 restored.isLive shouldBe true
                 restored.relPath shouldBe "a.pdf"
                 rig.docId("a.pdf") shouldBe baked

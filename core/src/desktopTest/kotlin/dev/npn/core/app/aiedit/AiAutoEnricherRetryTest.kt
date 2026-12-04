@@ -12,7 +12,6 @@ import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.time.Duration.Companion.days
 
@@ -23,63 +22,55 @@ import kotlin.time.Duration.Companion.days
 class AiAutoEnricherRetryTest {
     @Test
     fun drainsTheWholeBacklogInOneGo() =
-        runTest {
-            withRig { rig ->
-                rig.insertAndQueue("d1", "d2", "d3")
+        enricherTest { rig ->
+            rig.insertAndQueue("d1", "d2", "d3")
 
-                rig.drain() shouldBe 3
+            rig.drain() shouldBe 3
 
-                rig.ai.suggestEditsCalls shouldContainExactly listOf("d1", "d2", "d3")
-            }
+            rig.ai.suggestEditsCalls shouldContainExactly listOf("d1", "d2", "d3")
         }
 
     /** A document trashed or enriched by hand while it waited is no longer worth a call. */
     @Test
     fun dropsAQueuedDocumentThatStoppedBeingEnrichable() =
-        runTest {
-            withRig { rig ->
-                rig.insert("d1")
-                rig.enricher.enqueue("d1")
-                rig.trash("d1")
+        enricherTest { rig ->
+            rig.insert("d1")
+            rig.enricher.enqueue("d1")
+            rig.trash("d1")
 
-                rig.drain() shouldBe 1
+            rig.drain() shouldBe 1
 
-                rig.ai.suggestEditsCalls.shouldBeEmpty()
-                rig.row("d1").shouldBeNull()
-            }
+            rig.ai.suggestEditsCalls.shouldBeEmpty()
+            rig.row("d1").shouldBeNull()
         }
 
     /** Queue rows are the whole point: work survives the process that queued it. */
     @Test
     fun aRestartResumesWorkQueuedByThePreviousRun() =
-        runTest {
-            withRig { rig ->
-                rig.insert("d1")
-                rig.newEnricher().enqueue("d1")
+        enricherTest { rig ->
+            rig.insert("d1")
+            rig.newEnricher().enqueue("d1")
 
-                // Nothing carries over from the enricher that queued it.
-                rig.drain(rig.newEnricher()) shouldBe 1
+            // Nothing carries over from the enricher that queued it.
+            rig.drain(rig.newEnricher()) shouldBe 1
 
-                rig.enrichedAt("d1").shouldNotBeNull()
-            }
+            rig.enrichedAt("d1").shouldNotBeNull()
         }
 
     @Test
     fun aFailedCallKeepsTheRowBacksItOffAndLeavesTheDocumentUnstamped() =
-        runTest {
-            withRig { rig ->
-                rig.insert("d1")
-                rig.enricher.enqueue("d1")
-                rig.ai.failWith = { error("endpoint down") }
+        enricherTest { rig ->
+            rig.insert("d1")
+            rig.enricher.enqueue("d1")
+            rig.ai.failWith = { error("endpoint down") }
 
-                rig.drain()
+            rig.drain()
 
-                val row = rig.row("d1").shouldNotBeNull()
-                row.attempts shouldBe 1
-                row.nextAttemptAt shouldBe 5_000L + backoffMs(1)
-                row.lastError shouldBe "endpoint down"
-                rig.enrichedAt("d1").shouldBeNull()
-            }
+            val row = rig.row("d1").shouldNotBeNull()
+            row.attempts shouldBe 1
+            row.nextAttemptAt shouldBe 5_000L + backoffMs(1)
+            row.lastError shouldBe "endpoint down"
+            rig.enrichedAt("d1").shouldBeNull()
         }
 
     /**
@@ -88,22 +79,20 @@ class AiAutoEnricherRetryTest {
      */
     @Test
     fun aFailedWriteBacksOffOnTheWritesOwnCauseNotASyntheticOne() =
-        runTest {
-            withRig { rig ->
-                rig.insert("d1")
-                rig.ai.edit =
-                    AiEditSuggestion(metadata = FieldSuggestion(mapOf(FieldKeys.TITLE to "Electricity invoice")))
-                rig.enricher.enqueue("d1")
-                rig.meta.failBatchOps = { throw IllegalStateException("journal rejected the write") }
+        enricherTest { rig ->
+            rig.insert("d1")
+            rig.ai.edit =
+                AiEditSuggestion(metadata = FieldSuggestion(mapOf(FieldKeys.TITLE to "Electricity invoice")))
+            rig.enricher.enqueue("d1")
+            rig.meta.failBatchOps = { throw IllegalStateException("journal rejected the write") }
 
-                rig.drain()
+            rig.drain()
 
-                val row = rig.row("d1").shouldNotBeNull()
-                row.attempts shouldBe 1
-                row.nextAttemptAt shouldBe 5_000L + backoffMs(1)
-                row.lastError shouldBe "journal rejected the write"
-                rig.enrichedAt("d1").shouldBeNull()
-            }
+            val row = rig.row("d1").shouldNotBeNull()
+            row.attempts shouldBe 1
+            row.nextAttemptAt shouldBe 5_000L + backoffMs(1)
+            row.lastError shouldBe "journal rejected the write"
+            rig.enrichedAt("d1").shouldBeNull()
         }
 
     /**
@@ -112,20 +101,18 @@ class AiAutoEnricherRetryTest {
      */
     @Test
     fun makesNoCallWhileMetadataWritesAreBlocked() =
-        runTest {
-            withRig { rig ->
-                rig.insertAndQueue("d1")
-                rig.writesBlocked = true
+        enricherTest { rig ->
+            rig.insertAndQueue("d1")
+            rig.writesBlocked = true
 
-                rig.drain() shouldBe 0
-                rig.ai.suggestEditsCalls.shouldBeEmpty()
-                rig.row("d1").shouldNotBeNull().attempts shouldBe 0
-                rig.health.coolingDown(rig.clock.nowMillis()) shouldBe false
+            rig.drain() shouldBe 0
+            rig.ai.suggestEditsCalls.shouldBeEmpty()
+            rig.row("d1").shouldNotBeNull().attempts shouldBe 0
+            rig.health.coolingDown(rig.clock.nowMillis()) shouldBe false
 
-                rig.writesBlocked = false
-                rig.drain() shouldBe 1
-                rig.enrichedAt("d1").shouldNotBeNull()
-            }
+            rig.writesBlocked = false
+            rig.drain() shouldBe 1
+            rig.enrichedAt("d1").shouldNotBeNull()
         }
 
     /**
@@ -134,58 +121,52 @@ class AiAutoEnricherRetryTest {
      */
     @Test
     fun aFailureAskingWhetherWritesAreTakenIsNotMistakenForABlock() =
-        runTest {
-            withRig { rig ->
-                rig.insertAndQueue("d1")
-                rig.canWrite = { error("the coordinator broke") }
+        enricherTest { rig ->
+            rig.insertAndQueue("d1")
+            rig.canWrite = { error("the coordinator broke") }
 
-                shouldThrow<IllegalStateException> { rig.enricher.processNext() }.message shouldBe
-                    "the coordinator broke"
-                rig.ai.suggestEditsCalls.shouldBeEmpty()
-            }
+            shouldThrow<IllegalStateException> { rig.enricher.processNext() }.message shouldBe
+                "the coordinator broke"
+            rig.ai.suggestEditsCalls.shouldBeEmpty()
         }
 
     @Test
     fun doesNotRetryBeforeTheBackoffHasElapsedThenSucceeds() =
-        runTest {
-            withRig { rig ->
-                rig.insert("d1")
-                rig.enricher.enqueue("d1")
-                rig.ai.failWith = { error("endpoint down") }
+        enricherTest { rig ->
+            rig.insert("d1")
+            rig.enricher.enqueue("d1")
+            rig.ai.failWith = { error("endpoint down") }
 
-                // Twice, so the row's backoff (2m) outlasts the cooldown (1m) and it is the row
-                // being not-yet-due that holds the retry back, not the endpoint cooldown.
-                rig.drain()
-                rig.clock.advance(backoffMs(1))
-                rig.drain()
-                rig.ai.suggestEditsCalls.size shouldBe 2
+            // Twice, so the row's backoff (2m) outlasts the cooldown (1m) and it is the row
+            // being not-yet-due that holds the retry back, not the endpoint cooldown.
+            rig.drain()
+            rig.clock.advance(backoffMs(1))
+            rig.drain()
+            rig.ai.suggestEditsCalls.size shouldBe 2
 
-                // Still inside the backoff window: nothing is due.
-                rig.clock.advance(backoffMs(2) - 1)
-                rig.drain() shouldBe 0
-                rig.ai.suggestEditsCalls.size shouldBe 2
+            // Still inside the backoff window: nothing is due.
+            rig.clock.advance(backoffMs(2) - 1)
+            rig.drain() shouldBe 0
+            rig.ai.suggestEditsCalls.size shouldBe 2
 
-                rig.clock.advance(1)
-                rig.ai.failWith = null
-                rig.drain() shouldBe 1
-                rig.enrichedAt("d1").shouldNotBeNull()
-                rig.row("d1").shouldBeNull()
-            }
+            rig.clock.advance(1)
+            rig.ai.failWith = null
+            rig.drain() shouldBe 1
+            rig.enrichedAt("d1").shouldNotBeNull()
+            rig.row("d1").shouldBeNull()
         }
 
     /** An outage must not fire the entire backlog at a dead endpoint one document at a time. */
     @Test
     fun stopsTheDrainAfterAFailureInsteadOfWalkingTheBacklog() =
-        runTest {
-            withRig { rig ->
-                rig.insertAndQueue("d1", "d2", "d3")
-                rig.ai.failWith = { error("endpoint down") }
+        enricherTest { rig ->
+            rig.insertAndQueue("d1", "d2", "d3")
+            rig.ai.failWith = { error("endpoint down") }
 
-                rig.drain() shouldBe 0
+            rig.drain() shouldBe 0
 
-                rig.ai.suggestEditsCalls shouldContainExactly listOf("d1")
-                rig.row("d2").shouldNotBeNull().attempts shouldBe 0
-            }
+            rig.ai.suggestEditsCalls shouldContainExactly listOf("d1")
+            rig.row("d2").shouldNotBeNull().attempts shouldBe 0
         }
 
     /**
@@ -198,23 +179,21 @@ class AiAutoEnricherRetryTest {
      */
     @Test
     fun aPoisonDocumentDelaysTheQueueByTheCooldownButDoesNotBlockIt() =
-        runTest {
-            withRig { rig ->
-                rig.insertAndQueue("bad", "good")
-                rig.ai.failWith = { if (it == "bad") error("bad doc") }
+        enricherTest { rig ->
+            rig.insertAndQueue("bad", "good")
+            rig.ai.failWith = { if (it == "bad") error("bad doc") }
 
-                // Trips on "bad" and stops, taking the queue with it for the cooldown.
-                rig.drain() shouldBe 0
-                rig.drain() shouldBe 0
-                rig.ai.suggestEditsCalls shouldContainExactly listOf("bad")
+            // Trips on "bad" and stops, taking the queue with it for the cooldown.
+            rig.drain() shouldBe 0
+            rig.drain() shouldBe 0
+            rig.ai.suggestEditsCalls shouldContainExactly listOf("bad")
 
-                // Once it lifts, "good" is served: "bad" has been pushed out to its own retry time.
-                rig.clock.advance(EndpointHealth.ENDPOINT_COOLDOWN_MS)
-                rig.drain() shouldBe 1
+            // Once it lifts, "good" is served: "bad" has been pushed out to its own retry time.
+            rig.clock.advance(EndpointHealth.ENDPOINT_COOLDOWN_MS)
+            rig.drain() shouldBe 1
 
-                rig.enrichedAt("good").shouldNotBeNull()
-                rig.enrichedAt("bad").shouldBeNull()
-            }
+            rig.enrichedAt("good").shouldNotBeNull()
+            rig.enrichedAt("bad").shouldBeNull()
         }
 
     /**
@@ -224,47 +203,43 @@ class AiAutoEnricherRetryTest {
      */
     @Test
     fun anImportAgainstADeadEndpointCostsOneCallPerCooldownNotOnePerDocument() =
-        runTest {
-            withRig { rig ->
-                rig.ai.failWith = { error("endpoint down") }
+        enricherTest { rig ->
+            rig.ai.failWith = { error("endpoint down") }
 
-                // 20 documents arriving the way an import delivers them: OCR'd one by one, each
-                // queued and each kicking the drain itself.
-                repeat(20) { i ->
-                    rig.insert("d$i")
-                    rig.enricher.enqueue("d$i") shouldBe true
-                    rig.drain()
-                    rig.clock.advance(5_000L)
-                }
-
-                // 100s of imports at one minute of cooldown: two calls, not twenty.
-                rig.ai.suggestEditsCalls.size shouldBe 2
-                // Nothing is dropped — every document is still owed its pass.
-                rig.deviceDb
-                    .aiEnrichQueueDao()
-                    .observeQueue()
-                    .first()
-                    .size shouldBe 20
+            // 20 documents arriving the way an import delivers them: OCR'd one by one, each
+            // queued and each kicking the drain itself.
+            repeat(20) { i ->
+                rig.insert("d$i")
+                rig.enricher.enqueue("d$i") shouldBe true
+                rig.drain()
+                rig.clock.advance(5_000L)
             }
+
+            // 100s of imports at one minute of cooldown: two calls, not twenty.
+            rig.ai.suggestEditsCalls.size shouldBe 2
+            // Nothing is dropped — every document is still owed its pass.
+            rig.deviceDb
+                .aiEnrichQueueDao()
+                .observeQueue()
+                .first()
+                .size shouldBe 20
         }
 
     /** The cooldown is an outage brake, not a rate limit: success clears it immediately. */
     @Test
     fun aSuccessClearsTheCooldownForTheNextDocument() =
-        runTest {
-            withRig { rig ->
-                rig.insertAndQueue("bad", "good1", "good2")
-                rig.ai.failWith = { if (it == "bad") error("bad doc") }
-                rig.drain() shouldBe 0
+        enricherTest { rig ->
+            rig.insertAndQueue("bad", "good1", "good2")
+            rig.ai.failWith = { if (it == "bad") error("bad doc") }
+            rig.drain() shouldBe 0
 
-                rig.clock.advance(EndpointHealth.ENDPOINT_COOLDOWN_MS)
+            rig.clock.advance(EndpointHealth.ENDPOINT_COOLDOWN_MS)
 
-                // Both good documents in one drain: the first success lifts the cooldown, so the
-                // second is not made to wait out another one.
-                rig.drain() shouldBe 2
-                rig.enrichedAt("good1").shouldNotBeNull()
-                rig.enrichedAt("good2").shouldNotBeNull()
-            }
+            // Both good documents in one drain: the first success lifts the cooldown, so the
+            // second is not made to wait out another one.
+            rig.drain() shouldBe 2
+            rig.enrichedAt("good1").shouldNotBeNull()
+            rig.enrichedAt("good2").shouldNotBeNull()
         }
 
     /**
@@ -274,20 +249,18 @@ class AiAutoEnricherRetryTest {
      */
     @Test
     fun aDueRetryIsServedAfterWorkThatHasNeverBeenTried() =
-        runTest {
-            withRig { rig ->
-                rig.insertAndQueue("bad")
-                rig.ai.failWith = { if (it == "bad") error("bad doc") }
-                rig.drain() shouldBe 0
+        enricherTest { rig ->
+            rig.insertAndQueue("bad")
+            rig.ai.failWith = { if (it == "bad") error("bad doc") }
+            rig.drain() shouldBe 0
 
-                // "bad" is due again by the time the fresh document arrives.
-                rig.clock.advance(backoffMs(1))
-                rig.insertAndQueue("good")
+            // "bad" is due again by the time the fresh document arrives.
+            rig.clock.advance(backoffMs(1))
+            rig.insertAndQueue("good")
 
-                rig.drain() shouldBe 1
-                rig.ai.suggestEditsCalls shouldContainExactly listOf("bad", "good", "bad")
-                rig.enrichedAt("good").shouldNotBeNull()
-            }
+            rig.drain() shouldBe 1
+            rig.ai.suggestEditsCalls shouldContainExactly listOf("bad", "good", "bad")
+            rig.enrichedAt("good").shouldNotBeNull()
         }
 
     /**
@@ -297,46 +270,42 @@ class AiAutoEnricherRetryTest {
      */
     @Test
     fun keepsRetryingAtTheCeilingInsteadOfGivingUp() =
-        runTest {
-            withRig { rig ->
-                rig.insert("d1")
-                rig.enricher.enqueue("d1")
-                rig.ai.failWith = { error("endpoint down") }
+        enricherTest { rig ->
+            rig.insert("d1")
+            rig.enricher.enqueue("d1")
+            rig.ai.failWith = { error("endpoint down") }
 
-                // A fortnight of daily retries, well past any attempt cap.
-                repeat(14) {
-                    rig.clock.advance(1.days.inWholeMilliseconds)
-                    rig.drain() shouldBe 0
-                }
-                rig.ai.suggestEditsCalls.size shouldBe 14
-                rig.row("d1").shouldNotBeNull().attempts shouldBe 14
-
-                // The endpoint comes back: still enriched, nothing lost.
+            // A fortnight of daily retries, well past any attempt cap.
+            repeat(14) {
                 rig.clock.advance(1.days.inWholeMilliseconds)
-                rig.ai.failWith = null
-                rig.drain() shouldBe 1
-                rig.enrichedAt("d1").shouldNotBeNull()
-                rig.row("d1").shouldBeNull()
+                rig.drain() shouldBe 0
             }
+            rig.ai.suggestEditsCalls.size shouldBe 14
+            rig.row("d1").shouldNotBeNull().attempts shouldBe 14
+
+            // The endpoint comes back: still enriched, nothing lost.
+            rig.clock.advance(1.days.inWholeMilliseconds)
+            rig.ai.failWith = null
+            rig.drain() shouldBe 1
+            rig.enrichedAt("d1").shouldNotBeNull()
+            rig.row("d1").shouldBeNull()
         }
 
     /** Turning the feature off (or losing the endpoint config) must not consume the retries. */
     @Test
     fun waitsWithoutBurningAttemptsWhileTheFeatureIsOff() =
-        runTest {
-            withRig { rig ->
-                rig.insert("d1")
-                rig.enricher.enqueue("d1")
+        enricherTest { rig ->
+            rig.insert("d1")
+            rig.enricher.enqueue("d1")
 
-                rig.config = ACTIVE.copy(autoOnOcr = false)
-                rig.drain() shouldBe 0
-                rig.ai.suggestEditsCalls.shouldBeEmpty()
-                rig.row("d1").shouldNotBeNull().attempts shouldBe 0
+            rig.config = ACTIVE.copy(autoOnOcr = false)
+            rig.drain() shouldBe 0
+            rig.ai.suggestEditsCalls.shouldBeEmpty()
+            rig.row("d1").shouldNotBeNull().attempts shouldBe 0
 
-                rig.config = ACTIVE
-                rig.drain() shouldBe 1
-                rig.enrichedAt("d1").shouldNotBeNull()
-            }
+            rig.config = ACTIVE
+            rig.drain() shouldBe 1
+            rig.enrichedAt("d1").shouldNotBeNull()
         }
 
     /**
@@ -346,26 +315,24 @@ class AiAutoEnricherRetryTest {
      */
     @Test
     fun aDrainReturnsRatherThanWaitingOutABackoff() =
-        runTest {
-            withRig { rig ->
-                rig.insert("d1")
-                rig.insert("d2")
-                rig.enricher.enqueue("d1")
-                rig.enricher.enqueue("d2")
-                rig.ai.failWith = { error("endpoint down") }
+        enricherTest { rig ->
+            rig.insert("d1")
+            rig.insert("d2")
+            rig.enricher.enqueue("d1")
+            rig.enricher.enqueue("d2")
+            rig.ai.failWith = { error("endpoint down") }
 
-                rig.drain()
+            rig.drain()
 
-                // One request, not one per document: the drain stops at the first failure.
-                rig.ai.suggestEditsCalls.size shouldBe 1
-                // And a second drain at the same instant returns at once rather than sleeping on
-                // either the cooldown or the row's backoff.
-                rig.drain() shouldBe 0
-                rig.deviceDb
-                    .aiEnrichQueueDao()
-                    .observeQueue()
-                    .first()
-                    .size shouldBe 2
-            }
+            // One request, not one per document: the drain stops at the first failure.
+            rig.ai.suggestEditsCalls.size shouldBe 1
+            // And a second drain at the same instant returns at once rather than sleeping on
+            // either the cooldown or the row's backoff.
+            rig.drain() shouldBe 0
+            rig.deviceDb
+                .aiEnrichQueueDao()
+                .observeQueue()
+                .first()
+                .size shouldBe 2
         }
 }

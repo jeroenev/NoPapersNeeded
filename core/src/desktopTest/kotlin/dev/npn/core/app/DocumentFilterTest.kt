@@ -31,45 +31,53 @@ import kotlin.test.Test
 class DocumentFilterTest {
     private fun ids(items: List<DocListItem>) = items.map { it.doc.docId }
 
+    /** What [filter] lists, in [sort]'s order. */
+    private suspend fun AppSessionRig.listed(
+        filter: LibraryFilter = LibraryFilter(),
+        sort: LibrarySort = LibrarySort(),
+    ) = DocumentRepositoryImpl(db).observeDocuments(filter, sort).first()
+
+    /** The ids of what [filter] lists. */
+    private suspend fun AppSessionRig.matching(filter: LibraryFilter) = ids(listed(filter))
+
+    /** Register [key] as a NUMBER field, so its values carry a numeric shadow (numValue). */
+    private suspend fun AppSessionRig.registerNumberField(key: String) {
+        session.fieldRegistry.fields.first { it.isNotEmpty() }
+        session.fieldRegistry.upsert(
+            FieldDef(
+                key = key,
+                label = "Amount",
+                type = FieldType.NUMBER,
+                showByDefault = false,
+                aiEnabled = false,
+                position = -1,
+            ),
+        )
+    }
+
     @Test
     fun tagFilters() =
         appSessionTest { rig ->
-            rig.writePdf("a.pdf", PdfFixtures.embeddedTextPdf("alpha"))
-            rig.writePdf("b.pdf", PdfFixtures.embeddedTextPdf("bravo"))
-            rig.writePdf("c.pdf", PdfFixtures.embeddedTextPdf("charlie"))
-            rig.session.rescan()
-            val a = rig.fs.sha256("a.pdf")
-            val b = rig.fs.sha256("b.pdf")
-            val c = rig.fs.sha256("c.pdf")
+            val (a, b, c) = rig.imported("a.pdf" to "alpha", "b.pdf" to "bravo", "c.pdf" to "charlie")
 
             rig.session.meta.addTag(listOf(a, b), "x")
             rig.session.meta.addTag(listOf(b, c), "y")
 
-            val repo = DocumentRepositoryImpl(rig.db)
             // tagsAll [x] -> a, b
-            ids(repo.observeDocuments(LibraryFilter(tagsAll = listOf("x")), LibrarySort()).first())
-                .shouldContainExactlyInAnyOrder(listOf(a, b))
+            rig.matching(LibraryFilter(tagsAll = listOf("x"))) shouldContainExactlyInAnyOrder listOf(a, b)
             // tagsAll [x, y] -> b
-            ids(repo.observeDocuments(LibraryFilter(tagsAll = listOf("x", "y")), LibrarySort()).first())
-                .shouldContainExactlyInAnyOrder(listOf(b))
+            rig.matching(LibraryFilter(tagsAll = listOf("x", "y"))) shouldContainExactlyInAnyOrder listOf(b)
             // tagsAny [x, y] -> a, b, c
-            ids(repo.observeDocuments(LibraryFilter(tagsAny = listOf("x", "y")), LibrarySort()).first())
-                .shouldContainExactlyInAnyOrder(listOf(a, b, c))
+            rig.matching(LibraryFilter(tagsAny = listOf("x", "y"))) shouldContainExactlyInAnyOrder
+                listOf(a, b, c)
             // tagsNone [x] -> c
-            ids(repo.observeDocuments(LibraryFilter(tagsNone = listOf("x")), LibrarySort()).first())
-                .shouldContainExactlyInAnyOrder(listOf(c))
+            rig.matching(LibraryFilter(tagsNone = listOf("x"))) shouldContainExactlyInAnyOrder listOf(c)
         }
 
     @Test
     fun liveDocumentsReadsTheLiveOnesAmongTheIdsWithTheirTags() =
         appSessionTest { rig ->
-            rig.writePdf("a.pdf", PdfFixtures.embeddedTextPdf("alpha"))
-            rig.writePdf("b.pdf", PdfFixtures.embeddedTextPdf("bravo"))
-            rig.writePdf("c.pdf", PdfFixtures.embeddedTextPdf("charlie"))
-            rig.session.rescan()
-            val a = rig.fs.sha256("a.pdf")
-            val b = rig.fs.sha256("b.pdf")
-            val c = rig.fs.sha256("c.pdf")
+            val (a, b, c) = rig.imported("a.pdf" to "alpha", "b.pdf" to "bravo", "c.pdf" to "charlie")
             rig.session.meta.addTag(listOf(a), "x")
             rig.session.docLifecycle.trashDoc(b)
 
@@ -83,28 +91,19 @@ class DocumentFilterTest {
     @Test
     fun reviewedAndUntaggedAndFolder() =
         appSessionTest { rig ->
-            rig.writePdf("inbox/a.pdf", PdfFixtures.embeddedTextPdf("alpha"))
-            rig.writePdf("filed/b.pdf", PdfFixtures.embeddedTextPdf("bravo"))
-            rig.session.rescan()
-            val a = rig.fs.sha256("inbox/a.pdf")
-            val b = rig.fs.sha256("filed/b.pdf")
+            val (a, b) = rig.imported("inbox/a.pdf" to "alpha", "filed/b.pdf" to "bravo")
 
             rig.session.meta.setReviewed(listOf(b), true)
             rig.session.meta.addTag(listOf(b), "t")
 
             val repo = DocumentRepositoryImpl(rig.db)
-            ids(repo.observeDocuments(LibraryFilter(reviewed = true), LibrarySort()).first())
-                .shouldContainExactly(listOf(b))
-            ids(repo.observeDocuments(LibraryFilter(reviewed = false), LibrarySort()).first())
-                .shouldContainExactly(listOf(a))
-            ids(repo.observeDocuments(LibraryFilter(untaggedOnly = true), LibrarySort()).first())
-                .shouldContainExactly(listOf(a))
-            ids(repo.observeDocuments(LibraryFilter(folder = "inbox"), LibrarySort()).first())
-                .shouldContainExactly(listOf(a))
+            rig.matching(LibraryFilter(reviewed = true)) shouldContainExactly listOf(b)
+            rig.matching(LibraryFilter(reviewed = false)) shouldContainExactly listOf(a)
+            rig.matching(LibraryFilter(untaggedOnly = true)) shouldContainExactly listOf(a)
+            rig.matching(LibraryFilter(folder = "inbox")) shouldContainExactly listOf(a)
             // UNTAGGED_ONLY review count = untagged docs (only a), what its review filter lists.
             repo.observeReviewQueueCount(ReviewMode.UNTAGGED_ONLY).first() shouldBe 1
-            ids(repo.observeDocuments(ReviewMode.UNTAGGED_ONLY.reviewQueueFilter(), LibrarySort()).first())
-                .shouldContainExactly(listOf(a))
+            rig.matching(ReviewMode.UNTAGGED_ONLY.reviewQueueFilter()) shouldContainExactly listOf(a)
         }
 
     @Test
@@ -113,126 +112,64 @@ class DocumentFilterTest {
             // a: reviewed + untagged  -> review (untagged)
             // b: unreviewed + tagged  -> review (unreviewed)
             // c: reviewed + tagged    -> not review
-            rig.writePdf("a.pdf", PdfFixtures.embeddedTextPdf("alpha"))
-            rig.writePdf("b.pdf", PdfFixtures.embeddedTextPdf("bravo"))
-            rig.writePdf("c.pdf", PdfFixtures.embeddedTextPdf("charlie"))
-            rig.session.rescan()
-            val a = rig.fs.sha256("a.pdf")
-            val b = rig.fs.sha256("b.pdf")
-            val c = rig.fs.sha256("c.pdf")
+            val (a, b, c) = rig.imported("a.pdf" to "alpha", "b.pdf" to "bravo", "c.pdf" to "charlie")
 
             rig.session.meta.setReviewed(listOf(a, c), true)
             rig.session.meta.addTag(listOf(b, c), "t")
 
             val repo = DocumentRepositoryImpl(rig.db)
-            ids(repo.observeDocuments(LibraryFilter(unreviewedOrUntagged = true), LibrarySort()).first())
-                .shouldContainExactlyInAnyOrder(listOf(a, b))
+            rig.matching(LibraryFilter(unreviewedOrUntagged = true)) shouldContainExactlyInAnyOrder listOf(a, b)
             repo.observeReviewQueueCount(ReviewMode.INBOX_WORKFLOW).first() shouldBe 2
-            ids(repo.observeDocuments(ReviewMode.INBOX_WORKFLOW.reviewQueueFilter(), LibrarySort()).first())
-                .shouldContainExactlyInAnyOrder(listOf(a, b))
+            rig.matching(ReviewMode.INBOX_WORKFLOW.reviewQueueFilter()) shouldContainExactlyInAnyOrder listOf(a, b)
         }
 
     @Test
     fun docDateRangeFilter() =
         appSessionTest { rig ->
-            rig.writePdf("a.pdf", PdfFixtures.embeddedTextPdf("alpha"))
-            rig.writePdf("b.pdf", PdfFixtures.embeddedTextPdf("bravo"))
-            rig.session.rescan()
-            val a = rig.fs.sha256("a.pdf")
-            val b = rig.fs.sha256("b.pdf")
+            val (a, b) = rig.imported("a.pdf" to "alpha", "b.pdf" to "bravo")
 
             rig.session.meta.setField(a, FieldKeys.DOC_DATE, "2026-01-15")
             rig.session.meta.setField(b, FieldKeys.DOC_DATE, "2026-06-20")
 
-            val repo = DocumentRepositoryImpl(rig.db)
-            ids(
-                repo
-                    .observeDocuments(
-                        LibraryFilter(
-                            fieldRanges =
-                                mapOf(FieldKeys.DOC_DATE to FieldRange("2026-03-01", "2026-12-31")),
-                        ),
-                        LibrarySort(),
-                    ).first(),
-            ).shouldContainExactly(listOf(b))
+            val march = FieldRange("2026-03-01", "2026-12-31")
+            rig.matching(LibraryFilter(fieldRanges = mapOf(FieldKeys.DOC_DATE to march))) shouldContainExactly listOf(b)
         }
 
     @Test
     fun missingAnySelectsDocumentsLackingAnyOfTheGivenFields() =
         appSessionTest { rig ->
-            rig.writePdf("a.pdf", PdfFixtures.embeddedTextPdf("alpha"))
-            rig.writePdf("b.pdf", PdfFixtures.embeddedTextPdf("bravo"))
-            rig.writePdf("c.pdf", PdfFixtures.embeddedTextPdf("charlie"))
-            rig.session.rescan()
-            val a = rig.fs.sha256("a.pdf")
-            val b = rig.fs.sha256("b.pdf")
-            val c = rig.fs.sha256("c.pdf")
+            val (a, b, c) = rig.imported("a.pdf" to "alpha", "b.pdf" to "bravo", "c.pdf" to "charlie")
 
             // a: complete. b: has a date but no correspondent. c: has neither.
             rig.session.meta.setField(listOf(a), FieldKeys.CORRESPONDENT, "Acme")
             rig.session.meta.setField(a, FieldKeys.DOC_DATE, "2026-01-15")
             rig.session.meta.setField(b, FieldKeys.DOC_DATE, "2026-02-20")
 
-            val repo = DocumentRepositoryImpl(rig.db)
-            ids(
-                repo
-                    .observeDocuments(
-                        LibraryFilter(missingFields = listOf(FieldKeys.CORRESPONDENT)),
-                        LibrarySort(),
-                    ).first(),
-            ).shouldContainExactlyInAnyOrder(listOf(b, c))
-            ids(
-                repo
-                    .observeDocuments(
-                        LibraryFilter(missingFields = listOf(FieldKeys.DOC_DATE)),
-                        LibrarySort(),
-                    ).first(),
-            ).shouldContainExactly(listOf(c))
+            fun missing(vararg keys: String) = LibraryFilter(missingFields = keys.toList())
+            rig.matching(missing(FieldKeys.CORRESPONDENT)) shouldContainExactlyInAnyOrder listOf(b, c)
+            rig.matching(missing(FieldKeys.DOC_DATE)) shouldContainExactly listOf(c)
             // OR-ed, not AND-ed: b misses only the correspondent, c misses both.
-            ids(
-                repo
-                    .observeDocuments(
-                        LibraryFilter(missingFields = listOf(FieldKeys.CORRESPONDENT, FieldKeys.DOC_DATE)),
-                        LibrarySort(),
-                    ).first(),
-            ).shouldContainExactlyInAnyOrder(listOf(b, c))
+            rig.matching(missing(FieldKeys.CORRESPONDENT, FieldKeys.DOC_DATE)) shouldContainExactlyInAnyOrder
+                listOf(b, c)
             // Combines (AND) with the rest of the filter.
-            repo
-                .observeDocuments(
-                    LibraryFilter(missingFields = listOf(FieldKeys.CORRESPONDENT), untaggedOnly = true),
-                    LibrarySort(),
-                ).first()
-                .size shouldBe 2
+            rig.listed(missing(FieldKeys.CORRESPONDENT).copy(untaggedOnly = true)).size shouldBe 2
         }
 
     @Test
     fun fieldEqualsMatchesACustomFieldKey() =
         appSessionTest { rig ->
-            rig.writePdf("a.pdf", PdfFixtures.embeddedTextPdf("alpha"))
-            rig.writePdf("b.pdf", PdfFixtures.embeddedTextPdf("bravo"))
-            rig.session.rescan()
-            val a = rig.fs.sha256("a.pdf")
-            val b = rig.fs.sha256("b.pdf")
+            val (a, b) = rig.imported("a.pdf" to "alpha", "b.pdf" to "bravo")
 
             rig.session.meta.setField(a, "vendor", "Acme")
             rig.session.meta.setField(b, "vendor", "Globex")
 
-            val repo = DocumentRepositoryImpl(rig.db)
-            ids(
-                repo
-                    .observeDocuments(
-                        LibraryFilter(fieldEquals = mapOf("vendor" to "Acme")),
-                        LibrarySort(),
-                    ).first(),
-            ).shouldContainExactly(listOf(a))
+            rig.matching(LibraryFilter(fieldEquals = mapOf("vendor" to "Acme"))) shouldContainExactly listOf(a)
         }
 
     @Test
     fun theTrashShowsItsDocumentsFieldsAndTags() =
         appSessionTest { rig ->
-            rig.writePdf("a.pdf", PdfFixtures.embeddedTextPdf("alpha"))
-            rig.session.rescan()
-            val a = rig.fs.sha256("a.pdf")
+            val a = rig.addPdf("a.pdf", "alpha")
             rig.session.meta.setField(a, "vendor", "Acme")
             rig.session.meta.addTag(listOf(a), "x")
             rig.session.docLifecycle.trashDoc(a)
@@ -246,9 +183,7 @@ class DocumentFilterTest {
     @Test
     fun idsByPrefixTakeThePrefixAsTextNotAsAPattern() =
         appSessionTest { rig ->
-            rig.writePdf("a.pdf", PdfFixtures.embeddedTextPdf("alpha"))
-            rig.session.rescan()
-            val a = rig.fs.sha256("a.pdf")
+            val a = rig.addPdf("a.pdf", "alpha")
             val repo = DocumentRepositoryImpl(rig.db)
 
             repo.docIdsWithPrefix(a.take(8), 5) shouldContainExactly listOf(a)
@@ -279,97 +214,41 @@ class DocumentFilterTest {
     @Test
     fun fieldRangeOnANumberFieldComparesNumericallyNotLexicographically() =
         appSessionTest { rig ->
-            rig.writePdf("a.pdf", PdfFixtures.embeddedTextPdf("alpha"))
-            rig.writePdf("b.pdf", PdfFixtures.embeddedTextPdf("bravo"))
-            rig.session.rescan()
-            val a = rig.fs.sha256("a.pdf")
-            val b = rig.fs.sha256("b.pdf")
+            val (a, b) = rig.imported("a.pdf" to "alpha", "b.pdf" to "bravo")
 
-            // Register "amount" as a NUMBER so its values carry a numeric shadow (numValue).
-            rig.session.fieldRegistry.fields
-                .first { it.isNotEmpty() }
-            rig.session.fieldRegistry.upsert(
-                FieldDef(
-                    key = "amount",
-                    label = "Amount",
-                    type = FieldType.NUMBER,
-                    showByDefault = false,
-                    aiEnabled = false,
-                    position = -1,
-                ),
-            )
+            rig.registerNumberField("amount")
             rig.session.meta.setField(a, "amount", "9")
             rig.session.meta.setField(b, "amount", "10")
 
-            val repo = DocumentRepositoryImpl(rig.db)
             // A range from "10" upward must exclude "9". Lexicographically "9" > "10", so a
             // string comparison would wrongly keep a; numeric comparison keeps only b.
-            ids(
-                repo
-                    .observeDocuments(
-                        LibraryFilter(fieldRanges = mapOf("amount" to FieldRange(from = "10"))),
-                        LibrarySort(),
-                    ).first(),
-            ).shouldContainExactly(listOf(b))
+            rig.matching(LibraryFilter(fieldRanges = mapOf("amount" to FieldRange(from = "10")))) shouldContainExactly
+                listOf(b)
         }
 
     @Test
     fun sortByNumberFieldOrdersNumericallyWithMissingLast() =
         appSessionTest { rig ->
-            rig.writePdf("a.pdf", PdfFixtures.embeddedTextPdf("alpha"))
-            rig.writePdf("b.pdf", PdfFixtures.embeddedTextPdf("bravo"))
-            rig.writePdf("c.pdf", PdfFixtures.embeddedTextPdf("charlie"))
-            rig.session.rescan()
-            val a = rig.fs.sha256("a.pdf")
-            val b = rig.fs.sha256("b.pdf")
-            val c = rig.fs.sha256("c.pdf")
+            val (a, b, c) = rig.imported("a.pdf" to "alpha", "b.pdf" to "bravo", "c.pdf" to "charlie")
 
-            rig.session.fieldRegistry.fields
-                .first { it.isNotEmpty() }
-            rig.session.fieldRegistry.upsert(
-                FieldDef(
-                    key = "amount",
-                    label = "Amount",
-                    type = FieldType.NUMBER,
-                    showByDefault = false,
-                    aiEnabled = false,
-                    position = -1,
-                ),
-            )
+            rig.registerNumberField("amount")
             // a=9, b=10, c has no amount. Numeric asc order is 9, 10; c (missing) sorts last.
             rig.session.meta.setField(a, "amount", "9")
             rig.session.meta.setField(b, "amount", "10")
 
-            val repo = DocumentRepositoryImpl(rig.db)
-            ids(
-                repo
-                    .observeDocuments(
-                        LibraryFilter(),
-                        LibrarySort(SortField.Field("amount"), ascending = true),
-                    ).first(),
-            ).shouldContainExactly(listOf(a, b, c))
+            ids(rig.listed(sort = LibrarySort(SortField.Field("amount"), ascending = true))) shouldContainExactly
+                listOf(a, b, c)
         }
 
     @Test
     fun missingFieldsSelectsDocumentsLackingACustomKey() =
         appSessionTest { rig ->
-            rig.writePdf("a.pdf", PdfFixtures.embeddedTextPdf("alpha"))
-            rig.writePdf("b.pdf", PdfFixtures.embeddedTextPdf("bravo"))
-            rig.session.rescan()
-            val a = rig.fs.sha256("a.pdf")
-            val b = rig.fs.sha256("b.pdf")
+            val (a, b) = rig.imported("a.pdf" to "alpha", "b.pdf" to "bravo")
 
             // Only a carries the custom key; b lacks it.
             rig.session.meta.setField(a, "vendor", "Acme")
 
-            val repo = DocumentRepositoryImpl(rig.db)
-            ids(
-                repo
-                    .observeDocuments(
-                        LibraryFilter(missingFields = listOf("vendor")),
-                        LibrarySort(),
-                    ).first(),
-            ).shouldContainExactly(listOf(b))
+            rig.matching(LibraryFilter(missingFields = listOf("vendor"))) shouldContainExactly listOf(b)
         }
 
     @Test
@@ -382,25 +261,12 @@ class DocumentFilterTest {
             }
             rig.session.rescan()
 
-            val repo = DocumentRepositoryImpl(rig.db)
-            val byName =
-                repo
-                    .observeDocuments(
-                        LibraryFilter(),
-                        LibrarySort(SortField.Name, ascending = true),
-                    ).first()
-                    .map { it.doc.fileName }
-            byName shouldContainExactly listOf("alpha.pdf", "bravo.pdf", "charlie.pdf")
-
+            suspend fun names(sort: LibrarySort) = rig.listed(sort = sort).map { it.doc.fileName }
+            names(LibrarySort(SortField.Name, ascending = true)) shouldContainExactly
+                listOf("alpha.pdf", "bravo.pdf", "charlie.pdf")
             // No creation date read yet: each sorts by its file's mtime, newest first.
-            val byCreatedDesc =
-                repo
-                    .observeDocuments(
-                        LibraryFilter(),
-                        LibrarySort(SortField.Created, ascending = false),
-                    ).first()
-                    .map { it.doc.fileName }
-            byCreatedDesc shouldContainExactly listOf("bravo.pdf", "alpha.pdf", "charlie.pdf")
+            names(LibrarySort(SortField.Created, ascending = false)) shouldContainExactly
+                listOf("bravo.pdf", "alpha.pdf", "charlie.pdf")
         }
 
     /**
@@ -423,13 +289,8 @@ class DocumentFilterTest {
             mapOf("alpha.pdf" to 10 * DAY, "charlie.pdf" to 20 * DAY, "bravo.pdf" to 30 * DAY, "echo.pdf" to 30 * DAY)
                 .forEach { (name, created) -> dao.fillCreatedAt(rig.fs.sha256(name), created) }
 
-            val repo = DocumentRepositoryImpl(rig.db)
-
             suspend fun byCreated(ascending: Boolean) =
-                repo
-                    .observeDocuments(LibraryFilter(), LibrarySort(SortField.Created, ascending))
-                    .first()
-                    .map { it.doc.fileName }
+                rig.listed(sort = LibrarySort(SortField.Created, ascending)).map { it.doc.fileName }
 
             val asc = byCreated(ascending = true)
             asc shouldContainExactly listOf("alpha.pdf", "charlie.pdf", "bravo.pdf", "echo.pdf", "delta.pdf")
@@ -439,10 +300,8 @@ class DocumentFilterTest {
     @Test
     fun queryReturnsSnippet() =
         appSessionTest { rig ->
-            rig.writePdf("inv.pdf", PdfFixtures.embeddedTextPdf("invoice acme corporation total"))
-            rig.writePdf("other.pdf", PdfFixtures.embeddedTextPdf("unrelated grocery list"))
-            rig.session.rescan()
-            val inv = rig.fs.sha256("inv.pdf")
+            val (inv) =
+                rig.imported("inv.pdf" to "invoice acme corporation total", "other.pdf" to "unrelated grocery list")
 
             // Run the real OCR pipeline (embedded text) to populate FTS content.
             rig.session.rescan() // ensures docs queued
@@ -532,16 +391,13 @@ class DocumentFilterTest {
             drainOcr(rig)
             val (a, b, c) = listOf("alpha.pdf", "bravo.pdf", "charlie.pdf").map { rig.fs.sha256(it) }
             rig.session.meta.addTag(listOf(a, b), "x")
-            val repo = DocumentRepositoryImpl(rig.db)
-
-            suspend fun matching(filter: LibraryFilter) = ids(repo.observeDocuments(filter, LibrarySort()).first())
 
             val selected = listOf(a, c)
             val long = selected + (1..BIND_CHUNK).map { it.toString(16).padStart(64, '0') }
             for (docIds in listOf(selected, long)) {
-                matching(LibraryFilter(docIds = docIds)) shouldContainExactlyInAnyOrder listOf(a, c)
-                matching(LibraryFilter(docIds = docIds, tagsAll = listOf("x"))) shouldContainExactly listOf(a)
-                matching(LibraryFilter(docIds = docIds, query = "invoice")) shouldContainExactlyInAnyOrder
+                rig.matching(LibraryFilter(docIds = docIds)) shouldContainExactlyInAnyOrder listOf(a, c)
+                rig.matching(LibraryFilter(docIds = docIds, tagsAll = listOf("x"))) shouldContainExactly listOf(a)
+                rig.matching(LibraryFilter(docIds = docIds, query = "invoice")) shouldContainExactlyInAnyOrder
                     listOf(a, c)
             }
         }

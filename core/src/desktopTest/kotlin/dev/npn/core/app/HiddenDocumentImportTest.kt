@@ -273,11 +273,7 @@ class HiddenDocumentImportTest {
     /** Import [bytes] under the name the document had. */
     private suspend fun importAgain(bytes: ByteArray) = rig.session.importPdfBytes(bytes, "a.pdf")
 
-    private suspend fun row(id: String) =
-        rig.db
-            .documentDao()
-            .getByDocId(id)
-            .shouldNotBeNull()
+    private suspend fun row(id: String) = rig.rowOf(id)
 
     private suspend fun assertLive(id: String) {
         val row = row(id)
