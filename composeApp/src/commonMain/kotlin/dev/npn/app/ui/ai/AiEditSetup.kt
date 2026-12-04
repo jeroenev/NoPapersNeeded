@@ -21,6 +21,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.npn.app.ui.common.AddFieldMenu
 import dev.npn.app.ui.common.Dropdown
 import dev.npn.app.ui.common.ExpanderRow
@@ -29,7 +30,6 @@ import dev.npn.app.ui.common.LocalWindowWidthClass
 import dev.npn.app.ui.common.NumericField
 import dev.npn.app.ui.common.RadioRow
 import dev.npn.app.ui.common.SwitchRow
-import dev.npn.core.ai.AiRunEstimate
 import dev.npn.core.ai.AiTagging
 import dev.npn.core.app.DocContentFacade
 import dev.npn.core.app.aiedit.EditScope
@@ -56,13 +56,15 @@ private val SetupMaxWidth = 1_100.dp
 @Composable
 internal fun AiEditSetup(
     ui: AiEditUiState,
-    preview: ScopePreview,
-    plan: RunPlan,
-    estimate: AiRunEstimate?,
-    blocker: StartBlocker?,
-    setup: AiEditSetupActions,
+    vm: AiEditViewModel,
     content: DocContentFacade,
 ) {
+    // Collected only while this phase is on screen, so the (possibly library-wide) scope query
+    // runs only then.
+    val preview by vm.preview.collectAsStateWithLifecycle()
+    val plan by vm.plan.collectAsStateWithLifecycle()
+    val estimate by vm.estimate.collectAsStateWithLifecycle()
+    val blocker by vm.startBlocker.collectAsStateWithLifecycle()
     val wide = LocalWindowWidthClass.current.isWide
     Column(Modifier.fillMaxSize()) {
         Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -85,15 +87,15 @@ internal fun AiEditSetup(
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        TaskChooser(onPick = setup::setTask)
+                        TaskChooser(onPick = vm::setTask)
                     } else {
-                        ChosenTask(task, onChange = setup::clearTask)
-                        SetupForm(ui, preview, plan, setup, content, wide)
+                        ChosenTask(task, onChange = vm::clearTask)
+                        SetupForm(ui, preview, plan, vm, content, wide)
                     }
                 }
             }
         }
-        RunBar(ui = ui, plan = plan, estimate = estimate, blocker = blocker, onStart = setup::start)
+        RunBar(ui = ui, plan = plan, estimate = estimate, blocker = blocker, onStart = vm::start)
     }
 }
 
@@ -102,28 +104,28 @@ private fun SetupForm(
     ui: AiEditUiState,
     preview: ScopePreview,
     plan: RunPlan,
-    setup: AiEditSetupActions,
+    vm: AiEditViewModel,
     content: DocContentFacade,
     wide: Boolean,
 ) {
     if (wide) {
         Row(horizontalArrangement = Arrangement.spacedBy(32.dp)) {
             SetupColumn(Modifier.weight(1f)) {
-                ScopeSection(ui, preview, setup, content)
-                FieldSection(ui, setup)
+                ScopeSection(ui, preview, vm, content)
+                FieldSection(ui, vm)
             }
             SetupColumn(Modifier.weight(1f)) {
-                TagSection(ui, setup)
-                PromptField(ui.customPrompt, setup::setCustomPrompt)
-                RunSection(ui, plan, setup)
+                TagSection(ui, vm)
+                PromptField(ui.customPrompt, vm::setCustomPrompt)
+                RunSection(ui, plan, vm)
             }
         }
     } else {
-        ScopeSection(ui, preview, setup, content)
-        TagSection(ui, setup)
-        FieldSection(ui, setup)
-        PromptField(ui.customPrompt, setup::setCustomPrompt)
-        RunSection(ui, plan, setup)
+        ScopeSection(ui, preview, vm, content)
+        TagSection(ui, vm)
+        FieldSection(ui, vm)
+        PromptField(ui.customPrompt, vm::setCustomPrompt)
+        RunSection(ui, plan, vm)
     }
 }
 
@@ -140,14 +142,14 @@ private fun SetupForm(
 private fun ScopeSection(
     ui: AiEditUiState,
     preview: ScopePreview,
-    setup: AiEditSetupActions,
+    vm: AiEditViewModel,
     content: DocContentFacade,
 ) {
     SetupSection(stringResource(Res.string.ai_edit_scope)) {
         EditScope.entries.filter { ui.scopeAvailable(it) || it == ui.scope }.forEach { scope ->
-            RadioRow(scopeLabel(scope, ui), selected = ui.scope == scope, onSelect = { setup.setScope(scope) })
+            RadioRow(scopeLabel(scope, ui), selected = ui.scope == scope, onSelect = { vm.setScope(scope) })
             if (scope == EditScope.SAVED_VIEW && ui.scope == EditScope.SAVED_VIEW) {
-                SavedViewPicker(ui, setup::setSavedView)
+                SavedViewPicker(ui, vm::setSavedView)
             }
         }
         val runFields = ui.enabledFieldKeys().mapNotNull { key -> ui.fields.firstOrNull { it.key == key } }
@@ -189,28 +191,28 @@ private fun SavedViewPicker(
 @Composable
 private fun TagSection(
     ui: AiEditUiState,
-    setup: AiEditSetupActions,
+    vm: AiEditViewModel,
 ) {
     SetupSection(stringResource(Res.string.ai_edit_tags)) {
         SwitchRow(
             label = stringResource(Res.string.ai_edit_suggest_tags),
             help = stringResource(Res.string.ai_edit_suggest_tags_help),
             checked = ui.includeTags,
-            onCheckedChange = setup::setIncludeTags,
+            onCheckedChange = vm::setIncludeTags,
         )
         if (ui.includeTags) {
             SwitchRow(
                 label = stringResource(Res.string.ai_edit_allow_new_tags),
                 help = stringResource(Res.string.ai_edit_allow_new_tags_help),
                 checked = ui.allowNewTags,
-                onCheckedChange = setup::setAllowNewTags,
+                onCheckedChange = vm::setAllowNewTags,
             )
         }
         SwitchRow(
             label = stringResource(Res.string.ai_edit_suggest_tag_removals),
             help = stringResource(Res.string.ai_edit_suggest_tag_removals_help),
             checked = ui.includeTagRemovals,
-            onCheckedChange = setup::setIncludeTagRemovals,
+            onCheckedChange = vm::setIncludeTagRemovals,
         )
     }
 }
@@ -218,7 +220,7 @@ private fun TagSection(
 @Composable
 private fun FieldSection(
     ui: AiEditUiState,
-    setup: AiEditSetupActions,
+    vm: AiEditViewModel,
 ) {
     SetupSection(stringResource(Res.string.ai_edit_fields)) {
         HelpText(stringResource(Res.string.ai_edit_fields_help))
@@ -235,8 +237,8 @@ private fun FieldSection(
             FieldOption(
                 label = labels[key] ?: key,
                 option = ui.fieldOptions.getValue(key),
-                onEnabledChange = { setup.setFieldEnabled(key, it) },
-                onModeChange = { setup.setFieldMode(key, it) },
+                onEnabledChange = { vm.setFieldEnabled(key, it) },
+                onModeChange = { vm.setFieldMode(key, it) },
             )
         }
         // "Add a field to this run": every registered field the run does not list yet.
@@ -245,7 +247,7 @@ private fun FieldSection(
             AddFieldMenu(
                 label = stringResource(Res.string.ai_edit_add_field),
                 fields = available,
-                onPick = { setup.addField(it.key) },
+                onPick = { vm.addField(it.key) },
                 outlined = false,
             )
         }
@@ -278,7 +280,7 @@ private fun PromptField(
 private fun RunSection(
     ui: AiEditUiState,
     plan: RunPlan,
-    setup: AiEditSetupActions,
+    vm: AiEditViewModel,
 ) {
     SetupSection(stringResource(Res.string.ai_edit_run_where)) {
         RunPlacementOption(
@@ -286,16 +288,16 @@ private fun RunSection(
             help = stringResource(Res.string.ai_edit_run_now_help),
             selected = !plan.background,
             recommended = plan.loaded && ui.backgroundOverride == null && !plan.background,
-            onSelect = { setup.setBackground(false) },
+            onSelect = { vm.setBackground(false) },
         )
         RunPlacementOption(
             label = stringResource(Res.string.ai_edit_background),
             help = stringResource(Res.string.ai_edit_background_help),
             selected = plan.background,
             recommended = plan.loaded && ui.backgroundOverride == null && plan.background,
-            onSelect = { setup.setBackground(true) },
+            onSelect = { vm.setBackground(true) },
         )
-        AdvancedSection(ui, plan, setup)
+        AdvancedSection(ui, plan, vm)
     }
 }
 
@@ -331,7 +333,7 @@ private fun RunPlacementOption(
 private fun AdvancedSection(
     ui: AiEditUiState,
     plan: RunPlan,
-    setup: AiEditSetupActions,
+    vm: AiEditViewModel,
 ) {
     var expanded by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -347,7 +349,7 @@ private fun AdvancedSection(
         if (ui.includeTags) {
             NumericField(
                 value = ui.maxTags,
-                onValueChange = setup::setMaxTags,
+                onValueChange = vm::setMaxTags,
                 range = AiTagging.RANGE,
                 label = stringResource(Res.string.ai_edit_tags_per_document),
                 supportingText =
@@ -362,7 +364,7 @@ private fun AdvancedSection(
         if (ui.includeTags && ui.allowNewTags) {
             NumericField(
                 value = ui.maxNewTags,
-                onValueChange = setup::setMaxNewTags,
+                onValueChange = vm::setMaxNewTags,
                 range = AiTagging.NEW_TAGS_RANGE,
                 label = stringResource(Res.string.ai_edit_new_tags_per_document),
                 supportingText =
@@ -377,7 +379,7 @@ private fun AdvancedSection(
         if (!plan.background) {
             NumericField(
                 value = ui.batchSize,
-                onValueChange = setup::setBatchSize,
+                onValueChange = vm::setBatchSize,
                 range = AiEditLimits.BATCH_RANGE,
                 label = stringResource(Res.string.ai_edit_documents_per_batch),
                 supportingText =

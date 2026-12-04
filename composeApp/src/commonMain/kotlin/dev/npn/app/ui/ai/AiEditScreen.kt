@@ -81,13 +81,7 @@ fun AiEditScreen(
             AssistantModeSwitch(selected = AssistantMode.BULK_EDIT, onSelect = { leave(LeaveTo.CHAT) })
             when (val phase = ui.phase) {
                 is EditPhase.Idle -> {
-                    // Collected only in this phase, so the (possibly library-wide) scope query
-                    // runs only while the setup form is on screen.
-                    val preview by vm.preview.collectAsStateWithLifecycle()
-                    val plan by vm.plan.collectAsStateWithLifecycle()
-                    val estimate by vm.estimate.collectAsStateWithLifecycle()
-                    val blocker by vm.startBlocker.collectAsStateWithLifecycle()
-                    AiEditSetup(ui, preview, plan, estimate, blocker, setup = vm, content = session.content)
+                    AiEditSetup(ui, vm, session.content)
                 }
 
                 is EditPhase.Suggesting -> {
