@@ -88,7 +88,7 @@ One line per package. The rules each package enforces are in section 6.
 
 | Package | Contents |
 |---|---|
-| `core.app` | The public session API and the orchestrators behind it. One contract file per concept: `LibrarySession.kt`, `Documents.kt`, `History.kt`, `Metadata.kt`, `FieldRegistry.kt`, `Ingest.kt`, `Ocr.kt`, `LibrarySettings.kt`, `Maintenance.kt`, `WorkFacade.kt`, `DocContentFacade.kt`, `Filters.kt`. Implementations: `LibrarySessionImpl`, `SessionGraph`, `SessionOpening.kt`, `MetadataWriterImpl`, `DocLifecycleImpl` (with its pure `LifecyclePlan`), `OcrFacadeImpl`, `MaintenanceFacadeImpl`, `SessionWork`, `JournalReviewConfig`, `BakeRelink`. |
+| `core.app` | The public session API and the orchestrators behind it. One contract file per concept: `LibrarySession.kt`, `Documents.kt`, `History.kt`, `Metadata.kt`, `FieldRegistry.kt`, `Ingest.kt`, `Ocr.kt`, `LibrarySettings.kt`, `Maintenance.kt`, `WorkFacade.kt`, `DocContentFacade.kt`, `Filters.kt`. Implementations: `LibrarySessionImpl`, `SessionOpening.kt`, `MetadataWriterImpl`, `DocLifecycleImpl` (with its pure `LifecyclePlan`), `OcrFacadeImpl`, `MaintenanceFacadeImpl`, `SessionWork`, `JournalReviewConfig`, `BakeRelink`. |
 | `core.app.aiedit` | The AI edit engine over the facets: `AiEditRun`, `AiEditQueue`, `AiAutoEnricher`, `AiEditReview.kt` (`ReviewProjector`, `ReviewApply`), `SuggestionRunner`. |
 | `core.journal` | The metadata journal: `JournalEvent`, `JournalOp`, `PendingOp`; `ContentAddressedJournalWriter`; `JournalPaths`; the readers for v2 objects and snapshots (`JournalSourceReaders`); `JournalCodec`; `Hlc`, `HlcWatermarkAllocator`; `SnapshotFormat` (the compaction snapshots earlier builds wrote, read and never written); `EventCopies` (two copies of one event); the fold, `FoldedState`. |
 | `core.index` | The rebuildable index and its maintenance. The executor: `JournalCoordinator`. The pure decisions it and its helpers carry out: `RescanDecision`, `FoldLifecycle`, `ImportDecision` (the row an import writes). The effects: `Indexer`, `MetadataAccumulator`, `FoldProjection`, `SourceSetValidator`, `ImportService`, `DuplicateResolver`, `SplitService`, `ScanReport`, `DeviceIdentity`, `DocumentPathReconciler`, `ExternalDocumentMoves`. |
@@ -133,16 +133,17 @@ headless host build sessions the same way.
 
 The open sequence is `SessionOpening.kt`: settle the device identity (`DeviceIdentity`), probe that
 the storage can publish without replacement, fold the journal, then build every facet in dependency
-order in `SessionGraph`, whose `prepare` does what opening does to the library's data (field seed
-upgrades, adoption of this device's pre-journal settings and saved views). Those writes are best
+order in `LibrarySessionImpl`, whose `prepare` does what opening does to the library's data (field
+seed upgrades, adoption of this device's pre-journal settings and saved views). Those writes are best
 effort and retried at the next open. An open refuses the library only for storage that cannot
 publish without replacement (`OpenFailureReason.UNSUPPORTED_STORAGE`), a journal holding what only
 a newer build reads (`NEEDS_NEWER_APP`), or a damaged journal over an index with no document to
 show; a damaged journal otherwise opens the library read-only, writes blocked until a later pass
 reads it whole (section 6.6).
 
-`LibrarySessionImpl` itself holds only the lifecycle and the ingest side: imports, rescans, the
-folder watch and the periodic reconcile. Every other facet is its own object from `SessionGraph`.
+`LibrarySessionImpl` builds every facet and exposes it, in one place. Itself it holds only the
+lifecycle and the ingest side: imports, rescans, the folder watch and the periodic reconcile. Every
+other facet is its own object.
 
 Everything the session runs is a child of one `SessionLifetime` job under `SessionDeps.scope`:
 background loops, queue drains, and every facet write, which runs as work the session owns
@@ -930,7 +931,7 @@ Kept by `FoldedState`, `MetadataAccumulator`, `FoldProjection`, `Indexer`:
   `onEnqueued`). The OCR queue, owned by `OcrFacadeImpl`, kicks on its own enqueues and watches the
   table for rows other writers add. Time-based retries come from the maintenance tick
   (`QueueRetryPolicy`'s `backoffMs` ramp, stored as `nextAttemptAt`).
-- `EndpointHealth` is the one cooldown of an AI endpoint, held by `SessionGraph` and shared by the
+- `EndpointHealth` is the one cooldown of an AI endpoint, held by `LibrarySessionImpl` and shared by the
   enrichment and edit queues: a failed call in either holds both back, an answer to either lifts
   it; a write that fails after an answer is its row's own failure.
 
@@ -1173,7 +1174,7 @@ through the injected `EpochClock`; cancellation never swallowed.
 
 - **A new synced library setting** → a `setting-set` key in `LibrarySettingKeys`, read through
   `JournalCoordinator.settingFlow(key)` and written with `putSetting` under `SessionLifetime.owned`,
-  behind a facet in `LibrarySettings.kt` (`JournalTrashRetention` is the model). `SessionGraph`
+  behind a facet in `LibrarySettings.kt` (`JournalTrashRetention` is the model). `LibrarySessionImpl`
   builds the facet, `LibrarySession` exposes it, `FakeLibrarySession` gets a fake. A setting older
   builds kept per device is read into `LegacyLibrarySettings` and adopted once.
 - **A new document field** is data: define it in Settings → Documents or the panel's "New field…".

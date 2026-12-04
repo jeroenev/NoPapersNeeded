@@ -8,7 +8,8 @@ import kotlinx.coroutines.flow.Flow
  * edit runs. The drains go through the queues' own drainers rather than running on the caller's
  * coroutine, so closing the session cancels them (see [QueueDrainer.drainAndAwait]).
  *
- * Every drain waits for the session's first rescan before its first read ([SessionGraph.rescanned]).
+ * Every drain waits for the session's first rescan before its first read (the
+ * `rescanned` gate in [LibrarySessionImpl]).
  */
 internal class SessionWork(
     private val lifetime: SessionLifetime,
