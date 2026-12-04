@@ -468,7 +468,7 @@ report; then Phase 4, Phase 3.1/3.3/3.4/3.5, Phase 5 `core.ai`/`core.sync`, 3.6,
 | 3 | Done: 3.1, 3.3–3.6 merged; 3.2 dropped | | | | −399 | | |
 | 4 | Done: 4.1 merged, 4.2–4.4 skipped | | | | −55 | pending | pending |
 | 5 | Pending | | | | | | |
-| 6 | Pending | | | | | | |
+| 6 | Steps 1–2 done for every module; step 3 after mutation | | | | −3,272 | | |
 
 ### Stored references (fill in during Phase 1)
 
@@ -504,6 +504,7 @@ after, gates run and their results, and for a dropped step the spike's numbers a
 | 2026-12-04 | 6 tests: cli | 2 commits | test −265 | pre-commit, `:cli:test` (122 tests, unchanged), detektTyped: green; `SKILL.md` byte-identical | `rigTest`, `Ran.exits`, `Ran.status` (parses the JSON), `CliRig.settings`, `withTempDir`; wait limits as rows |
 | 2026-12-04 | 3.1 forwarding layer, 3.6 files | 11 commits | main −208 | pre-commit, composeApp desktop (1,007) and host tests, Android compile, desktopApp tests, detektTyped: green; 6 stills byte-identical; UI walk of library, triage, tags, trash, rules, devices, upcoming | Removed `TrashWrites`, `DeviceActions`, `RuleListActions`, `UpcomingActions`, `TagWrites`, `TagSelectionActions`, `LibraryActions`, `TriageActions`. Kept 12 that a second implementation, a shared leaf composable or a test fake needs. `TooManyFunctions.allowedFunctionsPerClass` 20 → 40: the interfaces only kept `LibraryViewModel` (36) under the cap through `ignoreOverridden`. Merged `DocumentPagerPage.kt`, `WriteBlockActions.kt`; other one-caller files have their own test or a stated reason |
 | 2026-12-04 | 6 tests: composeApp | 10 commits | test −731 | pre-commit, composeApp desktop (997) and host (748) tests, detektTyped: green; stills pending | `@Test`+rows 1,035 → 1,043 (the test-count drop is tests folded into rows). `FakeSessionTest` base class; shared steps and `SceneTesting` helpers; tables for export names, review migrations, what's-new gate, lock decisions. Five trial tables reverted as not shorter |
+| 2026-12-04 | 6 tests: `core.app` | 9 commits | test −1,165 | pre-commit, core desktop (1,967) and host tests, detektTyped: green on `21f9c7d6`; `core.app` mutation pending | `@Test`+rows 618 → 620. `AppSessionRig` fixtures (`addPdf`, `imported`, `rowOf`, `fieldsOf`, `documentList`, `tagList`), `enricherTest`/`queueTest`, tables in the verifier and edit-run scope tests. **Bisect note:** `68259a17`..`696d42ea` fail 10 `SyncScenarioTest` cases (a rig member hid the sync tests' `importPdf` extension); `21f9c7d6` renames it. Test-only commits, so a main-code bisect never stops there |
 
 ### Running long jobs
 
