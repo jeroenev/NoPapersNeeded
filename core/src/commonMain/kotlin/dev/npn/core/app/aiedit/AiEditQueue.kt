@@ -17,6 +17,7 @@ import dev.npn.core.db.AiEditJobDao
 import dev.npn.core.db.AiEditJobDocEntity
 import dev.npn.core.db.AiEditJobEntity
 import dev.npn.core.util.EpochClock
+import dev.npn.core.util.IdSource
 import dev.npn.core.util.NpnJson
 import dev.npn.core.util.reason
 import dev.npn.core.util.runCatchingCancellable
@@ -25,8 +26,6 @@ import dev.npn.core.work.QueueRetryPolicy
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlin.uuid.ExperimentalUuidApi
-import kotlin.uuid.Uuid
 
 /**
  * A finished queued Edit Run, opened for review. The queued counterpart of one
@@ -174,7 +173,7 @@ internal class AiEditQueue(
     private val onEnqueued: () -> Unit,
     /** Runs the queue's writes as work the session owns, so closing it waits for them. */
     private val ownWrite: suspend (suspend () -> Unit) -> Unit = { it() },
-    private val newJobId: () -> String = ::randomJobId,
+    private val newJobId: () -> String = IdSource.Random::next,
     /** Whether this process runs no queued run: they wait for the app
      * ([dev.npn.core.settings.SessionSettings.holdUnattendedAi]). */
     private val held: Boolean = false,
@@ -201,7 +200,16 @@ internal class AiEditQueue(
     ): String {
         require(docIds.isNotEmpty()) { "a queued edit run needs at least one document" }
         val jobId = newJobId()
-        ownWrite { insertRun(jobId, docIds, request) }
+        ownWrite {
+            insertRun(
+                jobId,
+                request,
+                // Duplicates would each cost a model call and show up twice in the Review.
+                docIds.distinct().mapIndexed { index, docId ->
+                    AiEditJobDocEntity(jobId = jobId, docId = docId, position = index)
+                },
+            )
+        }
         // Queueing is a local write; the kick is what turns it into work, so the two belong together.
         onEnqueued()
         return jobId
@@ -209,8 +217,8 @@ internal class AiEditQueue(
 
     private suspend fun insertRun(
         jobId: String,
-        docIds: List<String>,
         request: AiEditRequest,
+        docs: List<AiEditJobDocEntity>,
     ) {
         val now = clock.nowMillis()
         dao.insertRun(
@@ -221,10 +229,7 @@ internal class AiEditQueue(
                 updatedAt = now,
                 nextAttemptAt = now,
             ),
-            // Duplicates would each cost a model call and show up twice in the Review.
-            docIds.distinct().mapIndexed { index, docId ->
-                AiEditJobDocEntity(jobId = jobId, docId = docId, position = index)
-            },
+            docs,
         )
     }
 
@@ -239,16 +244,10 @@ internal class AiEditQueue(
     ): String {
         val jobId = newJobId()
         ownWrite {
-            val now = clock.nowMillis()
             val suggestion = AiEditSuggestion(metadata = FieldSuggestion(values))
-            dao.insertRun(
-                AiEditJobEntity(
-                    jobId = jobId,
-                    requestJson = json.encodeToString(AiEditRequest(source = EditRunSource.EINVOICE)),
-                    createdAt = now,
-                    updatedAt = now,
-                    nextAttemptAt = now,
-                ),
+            insertRun(
+                jobId,
+                AiEditRequest(source = EditRunSource.EINVOICE),
                 listOf(
                     AiEditJobDocEntity(
                         jobId = jobId,
@@ -479,6 +478,3 @@ internal class AiEditQueue(
 }
 
 private val AiEditJobDocEntity.isPending: Boolean get() = suggestionJson == null && !failed
-
-@OptIn(ExperimentalUuidApi::class)
-private fun randomJobId(): String = Uuid.random().toString()
