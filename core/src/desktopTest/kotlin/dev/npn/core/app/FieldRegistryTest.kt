@@ -87,7 +87,7 @@ class FieldRegistryTest {
     @Test
     fun changingAFieldTypeReprojectsTheNumericShadow() =
         appSessionTest { rig ->
-            val id = rig.importPdf("a.pdf", "alpha")
+            val id = rig.addPdf("a.pdf", "alpha")
             val registry = rig.session.fieldRegistry
             registry.fields.first { it.isNotEmpty() }
             registry.upsert(def("amount", type = FieldType.TEXT, position = 5))
@@ -112,7 +112,7 @@ class FieldRegistryTest {
     @Test
     fun removeWithClearValuesDropsTheDocumentsRowsInOneTransaction() =
         appSessionTest { rig ->
-            val id = rig.importPdf("a.pdf", "alpha")
+            val id = rig.addPdf("a.pdf", "alpha")
             val registry = rig.session.fieldRegistry
             registry.fields.first { it.isNotEmpty() }
             registry.upsert(def("amount", type = FieldType.DECIMAL))
@@ -136,7 +136,7 @@ class FieldRegistryTest {
     @Test
     fun removeWithClearValuesClearsADocumentThisDeviceNeverSawTheFileOf() =
         appSessionTest { rig ->
-            val id = rig.importPdf("a.pdf", "alpha")
+            val id = rig.addPdf("a.pdf", "alpha")
             val registry = rig.session.fieldRegistry
             registry.fields.first { it.isNotEmpty() }
             registry.upsert(def("amount", type = FieldType.DECIMAL))
@@ -162,7 +162,7 @@ class FieldRegistryTest {
     @Test
     fun removeWithoutClearLeavesOrphans() =
         appSessionTest { rig ->
-            val id = rig.importPdf("a.pdf", "alpha")
+            val id = rig.addPdf("a.pdf", "alpha")
             val registry = rig.session.fieldRegistry
             registry.fields.first { it.isNotEmpty() }
             rig.session.meta.setField(id, "vendor", "Acme")

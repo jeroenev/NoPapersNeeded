@@ -91,14 +91,17 @@ internal class AppSessionRig private constructor(
         Files.write(p, bytes)
     }
 
-    /** Write a PDF holding [text] at [relPath], rescan, and return its document id. */
-    suspend fun importPdf(
+    /**
+     * Write a PDF holding [text] at [relPath], rescan, and return its document id. Not `importPdf`: the
+     * sync tests' `AppSessionRig.importPdf` imports through the session, and a member would hide it.
+     */
+    suspend fun addPdf(
         relPath: String,
         text: String,
     ): String = imported(relPath to text).single()
 
     /** Write [bytes] at [relPath], rescan, and return its document id. */
-    suspend fun importPdf(
+    suspend fun addPdf(
         relPath: String,
         bytes: ByteArray,
     ): String {

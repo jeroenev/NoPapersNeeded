@@ -74,7 +74,7 @@ class SessionSmokeTest {
     @Test
     fun bakedCopyBytesContainsBakedTag() =
         appSessionTest { rig ->
-            val id = rig.importPdf("a.pdf", "bakeable")
+            val id = rig.addPdf("a.pdf", "bakeable")
             rig.session.meta.addTag(listOf(id), "receipt")
 
             val baked = rig.session.content.bakedCopyBytes(id)
@@ -238,7 +238,7 @@ class SessionSmokeTest {
     @Test
     fun aiOcrWithoutAnEndpointChangesNothingAndSaysWhy() =
         appSessionTest { rig ->
-            val id = rig.importPdf("one.pdf", "first document")
+            val id = rig.addPdf("one.pdf", "first document")
 
             rig.session.ocr.ocrWithAi(id) shouldBe AiOcrOutcome.NO_ENDPOINT
             rig.rowOrNull(id)?.ocrEngineOverride shouldBe null
@@ -256,7 +256,7 @@ class SessionSmokeTest {
     @Test
     fun closeIsFinalAndEveryLaterCallFailsFast() =
         appSessionTest { rig ->
-            val id = rig.importPdf("one.pdf", "first document")
+            val id = rig.addPdf("one.pdf", "first document")
             rig.session.close()
 
             val calls: List<suspend () -> Unit> =
@@ -343,7 +343,7 @@ class SessionSmokeTest {
         runTest {
             val trashListing = BeforeTrashListing()
             AppSessionRig.create(backgroundScope, files = trashListing::over).use { rig ->
-                val id = rig.importPdf("one.pdf", "first document")
+                val id = rig.addPdf("one.pdf", "first document")
                 rig.session.docLifecycle.trashDoc(id)
                 val listing = CompletableDeferred<Unit>()
                 val release = CompletableDeferred<Unit>()

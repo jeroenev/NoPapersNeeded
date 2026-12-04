@@ -143,7 +143,7 @@ class StoragePathRuleIntegrationTest {
             storagePath = StoragePathRule("organized/{title}.pdf", enabled = true),
             files = ::notRelocating,
         ) { rig ->
-            val id = rig.importPdf("scan.pdf", "content")
+            val id = rig.addPdf("scan.pdf", "content")
 
             rig.session.meta.addTag(listOf(id), "first")
             rig.session.meta.addTag(listOf(id), "second")

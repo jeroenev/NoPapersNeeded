@@ -20,7 +20,7 @@ class MetadataWriterBatchTest {
     @Test
     fun applyEditsCommitsMetadataAndPathIntentAndMovesOnce() =
         appSessionTest(storagePath = StoragePathRule("{correspondent}/{title}.pdf", enabled = true)) { rig ->
-            val id = rig.importPdf("a.pdf", "alpha")
+            val id = rig.addPdf("a.pdf", "alpha")
             val objectsBefore = rig.journalObjectCount()
 
             rig.session.meta.applyEdits(
@@ -88,7 +88,7 @@ class MetadataWriterBatchTest {
     @Test
     fun applyEditsClearsOnlyThePropertiesItCarries() =
         appSessionTest { rig ->
-            val id = rig.importPdf("a.pdf", "alpha")
+            val id = rig.addPdf("a.pdf", "alpha")
             rig.session.meta.applyEdits(
                 listOf(id),
                 fields = mapOf(FieldKeys.TITLE to "Keep me", FieldKeys.CORRESPONDENT to "Acme"),
@@ -109,7 +109,7 @@ class MetadataWriterBatchTest {
     @Test
     fun aFillOnlyEditWritesOnlyWhatTheDocumentLacksWhenItCommits() =
         appSessionTest { rig ->
-            val id = rig.importPdf("a.pdf", "alpha")
+            val id = rig.addPdf("a.pdf", "alpha")
             rig.session.meta.setField(id, FieldKeys.TITLE, "Mine")
             rig.session.meta.addTag(listOf(id), "Invoice")
 
@@ -131,7 +131,7 @@ class MetadataWriterBatchTest {
     @Test
     fun aFillOnlyEditOfAFilledDocumentWritesNothing() =
         appSessionTest { rig ->
-            val id = rig.importPdf("a.pdf", "alpha")
+            val id = rig.addPdf("a.pdf", "alpha")
             rig.session.meta.applyEdits(
                 listOf(id),
                 addTags = listOf("invoice"),

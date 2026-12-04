@@ -112,7 +112,7 @@ class RestoreTargetTest {
      */
     private fun withPathTakenByAGoneFile(block: suspend (AppSessionRig, String, DocumentEntity) -> Unit) =
         appSessionTest { rig ->
-            val trashed = rig.importPdf("inbox/x.pdf", "trashed")
+            val trashed = rig.addPdf("inbox/x.pdf", "trashed")
             rig.session.docLifecycle.trashDoc(trashed)
             val imported =
                 rig.session

@@ -65,7 +65,7 @@ class BakeKeepRetryTest {
         rig: AppSessionRig,
         refuse: () -> Unit,
     ): String {
-        val original = rig.importPdf("a.pdf", "alpha")
+        val original = rig.addPdf("a.pdf", "alpha")
         rig.session.meta.applyEdits(listOf(original), fields = mapOf(FieldKeys.TITLE to "Water bill"))
         rig.session.keepGate.refresh() shouldBe true
         refuse()

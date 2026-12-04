@@ -29,7 +29,7 @@ class MetadataWriterTest {
     @Test
     fun addTagThenRemoveTag() =
         appSessionTest { rig ->
-            val id = rig.importPdf("a.pdf", "alpha")
+            val id = rig.addPdf("a.pdf", "alpha")
 
             rig.session.meta.addTag(listOf(id), "invoice")
             var docs = rig.documentList()
@@ -43,7 +43,7 @@ class MetadataWriterTest {
     @Test
     fun setReviewedReflected() =
         appSessionTest { rig ->
-            val id = rig.importPdf("a.pdf", "alpha")
+            val id = rig.addPdf("a.pdf", "alpha")
 
             rig.session.meta.setReviewed(listOf(id), true)
             rig.rowOf(id).reviewed shouldBe true
@@ -68,7 +68,7 @@ class MetadataWriterTest {
     @Test
     fun unusedTagsArePrunedFromTagList() =
         appSessionTest { rig ->
-            val id = rig.importPdf("a.pdf", "alpha")
+            val id = rig.addPdf("a.pdf", "alpha")
 
             rig.session.meta.addTag(listOf(id), "fleeting")
             rig.tagNames() shouldContain "fleeting"
@@ -146,7 +146,7 @@ class MetadataWriterTest {
     @Test
     fun creatingATagThatExistsIsRefused() =
         appSessionTest { rig ->
-            val id = rig.importPdf("a.pdf", "alpha")
+            val id = rig.addPdf("a.pdf", "alpha")
             rig.session.meta.addTag(listOf(id), "Invoices")
             rig.session.tagAdmin.setTagStyle("Invoices", "#C62828", null)
 
@@ -241,7 +241,7 @@ class MetadataWriterTest {
     @Test
     fun setCorrespondentAndDocType() =
         appSessionTest { rig ->
-            val id = rig.importPdf("a.pdf", "alpha")
+            val id = rig.addPdf("a.pdf", "alpha")
 
             rig.session.meta.setField(listOf(id), "correspondent", "ACME")
             rig.session.meta.setField(listOf(id), "docType", "Invoice")
@@ -262,7 +262,7 @@ class MetadataWriterTest {
     @Test
     fun setFieldProjectsToDbAndObserveDocAndKeys() =
         appSessionTest { rig ->
-            val id = rig.importPdf("a.pdf", "alpha")
+            val id = rig.addPdf("a.pdf", "alpha")
 
             rig.session.meta.setField(id, "amount", "42.50")
             rig.session.meta.setField(id, "vendor", "ACME")
@@ -294,7 +294,7 @@ class MetadataWriterTest {
     @Test
     fun setFieldRejectsOffTypeDateAndBlankClears() =
         appSessionTest { rig ->
-            val id = rig.importPdf("a.pdf", "alpha")
+            val id = rig.addPdf("a.pdf", "alpha")
 
             // An off-type docDate is rejected and writes nothing.
             val before = rig.journalObjectCount()
@@ -323,7 +323,7 @@ class MetadataWriterTest {
     @Test
     fun setOcrEngineCommitsPropSetAndProjectsOverride() =
         appSessionTest { rig ->
-            val id = rig.importPdf("a.pdf", "alpha")
+            val id = rig.addPdf("a.pdf", "alpha")
 
             rig.session.ocr.setOcrEngine(id, OcrEngineRef.Known(OcrEngineId.TESSERACT))
 
@@ -351,7 +351,7 @@ class MetadataWriterTest {
     @Test
     fun observeDocReEmitsTagEditsOnLiveSubscription() =
         appSessionTest { rig ->
-            val id = rig.importPdf("a.pdf", "alpha")
+            val id = rig.addPdf("a.pdf", "alpha")
             val flow = rig.session.documents.observeDoc(id)
 
             coroutineScope {
@@ -399,7 +399,7 @@ class MetadataWriterTest {
                         }
                     },
                 ).use { rig ->
-                    val id = rig.importPdf("a.pdf", "alpha")
+                    val id = rig.addPdf("a.pdf", "alpha")
                     val before = rig.journalObjectCount()
                     existsFails = true
 

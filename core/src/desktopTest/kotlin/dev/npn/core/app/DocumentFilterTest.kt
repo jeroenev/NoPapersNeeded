@@ -169,7 +169,7 @@ class DocumentFilterTest {
     @Test
     fun theTrashShowsItsDocumentsFieldsAndTags() =
         appSessionTest { rig ->
-            val a = rig.importPdf("a.pdf", "alpha")
+            val a = rig.addPdf("a.pdf", "alpha")
             rig.session.meta.setField(a, "vendor", "Acme")
             rig.session.meta.addTag(listOf(a), "x")
             rig.session.docLifecycle.trashDoc(a)
@@ -183,7 +183,7 @@ class DocumentFilterTest {
     @Test
     fun idsByPrefixTakeThePrefixAsTextNotAsAPattern() =
         appSessionTest { rig ->
-            val a = rig.importPdf("a.pdf", "alpha")
+            val a = rig.addPdf("a.pdf", "alpha")
             val repo = DocumentRepositoryImpl(rig.db)
 
             repo.docIdsWithPrefix(a.take(8), 5) shouldContainExactly listOf(a)

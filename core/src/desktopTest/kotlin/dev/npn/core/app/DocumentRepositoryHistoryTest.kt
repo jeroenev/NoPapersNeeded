@@ -138,7 +138,7 @@ class DocumentRepositoryHistoryTest {
     @Test
     fun aWriteThroughTheSessionIsThisDevice() =
         appSessionTest { rig ->
-            val id = rig.importPdf("a.pdf", "alpha")
+            val id = rig.addPdf("a.pdf", "alpha")
 
             rig.session.meta.addTag(listOf(id), "invoice")
 
@@ -156,7 +156,7 @@ class DocumentRepositoryHistoryTest {
     @Test
     fun aBakeInPlaceIsThisDevice() =
         appSessionTest { rig ->
-            val before = rig.importPdf("a.pdf", "alpha")
+            val before = rig.addPdf("a.pdf", "alpha")
             rig.session.meta.addTag(listOf(before), "filed")
 
             rig.session.content.bakeInPlace(before) shouldBe BakeOutcome.Baked

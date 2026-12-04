@@ -161,11 +161,11 @@ class TrashOwnFileTest {
                 coordinator.rescan().filesBack shouldBe setOf(doc)
                 rig.clock.advance(JournalCoordinator.RESTORE_SETTLE_MS + 1)
             }
-            rowOf(doc).trashed.shouldBeTrue()
+            rig.rowOf(doc).trashed.shouldBeTrue()
 
             lifecycle.restoreDoc(doc)
 
-            rowOf(doc).let {
+            rig.rowOf(doc).let {
                 it.trashed.shouldBeFalse()
                 it.relPath shouldBe "inbox/a.pdf"
             }
@@ -189,13 +189,11 @@ class TrashOwnFileTest {
 
             coordinator.rescan().filesBack.shouldBeEmpty()
 
-            rowOf(doc).trashed.shouldBeFalse()
+            rig.rowOf(doc).trashed.shouldBeFalse()
             coordinator.rescan()
-            rowOf(doc).let {
+            rig.rowOf(doc).let {
                 it.trashed.shouldBeFalse()
                 it.relPath shouldBe "a.pdf"
             }
         }
-
-    private suspend fun rowOf(docId: String) = rig.rowOf(docId)
 }

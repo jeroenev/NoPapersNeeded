@@ -39,7 +39,7 @@ class BakeInPlaceTest {
     @Test
     fun aBakedDocumentKeepsItsMetadataOnTheNewHash() =
         appSessionTest { rig ->
-            val before = rig.importPdf("a.pdf", "alpha")
+            val before = rig.addPdf("a.pdf", "alpha")
             rig.session.meta.applyEdits(
                 listOf(before),
                 addTags = listOf("filed"),
@@ -126,7 +126,7 @@ class BakeInPlaceTest {
     @Test
     fun theBakesRelinkIsTheOnlyEventItWrites() =
         appSessionTest(storagePath = StoragePathRule("{correspondent}/{title}.pdf", enabled = true)) { rig ->
-            val before = rig.importPdf("a.pdf", "alpha")
+            val before = rig.addPdf("a.pdf", "alpha")
             rig.session.meta.applyEdits(listOf(before), addTags = listOf("filed"), fields = FILED)
             rig.session.meta.setReviewed(listOf(before), true)
             val filed = "Aquafin/Water bill.pdf"
@@ -197,7 +197,7 @@ class BakeInPlaceTest {
     @Test
     fun aBakeKeepsItsOriginalInTheStore() =
         appSessionTest { rig ->
-            val original = rig.importPdf("a.pdf", "alpha")
+            val original = rig.addPdf("a.pdf", "alpha")
             rig.session.meta.applyEdits(listOf(original), fields = mapOf(FieldKeys.TITLE to "Water bill"))
             rig.session.keepGate.refresh() shouldBe true
 
@@ -297,7 +297,7 @@ class BakeInPlaceTest {
     @Test
     fun aDocumentThatIsGoneIsNotBaked() =
         appSessionTest { rig ->
-            val id = rig.importPdf("a.pdf", "alpha")
+            val id = rig.addPdf("a.pdf", "alpha")
             rig.session.docLifecycle.trashDoc(id)
 
             rig.session.content.bakeInPlace(id) shouldBe BakeOutcome.Failed(BakeFailure.DOCUMENT_UNAVAILABLE)
@@ -379,7 +379,7 @@ class BakeInPlaceTest {
     @Test
     fun aLeftoverTempOfAFailedBakeIsDeleted() =
         appSessionTest { rig ->
-            val id = rig.importPdf("a.pdf", "alpha")
+            val id = rig.addPdf("a.pdf", "alpha")
             rig.writePdf(NpnPaths.Temp.bakePath("a.pdf"), PdfFixtures.embeddedTextPdf("a failed bake's output"))
 
             rig.session.content.bakeInPlace(id) shouldBe BakeOutcome.Baked
@@ -395,7 +395,7 @@ class BakeInPlaceTest {
     @Test
     fun aDocumentWhosePathHoldsAnotherFileIsNotBaked() =
         appSessionTest { rig ->
-            val id = rig.importPdf("a.pdf", "alpha")
+            val id = rig.addPdf("a.pdf", "alpha")
             val replacement = PdfFixtures.embeddedTextPdf("replacement")
             rig.fs.delete("a.pdf")
             rig.writePdf("a.pdf", replacement)
@@ -452,7 +452,7 @@ class BakeInPlaceTest {
             val readBacks = PausedReadBacks("a.pdf")
             val rig = AppSessionRig.create(backgroundScope, files = readBacks::over)
             try {
-                val id = rig.importPdf("a.pdf", "alpha")
+                val id = rig.addPdf("a.pdf", "alpha")
                 rig.session.meta.setField(id, FieldKeys.TITLE, "Water bill")
 
                 val first = async { rig.session.content.bakeInPlace(id) }
@@ -485,7 +485,7 @@ class BakeInPlaceTest {
             val log = RecordingLog()
             AppSessionRig.create(backgroundScope, log = log).use { rig ->
                 val bytes = "not really a pdf".encodeToByteArray()
-                val id = rig.importPdf("broken.pdf", bytes)
+                val id = rig.addPdf("broken.pdf", bytes)
 
                 rig.session.content.bakeInPlace(id) shouldBe BakeOutcome.Failed(BakeFailure.UNSUPPORTED_PDF)
 
@@ -499,7 +499,7 @@ class BakeInPlaceTest {
      * filed it; returns its id before the bake and after.
      */
     private suspend fun bakeFiled(rig: AppSessionRig): Pair<String, String> {
-        val before = rig.importPdf("a.pdf", "alpha")
+        val before = rig.addPdf("a.pdf", "alpha")
         rig.session.meta.applyEdits(listOf(before), addTags = listOf("filed"), fields = FILED)
         val path = checkNotNull(rig.rowOrNull(before)).relPath
         rig.session.content.bakeInPlace(before) shouldBe BakeOutcome.Baked
@@ -519,7 +519,7 @@ class BakeInPlaceTest {
         rig: AppSessionRig,
         original: ByteArray,
     ): Pair<String, String> {
-        val before = rig.importPdf("a.pdf", original)
+        val before = rig.addPdf("a.pdf", original)
         rig.session.content.bakeInPlace(before) shouldBe BakeOutcome.Baked
         return before to rig.docId("a.pdf")
     }

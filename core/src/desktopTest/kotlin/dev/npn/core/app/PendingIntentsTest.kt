@@ -19,7 +19,7 @@ class PendingIntentsTest {
     @Test
     fun aTrashWhoseEventStoodIsFinished() =
         appSessionTest { rig ->
-            val doc = rig.importPdf("a.pdf", "trashed, then the crash")
+            val doc = rig.addPdf("a.pdf", "trashed, then the crash")
             val stat = rig.fs.stat("a.pdf").shouldNotBeNull()
             val intents = rig.session.intents
             val id = intents.trashKept(doc, "a.pdf", stat, rig.clock.now, "npn-recovery-1.pdf")
@@ -41,7 +41,7 @@ class PendingIntentsTest {
     @Test
     fun aTrashWhoseEventNeverStoodLeavesTheFile() =
         appSessionTest { rig ->
-            val doc = rig.importPdf("a.pdf", "never trashed")
+            val doc = rig.addPdf("a.pdf", "never trashed")
             val intents = rig.session.intents
             val stat = rig.fs.stat("a.pdf").shouldNotBeNull()
             intents.release(intents.trashKept(doc, "a.pdf", stat, rig.clock.now, "npn-recovery-1.pdf"))
@@ -56,7 +56,7 @@ class PendingIntentsTest {
     @Test
     fun aBakeWithoutItsRelinkGetsItsOriginalBack() =
         appSessionTest { rig ->
-            val doc = rig.importPdf("b.pdf", "baked, then the crash")
+            val doc = rig.addPdf("b.pdf", "baked, then the crash")
             val intents = rig.session.intents
             val id = intents.bakeAside(doc, "b.pdf", "npn-recovery-2.pdf", "f".repeat(64))
             rig.fs.move("b.pdf", "npn-recovery-2.pdf")

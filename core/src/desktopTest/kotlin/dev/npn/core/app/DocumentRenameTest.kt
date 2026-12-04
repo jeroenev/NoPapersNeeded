@@ -12,7 +12,7 @@ class DocumentRenameTest {
     @Test
     fun renameFileUpdatesPathSameDocId() =
         appSessionTest { rig ->
-            val id = rig.importPdf("a.pdf", "alpha")
+            val id = rig.addPdf("a.pdf", "alpha")
 
             rig.session.docLifecycle.renameFile(id, "renamed.pdf") shouldBe RelocationOutcome.MOVED
             rig.exists("renamed.pdf").shouldBeTrue()
@@ -53,7 +53,7 @@ class DocumentRenameTest {
     @Test
     fun renameOntoTheDocumentsOwnFileUnderAnotherNameIsUnchanged() =
         appSessionTest { rig ->
-            val id = rig.importPdf("a.pdf", "alpha")
+            val id = rig.addPdf("a.pdf", "alpha")
             Files.createLink(rig.libRoot.resolve("b.pdf"), rig.libRoot.resolve("a.pdf"))
             val objects = rig.journalObjectCount()
 
@@ -66,7 +66,7 @@ class DocumentRenameTest {
     @Test
     fun moveFileUpdatesPathSameDocId() =
         appSessionTest { rig ->
-            val id = rig.importPdf("a.pdf", "alpha")
+            val id = rig.addPdf("a.pdf", "alpha")
 
             rig.session.docLifecycle.moveFile(id, "archive") shouldBe RelocationOutcome.MOVED
             rig.exists("archive/a.pdf").shouldBeTrue()

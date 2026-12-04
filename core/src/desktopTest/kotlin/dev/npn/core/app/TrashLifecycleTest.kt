@@ -24,7 +24,7 @@ class TrashLifecycleTest {
     @Test
     fun aRebuiltIndexHasTheTrashAndRestoresFromIt() =
         appSessionTest { rig ->
-            val id = rig.importPdf("inbox/a.pdf", "trashed before the rebuild")
+            val id = rig.addPdf("inbox/a.pdf", "trashed before the rebuild")
             rig.session.meta.addTag(listOf(id), "kept")
             rig.session.docLifecycle.trashDoc(id)
 
@@ -59,7 +59,7 @@ class TrashLifecycleTest {
     @Test
     fun trashMovesFileAndSetsFlag() =
         appSessionTest { rig ->
-            val id = rig.importPdf("a.pdf", "alpha")
+            val id = rig.addPdf("a.pdf", "alpha")
 
             rig.session.docLifecycle.trashDoc(id)
 
@@ -78,7 +78,7 @@ class TrashLifecycleTest {
     @Test
     fun trashingADocumentAlreadyInTheTrashJournalsNothing() =
         appSessionTest { rig ->
-            val id = rig.importPdf("a.pdf", "alpha")
+            val id = rig.addPdf("a.pdf", "alpha")
             rig.session.docLifecycle
                 .trashDoc(id)
                 .shouldNotBeNull()
@@ -100,7 +100,7 @@ class TrashLifecycleTest {
     @Test
     fun anUndoLeavesADocumentTrashedAgainSinceInTheTrash() =
         appSessionTest { rig ->
-            val id = rig.importPdf("a.pdf", "alpha")
+            val id = rig.addPdf("a.pdf", "alpha")
             val lifecycle = rig.session.docLifecycle
             val first = lifecycle.trashDoc(id).shouldNotBeNull()
             lifecycle.restoreDoc(id)
@@ -125,7 +125,7 @@ class TrashLifecycleTest {
     @Test
     fun anUndoOfADocumentRestoredSinceWritesNothing() =
         appSessionTest { rig ->
-            val id = rig.importPdf("a.pdf", "alpha")
+            val id = rig.addPdf("a.pdf", "alpha")
             val lifecycle = rig.session.docLifecycle
             val trash = lifecycle.trashDoc(id).shouldNotBeNull()
             lifecycle.restoreDoc(id)
@@ -140,7 +140,7 @@ class TrashLifecycleTest {
     @Test
     fun restoreBringsFileBack() =
         appSessionTest { rig ->
-            val id = rig.importPdf("docs/a.pdf", "alpha")
+            val id = rig.addPdf("docs/a.pdf", "alpha")
 
             rig.session.docLifecycle.trashDoc(id)
             rig.exists("docs/a.pdf").shouldBeFalse()
@@ -153,7 +153,7 @@ class TrashLifecycleTest {
     @Test
     fun permanentDeleteRemovesFileAndStaysHiddenAfterRescan() =
         appSessionTest { rig ->
-            val id = rig.importPdf("a.pdf", "alpha")
+            val id = rig.addPdf("a.pdf", "alpha")
             rig.session.docLifecycle.trashDoc(id)
 
             rig.session.docLifecycle.deleteDocPermanently(id) shouldBe PermanentDeleteOutcome.DELETED
@@ -169,7 +169,7 @@ class TrashLifecycleTest {
     @Test
     fun trashingWhileWritesAreBlockedLeavesThePdfWhereItWas() =
         appSessionTest { rig ->
-            val id = rig.importPdf("a.pdf", "alpha")
+            val id = rig.addPdf("a.pdf", "alpha")
             rig.blockMetadataWrites()
 
             assertFailsWith<IllegalStateException> { rig.session.docLifecycle.trashDoc(id) }
@@ -181,7 +181,7 @@ class TrashLifecycleTest {
     @Test
     fun deletingWhileWritesAreBlockedKeepsTheFile() =
         appSessionTest { rig ->
-            val id = rig.importPdf("a.pdf", "alpha")
+            val id = rig.addPdf("a.pdf", "alpha")
             rig.session.docLifecycle.trashDoc(id)
             rig.blockMetadataWrites()
 
@@ -194,7 +194,7 @@ class TrashLifecycleTest {
     @Test
     fun restoringWhileWritesAreBlockedLeavesThePdfInTheTrash() =
         appSessionTest { rig ->
-            val id = rig.importPdf("a.pdf", "alpha")
+            val id = rig.addPdf("a.pdf", "alpha")
             rig.session.docLifecycle.trashDoc(id)
             rig.blockMetadataWrites()
 

@@ -132,7 +132,7 @@ class TrashPurgeTest {
             AppSessionRig.create(backgroundScope, files = faults::over).use { rig ->
                 val now = 400 * DAY
                 rig.clock.now = now - 10 * DAY
-                val id = rig.importPdf("a.pdf", "deleted for good, its file left")
+                val id = rig.addPdf("a.pdf", "deleted for good, its file left")
                 rig.session.docLifecycle.trashDoc(id)
                 rig.clock.now = now
                 rig.session.docLifecycle.deleteDocPermanently(id) shouldBe PermanentDeleteOutcome.FILE_LEFT
@@ -170,7 +170,7 @@ class TrashPurgeTest {
                 .use { rig ->
                     val now = 400 * DAY
                     rig.clock.now = now
-                    val id = rig.importPdf("a.pdf", "trashed, restored and trashed again")
+                    val id = rig.addPdf("a.pdf", "trashed, restored and trashed again")
                     rig.session.docLifecycle.trashDoc(id)
                     val entry =
                         rig.fs
@@ -238,7 +238,7 @@ class TrashPurgeTest {
         appSessionTest { rig ->
             val now = 400 * DAY
             rig.clock.now = now
-            val id = rig.importPdf("a.pdf", "restored in place")
+            val id = rig.addPdf("a.pdf", "restored in place")
             rig.session.docLifecycle.trashDoc(id)
             val entry =
                 rig.fs
@@ -275,7 +275,7 @@ class TrashPurgeTest {
             val now = 400 * DAY
             rig.clock.now = now
             val bytes = PdfFixtures.embeddedTextPdf("brought back by an import")
-            val id = rig.importPdf("a.pdf", bytes)
+            val id = rig.addPdf("a.pdf", bytes)
             rig.session.docLifecycle.trashDoc(id)
             val entry =
                 rig.fs
@@ -305,7 +305,7 @@ class TrashPurgeTest {
         appSessionTest { rig ->
             val now = 400 * DAY
             rig.clock.now = now
-            val id = rig.importPdf("a.pdf", "restored, then its file went")
+            val id = rig.addPdf("a.pdf", "restored, then its file went")
             rig.session.docLifecycle.trashDoc(id)
             val entry =
                 rig.fs

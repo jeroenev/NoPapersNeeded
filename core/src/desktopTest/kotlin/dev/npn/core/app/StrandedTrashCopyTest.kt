@@ -154,7 +154,7 @@ class StrandedTrashCopyTest {
     private suspend fun lifecycleOf(id: String) =
         rig.rowOf(id).let { listOf(it.relPath, it.size, it.mtime, it.trashed, it.trashedAt, it.deleted, it.missing) }
 
-    private suspend fun importAlpha(): String = rig.importPdf(PATH, "alpha")
+    private suspend fun importAlpha(): String = rig.addPdf(PATH, "alpha")
 
     private companion object {
         const val MINUTE = 60_000L

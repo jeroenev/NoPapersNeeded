@@ -61,7 +61,7 @@ class BakeDurabilityTest {
         }
 
     private suspend fun filedDocument(rig: AppSessionRig): String {
-        val original = rig.importPdf("doc.pdf", "water")
+        val original = rig.addPdf("doc.pdf", "water")
         rig.session.meta.applyEdits(
             listOf(original),
             addTags = listOf("filed"),

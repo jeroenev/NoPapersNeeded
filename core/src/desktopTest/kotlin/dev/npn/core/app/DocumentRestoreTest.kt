@@ -104,7 +104,7 @@ class DocumentRestoreTest {
     @Test
     fun aTrashedFileBroughtBackWithANewMtimeIsRestoredForGoodAtOnce() =
         withRig {
-            val id = rig.importPdf("a.pdf", bytes)
+            val id = rig.addPdf("a.pdf", bytes)
             val stat = rig.fs.stat("a.pdf").shouldNotBeNull()
             rig.session.docLifecycle.trashDoc(id)
 
@@ -140,7 +140,7 @@ class DocumentRestoreTest {
     @Test
     fun aTrashedFileBackWithItsTrashsStatStaysInTheTrash() =
         withRig {
-            val id = rig.importPdf("a.pdf", bytes)
+            val id = rig.addPdf("a.pdf", bytes)
             val stat = rig.fs.stat("a.pdf").shouldNotBeNull()
             rig.session.docLifecycle.trashDoc(id)
             val objects = rig.journalObjectCount()
@@ -266,7 +266,7 @@ class DocumentRestoreTest {
     @Test
     fun aRestoreNeverFollowsATrashedPathIntoTheLibrarysOwnFolder() =
         withRig {
-            val id = rig.importPdf("a.pdf", bytes)
+            val id = rig.addPdf("a.pdf", bytes)
             val bucketPath = JournalPaths.objectPath("ab" + "0".repeat(62))
             // That device moved the file into the trash, and the move synced with its event.
             val trashed = rig.libRoot.resolve(NpnPaths.trashPath("a.pdf", id, rig.clock.nowMillis()))
@@ -294,7 +294,7 @@ class DocumentRestoreTest {
     @Test
     fun aDocumentTrashedWhileMissingIsRestoredToTheInbox() =
         withRig {
-            val id = rig.importPdf("a.pdf", "alpha")
+            val id = rig.addPdf("a.pdf", "alpha")
             rig.writePdf("a.pdf", PdfFixtures.embeddedTextPdf("bravo"))
             rig.session.rescan()
             rig.rowOf(id).relPath shouldStartWith "${NpnPaths.NPN_DIR}/"
@@ -332,7 +332,7 @@ class DocumentRestoreTest {
         }
 
     /** The document [bytes] make, imported at `a.pdf` and deleted for good; returns its id. */
-    private suspend fun deletedForGood(): String = rig.importPdf("a.pdf", bytes).also { deleteForGood(it) }
+    private suspend fun deletedForGood(): String = rig.addPdf("a.pdf", bytes).also { deleteForGood(it) }
 
     /** Import [bytes] again under their old name. */
     private suspend fun reimport() =

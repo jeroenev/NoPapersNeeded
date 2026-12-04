@@ -21,7 +21,7 @@ class HlcSeedingTest {
     @Test
     fun editsWinOverPeerDeviceWithFasterClock() =
         appSessionTest { rig ->
-            val id = rig.importPdf("a.pdf", "alpha")
+            val id = rig.addPdf("a.pdf", "alpha")
 
             // Device 2's wall clock (50_000) runs far ahead of device 1's (~1_000).
             val (session2, db2) = rig.secondSession(backgroundScope)
@@ -50,7 +50,7 @@ class HlcSeedingTest {
     @Test
     fun reopenedSessionWithRegressedClockStillWinsLww() =
         appSessionTest { rig ->
-            val id = rig.importPdf("a.pdf", "alpha")
+            val id = rig.addPdf("a.pdf", "alpha")
             rig.session.meta.setField(id, FieldKeys.TITLE, "first")
             rig.session.meta.setField(id, "amount", "42")
             rig.session.close()

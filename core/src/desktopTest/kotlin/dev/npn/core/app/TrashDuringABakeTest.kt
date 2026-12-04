@@ -34,7 +34,7 @@ class TrashDuringABakeTest {
             val paused = PausedBake("a.pdf", moment)
             val rig = AppSessionRig.create(backgroundScope, files = paused::over)
             try {
-                val id = rig.importPdf("a.pdf", "alpha")
+                val id = rig.addPdf("a.pdf", "alpha")
                 paused.armed.set(true)
 
                 val bake = async { rig.session.content.bakeInPlace(id) }
