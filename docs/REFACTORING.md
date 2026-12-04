@@ -456,8 +456,9 @@ cosmetic cuts section 10 rules out, or without dropping features or coverage.
 
 ## 13. Tracking (the checkpoint: keep it current)
 
-**Next step:** read the results of the `npn-gates` run (see "Running long jobs"); then Phase 6
-step 3 (removing subsumed `core` tests) where the mutation runs allow it.
+**Next step:** read the rest of the `npn-gates` run and the `npn-followup` checks (see "Running
+long jobs"); rerun the `core.app` PIT on both trees to tell the timed-out mutants from a real
+drop; then Phase 6 step 3 (removing subsumed `core` tests) where the mutation runs allow it.
 
 | Phase | Status | Main `.kt` | Test `.kt` | Total | Cut | Sim | Mutation |
 |---|---|---:|---:|---:|---:|---|---|
@@ -506,6 +507,9 @@ after, gates run and their results, and for a dropped step the spike's numbers a
 | 2026-12-04 | 6 tests: composeApp | 10 commits | test −731 | pre-commit, composeApp desktop (997) and host (748) tests, detektTyped: green; stills pending | `@Test`+rows 1,035 → 1,043 (the test-count drop is tests folded into rows). `FakeSessionTest` base class; shared steps and `SceneTesting` helpers; tables for export names, review migrations, what's-new gate, lock decisions. Five trial tables reverted as not shorter |
 | 2026-12-04 | 6 tests: `core.app` | 9 commits | test −1,165 | pre-commit, core desktop (1,967) and host tests, detektTyped: green on `21f9c7d6`; `core.app` mutation pending | `@Test`+rows 618 → 620. `AppSessionRig` fixtures (`addPdf`, `imported`, `rowOf`, `fieldsOf`, `documentList`, `tagList`), `enricherTest`/`queueTest`, tables in the verifier and edit-run scope tests. **Bisect note:** `68259a17`..`696d42ea` fail 10 `SyncScenarioTest` cases (a rig member hid the sync tests' `importPdf` extension); `21f9c7d6` renames it. Test-only commits, so a main-code bisect never stops there |
 | 2026-12-04 | Suites on `cbb193a8` | `feature/major-refactor` | | pre-commit, core desktop (1,967 tests, 0 failures), composeApp desktop and host, cli, desktopApp, buildSrc, Android device-test compile and debug build, `lintDebug`, detektTyped: green | Stills: the six the capture produces are byte-identical to develop's; both stop at the seventh (pre-existing failure) |
+| 2026-12-04 | Long simulation on `cbb193a8` | `feature/major-refactor` | | seeds 7000500–7000999, 400 steps, 8 forks: passed | |
+| 2026-12-04 | Mutation `core.journal` | `feature/major-refactor` | | 72.8% (511/702) → 73.4% (515/702): no drop | |
+| 2026-12-04 | Mutation `core.app` | `feature/major-refactor` | | 58.2% (1583/2718) → 58.0% (1572/2712): **dropped**; `aiedit` 76.8% → 77.0% | `LibrarySessionImpl`+`SessionGraph` together 171 → 169 killed, 184 → 180 survived (the fold is about neutral). Every other lost kill is a mutant that timed out on develop and survived here, in classes whose source did not change (`DocLifecycleImpl`, `MetadataWriterImpl`, `FieldRegistryImplKt`, `BakeRelink`, `SessionDeps`); one of them, `renderParallelism` → 0, is equivalent (`RenderGate` coerces it to 1). TIMED_OUT 71 → 55 overall. To rerun alone on both trees before calling it noise |
 
 ### Running long jobs
 
@@ -528,3 +532,6 @@ session checks it before starting another.
   base, the eight PIT baselines on `baseline-worktree`, the long simulation on the branch (first
   seed 7000500), then the eight PIT runs on the branch, each followed by `compareMutationScore`.
   Progress: `~/.cache/npn-refactor/logs/gates-status.txt`; one log per step beside it.
+- 2026-12-04 20:21: `npn-followup` (`~/.cache/npn-refactor/run-followup.sh`) waits for `npn-gates`,
+  then checks the review's test fixes: the pre-commit set, the mail/xmp/fs, `DocDetail*` and
+  `HeadlessTest` classes, and detektTyped. Progress: `~/.cache/npn-refactor/logs/followup-status.txt`.
