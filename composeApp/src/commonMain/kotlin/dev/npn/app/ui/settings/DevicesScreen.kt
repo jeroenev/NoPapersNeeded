@@ -46,28 +46,16 @@ internal fun DevicesScreen(
     ) { padding ->
         DevicesContent(
             devices = devices,
-            actions =
-                object : DeviceActions {
-                    override fun retire(deviceId: String) = vm.retire(deviceId)
-
-                    override fun unretire(deviceId: String) = vm.unretire(deviceId)
-                },
+            vm = vm,
             modifier = Modifier.padding(padding).fillMaxSize(),
         )
     }
 }
 
-/** What a device's row can do. */
-internal interface DeviceActions {
-    fun retire(deviceId: String)
-
-    fun unretire(deviceId: String)
-}
-
 @Composable
 private fun DevicesContent(
     devices: List<LibraryDevice>?,
-    actions: DeviceActions,
+    vm: DevicesViewModel,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -76,7 +64,7 @@ private fun DevicesContent(
     ) {
         HelpText(stringResource(Res.string.common_settings_devices_help))
         val list = devices ?: return@Column
-        list.forEach { device -> DeviceRow(device, actions) }
+        list.forEach { device -> DeviceRow(device, vm) }
         if (list.none { !it.thisDevice }) HelpText(stringResource(Res.string.common_devices_empty))
     }
 }
@@ -84,7 +72,7 @@ private fun DevicesContent(
 @Composable
 private fun DeviceRow(
     device: LibraryDevice,
-    actions: DeviceActions,
+    vm: DevicesViewModel,
 ) {
     val title =
         if (device.thisDevice) {
@@ -111,11 +99,11 @@ private fun DeviceRow(
         if (!device.thisDevice) {
             Column(verticalArrangement = Arrangement.spacedBy(ButtonGap)) {
                 if (device.retired) {
-                    OutlinedButton(onClick = { actions.unretire(device.deviceId) }) {
+                    OutlinedButton(onClick = { vm.unretire(device.deviceId) }) {
                         Text(stringResource(Res.string.common_devices_unretire))
                     }
                 } else {
-                    OutlinedButton(onClick = { actions.retire(device.deviceId) }) {
+                    OutlinedButton(onClick = { vm.retire(device.deviceId) }) {
                         Text(stringResource(Res.string.common_devices_retire))
                     }
                 }
