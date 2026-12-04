@@ -115,7 +115,8 @@ class DocDetailActionsTest : FakeSessionTest() {
                 RelocationOutcome.TAKEN to Res.string.detail_rename_taken,
                 RelocationOutcome.INVALID_NAME to Res.string.detail_rename_invalid,
             )) {
-                session.docLifecycle.relocation = outcome
+                // A fake per row: the first row's model still runs on its session.
+                val session = FakeLibrarySession().apply { docLifecycle.relocation = outcome }
                 val model = docDetailVm(session = session)
                 val messages = collecting(model.messages.map { it.text })
                 advanceUntilIdle()

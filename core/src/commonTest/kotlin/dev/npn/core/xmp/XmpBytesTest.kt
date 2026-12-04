@@ -15,7 +15,7 @@ class XmpBytesTest {
                 "UTF-8 with a byte BOM, stripped" to byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte()) +
                     packet.encodeToByteArray(),
                 // A source that carried U+FEFF as data (no byte-level BOM) still parses cleanly.
-                "an encoded leading U+FEFF without a byte BOM, stripped" to "﻿$packet".encodeToByteArray(),
+                "an encoded leading U+FEFF without a byte BOM, stripped" to "\uFEFF$packet".encodeToByteArray(),
                 "UTF-16 BE with a BOM" to utf16WithBom(packet, bigEndian = true),
                 "UTF-16 LE with a BOM" to utf16WithBom(packet, bigEndian = false),
             )

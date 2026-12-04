@@ -10,7 +10,7 @@ abstract class TempDirTest(
     prefix: String,
 ) {
     protected val root: Path = Files.createTempDirectory(prefix)
-    internal val fs: JvmLibraryFileSystem by lazy { JvmLibraryFileSystem(root, PathExternalIo) }
+    internal open val fs: JvmLibraryFileSystem by lazy { JvmLibraryFileSystem(root, PathExternalIo) }
 
     @AfterTest
     fun deleteTempDir() {
