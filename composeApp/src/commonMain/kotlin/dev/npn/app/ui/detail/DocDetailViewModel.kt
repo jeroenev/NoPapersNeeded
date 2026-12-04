@@ -421,7 +421,7 @@ class DocDetailViewModel private constructor(
         if (color != null) tagAdmin.setTagStyle(tag, color, null)
     }
 
-    // Its Undo is the editor's, with the document's other changes (see DraftedActions).
+    // Its Undo is the editor's, with the document's other changes (see DraftEditing).
     override fun removeTag(
         tag: String,
         onLanded: () -> Unit,

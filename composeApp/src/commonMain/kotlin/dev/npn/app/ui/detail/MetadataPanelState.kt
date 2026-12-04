@@ -11,8 +11,8 @@ import dev.npn.core.ocr.OcrEngineRef
 
 /**
  * Everything [MetadataPanel] renders, in four groups assembled by [DocDetailViewModel.metadata].
- * [DocumentEditor] hands the panel this value, the document with its draft laid over
- * [DocumentSection.item], and the [MetadataActions].
+ * [DocumentEditor] hands the panel this value and the document's [DraftEditing]: the document with
+ * its draft laid over [DocumentSection.item], and the [MetadataActions].
  *
  * The note is not a group of its own: it is one of the document's own values, so it travels with
  * the rest of them in [DocumentSection.item] and picks up the same draft overlay.
@@ -117,7 +117,7 @@ interface DocumentWrites : AiSuggestionActions {
 
 /**
  * Everything the metadata panel can do: the [DocumentWrites], plus the edits that wait in the
- * document's draft until the edit is done ([commitDraft]). [DocumentEditor] provides it, so the
+ * document's draft until the edit is done ([commitDraft]). [DraftEditing] implements it, so the
  * panel never decides which of its edits are immediate.
  */
 interface MetadataActions : DocumentWrites {

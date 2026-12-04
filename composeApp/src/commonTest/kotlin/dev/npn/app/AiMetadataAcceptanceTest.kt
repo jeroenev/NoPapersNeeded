@@ -4,13 +4,15 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.lifecycle.ViewModelStore
 import dev.npn.app.ui.detail.DocDetailViewModel
 import dev.npn.app.ui.detail.DocumentDrafts
-import dev.npn.app.ui.detail.DraftedActions
+import dev.npn.app.ui.detail.DraftEditing
 import dev.npn.core.ai.AiEditSuggestion
 import dev.npn.core.ai.FieldSuggestion
 import dev.npn.core.app.LibrarySession
 import dev.npn.core.app.MetadataWriter
 import dev.npn.core.model.FieldKeys
 import dev.npn.core.model.FieldType
+import dev.npn.core.testing.doc
+import dev.npn.core.testing.listItem
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.CompletableDeferred
@@ -258,14 +260,13 @@ class AiMetadataAcceptanceTest : MainDispatcherTest() {
     private fun actions(
         model: DocDetailViewModel,
         drafts: DocumentDrafts,
-    ) = DraftedActions(
+    ) = DraftEditing(
         model,
         drafts,
         "one",
-        mutableStateOf(mapOf(FieldKeys.TITLE to "Stored")),
+        mutableStateOf(listItem(doc("one", title = "Stored"))),
         mutableStateOf(mapOf(FieldKeys.TITLE to FieldType.TEXT)),
         mutableStateOf("Stored"),
-        mutableStateOf(false),
     )
 
     private fun suggestion(value: String) =

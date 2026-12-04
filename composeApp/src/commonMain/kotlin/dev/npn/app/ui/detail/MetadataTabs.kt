@@ -40,7 +40,6 @@ import dev.npn.app.ui.common.StatusBadge
 import dev.npn.app.ui.common.TagEditor
 import dev.npn.app.ui.common.TestTags
 import dev.npn.app.ui.common.formatEpochDate
-import dev.npn.core.app.DocListItem
 import dev.npn.core.model.FieldKeys
 import dev.npn.core.model.ReviewMode
 import dev.npn.core.model.reviewMarkerIsAuthoritative
@@ -52,10 +51,9 @@ import org.jetbrains.compose.resources.stringResource
  * fields, tags, and file/OCR facts), **Text** (the extracted OCR/embedded full text), and
  * **History** (immutable journal timeline). Text fields offer existing values as suggestions.
  *
- * Everything shown comes from [state] (assembled by `DocDetailViewModel.metadata`) and [item],
- * the document as its draft shows it ([refused] naming the draft values that are entries their
- * editor refused), and everything it can do from [actions] (provided by [DocumentEditor], which
- * routes field edits into the draft).
+ * Everything shown comes from [state] (assembled by `DocDetailViewModel.metadata`) and [editing]
+ * (the document as its draft shows it, and the draft's refused entries), and everything it can do
+ * from [editing], which routes field edits into the draft.
  *
  * When [previewTab] is provided (a compact window, where the page viewer cannot sit beside the
  * tabs), it is prepended as an extra **Preview** tab and selected initially.
@@ -63,10 +61,7 @@ import org.jetbrains.compose.resources.stringResource
 @Composable
 internal fun MetadataTabs(
     state: MetadataUiState,
-    item: DocListItem,
-    refused: Set<String>,
-    writeBlocked: Boolean,
-    actions: MetadataActions,
+    editing: DraftEditing,
     /** The tab picked, null for the first; a tab the layout lacks (Preview) falls back to the first. */
     picked: PanelTab?,
     onPick: (PanelTab) -> Unit,
@@ -80,7 +75,7 @@ internal fun MetadataTabs(
     val tab = picked?.takeIf { it in tabs } ?: tabs.first()
     DisposableEffect(tab) {
         if (tab == PanelTab.HISTORY) {
-            actions.loadHistory()
+            editing.loadHistory()
         }
         onDispose {}
     }
@@ -125,10 +120,7 @@ internal fun MetadataTabs(
             PanelTab.DETAILS -> {
                 DetailsTab(
                     state = state,
-                    item = item,
-                    refused = refused,
-                    writeBlocked = writeBlocked,
-                    actions = actions,
+                    editing = editing,
                     modifier = Modifier.fillMaxWidth().weight(1f),
                 )
             }
@@ -136,7 +128,7 @@ internal fun MetadataTabs(
             PanelTab.TEXT -> {
                 OcrTextTab(
                     text = state.document.ocrText,
-                    ocrState = item.doc.ocrState,
+                    ocrState = editing.item.doc.ocrState,
                     highlightTerms = state.document.highlightTerms,
                     focusRequester = findFocus,
                     focusRequest = findRequestCounter,
@@ -147,7 +139,7 @@ internal fun MetadataTabs(
             PanelTab.HISTORY -> {
                 HistoryTab(
                     history = state.history,
-                    onRefresh = { actions.loadHistory(refresh = true) },
+                    onRefresh = { editing.loadHistory(refresh = true) },
                     modifier = Modifier.fillMaxWidth().weight(1f),
                 )
             }
@@ -195,13 +187,12 @@ internal enum class PanelTab { PREVIEW, DETAILS, TEXT, HISTORY }
 @Composable
 private fun DetailsTab(
     state: MetadataUiState,
-    item: DocListItem,
-    refused: Set<String>,
-    writeBlocked: Boolean,
-    actions: MetadataActions,
+    editing: DraftEditing,
     modifier: Modifier = Modifier,
 ) {
+    val item = editing.item
     val doc = item.doc
+    val writeBlocked = editing.writeBlocked
     val vocabulary = state.vocabulary
 
     Column(
@@ -215,7 +206,7 @@ private fun DetailsTab(
             reviewMode = state.document.reviewMode,
             reviewed = state.document.reviewed,
             enabled = !writeBlocked,
-            onReviewedChange = actions::setReviewed,
+            onReviewedChange = editing::setReviewed,
         )
         if (FieldKeys.EINVOICE in doc.fields) {
             StatusBadge(
@@ -226,10 +217,10 @@ private fun DetailsTab(
         }
         FieldsSection(
             doc = doc,
-            refused = refused,
+            refused = editing.draft.refused,
             defs = state.document.fieldDefs,
             vocabulary = vocabulary,
-            actions = actions,
+            actions = editing,
         )
         AiMetadataSuggestions(
             available = state.ai.available,
@@ -237,7 +228,7 @@ private fun DetailsTab(
             labels = state.document.fieldDefs.associate { it.key to it.label },
             current = doc.fields,
             acceptEnabled = !writeBlocked,
-            actions = actions,
+            actions = editing,
         )
 
         HorizontalDivider()
@@ -247,15 +238,15 @@ private fun DetailsTab(
             tags = item.tags,
             allTagNames = vocabulary.allTagNames,
             tagColors = vocabulary.tagColors,
-            onAdd = actions::addTag,
-            onRemove = actions::removeTag,
-            onAddWithStyle = actions::addTagWithStyle,
+            onAdd = editing::addTag,
+            onRemove = editing::removeTag,
+            onAddWithStyle = editing::addTagWithStyle,
         )
 
         AiTagSuggestions(
             available = state.ai.available,
             state = state.ai.tags,
-            actions = actions,
+            actions = editing,
         )
 
         HorizontalDivider()
@@ -271,7 +262,7 @@ private fun DetailsTab(
                 indexedEngine = doc.ocrEngine,
                 pinned = doc.ocrEngineOverride != null,
                 versions = state.document.ocrVersions,
-                onSetEngine = actions::setOcrEngine,
+                onSetEngine = editing::setOcrEngine,
             )
         }
     }

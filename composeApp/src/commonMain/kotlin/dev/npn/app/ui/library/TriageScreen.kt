@@ -213,14 +213,7 @@ internal fun TriageScreen(
                     null
                 }
             SideEffect { review = onReview }
-            EditorStatusBar(
-                draft = editing.draft,
-                onRetry = editing.actions::commitDraft,
-                onUndo = editing::undo,
-                onDiscard = editing::discard,
-                onReview = onReview,
-                hasNext = state.nextUnreviewed != null,
-            )
+            EditorStatusBar(editing, onReview, hasNext = state.nextUnreviewed != null)
         }
     }
 }
@@ -275,8 +268,8 @@ private fun TriageMetadata(
                     refused = def.key in editing.draft.refused,
                     suggestions = metadata.vocabulary.fieldValues[def.key].orEmpty(),
                     placeholder = doc.fileName.takeIf { def.key == FieldKeys.TITLE },
-                    onCommit = { editing.actions.commitField(def.key, it) },
-                    onDone = editing.actions::commitDraft,
+                    onCommit = { editing.commitField(def.key, it) },
+                    onDone = editing::commitDraft,
                 ) {}
             }
         }
@@ -286,9 +279,9 @@ private fun TriageMetadata(
             tags = editing.item.tags,
             allTagNames = metadata.vocabulary.allTagNames,
             tagColors = metadata.vocabulary.tagColors,
-            onAdd = editing.actions::addTag,
-            onRemove = editing.actions::removeTag,
-            onAddWithStyle = editing.actions::addTagWithStyle,
+            onAdd = editing::addTag,
+            onRemove = editing::removeTag,
+            onAddWithStyle = editing::addTagWithStyle,
         )
     }
 }
