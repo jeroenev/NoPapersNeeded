@@ -488,6 +488,7 @@ after, gates run and their results, and for a dropped step the spike's numbers a
 |---|---|---|---|---|---|
 | 2026-12-04 | 0 worktree | none | | | Files brought up to `dd8a4e90`; plan checked against it |
 | 2026-12-04 | 1.5, 1.6 | `feature/major-refactor` | −1,951 | pre-commit, composeApp/desktopApp tests, Android compile, detektTyped: green | ViewModel rules off; resource imports one wildcard per file (ktlint `ij_kotlin_packages_to_use_import_on_demand`, detekt `WildcardImport.excludeImports`) |
+| 2026-12-04 | 5 read path | dropped | spike +23 main | compile only | Spike moved `LibraryReads` into `core.app` and rebuilt `list_tags`/`get_document_text`: +178/−155 main, 30 test call sites (`toolSetFor`, `AiFacadeImpl(db, …)`) broken. The tools and facets differ in filters (lifecycle, OCR/review state, added range), totals, tie order, caps, history depth and error handling, so only three tools truly overlap. "Live" is already written once (`isLive`, `LIVE_DOCUMENT`). Found on the way: `AiFacadeImpl` reads `fieldDefDao().defs()` unfiltered, so hidden `emailMessageId` reaches the model (to become an issue) |
 
 ### Running long jobs
 
