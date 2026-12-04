@@ -241,9 +241,7 @@ class SessionSmokeTest {
             val id = rig.importPdf("one.pdf", "first document")
 
             rig.session.ocr.ocrWithAi(id) shouldBe AiOcrOutcome.NO_ENDPOINT
-            rig
-                .rowOrNull(id)
-                ?.ocrEngineOverride shouldBe null
+            rig.rowOrNull(id)?.ocrEngineOverride shouldBe null
             (
                 rig.deviceDb
                     .ocrQueueDao()

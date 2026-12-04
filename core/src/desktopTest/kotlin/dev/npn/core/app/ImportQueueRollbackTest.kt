@@ -56,9 +56,7 @@ class ImportQueueRollbackTest {
 
                 queue.getByDocId(id) shouldBe requested
                 queue.getByDocId(id)?.attempts shouldBe 0
-                rig
-                    .rowOrNull(id)
-                    ?.trashed shouldBe true
+                rig.rowOrNull(id)?.trashed shouldBe true
             } finally {
                 publication.release()
                 pdf.release()

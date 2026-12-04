@@ -49,9 +49,7 @@ class EmailMessageIdTest {
                 rig.session.mailSink
                     .importEmailPdf(PdfFixtures.embeddedTextPdf("alpha"), "email-1 Invoice.pdf", messageId)
                     .shouldBeInstanceOf<MailImportResult.Imported>()
-            rig.db
-                .documentFieldDao()
-                .valuesOf(imported.docId)[FieldKeys.EMAIL_MESSAGE_ID] shouldBe messageId
+            rig.fieldsOf(imported.docId)[FieldKeys.EMAIL_MESSAGE_ID] shouldBe messageId
 
             rig.session.fieldRegistry
                 .current()

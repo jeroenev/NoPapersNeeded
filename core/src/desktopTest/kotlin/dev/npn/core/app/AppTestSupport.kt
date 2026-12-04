@@ -122,6 +122,9 @@ internal class AppSessionRig private constructor(
     /** [docId]'s index row, if it has one. */
     suspend fun rowOrNull(docId: String): DocumentEntity? = db.documentDao().getByDocId(docId)
 
+    /** [docId]'s field values, by field key. */
+    suspend fun fieldsOf(docId: String): Map<String, String> = db.documentFieldDao().valuesOf(docId)
+
     /** Every document the library lists, unfiltered and in the default order. */
     suspend fun documentList(): List<DocListItem> =
         session.documents.observeDocuments(LibraryFilter(), LibrarySort()).first()

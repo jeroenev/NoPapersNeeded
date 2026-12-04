@@ -50,19 +50,13 @@ class BakeInPlaceTest {
 
             val after = rig.docId("a.pdf")
             after shouldNotBe before
-            rig
-                .rowOrNull(after)
-                ?.relPath shouldBe "a.pdf"
-            rig.db
-                .documentFieldDao()
-                .valuesOf(after) shouldBe
+            rig.rowOrNull(after)?.relPath shouldBe "a.pdf"
+            rig.fieldsOf(after) shouldBe
                 mapOf(FieldKeys.TITLE to "Water bill", FieldKeys.CORRESPONDENT to "Aquafin")
             rig.db
                 .tagDao()
                 .tagsForDocument(after) shouldContainExactly listOf("filed")
-            rig
-                .rowOrNull(before)
-                ?.deleted shouldBe true
+            rig.rowOrNull(before)?.deleted shouldBe true
         }
 
     /**
@@ -76,7 +70,7 @@ class BakeInPlaceTest {
 
             rig.session.meta.setReviewed(listOf(after), true)
 
-            fieldsOf(rig, after) shouldBe FILED
+            rig.fieldsOf(after) shouldBe FILED
             rig.db
                 .tagDao()
                 .tagsForDocument(after) shouldContainExactly listOf("filed")
@@ -98,9 +92,7 @@ class BakeInPlaceTest {
 
             rig.session.meta.addTag(listOf(after), "x")
 
-            rig
-                .rowOrNull(after)
-                ?.relPath shouldBe filed
+            rig.rowOrNull(after)?.relPath shouldBe filed
             rig.docId(filed) shouldBe after
         }
 
@@ -114,13 +106,13 @@ class BakeInPlaceTest {
             rig.session.meta.removeTag(listOf(after), "filed")
 
             val cleared = mapOf(FieldKeys.CORRESPONDENT to "Aquafin")
-            fieldsOf(rig, after) shouldBe cleared
+            rig.fieldsOf(after) shouldBe cleared
             rig.db
                 .tagDao()
                 .tagsForDocument(after)
                 .shouldBeEmpty()
             rig.session.rescan()
-            fieldsOf(rig, after) shouldBe cleared
+            rig.fieldsOf(after) shouldBe cleared
             rig.db
                 .tagDao()
                 .tagsForDocument(after)
@@ -151,10 +143,8 @@ class BakeInPlaceTest {
             val relinkObject = written.single { meta -> eventsOf(rig, meta.relPath).any { it.op is JournalOp.Relink } }
             eventsOf(rig, relinkObject.relPath).map { it.doc to it.op } shouldBe
                 listOf(before to JournalOp.Relink(after))
-            rig
-                .rowOrNull(after)
-                ?.reviewed shouldBe true
-            fieldsOf(rig, after) shouldBe FILED
+            rig.rowOrNull(after)?.reviewed shouldBe true
+            rig.fieldsOf(after) shouldBe FILED
         }
 
     /**
@@ -175,7 +165,7 @@ class BakeInPlaceTest {
 
             rig.session.rescan()
 
-            fieldsOf(rig, after) shouldBe FILED + (FieldKeys.TITLE to "Sewer bill")
+            rig.fieldsOf(after) shouldBe FILED + (FieldKeys.TITLE to "Sewer bill")
             rig.db
                 .tagDao()
                 .tagsForDocument(after) shouldContainExactlyInAnyOrder listOf("filed", "late")
@@ -192,9 +182,9 @@ class BakeInPlaceTest {
 
             val last = rig.docId("a.pdf")
             val latest = FILED + (FieldKeys.TITLE to "Sewer bill")
-            fieldsOf(rig, last) shouldBe latest
+            rig.fieldsOf(last) shouldBe latest
             rig.session.rescan()
-            fieldsOf(rig, last) shouldBe latest
+            rig.fieldsOf(last) shouldBe latest
         }
 
     /**
@@ -256,9 +246,7 @@ class BakeInPlaceTest {
             rig.journalObjectCount() shouldBe objects
             rig.session.rescan().added shouldBe 0
             rig.rowOrNull(before) shouldBe superseded
-            rig
-                .rowOrNull(after)
-                ?.trashed shouldBe true
+            rig.rowOrNull(after)?.trashed shouldBe true
             rig.fs.libraryPdfs().shouldBeEmpty()
         }
 
@@ -341,9 +329,7 @@ class BakeInPlaceTest {
             val aside = rig.fs.libraryPdfs().filter { NpnPaths.Temp.isRecovery(it) }
             aside.map { rig.fs.sha256(it) } shouldContainExactly listOf(onlyId)
             rig.session.rescan()
-            rig
-                .rowOrNull(onlyId)
-                ?.let { it.isLive && it.relPath == aside.single() } shouldBe true
+            rig.rowOrNull(onlyId)?.let { it.isLive && it.relPath == aside.single() } shouldBe true
         }
 
     /**
@@ -484,10 +470,8 @@ class BakeInPlaceTest {
                 listOf(firstOutcome, secondOutcome).count { it == BakeOutcome.Baked } shouldBe 1
                 rig.session.rescan()
                 val baked = rig.docId("a.pdf")
-                fieldsOf(rig, baked)[FieldKeys.TITLE] shouldBe "Sewer bill"
-                rig
-                    .rowOrNull(id)
-                    ?.deleted shouldBe true
+                rig.fieldsOf(baked)[FieldKeys.TITLE] shouldBe "Sewer bill"
+                rig.rowOrNull(id)?.deleted shouldBe true
                 rig.fs.libraryPdfs() shouldContainExactly listOf("a.pdf")
             } finally {
                 readBacks.releaseAll()
@@ -529,13 +513,6 @@ class BakeInPlaceTest {
         assertIs<JournalSourceRead.Accepted>(StorageV2Reader.read(relPath, rig.fs.readBytes(relPath)))
             .events
             .map { it.event }
-
-    private suspend fun fieldsOf(
-        rig: AppSessionRig,
-        docId: String,
-    ) = rig.db
-        .documentFieldDao()
-        .valuesOf(docId)
 
     /** Bake the document [original] makes at `a.pdf`; returns its id before the bake and after. */
     private suspend fun baked(

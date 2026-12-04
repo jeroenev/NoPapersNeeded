@@ -106,9 +106,7 @@ class TrashLifecycleTest {
             lifecycle.restoreDoc(id)
             val second = lifecycle.trashDoc(id).shouldNotBeNull()
             second.trashedAt shouldBe
-                rig
-                    .rowOrNull(id)
-                    ?.trashedAt
+                rig.rowOrNull(id)?.trashedAt
             val objects = rig.journalObjectCount()
 
             lifecycle.undoTrash(listOf(first)) shouldBe 0
@@ -177,9 +175,7 @@ class TrashLifecycleTest {
             assertFailsWith<IllegalStateException> { rig.session.docLifecycle.trashDoc(id) }
 
             rig.exists("a.pdf").shouldBeTrue()
-            rig
-                .rowOrNull(id)
-                ?.trashed shouldBe false
+            rig.rowOrNull(id)?.trashed shouldBe false
         }
 
     @Test
@@ -192,9 +188,7 @@ class TrashLifecycleTest {
             assertFailsWith<IllegalStateException> { rig.session.docLifecycle.deleteDocPermanently(id) }
 
             rig.fs.trashEntries() shouldHaveSize 1
-            rig
-                .rowOrNull(id)
-                ?.deleted shouldBe false
+            rig.rowOrNull(id)?.deleted shouldBe false
         }
 
     @Test
@@ -208,8 +202,6 @@ class TrashLifecycleTest {
 
             rig.exists("a.pdf").shouldBeFalse()
             rig.fs.trashEntries() shouldHaveSize 1
-            rig
-                .rowOrNull(id)
-                ?.trashed shouldBe true
+            rig.rowOrNull(id)?.trashed shouldBe true
         }
 }

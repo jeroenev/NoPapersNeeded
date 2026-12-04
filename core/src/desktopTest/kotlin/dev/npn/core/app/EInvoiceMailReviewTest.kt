@@ -26,7 +26,7 @@ class EInvoiceMailReviewTest {
         invoiceTest { rig ->
             val docId = importFromMail(rig)
 
-            val fields = rig.db.documentFieldDao().valuesOf(docId)
+            val fields = rig.fieldsOf(docId)
             listOf(
                 FieldKeys.CORRESPONDENT,
                 FieldKeys.IBAN,
@@ -61,7 +61,7 @@ class EInvoiceMailReviewTest {
 
             review.apply(review.docs).shouldBeInstanceOf<ApplyOutcome.Done>()
 
-            val applied = rig.db.documentFieldDao().valuesOf(docId)
+            val applied = rig.fieldsOf(docId)
             applied[FieldKeys.IBAN] shouldBe "NL91ABNA0417164300"
             applied[FieldKeys.CORRESPONDENT] shouldBe "ACME Supplies BV"
             rig.session.work.editRuns
@@ -104,10 +104,7 @@ class EInvoiceMailReviewTest {
             rig.session.work.editRuns
                 .first()
                 .shouldBeEmpty()
-            rig.db
-                .documentFieldDao()
-                .valuesOf(docId)[FieldKeys.EINVOICE]
-                .shouldBeNull()
+            rig.fieldsOf(docId)[FieldKeys.EINVOICE].shouldBeNull()
         }
 
     /** Nothing left to offer (every field it names is gone): no review, and no badge. */
@@ -125,10 +122,7 @@ class EInvoiceMailReviewTest {
             rig.session.work.editRuns
                 .first()
                 .shouldHaveSize(0)
-            rig.db
-                .documentFieldDao()
-                .valuesOf(docId)[FieldKeys.EINVOICE]
-                .shouldBeNull()
+            rig.fieldsOf(docId)[FieldKeys.EINVOICE].shouldBeNull()
         }
 
     private suspend fun importFromMail(rig: AppSessionRig): String =

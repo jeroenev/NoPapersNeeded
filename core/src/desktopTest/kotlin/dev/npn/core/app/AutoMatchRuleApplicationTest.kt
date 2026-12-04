@@ -135,9 +135,7 @@ class AutoMatchRuleApplicationTest {
             rig.session.ocr.ocrStatus
                 .first { it.pending == 0 && !it.running }
 
-            rig
-                .rowOrNull(id)
-                ?.ocrState shouldBe OcrState.ADOPTED.column
+            rig.rowOrNull(id)?.ocrState shouldBe OcrState.ADOPTED.column
             rig.db
                 .tagDao()
                 .tagsForDocument(id)

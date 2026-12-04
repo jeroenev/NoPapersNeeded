@@ -27,9 +27,7 @@ class EInvoiceFieldsSettingTest {
 
             val imported = importInvoice(rig)
 
-            rig.db
-                .documentFieldDao()
-                .valuesOf(imported.docId) shouldBe emptyMap()
+            rig.fieldsOf(imported.docId) shouldBe emptyMap()
         }
 
     @Test
@@ -46,7 +44,7 @@ class EInvoiceFieldsSettingTest {
             val renewal = defs.single { it.key == "renewal" }.position
             defs.filter { it.key in FieldKeys.EINVOICE_FIELDS }.forEach { (it.position > renewal) shouldBe true }
             val imported = importInvoice(rig)
-            rig.db.documentFieldDao().valuesOf(imported.docId)[FieldKeys.INVOICE_NUMBER] shouldBe "INV-2024-0042"
+            rig.fieldsOf(imported.docId)[FieldKeys.INVOICE_NUMBER] shouldBe "INV-2024-0042"
         }
 
     @Test
@@ -60,12 +58,9 @@ class EInvoiceFieldsSettingTest {
 
             registry.eInvoiceFields.first() shouldBe false
             registry.current().map { it.key } shouldContainAll FieldKeys.EINVOICE_FIELDS
-            rig.db.documentFieldDao().valuesOf(first.docId)[FieldKeys.INVOICE_NUMBER] shouldBe "INV-2024-0042"
+            rig.fieldsOf(first.docId)[FieldKeys.INVOICE_NUMBER] shouldBe "INV-2024-0042"
             val second = importInvoice(rig) { it.replace("INV-2024-0042", "INV-2024-0043") }
-            rig.db
-                .documentFieldDao()
-                .valuesOf(second.docId)[FieldKeys.INVOICE_NUMBER]
-                .shouldBeNull()
+            rig.fieldsOf(second.docId)[FieldKeys.INVOICE_NUMBER].shouldBeNull()
         }
 
     /** A library an earlier build seeded at 3 holds the fields without the setting: it reads on. */
@@ -77,7 +72,7 @@ class EInvoiceFieldsSettingTest {
 
             registry.eInvoiceFields.first() shouldBe true
             val imported = importInvoice(rig)
-            rig.db.documentFieldDao().valuesOf(imported.docId)[FieldKeys.INVOICE_NUMBER] shouldBe "INV-2024-0042"
+            rig.fieldsOf(imported.docId)[FieldKeys.INVOICE_NUMBER] shouldBe "INV-2024-0042"
         }
 
     @Test

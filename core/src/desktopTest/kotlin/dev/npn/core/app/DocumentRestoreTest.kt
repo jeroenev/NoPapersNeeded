@@ -233,9 +233,7 @@ class DocumentRestoreTest {
             rig.session.meta.setField(id, FieldKeys.TITLE, "Back again")
 
             assertVisible(id)
-            rig
-                .rowOrNull(id)
-                ?.relPath shouldBe "a.pdf"
+            rig.rowOrNull(id)?.relPath shouldBe "a.pdf"
         }
 
     /**
@@ -252,9 +250,7 @@ class DocumentRestoreTest {
 
             rig.session.rescan()
 
-            rig
-                .rowOrNull(second)
-                ?.relPath shouldBe SCAN_PATH
+            rig.rowOrNull(second)?.relPath shouldBe SCAN_PATH
             rig.rowOf(first).trashed.shouldBeTrue()
             rig.session.meta.setField(second, FieldKeys.TITLE, "Second scan")
             rig.session.rescan()
