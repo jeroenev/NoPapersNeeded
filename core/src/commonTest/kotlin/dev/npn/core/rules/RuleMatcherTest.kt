@@ -1,5 +1,6 @@
 package dev.npn.core.rules
 
+import io.kotest.assertions.withClue
 import io.kotest.matchers.shouldBe
 import kotlin.test.Test
 
@@ -31,41 +32,40 @@ class RuleMatcherTest {
     }
 
     @Test
-    fun exactMatchesSubstringIgnoringCase() {
-        matches(rule(MatchAlgorithm.EXACT, "INVOICE"), "Monthly invoice") shouldBe true
-        matches(rule(MatchAlgorithm.EXACT, "receipt"), "Monthly invoice") shouldBe false
+    fun eachAlgorithmMatchesItsOwnWay() {
+        val cases =
+            listOf(
+                // Exact matches a substring, ignoring case.
+                Case(MatchAlgorithm.EXACT, "INVOICE", "Monthly invoice", true),
+                Case(MatchAlgorithm.EXACT, "receipt", "Monthly invoice", false),
+                // Any word matches one whole word.
+                Case(MatchAlgorithm.ANY_WORD, "invoice receipt", "The invoice arrived", true),
+                Case(MatchAlgorithm.ANY_WORD, "invo receipt", "The invoice arrived", false),
+                // All words matches every whole word.
+                Case(MatchAlgorithm.ALL_WORDS, "invoice acme", "Invoice from ACME", true),
+                Case(MatchAlgorithm.ALL_WORDS, "invoice beta", "Invoice from ACME", false),
+                // Regex matches its pattern; one that does not compile matches nothing.
+                Case(MatchAlgorithm.REGEX, "\\binv\\d+", "inv123 here", true),
+                Case(MatchAlgorithm.REGEX, "\\binv\\d+", "invoice here", false),
+                Case(MatchAlgorithm.REGEX, "[invalid", "text", false),
+                // Fuzzy matches a similar substring.
+                Case(MatchAlgorithm.FUZZY, "electricity", "electrcty bill", true),
+                Case(MatchAlgorithm.FUZZY, "electricity", "water bill", false),
+                // A blank pattern never matches.
+                Case(MatchAlgorithm.EXACT, "   ", "text", false),
+                Case(MatchAlgorithm.ANY_WORD, "", "text", false),
+            )
+        for (case in cases) {
+            withClue(case) { matches(rule(case.algorithm, case.pattern), case.text) shouldBe case.matches }
+        }
     }
 
-    @Test
-    fun anyWordMatchesOneWholeWord() {
-        matches(rule(MatchAlgorithm.ANY_WORD, "invoice receipt"), "The invoice arrived") shouldBe true
-        matches(rule(MatchAlgorithm.ANY_WORD, "invo receipt"), "The invoice arrived") shouldBe false
-    }
-
-    @Test
-    fun allWordsMatchesEveryWholeWord() {
-        matches(rule(MatchAlgorithm.ALL_WORDS, "invoice acme"), "Invoice from ACME") shouldBe true
-        matches(rule(MatchAlgorithm.ALL_WORDS, "invoice beta"), "Invoice from ACME") shouldBe false
-    }
-
-    @Test
-    fun regexMatchesPattern() {
-        matches(rule(MatchAlgorithm.REGEX, "\\binv\\d+"), "inv123 here") shouldBe true
-        matches(rule(MatchAlgorithm.REGEX, "\\binv\\d+"), "invoice here") shouldBe false
-        matches(rule(MatchAlgorithm.REGEX, "[invalid"), "text") shouldBe false
-    }
-
-    @Test
-    fun fuzzyMatchesSimilarSubstring() {
-        matches(rule(MatchAlgorithm.FUZZY, "electricity"), "electrcty bill") shouldBe true
-        matches(rule(MatchAlgorithm.FUZZY, "electricity"), "water bill") shouldBe false
-    }
-
-    @Test
-    fun blankPatternNeverMatches() {
-        matches(rule(MatchAlgorithm.EXACT, "   "), "text") shouldBe false
-        matches(rule(MatchAlgorithm.ANY_WORD, ""), "text") shouldBe false
-    }
+    private data class Case(
+        val algorithm: MatchAlgorithm,
+        val pattern: String,
+        val text: String,
+        val matches: Boolean,
+    )
 
     /** A pattern is valid when the matcher can run it: only a regular expression can fail to compile. */
     @Test
