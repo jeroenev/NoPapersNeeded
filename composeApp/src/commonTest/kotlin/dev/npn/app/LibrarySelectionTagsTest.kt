@@ -21,10 +21,8 @@ class LibrarySelectionTagsTest : FakeSessionTest() {
     @Test
     fun aRestoredProcessKeepsTheOpenPickerOverTheSelection() =
         runTest(dispatcher) {
-            session.apply {
-                documents.documents.value =
-                    listOf(listItem("d1", tags = listOf("invoices")), listItem("d2", tags = listOf("urgent")))
-            }
+            session.documents.documents.value =
+                listOf(listItem("d1", tags = listOf("invoices")), listItem("d2", tags = listOf("urgent")))
             val screen = recreatable { LibraryViewModel(session, settings, it) }
             screen.vm.startSelection("d1")
             screen.vm.toggleSelection("d2")
@@ -37,15 +35,13 @@ class LibrarySelectionTagsTest : FakeSessionTest() {
     @Test
     fun removeTagPickerListsOnlyTagsCarriedByTheSelection() =
         runTest(dispatcher) {
-            session.apply {
-                documents.documents.value =
-                    listOf(
-                        listItem("d1", tags = listOf("invoices", "urgent")),
-                        listItem("d2", tags = listOf("urgent", "archive")),
-                        // Not selected: its tags must not be offered.
-                        listItem("d3", tags = listOf("unrelated")),
-                    )
-            }
+            session.documents.documents.value =
+                listOf(
+                    listItem("d1", tags = listOf("invoices", "urgent")),
+                    listItem("d2", tags = listOf("urgent", "archive")),
+                    // Not selected: its tags must not be offered.
+                    listItem("d3", tags = listOf("unrelated")),
+                )
             val model = vm()
             collecting(model.selectionTags)
             model.startSelection("d1")

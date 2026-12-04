@@ -645,13 +645,11 @@ class DocDetailViewModelTest : FakeSessionTest() {
     @Test
     fun tagColorsMapsNameToColor() =
         runTest(dispatcher) {
-            session.apply {
-                tags.tags.value =
-                    listOf(
-                        TagInfo("finance", "#ff0000", null, 3),
-                        TagInfo("draft", null, null, 1),
-                    )
-            }
+            session.tags.tags.value =
+                listOf(
+                    TagInfo("finance", "#ff0000", null, 3),
+                    TagInfo("draft", null, null, 1),
+                )
             val model = liveDocDetailVm(session = session)
             advanceUntilIdle()
             model.metadata.value.vocabulary.tagColors shouldContainExactly

@@ -313,13 +313,11 @@ class CommandPaletteViewModelTest : FakeSessionTest() {
     @Test
     fun anEmptyQueryLeadsWithTheMostRecentChoice() =
         runTest(dispatcher) {
-            session.apply {
-                tags.tags.value =
-                    listOf(
-                        TagInfo("invoice", null, null, 2),
-                        TagInfo("travel", null, null, 1),
-                    )
-            }
+            session.tags.tags.value =
+                listOf(
+                    TagInfo("invoice", null, null, 2),
+                    TagInfo("travel", null, null, 1),
+                )
             val model = vm()
             model.open()
             advanceUntilIdle()

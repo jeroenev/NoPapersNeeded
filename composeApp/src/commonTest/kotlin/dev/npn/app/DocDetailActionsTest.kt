@@ -44,10 +44,8 @@ class DocDetailActionsTest : FakeSessionTest() {
     @Test
     fun trashSaysSoBeyondTheScreenAndUndoRestoresTheDocument() =
         runTest(dispatcher) {
-            session.apply {
-                documents.singleDoc.value =
-                    listItem(doc("doc-1", title = "Invoice"))
-            }
+            session.documents.singleDoc.value =
+                listItem(doc("doc-1", title = "Invoice"))
             val notices = DocumentNotices(this)
             val model = DocDetailViewModel("doc-1", session, aiConfiguredSettings(), notices = notices)
             collecting(model.metadata)
@@ -216,12 +214,10 @@ class DocDetailActionsTest : FakeSessionTest() {
     @Test
     fun aSplitThatWorkedLeavesTheScreenWithoutAMessage() =
         runTest(dispatcher) {
-            session.apply {
-                maintenance.splitOutcome =
-                    SplitOutcome.Done(
-                        listOf("p1", "p2"),
-                    )
-            }
+            session.maintenance.splitOutcome =
+                SplitOutcome.Done(
+                    listOf("p1", "p2"),
+                )
             val model = docDetailVm(session = session)
             val messages = collecting(model.messages.map { it.text })
 

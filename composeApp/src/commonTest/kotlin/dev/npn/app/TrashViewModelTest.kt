@@ -176,10 +176,8 @@ class TrashViewModelTest : FakeSessionTest() {
     @Test
     fun restoreFailureEmitsMessage() =
         runTest(dispatcher) {
-            session.apply {
-                docLifecycle.failRestore =
-                    { error("file exists at original path") }
-            }
+            session.docLifecycle.failRestore =
+                { error("file exists at original path") }
             val model = vm()
             val messages = collecting(model.messages.map { it.text })
             advanceUntilIdle()

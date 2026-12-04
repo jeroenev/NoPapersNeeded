@@ -329,13 +329,11 @@ class AiChatViewModelTest : FakeSessionTest() {
     @Test
     fun sendPassesOnlyTheQuestionToTheSession() =
         runTest(dispatcher) {
-            session.apply {
-                aiChat.askScripts =
-                    listOf(
-                        listOf(AiChatEvent.TextDelta("a1"), AiChatEvent.Done("a1")),
-                        listOf(AiChatEvent.TextDelta("a2"), AiChatEvent.Done("a2")),
-                    )
-            }
+            session.aiChat.askScripts =
+                listOf(
+                    listOf(AiChatEvent.TextDelta("a1"), AiChatEvent.Done("a1")),
+                    listOf(AiChatEvent.TextDelta("a2"), AiChatEvent.Done("a2")),
+                )
             val model = shownVm()
             advanceUntilIdle()
 

@@ -29,6 +29,7 @@ open class MainDispatcherTest {
 }
 
 /** A viewmodel test over a fake library [session] and device [settings], fresh for each test. */
+@Suppress("AbstractClassCanBeConcreteClass") // A base for test classes only, never one the runner should pick up.
 abstract class FakeSessionTest : MainDispatcherTest() {
     protected val session = FakeLibrarySession()
     protected val settings = FakeSettingsRepository()
