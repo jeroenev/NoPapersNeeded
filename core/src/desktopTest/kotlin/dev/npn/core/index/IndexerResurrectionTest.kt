@@ -14,6 +14,7 @@ import kotlin.test.Test
 /** A rescan that finds a trashed or deleted document's own bytes in place brings that document back. */
 class IndexerResurrectionTest {
     private val rig = IndexRig.create()
+    private val dao = rig.db.documentDao()
 
     @AfterTest fun teardown() {
         rig.close()
@@ -25,11 +26,7 @@ class IndexerResurrectionTest {
             rig.writePdf("a.pdf", "alpha")
             rig.rescan()
             val docId =
-                rig.db
-                    .documentDao()
-                    .rowAtPath("a.pdf")
-                    .shouldNotBeNull()
-                    .docId
+                dao.rowAtPath("a.pdf").shouldNotBeNull().docId
 
             // Journal says trashed with origPath a.pdf, but the file is still present on disk.
             val writer = rig.writer("dev-main")
@@ -39,11 +36,7 @@ class IndexerResurrectionTest {
             val resurrected = ArrayList<Resurrected>()
             rig.rescan { resurrected += it }
             resurrected.map { it.docId } shouldContainExactly listOf(docId)
-            val row =
-                rig.db
-                    .documentDao()
-                    .getByDocId(docId)
-                    .shouldNotBeNull()
+            val row = dao.getByDocId(docId).shouldNotBeNull()
             row.trashed.shouldBeFalse()
             row.missing.shouldBeFalse()
         }
@@ -58,13 +51,9 @@ class IndexerResurrectionTest {
             rig.writePdf("a.pdf", "alpha")
             rig.rescan()
             val docId =
-                rig.db
-                    .documentDao()
-                    .rowAtPath("a.pdf")
-                    .shouldNotBeNull()
-                    .docId
-            rig.db.documentDao().updateOcrState(docId, OcrState.DONE.column, pageCount = 3, engine = "tesseract")
-            rig.db.documentDao().fillCreatedAt(docId, 123L)
+                dao.rowAtPath("a.pdf").shouldNotBeNull().docId
+            dao.updateOcrState(docId, OcrState.DONE.column, pageCount = 3, engine = "tesseract")
+            dao.fillCreatedAt(docId, 123L)
 
             // Deleted for good with its file gone; then a sync tool puts the very bytes back.
             val writer = rig.writer("dev-main")
@@ -78,11 +67,7 @@ class IndexerResurrectionTest {
             rig.rescan { resurrected += it }
 
             resurrected.map { it.docId } shouldContainExactly listOf(docId)
-            val returned =
-                rig.db
-                    .documentDao()
-                    .getByDocId(docId)
-                    .shouldNotBeNull()
+            val returned = dao.getByDocId(docId).shouldNotBeNull()
             returned.deleted.shouldBeFalse()
             returned.missing.shouldBeFalse()
             returned.createdAt shouldBe 123L

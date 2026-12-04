@@ -220,39 +220,28 @@ class RescanDecisionTest {
 
     private fun file(relPath: String) = FileMeta(relPath, relPath.substringAfterLast('/'), 1, 1, false)
 
+    private val moveRow = PathMeta("a.pdf", "d", 1, 1)
+
+    /** The external moves a rescan finds for [moveRow] when [listed] are on disk holding [hashes]. */
+    private fun moves(
+        listed: List<String>,
+        hashes: Map<String, String>,
+        journal: RescanJournal = naming(),
+    ) = RescanDecision.externalMoveCandidates(listOf(moveRow), listed.map(::file), hashes, journal)
+
     /** A move is a candidate only when the old path is gone and the bytes are at exactly one other path. */
     @Test
     fun anExternalMoveIsACandidateOnlyForBytesGoneFromTheirPathAndListedOnceElsewhere() {
-        val row = PathMeta("a.pdf", "d", 1, 1)
-        val none = naming()
-        RescanDecision.externalMoveCandidates(listOf(row), listOf(file("b.pdf")), mapOf("b.pdf" to "d"), none) shouldBe
-            listOf(row to "b.pdf")
+        moves(listOf("b.pdf"), mapOf("b.pdf" to "d")) shouldBe listOf(moveRow to "b.pdf")
         // Still listed at its own path: a copy, not a move.
-        RescanDecision.externalMoveCandidates(
-            listOf(row),
-            listOf(file("a.pdf"), file("b.pdf")),
-            mapOf("b.pdf" to "d"),
-            none,
-        ) shouldBe emptyList()
+        moves(listOf("a.pdf", "b.pdf"), mapOf("b.pdf" to "d")) shouldBe emptyList()
         // Listed twice elsewhere: no telling which is the move.
-        RescanDecision.externalMoveCandidates(
-            listOf(row),
-            listOf(file("b.pdf"), file("c.pdf")),
-            mapOf("b.pdf" to "d", "c.pdf" to "d"),
-            none,
-        ) shouldBe emptyList()
+        moves(listOf("b.pdf", "c.pdf"), mapOf("b.pdf" to "d", "c.pdf" to "d")) shouldBe emptyList()
         // A file the app's own crash recovery named is no move.
         val recovered = "${NpnPaths.Temp.RECOVERY_PREFIX}a.pdf"
-        RescanDecision.externalMoveCandidates(
-            listOf(row),
-            listOf(file(recovered)),
-            mapOf(recovered to "d"),
-            none,
-        ) shouldBe
-            emptyList()
+        moves(listOf(recovered), mapOf(recovered to "d")) shouldBe emptyList()
         // Other bytes elsewhere say nothing.
-        RescanDecision.externalMoveCandidates(listOf(row), listOf(file("b.pdf")), mapOf("b.pdf" to "e"), none) shouldBe
-            emptyList()
+        moves(listOf("b.pdf"), mapOf("b.pdf" to "e")) shouldBe emptyList()
     }
 
     /**
@@ -262,23 +251,11 @@ class RescanDecisionTest {
      */
     @Test
     fun aFileAtAPathTheJournalNamedForTheDocumentIsNoExternalMove() {
-        val row = PathMeta("a.pdf", "d", 1, 1)
         for (journal in listOf(naming("b.pdf"), naming("a.pdf", "b.pdf", "c.pdf"))) {
-            RescanDecision.externalMoveCandidates(
-                listOf(row),
-                listOf(file("b.pdf")),
-                mapOf("b.pdf" to "d"),
-                journal,
-            ) shouldBe
-                emptyList()
+            moves(listOf("b.pdf"), mapOf("b.pdf" to "d"), journal) shouldBe emptyList()
         }
         // A path no event named is a user's move, whatever else the journal names.
-        RescanDecision.externalMoveCandidates(
-            listOf(row),
-            listOf(file("b.pdf")),
-            mapOf("b.pdf" to "d"),
-            naming("a.pdf", "c.pdf"),
-        ) shouldBe listOf(row to "b.pdf")
+        moves(listOf("b.pdf"), mapOf("b.pdf" to "d"), naming("a.pdf", "c.pdf")) shouldBe listOf(moveRow to "b.pdf")
     }
 
     /** One random library, as a rescan finds it, and the plan it decides. */

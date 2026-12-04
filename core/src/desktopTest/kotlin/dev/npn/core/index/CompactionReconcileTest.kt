@@ -6,7 +6,6 @@ import dev.npn.core.db.ProjectionStatus
 import dev.npn.core.db.SourceFingerprint
 import dev.npn.core.db.SourceKind
 import dev.npn.core.db.SourceStatus
-import dev.npn.core.db.TempIndexDb
 import dev.npn.core.fs.NpnPaths
 import dev.npn.core.journal.JournalPath
 import dev.npn.core.journal.PendingOp
@@ -174,10 +173,11 @@ class CompactionReconcileTest {
 
             fs.journalPaths<JournalPath.ObjectV2>() shouldContainExactlyInAnyOrder objects
             db.tagDao().tagsForDocument(docId).size shouldBe 6
-            TempIndexDb("npn-compact-rebuild").use { rebuilt ->
-                val state = MetadataAccumulator(fs, rebuilt.db).reconcile().state
-                state.shouldNotBeNull().effectiveTags(docId).size shouldBe 6
-            }
+            rig
+                .rebuiltState()
+                .shouldNotBeNull()
+                .effectiveTags(docId)
+                .size shouldBe 6
         }
 
     /** A snapshot that no longer reads as what was applied fails the pass. */

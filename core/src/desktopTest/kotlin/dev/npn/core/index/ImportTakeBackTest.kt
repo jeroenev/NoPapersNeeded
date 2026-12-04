@@ -31,6 +31,7 @@ import kotlin.test.assertFailsWith
  */
 class ImportTakeBackTest {
     private val rig = IndexRig.create()
+    private val dao = rig.db.documentDao()
 
     @AfterTest
     fun teardown() = rig.close()
@@ -40,7 +41,7 @@ class ImportTakeBackTest {
     fun anImportWhoseCallerLeftWhileItsReturnWasRecordedIsTakenBackWhenTheRecordFails() =
         runTest {
             val id = trashed("a.pdf", "alpha")
-            val before = rig.db.documentDao().getByDocId(id)
+            val before = dao.getByDocId(id)
             val recording = CompletableDeferred<Unit>()
             val recorded = CompletableDeferred<Boolean>()
             val imports =
@@ -58,7 +59,7 @@ class ImportTakeBackTest {
 
             rig.exists("inbox/a.pdf").shouldBeFalse()
             TrashOps(rig.fs).copiesOf(id) shouldHaveSize 1
-            rig.db.documentDao().getByDocId(id) shouldBe before
+            dao.getByDocId(id) shouldBe before
         }
 
     /**
@@ -71,7 +72,7 @@ class ImportTakeBackTest {
         runTest {
             val id = trashed("a.pdf", "alpha")
             rig.writePdf("a.pdf", "alpha")
-            val before = rig.db.documentDao().getByDocId(id)
+            val before = dao.getByDocId(id)
             val imports = importsOver { _, _ -> error("Metadata writes are disabled") }
 
             assertFailsWith<IllegalStateException> { imports.importBytes("alpha".encodeToByteArray(), "a.pdf") }
@@ -79,7 +80,7 @@ class ImportTakeBackTest {
             rig.fs.sha256("a.pdf") shouldBe id
             rig.exists("inbox/a.pdf").shouldBeFalse()
             TrashOps(rig.fs).copiesOf(id) shouldHaveSize 1
-            rig.db.documentDao().getByDocId(id) shouldBe before
+            dao.getByDocId(id) shouldBe before
         }
 
     /**
@@ -91,7 +92,7 @@ class ImportTakeBackTest {
     fun anImportsCopyWrittenOverBeforeItIsTakenBackStays() =
         runTest {
             val id = trashed("a.pdf", "alpha")
-            val before = rig.db.documentDao().getByDocId(id)
+            val before = dao.getByDocId(id)
             val imports =
                 importsOver { _, relPath ->
                     rig.writePdf(relPath, "written over")
@@ -102,7 +103,7 @@ class ImportTakeBackTest {
 
             rig.fs.readBytes("inbox/a.pdf").decodeToString() shouldBe "written over"
             TrashOps(rig.fs).copiesOf(id) shouldHaveSize 1
-            rig.db.documentDao().getByDocId(id) shouldBe before
+            dao.getByDocId(id) shouldBe before
         }
 
     /**
@@ -121,8 +122,7 @@ class ImportTakeBackTest {
             imports.undoImport(imported)
 
             rig.fs.sha256(imported.relPath) shouldBe imported.docId
-            rig.db
-                .documentDao()
+            dao
                 .getByDocId(imported.docId)
                 .shouldNotBeNull()
                 .isLive
@@ -141,10 +141,7 @@ class ImportTakeBackTest {
             imports.undoImport(imported)
 
             rig.exists(imported.relPath).shouldBeFalse()
-            rig.db
-                .documentDao()
-                .getByDocId(imported.docId)
-                .shouldBeNull()
+            dao.getByDocId(imported.docId).shouldBeNull()
         }
 
     /**
@@ -183,7 +180,7 @@ class ImportTakeBackTest {
     fun aFileASyncToolPutAtAReturnsPathBeforeItWasTakenBackStays() =
         runTest {
             val id = trashed("a.pdf", "alpha")
-            val before = rig.db.documentDao().getByDocId(id)
+            val before = dao.getByDocId(id)
             val landing = BeforeRemovalAt("inbox/a.pdf")
             val newcomer = "another device's new document".encodeToByteArray()
             val imports =
@@ -202,7 +199,7 @@ class ImportTakeBackTest {
                 .filter { !it.isDirectory }
                 .map { it.relPath } shouldContainExactly listOf("inbox/a.pdf")
             TrashOps(rig.fs).copiesOf(id) shouldHaveSize 1
-            rig.db.documentDao().getByDocId(id) shouldBe before
+            dao.getByDocId(id) shouldBe before
         }
 
     /**
@@ -214,7 +211,7 @@ class ImportTakeBackTest {
     fun aReturnsCopyASyncToolRemovedBeforeItWasTakenBackLeavesTheRowAsItWas() =
         runTest {
             val id = trashed("a.pdf", "alpha")
-            val before = rig.db.documentDao().getByDocId(id)
+            val before = dao.getByDocId(id)
             val landing = BeforeRemovalAt("inbox/a.pdf")
             val imports =
                 importsOver(files = landing.over(rig.fs)) { _, relPath ->
@@ -227,7 +224,7 @@ class ImportTakeBackTest {
             landing.next shouldBe null
             rig.exists("inbox/a.pdf").shouldBeFalse()
             TrashOps(rig.fs).copiesOf(id) shouldHaveSize 1
-            rig.db.documentDao().getByDocId(id) shouldBe before
+            dao.getByDocId(id) shouldBe before
         }
 
     /**
@@ -248,8 +245,7 @@ class ImportTakeBackTest {
             assertFailsWith<IllegalStateException> { imports.undoImport(imported) }
 
             rig.fs.sha256(imported.relPath) shouldBe imported.docId
-            rig.db
-                .documentDao()
+            dao
                 .getByDocId(imported.docId)
                 .shouldNotBeNull()
                 .isLive

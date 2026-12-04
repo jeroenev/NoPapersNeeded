@@ -32,6 +32,7 @@ import kotlin.test.assertFailsWith
  */
 class PathIdentityTest {
     private val rig = IndexRig.create()
+    private val dao = rig.db.documentDao()
 
     @AfterTest
     fun teardown() = rig.close()
@@ -63,14 +64,8 @@ class PathIdentityTest {
             val report = rig.rescan()
 
             report.moved shouldBe 1
-            rig.db
-                .documentDao()
-                .rowAtPath("p.pdf")
-                ?.docId shouldBe moved
-            rig.db
-                .documentDao()
-                .getByDocId(overwritten)
-                ?.missing shouldBe true
+            dao.rowAtPath("p.pdf")?.docId shouldBe moved
+            dao.getByDocId(overwritten)?.missing shouldBe true
             rig.rescan().moved shouldBe 0
         }
 
@@ -88,14 +83,8 @@ class PathIdentityTest {
             val report = rig.rescan()
 
             report.duplicates shouldContainExactly listOf(DuplicateReport(copied, "p.pdf"))
-            rig.db
-                .documentDao()
-                .getByDocId(copied)
-                ?.relPath shouldBe "q.pdf"
-            rig.db
-                .documentDao()
-                .getByDocId(overwritten)
-                ?.missing shouldBe true
+            dao.getByDocId(copied)?.relPath shouldBe "q.pdf"
+            dao.getByDocId(overwritten)?.missing shouldBe true
         }
 
     /** Names shuffled in one go (a to b, then c to a): every document follows its bytes. */
@@ -116,14 +105,8 @@ class PathIdentityTest {
             report.missingCount shouldBe 0
             report.duplicates.shouldBeEmpty()
             report.relinkCandidates.shouldBeEmpty()
-            rig.db
-                .documentDao()
-                .rowAtPath("a.pdf")
-                ?.docId shouldBe charlie
-            rig.db
-                .documentDao()
-                .rowAtPath("b.pdf")
-                ?.docId shouldBe alpha
+            dao.rowAtPath("a.pdf")?.docId shouldBe charlie
+            dao.rowAtPath("b.pdf")?.docId shouldBe alpha
         }
 
     /** A deleted document's row keeps its path; other bytes imported under that name still get a row. */
@@ -141,19 +124,10 @@ class PathIdentityTest {
                 ) as ImportResult.Imported
 
             imported.relPath shouldBe "inbox/scan.pdf"
-            rig.db
-                .documentDao()
-                .rowAtPath("inbox/scan.pdf")
-                ?.docId shouldBe imported.docId
+            dao.rowAtPath("inbox/scan.pdf")?.docId shouldBe imported.docId
             rig.rescan()
-            rig.db
-                .documentDao()
-                .rowAtPath("inbox/scan.pdf")
-                ?.docId shouldBe imported.docId
-            rig.db
-                .documentDao()
-                .getByDocId(deleted)
-                ?.deleted shouldBe true
+            dao.rowAtPath("inbox/scan.pdf")?.docId shouldBe imported.docId
+            dao.getByDocId(deleted)?.deleted shouldBe true
         }
 
     @Test
@@ -169,15 +143,8 @@ class PathIdentityTest {
                     "scan.pdf",
                 ) as ImportResult.Imported
 
-            rig.db
-                .documentDao()
-                .rowAtPath("inbox/scan.pdf")
-                ?.docId shouldBe imported.docId
-            val row =
-                rig.db
-                    .documentDao()
-                    .getByDocId(trashed)
-                    .shouldNotBeNull()
+            dao.rowAtPath("inbox/scan.pdf")?.docId shouldBe imported.docId
+            val row = dao.getByDocId(trashed).shouldNotBeNull()
             row.trashed.shouldBeTrue()
             row.trashedOrigPath shouldBe "inbox/scan.pdf"
         }
@@ -192,30 +159,23 @@ class PathIdentityTest {
             rig.writePdf("inbox/scan.pdf", "alpha")
             rig.rescan()
             val gone = rig.fs.sha256("inbox/scan.pdf")
-            val row = rig.db.documentDao().getByDocId(gone)
+            val row = dao.getByDocId(gone)
             rig.deleteFile("inbox/scan.pdf")
 
             val imported =
                 rig.importService.importBytes("bravo".encodeToByteArray(), "scan.pdf") as ImportResult.Imported
 
             imported.relPath shouldBe withNameToken("inbox/scan.pdf", imported.docId)
-            rig.db
-                .documentDao()
-                .rowAtPath(imported.relPath)
-                ?.docId shouldBe imported.docId
-            rig.db.documentDao().getByDocId(gone) shouldBe row
+            dao.rowAtPath(imported.relPath)?.docId shouldBe imported.docId
+            dao.getByDocId(gone) shouldBe row
             val report = rig.rescan()
             report.duplicates.shouldBeEmpty()
-            rig.db
-                .documentDao()
+            dao
                 .getByDocId(gone)
                 .shouldNotBeNull()
                 .missing
                 .shouldBeTrue()
-            rig.db
-                .documentDao()
-                .rowAtPath(imported.relPath)
-                ?.docId shouldBe imported.docId
+            dao.rowAtPath(imported.relPath)?.docId shouldBe imported.docId
         }
 
     /** A row write that fails after the file moved in takes the file back out: a failed import leaves no file. */
@@ -232,11 +192,10 @@ class PathIdentityTest {
                         toRelPath: String,
                     ) {
                         rig.fs.move(fromRelPath, toRelPath)
-                        if (!NpnPaths.isInternal(toRelPath)) rig.db.documentDao().upsert(holderAt(toRelPath))
+                        if (!NpnPaths.isInternal(toRelPath)) dao.upsert(holderAt(toRelPath))
                     }
                 }
-            val imports =
-                ImportService(racing, rig.db, rig.deviceDb.ocrQueueDao(), rig.clock, serialize = unserialized)
+            val imports = rig.imports(racing)
 
             assertFailsWith<IllegalStateException> { imports.importBytes("bravo".encodeToByteArray(), "scan.pdf") }
 
@@ -244,10 +203,7 @@ class PathIdentityTest {
                 .listAllIndexable()
                 .filter { !it.isDirectory }
                 .map { it.relPath } shouldContainExactly listOf("a.pdf")
-            rig.db
-                .documentDao()
-                .getByDocId(sha256Bytes("bravo".encodeToByteArray()))
-                .shouldBeNull()
+            dao.getByDocId(sha256Bytes("bravo".encodeToByteArray())).shouldBeNull()
         }
 
     /**
@@ -267,17 +223,15 @@ class PathIdentityTest {
                         toRelPath: String,
                     ) {
                         rig.fs.move(fromRelPath, toRelPath)
-                        if (!NpnPaths.isInternal(toRelPath)) rig.db.documentDao().upsert(holderAt(toRelPath))
+                        if (!NpnPaths.isInternal(toRelPath)) dao.upsert(holderAt(toRelPath))
                     }
                 }
-            val imports =
-                ImportService(racing, rig.db, rig.deviceDb.ocrQueueDao(), rig.clock, serialize = unserialized)
+            val imports = rig.imports(racing)
 
             assertFails { imports.importBytes("alpha".encodeToByteArray(), "scan.pdf") }
 
             rig.exists("inbox/scan.pdf").shouldBeFalse()
-            rig.db
-                .documentDao()
+            dao
                 .getByDocId(trashed)
                 .shouldNotBeNull()
                 .trashed
@@ -306,14 +260,8 @@ class PathIdentityTest {
             val report = rig.rescan()
 
             report.added shouldBe 1
-            rig.db
-                .documentDao()
-                .rowAtPath("a.pdf")
-                ?.docId shouldBe rig.fs.sha256("a.pdf")
-            rig.db
-                .documentDao()
-                .getByDocId(deleted)
-                ?.deleted shouldBe true
+            dao.rowAtPath("a.pdf")?.docId shouldBe rig.fs.sha256("a.pdf")
+            dao.getByDocId(deleted)?.deleted shouldBe true
         }
 
     /** Only a document's own bytes bring it back: another file at its old path is another document. */
@@ -329,10 +277,7 @@ class PathIdentityTest {
             val report = rig.rescan { resurrected += it }
 
             resurrected.shouldBeEmpty()
-            rig.db
-                .documentDao()
-                .rowAtPath("inbox/scan.pdf")
-                ?.docId shouldBe rig.fs.sha256("inbox/scan.pdf")
+            dao.rowAtPath("inbox/scan.pdf")?.docId shouldBe rig.fs.sha256("inbox/scan.pdf")
             assertStillOnlyTrashed(trashed, "inbox/scan.pdf", report)
         }
 
@@ -349,11 +294,7 @@ class PathIdentityTest {
             rig.rescan()
             val moved = rig.fs.sha256("q.pdf")
             val trashed = hide("inbox/scan.pdf") { PendingOp.docTrash(it, "inbox/scan.pdf") }
-            val trashedRow =
-                rig.db
-                    .documentDao()
-                    .getByDocId(trashed)
-                    .shouldNotBeNull()
+            val trashedRow = dao.getByDocId(trashed).shouldNotBeNull()
             rig.fs.stat("q.pdf")?.size shouldBe trashedRow.size
             Files.setLastModifiedTime(rig.libRoot.resolve("q.pdf"), FileTime.fromMillis(trashedRow.mtime))
 
@@ -361,10 +302,7 @@ class PathIdentityTest {
             val report = rig.rescan()
 
             report.moved shouldBe 1
-            rig.db
-                .documentDao()
-                .rowAtPath("inbox/scan.pdf")
-                ?.docId shouldBe moved
+            dao.rowAtPath("inbox/scan.pdf")?.docId shouldBe moved
             assertStillOnlyTrashed(trashed, "inbox/scan.pdf", report)
         }
 
@@ -385,10 +323,7 @@ class PathIdentityTest {
             rig.writePdf("inbox/scan.pdf", "bravo")
             val report = rig.rescan()
 
-            rig.db
-                .documentDao()
-                .rowAtPath("inbox/scan.pdf")
-                ?.docId shouldBe rig.fs.sha256("inbox/scan.pdf")
+            dao.rowAtPath("inbox/scan.pdf")?.docId shouldBe rig.fs.sha256("inbox/scan.pdf")
             assertStillOnlyTrashed(trashed, "inbox/scan.pdf", report)
         }
 
@@ -405,8 +340,7 @@ class PathIdentityTest {
             val report = rig.rescan()
 
             val now = rig.fs.sha256("inbox/scan.pdf")
-            rig.db
-                .documentDao()
+            dao
                 .getByDocId(replaced)
                 .shouldNotBeNull()
                 .missing
@@ -427,19 +361,11 @@ class PathIdentityTest {
         origPath: String,
         report: ScanReport,
     ) {
-        val row =
-            rig.db
-                .documentDao()
-                .getByDocId(docId)
-                .shouldNotBeNull()
+        val row = dao.getByDocId(docId).shouldNotBeNull()
         row.trashed.shouldBeTrue()
         row.missing.shouldBeFalse()
         row.trashedOrigPath shouldBe origPath
-        rig.db
-            .documentDao()
-            .observeMissing()
-            .first()
-            .map { it.docId } shouldNotContain docId
+        dao.observeMissing().first().map { it.docId } shouldNotContain docId
         report.relinkCandidates.map { it.oldDocId } shouldNotContain docId
     }
 
@@ -463,13 +389,7 @@ class PathIdentityTest {
 
             resurrected.shouldBeEmpty()
             reports.flatMap { it.relinkCandidates }.map { it.oldDocId } shouldNotContain deleted
-            rig.db
-                .documentDao()
-                .rowAtPath("inbox/scan.pdf")
-                ?.docId shouldBe rig.fs.sha256("inbox/scan.pdf")
-            rig.db
-                .documentDao()
-                .getByDocId(deleted)
-                ?.deleted shouldBe true
+            dao.rowAtPath("inbox/scan.pdf")?.docId shouldBe rig.fs.sha256("inbox/scan.pdf")
+            dao.getByDocId(deleted)?.deleted shouldBe true
         }
 }

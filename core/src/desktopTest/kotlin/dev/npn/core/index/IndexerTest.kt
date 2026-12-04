@@ -23,6 +23,7 @@ import kotlin.test.assertFails
 
 class IndexerTest {
     private val rig = IndexRig.create()
+    private val dao = rig.db.documentDao()
 
     @AfterTest fun teardown() {
         rig.close()
@@ -50,13 +51,10 @@ class IndexerTest {
 
             report.added shouldBe 3
             report.hashedCount shouldBe 3
-            val docs = rig.db.documentDao().allPathsAndMeta()
+            val docs = dao.allPathsAndMeta()
             docs shouldHaveSize 3
             for (pm in docs) {
-                rig.db
-                    .documentDao()
-                    .requireByDocId(pm.docId)
-                    .createdAt shouldBe null
+                dao.requireByDocId(pm.docId).createdAt shouldBe null
             }
         }
 
@@ -74,10 +72,7 @@ class IndexerTest {
             val report = rig.rescan()
 
             report.added shouldBe 1
-            rig.db
-                .documentDao()
-                .allPathsAndMeta()
-                .map { it.relPath } shouldContainExactly listOf("c.pdf")
+            dao.allPathsAndMeta().map { it.relPath } shouldContainExactly listOf("c.pdf")
         }
 
     @Test
@@ -98,21 +93,15 @@ class IndexerTest {
     @Test
     fun moveDetectionKeepsDocId() =
         runTest {
-            rig.writePdf("a.pdf", "alpha")
-            rig.rescan()
-            val docId =
-                rig.db
-                    .documentDao()
-                    .requireRowAtPath("a.pdf")
-                    .docId
+            val docId = rig.indexed("a.pdf", "alpha")
 
             rig.moveFile("a.pdf", "archive/a.pdf")
             val report = rig.rescan()
 
             report.moved shouldBe 1
             report.added shouldBe 0
-            rig.db.documentDao().rowAtPath("a.pdf") shouldBe null
-            val moved = rig.db.documentDao().requireRowAtPath("archive/a.pdf")
+            dao.rowAtPath("a.pdf") shouldBe null
+            val moved = dao.requireRowAtPath("archive/a.pdf")
             moved.docId shouldBe docId
             moved.missing.shouldBeFalse()
         }
@@ -120,13 +109,7 @@ class IndexerTest {
     @Test
     fun externalDuplicateRecordedAndResolved() =
         runTest {
-            rig.writePdf("a.pdf", "alpha")
-            rig.rescan()
-            val docId =
-                rig.db
-                    .documentDao()
-                    .requireRowAtPath("a.pdf")
-                    .docId
+            val docId = rig.indexed("a.pdf", "alpha")
 
             rig.copyFile("a.pdf", "copies/a-copy.pdf")
             val report = rig.rescan()
@@ -135,10 +118,7 @@ class IndexerTest {
             report.duplicates.first().docId shouldBe docId
             report.duplicates.first().extraRelPath shouldBe "copies/a-copy.pdf"
             // canonical row untouched
-            rig.db
-                .documentDao()
-                .requireByDocId(docId)
-                .relPath shouldBe "a.pdf"
+            dao.requireByDocId(docId).relPath shouldBe "a.pdf"
             rig.db.duplicateDao().forDoc(docId) shouldHaveSize 1
 
             rig.duplicates.resolveDuplicate(docId, "copies/a-copy.pdf")
@@ -149,13 +129,7 @@ class IndexerTest {
     @Test
     fun externalEditCreatesRelinkCandidateAndCarriesTags() =
         runTest {
-            rig.writePdf("a.pdf", "original")
-            rig.rescan()
-            val oldId =
-                rig.db
-                    .documentDao()
-                    .requireRowAtPath("a.pdf")
-                    .docId
+            val oldId = rig.indexed("a.pdf", "original")
 
             // Tag the old doc via a real journal event, then fold it in.
             val writer = rig.writer("dev-main")
@@ -170,17 +144,9 @@ class IndexerTest {
             rig.clock.advance()
             val report = rig.rescan()
 
-            val newId =
-                rig.db
-                    .documentDao()
-                    .requireRowAtPath("a.pdf")
-                    .docId
+            val newId = dao.requireRowAtPath("a.pdf").docId
             (newId != oldId).shouldBeTrue()
-            rig.db
-                .documentDao()
-                .requireByDocId(oldId)
-                .missing
-                .shouldBeTrue()
+            dao.requireByDocId(oldId).missing.shouldBeTrue()
             report.relinkCandidates
                 .filter { it.oldDocId == oldId && it.newDocId == newId }
                 .map { it.signals } shouldContainExactly listOf(setOf(RelinkSignal.REPLACED_IN_PLACE))
@@ -194,20 +160,12 @@ class IndexerTest {
             coordinator.commitAndRescan(listOf(PendingOp.relink(oldId, newId)))
 
             rig.db.tagDao().tagsForDocument(newId) shouldContainExactly listOf("invoice")
-            rig.db
-                .documentDao()
-                .requireByDocId(oldId)
-                .deleted
-                .shouldBeTrue()
+            dao.requireByDocId(oldId).deleted.shouldBeTrue()
 
             // Superseded for good: no later fold shows it again, as missing or otherwise.
             repeat(2) {
                 coordinator.rescan()
-                rig.db
-                    .documentDao()
-                    .requireByDocId(oldId)
-                    .deleted
-                    .shouldBeTrue()
+                dao.requireByDocId(oldId).deleted.shouldBeTrue()
             }
         }
 
@@ -246,30 +204,16 @@ class IndexerTest {
     @Test
     fun disappearAndReappear() =
         runTest {
-            rig.writePdf("a.pdf", "alpha")
-            rig.rescan()
-            val docId =
-                rig.db
-                    .documentDao()
-                    .requireRowAtPath("a.pdf")
-                    .docId
+            val docId = rig.indexed("a.pdf", "alpha")
 
             rig.deleteFile("a.pdf")
             val gone = rig.rescan()
             gone.missingCount shouldBe 1
-            rig.db
-                .documentDao()
-                .requireByDocId(docId)
-                .missing
-                .shouldBeTrue()
+            dao.requireByDocId(docId).missing.shouldBeTrue()
 
             rig.writePdf("a.pdf", "alpha")
             rig.rescan()
-            rig.db
-                .documentDao()
-                .requireByDocId(docId)
-                .missing
-                .shouldBeFalse()
+            dao.requireByDocId(docId).missing.shouldBeFalse()
         }
 
     @Test
@@ -286,13 +230,7 @@ class IndexerTest {
     @Test
     fun journalFoldAppliesTagsAndProps() =
         runTest {
-            rig.writePdf("a.pdf", "alpha")
-            rig.rescan()
-            val docId =
-                rig.db
-                    .documentDao()
-                    .requireRowAtPath("a.pdf")
-                    .docId
+            val docId = rig.indexed("a.pdf", "alpha")
 
             val writer = rig.writer("dev-main")
             rig.clock.advance()
@@ -306,7 +244,7 @@ class IndexerTest {
             rig.rescan()
 
             rig.db.tagDao().tagsForDocument(docId) shouldContainExactly listOf("receipt")
-            val row = rig.db.documentDao().requireByDocId(docId)
+            val row = dao.requireByDocId(docId)
             row.reviewed shouldBe true
             row.correspondent shouldBe "acme"
 
@@ -320,13 +258,7 @@ class IndexerTest {
     @Test
     fun foldKeepsCachedColumnsInSyncWithFieldRows() =
         runTest {
-            rig.writePdf("a.pdf", "alpha")
-            rig.rescan()
-            val docId =
-                rig.db
-                    .documentDao()
-                    .requireRowAtPath("a.pdf")
-                    .docId
+            val docId = rig.indexed("a.pdf", "alpha")
 
             val writer = rig.writer("dev-main")
             rig.clock.advance()
@@ -343,7 +275,7 @@ class IndexerTest {
 
             // The `documents` cache columns are written by the Indexer from the field map, so each
             // one must agree with the `document_fields` row for the same key.
-            val row = rig.db.documentDao().requireByDocId(docId)
+            val row = dao.requireByDocId(docId)
             val fields =
                 rig.db
                     .documentFieldDao()
@@ -402,13 +334,7 @@ class IndexerTest {
     @Test
     fun twoDeviceInterleavedTagsFoldDeterministically() =
         runTest {
-            rig.writePdf("a.pdf", "alpha")
-            rig.rescan()
-            val docId =
-                rig.db
-                    .documentDao()
-                    .requireRowAtPath("a.pdf")
-                    .docId
+            val docId = rig.indexed("a.pdf", "alpha")
 
             val devA = rig.writer("device-A")
             val devB = rig.writer("device-B")
@@ -437,13 +363,7 @@ class IndexerTest {
     @Test
     fun foldPreservesFtsContentAcrossMetadataChange() =
         runTest {
-            rig.writePdf("a.pdf", "alpha")
-            rig.rescan()
-            val docId =
-                rig.db
-                    .documentDao()
-                    .requireRowAtPath("a.pdf")
-                    .docId
+            val docId = rig.indexed("a.pdf", "alpha")
 
             // Simulate the OCR pipeline writing extracted text into the FTS content column.
             rig.db.ftsDao().upsertContent(
@@ -482,13 +402,7 @@ class IndexerTest {
     @Test
     fun rescanPreservesFtsContent() =
         runTest {
-            rig.writePdf("a.pdf", "alpha")
-            rig.rescan()
-            val docId =
-                rig.db
-                    .documentDao()
-                    .requireRowAtPath("a.pdf")
-                    .docId
+            val docId = rig.indexed("a.pdf", "alpha")
 
             rig.db.ftsDao().upsertContent(
                 FtsRows.row(
@@ -519,13 +433,13 @@ class IndexerTest {
         runTest {
             rig.writePdf("a.pdf", "alpha")
             rig.rescan()
-            val row = rig.db.documentDao().requireRowAtPath("a.pdf")
+            val row = dao.requireRowAtPath("a.pdf")
             val touched = row.mtime + 10_000
             Files.setLastModifiedTime(rig.libRoot.resolve("a.pdf"), FileTime.fromMillis(touched))
 
             rig.rescan().hashedCount shouldBe 1
 
-            val refreshed = rig.db.documentDao().requireByDocId(row.docId)
+            val refreshed = dao.requireByDocId(row.docId)
             refreshed.relPath shouldBe "a.pdf"
             refreshed.mtime shouldBe touched
             rig.rescan().hashedCount shouldBe 0
@@ -540,7 +454,6 @@ class IndexerTest {
         runTest {
             rig.writePdf("a.pdf", "alpha")
             rig.rescan()
-            val dao = rig.db.documentDao()
             val row = dao.requireRowAtPath("a.pdf")
             dao.upsert(row.copy(size = row.size + 1))
 
@@ -559,7 +472,6 @@ class IndexerTest {
         runTest {
             rig.writePdf("a.pdf", "alpha")
             rig.rescan()
-            val dao = rig.db.documentDao()
             val row = dao.requireRowAtPath("a.pdf")
             val aside = rig.scratchDir().resolve("a.pdf")
             Files.move(rig.libRoot.resolve("a.pdf"), aside)

@@ -1,7 +1,6 @@
 package dev.npn.core.index
 
 import dev.npn.core.db.ProjectionStatus
-import dev.npn.core.db.TempIndexDb
 import dev.npn.core.fs.sha256Bytes
 import dev.npn.core.journal.JournalPath
 import dev.npn.core.journal.JournalPaths
@@ -40,10 +39,7 @@ class SnapshotClaimTest {
 
             rig.exists(victim).shouldBeTrue()
             checkNotNull(rig.db.metadataProjectionDao().state()).migrationState shouldBe ProjectionStatus.READY
-            TempIndexDb("npn-compact-rebuild").use { rebuilt ->
-                val state = MetadataAccumulator(rig.fs, rebuilt.db).reconcile().state
-                state.shouldNotBeNull().effectiveTags(docId) shouldBe setOf("tag0", "tag1")
-            }
+            rig.rebuiltState().shouldNotBeNull().effectiveTags(docId) shouldBe setOf("tag0", "tag1")
         }
 
     /** The snapshot explains nothing: the object's loss is a loss, as with no snapshot. */

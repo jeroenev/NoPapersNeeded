@@ -17,8 +17,7 @@ class OlderJournalFixtureTest {
     fun anOlderSnapshotAndItsRicherObjectConvergeInEitherArrivalOrderAndAfterAnIndexRebuild() =
         runTest {
             for (snapshotFirst in listOf(false, true)) {
-                val rig = IndexRig.create()
-                try {
+                IndexRig.create().use { rig ->
                     val coordinator = rig.coordinator()
                     val original = fixture("title-object.jsonl")
                     val snapshot = fixture("older-title-snapshot.jsonl")
@@ -55,8 +54,6 @@ class OlderJournalFixtureTest {
                             .perDocument
                             .shouldBeTrue()
                     }
-                } finally {
-                    rig.close()
                 }
             }
         }
