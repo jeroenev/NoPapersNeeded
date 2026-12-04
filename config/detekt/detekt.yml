@@ -24,11 +24,15 @@ complexity:
     ignoreSimpleWhenEntries: true
   TooManyFunctions:
     allowedFunctionsPerFile: 20
-    allowedFunctionsPerClass: 20
-    # A cap on a viewmodel's public surface: an actions interface lists every public function of
-    # the viewmodel implementing it (ignorePrivate does not shrink it), and it is not split into
-    # sub-interfaces nothing else implements. Headroom above the largest (LibraryActions, 20), so
-    # the next action does not force an artificial split.
+    # A viewmodel's public functions are its screen's actions, and a screen hands it to the
+    # composables it is built from. At 20 the cap forced an actions interface nothing else
+    # implemented, only so ignoreOverridden would stop counting them (LibraryActions and
+    # TriageActions, for LibraryViewModel's 36). Headroom above that, so the next action does not
+    # force a split.
+    allowedFunctionsPerClass: 40
+    # An actions interface a test fakes lists every public function of the viewmodel implementing
+    # it (ignorePrivate does not shrink it), and it is not split into sub-interfaces nothing else
+    # implements. Headroom above the largest unsuppressed one (18).
     allowedFunctionsPerInterface: 25
     allowedFunctionsPerObject: 20
     allowedFunctionsPerEnum: 20
