@@ -477,7 +477,7 @@ step 3 (removing subsumed `core` tests) where the mutation runs allow it.
 | Mutation baselines directory | `~/.cache/npn-refactor/baselines/core.<package>.xml` |
 | Scores: index / app / journal / sync / mail / ai / pdf / settings | |
 | Baseline simulation: first seed, seeds, steps, result | 7000000, 500, 400: passed (18 min, 8 forks) |
-| Reference stills directory | |
+| Reference stills directory | `~/.cache/npn-refactor/stills` (develop), `stills-branch` (branch) |
 
 ### Log
 
@@ -505,6 +505,7 @@ after, gates run and their results, and for a dropped step the spike's numbers a
 | 2026-12-04 | 3.1 forwarding layer, 3.6 files | 11 commits | main −208 | pre-commit, composeApp desktop (1,007) and host tests, Android compile, desktopApp tests, detektTyped: green; 6 stills byte-identical; UI walk of library, triage, tags, trash, rules, devices, upcoming | Removed `TrashWrites`, `DeviceActions`, `RuleListActions`, `UpcomingActions`, `TagWrites`, `TagSelectionActions`, `LibraryActions`, `TriageActions`. Kept 12 that a second implementation, a shared leaf composable or a test fake needs. `TooManyFunctions.allowedFunctionsPerClass` 20 → 40: the interfaces only kept `LibraryViewModel` (36) under the cap through `ignoreOverridden`. Merged `DocumentPagerPage.kt`, `WriteBlockActions.kt`; other one-caller files have their own test or a stated reason |
 | 2026-12-04 | 6 tests: composeApp | 10 commits | test −731 | pre-commit, composeApp desktop (997) and host (748) tests, detektTyped: green; stills pending | `@Test`+rows 1,035 → 1,043 (the test-count drop is tests folded into rows). `FakeSessionTest` base class; shared steps and `SceneTesting` helpers; tables for export names, review migrations, what's-new gate, lock decisions. Five trial tables reverted as not shorter |
 | 2026-12-04 | 6 tests: `core.app` | 9 commits | test −1,165 | pre-commit, core desktop (1,967) and host tests, detektTyped: green on `21f9c7d6`; `core.app` mutation pending | `@Test`+rows 618 → 620. `AppSessionRig` fixtures (`addPdf`, `imported`, `rowOf`, `fieldsOf`, `documentList`, `tagList`), `enricherTest`/`queueTest`, tables in the verifier and edit-run scope tests. **Bisect note:** `68259a17`..`696d42ea` fail 10 `SyncScenarioTest` cases (a rig member hid the sync tests' `importPdf` extension); `21f9c7d6` renames it. Test-only commits, so a main-code bisect never stops there |
+| 2026-12-04 | Suites on `cbb193a8` | `feature/major-refactor` | | pre-commit, core desktop (1,967 tests, 0 failures), composeApp desktop and host, cli, desktopApp, buildSrc, Android device-test compile and debug build, `lintDebug`, detektTyped: green | Stills: the six the capture produces are byte-identical to develop's; both stop at the seventh (pre-existing failure) |
 
 ### Running long jobs
 
