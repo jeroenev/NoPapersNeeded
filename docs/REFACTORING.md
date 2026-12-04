@@ -465,7 +465,7 @@ report; then Phase 4, Phase 3.1/3.3/3.4/3.5, Phase 5 `core.ai`/`core.sync`, 3.6,
 | 0 (worktree) | Done | | | | | | |
 | 1 | Items 5, 6 done; 2–4 running | | | | −1,951 | | |
 | 2 | Dropped (spike +116) | | | | | | |
-| 3 | 3.3, 3.4, 3.5 merged; 3.2 dropped; 3.1, 3.6 next | | | | −191 | | |
+| 3 | Done: 3.1, 3.3–3.6 merged; 3.2 dropped | | | | −399 | | |
 | 4 | Done: 4.1 merged, 4.2–4.4 skipped | | | | −55 | pending | pending |
 | 5 | Pending | | | | | | |
 | 6 | Pending | | | | | | |
@@ -502,6 +502,7 @@ after, gates run and their results, and for a dropped step the spike's numbers a
 | 2026-12-04 | 3.4 list scaffold | 1 commit | main −16 | pre-commit, composeApp desktop (1,007) and host (763) tests, detektTyped: green; Activity renders byte-identical | Hypothesis refuted: no screen has a search field; loading, empty state, dialogs and reporting already come from `ui/common`; the four lists (card grid, reorderable list, tabs, sectioned feed) share nothing. Queue rows now built on `ActivityRow`. Trash card-list helper (+5) and a shared top bar (~+15) dropped |
 | 2026-12-04 | 3.5 AI edit UI | 1 commit | main −55 | pre-commit, composeApp desktop and host tests, detektTyped: green; UI walk of setup, interactive and background review against a local mock endpoint | Hypothesis refuted: both review paths already share `ReviewController`, `ReviewViewModel`, `ReviewBatchState` and the review UI; the preview belongs to setup only. Removed `AiEditSetupActions` (one implementation, no test renders the form alone) |
 | 2026-12-04 | 6 tests: cli | 2 commits | test −265 | pre-commit, `:cli:test` (122 tests, unchanged), detektTyped: green; `SKILL.md` byte-identical | `rigTest`, `Ran.exits`, `Ran.status` (parses the JSON), `CliRig.settings`, `withTempDir`; wait limits as rows |
+| 2026-12-04 | 3.1 forwarding layer, 3.6 files | 11 commits | main −208 | pre-commit, composeApp desktop (1,007) and host tests, Android compile, desktopApp tests, detektTyped: green; 6 stills byte-identical; UI walk of library, triage, tags, trash, rules, devices, upcoming | Removed `TrashWrites`, `DeviceActions`, `RuleListActions`, `UpcomingActions`, `TagWrites`, `TagSelectionActions`, `LibraryActions`, `TriageActions`. Kept 12 that a second implementation, a shared leaf composable or a test fake needs. `TooManyFunctions.allowedFunctionsPerClass` 20 → 40: the interfaces only kept `LibraryViewModel` (36) under the cap through `ignoreOverridden`. Merged `DocumentPagerPage.kt`, `WriteBlockActions.kt`; other one-caller files have their own test or a stated reason |
 
 ### Running long jobs
 
