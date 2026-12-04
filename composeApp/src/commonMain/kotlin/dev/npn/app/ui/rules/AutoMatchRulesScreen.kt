@@ -29,7 +29,6 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -74,33 +73,12 @@ fun AutoMatchRulesScreen(
     val dialog by vm.dialog.collectAsStateWithLifecycle()
     val preview by vm.preview.collectAsStateWithLifecycle()
 
-    val actions =
-        remember(vm) {
-            object : RuleListActions {
-                override fun add() = vm.openDialog(RuleDialog.Form(RuleFormState()))
-
-                override fun edit(rule: AutoMatchRule) = vm.openDialog(RuleDialog.Form(RuleFormState.of(rule)))
-
-                override fun delete(rule: AutoMatchRule) = vm.openDialog(RuleDialog.Delete(rule.id))
-
-                override fun setEnabled(
-                    id: String,
-                    enabled: Boolean,
-                ) = vm.setEnabled(id, enabled)
-
-                override fun move(
-                    id: String,
-                    delta: Int,
-                ) = vm.move(id, delta)
-            }
-        }
-
     AutoMatchRulesScaffold(
         rules = rules,
         fields = fields,
         snackbar = snackbar,
         onBack = onBack,
-        actions = actions,
+        vm = vm,
     )
 
     when (val open = dialog) {
@@ -132,26 +110,6 @@ fun AutoMatchRulesScreen(
     }
 }
 
-/** What the rule list can do to its rules. */
-internal interface RuleListActions {
-    fun add()
-
-    fun edit(rule: AutoMatchRule)
-
-    fun delete(rule: AutoMatchRule)
-
-    fun setEnabled(
-        id: String,
-        enabled: Boolean,
-    )
-
-    /** Move rule [id] [delta] places in the run order: -1 up, +1 down. */
-    fun move(
-        id: String,
-        delta: Int,
-    )
-}
-
 @Composable
 private fun AutoMatchRulesScaffold(
     /** Null until the first load, which shows a spinner rather than the empty state. In run order. */
@@ -159,12 +117,12 @@ private fun AutoMatchRulesScaffold(
     fields: List<FieldDef>,
     snackbar: SnackbarHostState,
     onBack: () -> Unit,
-    actions: RuleListActions,
+    vm: AutoMatchRulesViewModel,
 ) {
     Scaffold(
         topBar = { BackTopBar(title = stringResource(Res.string.common_rules_title), onBack = onBack) },
         floatingActionButton = {
-            FloatingActionButton(onClick = actions::add) {
+            FloatingActionButton(onClick = { vm.openDialog(RuleDialog.Form(RuleFormState())) }) {
                 Icon(Icons.Filled.Add, contentDescription = stringResource(Res.string.common_rules_add))
             }
         },
@@ -195,7 +153,7 @@ private fun AutoMatchRulesScaffold(
                             fields = fields,
                             canMoveUp = index > 0,
                             canMoveDown = index < rules.lastIndex,
-                            actions = actions,
+                            vm = vm,
                         )
                         HorizontalDivider()
                     }
@@ -226,10 +184,10 @@ private fun RuleCard(
     fields: List<FieldDef>,
     canMoveUp: Boolean,
     canMoveDown: Boolean,
-    actions: RuleListActions,
+    vm: AutoMatchRulesViewModel,
 ) {
     Card(
-        onClick = { actions.edit(rule) },
+        onClick = { vm.openDialog(RuleDialog.Form(RuleFormState.of(rule))) },
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -240,7 +198,7 @@ private fun RuleCard(
                 }
                 Switch(
                     checked = rule.enabled,
-                    onCheckedChange = { actions.setEnabled(rule.id, it) },
+                    onCheckedChange = { vm.setEnabled(rule.id, it) },
                 )
             }
             if (rule.tags.isNotEmpty() || rule.sets.isNotEmpty()) {
@@ -251,19 +209,19 @@ private fun RuleCard(
                 TooltipIconButton(
                     Icons.Filled.KeyboardArrowUp,
                     stringResource(Res.string.common_settings_field_move_up),
-                    onClick = { actions.move(rule.id, -1) },
+                    onClick = { vm.move(rule.id, -1) },
                     enabled = canMoveUp,
                 )
                 TooltipIconButton(
                     Icons.Filled.KeyboardArrowDown,
                     stringResource(Res.string.common_settings_field_move_down),
-                    onClick = { actions.move(rule.id, 1) },
+                    onClick = { vm.move(rule.id, 1) },
                     enabled = canMoveDown,
                 )
                 TooltipIconButton(
                     Icons.Filled.Delete,
                     stringResource(Res.string.common_delete),
-                    { actions.delete(rule) },
+                    { vm.openDialog(RuleDialog.Delete(rule.id)) },
                 )
             }
         }
