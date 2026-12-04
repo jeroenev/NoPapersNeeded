@@ -106,7 +106,7 @@ fun TagManagementScreen(
         TagDialogHost(
             dialog = open,
             tags = tags.orEmpty(),
-            writes = vm,
+            vm = vm,
             onClose = { vm.openDialog(null) },
             // A confirmed action ends the selection it was taken on.
             onDone = {
@@ -245,14 +245,14 @@ private fun TagSelectionTopBar(
 }
 
 /**
- * The open [dialog], writing through [writes] once confirmed. A dialog about one tag names it; one
+ * The open [dialog], writing through [vm] once confirmed. A dialog about one tag names it; one
  * about several counts them.
  */
 @Composable
 private fun TagDialogHost(
     dialog: TagDialog,
     tags: List<TagInfo>,
-    writes: TagWrites,
+    vm: TagManagementViewModel,
     onClose: () -> Unit,
     onDone: () -> Unit,
 ) {
@@ -264,7 +264,7 @@ private fun TagDialogHost(
                 initialColor = null,
                 confirmLabel = stringResource(Res.string.common_create),
                 onConfirm = { name, color ->
-                    writes.create(name, color)
+                    vm.create(name, color)
                     onDone()
                 },
                 onDismiss = onClose,
@@ -281,7 +281,7 @@ private fun TagDialogHost(
                 // Block confirming until the name is non-blank and actually changed.
                 confirmEnabled = { it.isNotBlank() && it.trim() != dialog.name },
                 onConfirm = { to ->
-                    writes.rename(dialog.name, to)
+                    vm.rename(dialog.name, to)
                     onDone()
                 },
                 onDismiss = onClose,
@@ -290,7 +290,7 @@ private fun TagDialogHost(
 
         is TagDialog.Merge -> {
             MergeDialog(dialog.names, tags, onClose) { into ->
-                writes.merge(dialog.names, into)
+                vm.merge(dialog.names, into)
                 onDone()
             }
         }
@@ -309,7 +309,7 @@ private fun TagDialogHost(
                 initialColor = single?.let { name -> tags.firstOrNull { it.name == name }?.color },
                 confirmLabel = stringResource(Res.string.common_save),
                 onConfirm = { _, color ->
-                    writes.setStyle(dialog.names, color)
+                    vm.setStyle(dialog.names, color)
                     onDone()
                 },
                 onDismiss = onClose,
@@ -338,7 +338,7 @@ private fun TagDialogHost(
                 confirmLabel = stringResource(Res.string.common_delete),
                 destructive = true,
                 onConfirm = {
-                    writes.delete(dialog.names)
+                    vm.delete(dialog.names)
                     onDone()
                 },
                 onDismiss = onClose,

@@ -65,40 +65,6 @@ internal fun tagRows(tags: List<TagInfo>): List<TagRow> {
 }
 
 /**
- * What the tags screen writes. Every action but rename takes a list of tags: a card's own menu
- * passes one, the selection passes all of it, and both go through the same write.
- */
-interface TagWrites {
-    /** Create a tag no document carries yet, kept in the list until deleted; [color] is optional. */
-    fun create(
-        name: String,
-        color: String?,
-    )
-
-    fun rename(
-        from: String,
-        to: String,
-    )
-
-    /**
-     * Merge every one of [names] into [into], the tag the user picked to keep. Documents holding
-     * any of them end up with [into] instead; the emptied tags are then pruned.
-     */
-    fun merge(
-        names: List<String>,
-        into: String,
-    )
-
-    fun delete(names: List<String>)
-
-    /** Give every one of [names] the same [color]. */
-    fun setStyle(
-        names: List<String>,
-        color: String?,
-    )
-}
-
-/**
  * The tags screen's multi-select. Only real tags (rows with a [TagInfo]) are selectable;
  * namespace-only rows carry no journal state of their own.
  */
@@ -146,13 +112,12 @@ internal sealed interface TagDialog {
     ) : TagDialog
 }
 
-/** The tags screen: the library's tags, its selection of them, and their [TagWrites]. */
+/** The tags screen: the library's tags, its selection of them, and their writes. */
 class TagManagementViewModel(
     session: LibrarySession,
     /** What the screen's back-stack entry saves for a restored process; a new one opens it afresh. */
     saved: SavedStateHandle = SavedStateHandle(),
 ) : MessagesViewModel(),
-    TagWrites,
     TagSelectionActions {
     private val tagAdmin = session.tagAdmin
     override val log = session.log
@@ -204,9 +169,12 @@ class TagManagementViewModel(
     /** [names] in card order, as far as the rows are loaded. */
     private fun ordered(names: List<String>): List<String> = rows.value?.selectable(names) ?: names
 
-    // Names arrive trimmed: the dialogs they are typed or picked in trim what they confirm.
+    // The writes. Every one but rename takes a list of tags: a card's own menu passes one, the
+    // selection passes all of it, and both go through the same write. Names arrive trimmed: the
+    // dialogs they are typed or picked in trim what they confirm.
 
-    override fun create(
+    /** Create a tag no document carries yet, kept in the list until deleted; [color] is optional. */
+    fun create(
         name: String,
         color: String?,
     ) = launchReporting(Res.string.common_tags_create_failed) {
@@ -216,22 +184,27 @@ class TagManagementViewModel(
         }
     }
 
-    override fun rename(
+    fun rename(
         from: String,
         to: String,
     ) = launchReporting(Res.string.common_tags_rename_failed) { tagAdmin.renameTag(from, to) }
 
-    override fun merge(
+    /**
+     * Merge every one of [names] into [into], the tag the user picked to keep. Documents holding
+     * any of them end up with [into] instead; the emptied tags are then pruned.
+     */
+    fun merge(
         names: List<String>,
         into: String,
     ) = eachTag(names.filter { it != into }, MergeFailed) { tagAdmin.mergeTag(it, into) }
 
-    override fun delete(names: List<String>) =
+    fun delete(names: List<String>) =
         eachTag(names, DeleteFailed) {
             tagAdmin.deleteTag(it)
         }
 
-    override fun setStyle(
+    /** Give every one of [names] the same [color]. */
+    fun setStyle(
         names: List<String>,
         color: String?,
     ) = eachTag(names, StyleFailed) {
