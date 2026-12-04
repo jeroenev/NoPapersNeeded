@@ -106,8 +106,8 @@ class RemoteIndex(
     /** Journal objects, snapshots and write-once internals, by path. */
     val metadata: Map<String, RemoteEntry>
 
-    /** Expected SHA-256 of every content-addressed remote object, by path. */
-    val objectHashes: Map<String, String>
+    /** The paths of the content-addressed journal objects and snapshots among [metadata]. */
+    val objects: Set<String>
 
     private val all: Map<String, RemoteEntry> = entries.associateBy { it.path }
 
@@ -115,12 +115,12 @@ class RemoteIndex(
         val documents = LinkedHashMap<String, RemoteEntry>()
         val trash = LinkedHashMap<String, RemoteEntry>()
         val metadata = LinkedHashMap<String, RemoteEntry>()
-        val hashes = HashMap<String, String>()
+        val objects = HashSet<String>()
         for (entry in entries.sortedBy { it.path }) {
-            when (val kind = SyncPaths.classify(entry.path)) {
+            when (SyncPaths.classify(entry.path)) {
                 is SyncPathClass.JournalObject -> {
                     metadata[entry.path] = entry
-                    hashes[entry.path] = kind.hash
+                    objects += entry.path
                 }
 
                 SyncPathClass.WriteOnce -> {
@@ -141,7 +141,7 @@ class RemoteIndex(
         this.documents = documents
         this.trash = trash
         this.metadata = metadata
-        this.objectHashes = hashes
+        this.objects = objects
     }
 
     /** Every listed path, whatever its kind. */

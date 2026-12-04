@@ -19,7 +19,7 @@ class SyncPendingCountsTest {
                     SyncAction.UploadTrash("trash/t.pdf", docId = "b"),
                     SyncAction.DeleteRemote(null, "old.pdf", RemoteEntry("old.pdf", 1, 1)),
                 ),
-            pushMetadata = listOf(SyncAction.UploadObject(".npn/journal/objects-v2-ab/object.jsonl")),
+            pushMetadata = listOf(".npn/journal/objects-v2-ab/object.jsonl"),
             conflicts = emptyList(),
         )
 

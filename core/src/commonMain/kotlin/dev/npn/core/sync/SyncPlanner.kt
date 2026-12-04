@@ -180,16 +180,6 @@ sealed interface SyncAction {
         /** The document the entry belongs to, when the marker and size identify exactly one. */
         val docId: String?,
     ) : Remote
-
-    /** Download a journal object/snapshot ([hash] verified) or a write-once internal ([hash] null). */
-    data class DownloadObject(
-        val entry: RemoteEntry,
-        val hash: String?,
-    ) : SyncAction
-
-    data class UploadObject(
-        val relPath: String,
-    ) : SyncAction
 }
 
 /**
@@ -200,7 +190,8 @@ sealed interface SyncAction {
 data class SyncPlan(
     val local: List<SyncAction.Local>,
     val remote: List<SyncAction.Remote>,
-    val pushMetadata: List<SyncAction.UploadObject>,
+    /** The metadata files to upload ([MetadataTransfer.push]), by their library path. */
+    val pushMetadata: List<String>,
     val conflicts: List<SyncConflict>,
 ) {
     val isEmpty: Boolean
@@ -332,12 +323,11 @@ class SyncPlanner(
      * rewritten, so a different size is an upload cut short on a backend that writes in place, which
      * every other replica would otherwise fail to verify (an object) or keep truncated (a sidecar).
      */
-    private fun pushMetadata(): List<SyncAction.UploadObject> =
+    private fun pushMetadata(): List<String> =
         local.metadataFiles
             .filter { (path, size) -> remote[path]?.size != size }
             .keys
             .sorted()
-            .map { SyncAction.UploadObject(it) }
 
     // ---- documents a relink superseded ---------------------------------------------------
 
@@ -833,9 +823,6 @@ class SyncPlanner(
         fun metadataPull(
             remote: RemoteIndex,
             localMetadataFiles: Collection<String>,
-        ): List<SyncAction.DownloadObject> =
-            remote.metadata.values
-                .filter { it.path !in localMetadataFiles }
-                .map { SyncAction.DownloadObject(it, remote.objectHashes[it.path]) }
+        ): List<RemoteEntry> = remote.metadata.values.filter { it.path !in localMetadataFiles }
     }
 }

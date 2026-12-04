@@ -39,7 +39,7 @@ class SyncPathsTest {
     }
 
     @Test
-    fun remoteIndexBucketsEntriesAndKeepsObjectHashes() {
+    fun remoteIndexBucketsEntriesAndKeepsObjectPaths() {
         val index =
             RemoteIndex(
                 listOf(
@@ -53,7 +53,7 @@ class SyncPathsTest {
         index.documents.keys shouldBe setOf("inbox/a.pdf")
         index.trash.keys shouldBe setOf(".npn/trash/a__aaaaaaaa.pdf")
         index.metadata.keys shouldBe setOf(".npn/journal/objects-v2-aa/$hash.jsonl", ".npn/ocr/$hash.dev.json")
-        index.objectHashes shouldBe mapOf(".npn/journal/objects-v2-aa/$hash.jsonl" to hash)
+        index.objects shouldBe setOf(".npn/journal/objects-v2-aa/$hash.jsonl")
         index.has(".npn/tmp/x.part") shouldBe true
         index.has("nope.pdf") shouldBe false
     }
