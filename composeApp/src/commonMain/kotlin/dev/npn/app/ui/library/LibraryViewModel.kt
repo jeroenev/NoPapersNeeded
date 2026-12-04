@@ -170,66 +170,6 @@ internal data class LibraryBanners(
     val enrichmentPending: Int = 0,
 )
 
-/**
- * What the library list asks of its viewmodel, so the list composables take this and never the
- * viewmodel itself. Implemented by [LibraryViewModel]; each member's contract is documented there.
- */
-interface LibraryActions : TriageActions {
-    fun onQueryChange(text: String)
-
-    fun acceptSuggestion(text: String)
-
-    fun setFilter(filter: LibraryFilter)
-
-    fun clearFilter()
-
-    fun applyReviewPreset()
-
-    fun setSort(
-        field: SortField,
-        ascending: Boolean,
-    )
-
-    fun setViewType(v: ViewType)
-
-    fun setGridColumnWidth(dp: Int)
-
-    fun toggleSelection(docId: String)
-
-    fun startSelection(docId: String)
-
-    /** Shift+click: select every document of [order] from the last one clicked into the selection to [docId]. */
-    fun selectRange(
-        docId: String,
-        order: List<String>,
-    )
-
-    fun selectAll(docIds: List<String>)
-
-    fun clearSelection()
-
-    fun dismissBanner()
-
-    fun dismissGettingStarted()
-
-    fun refresh()
-
-    fun bulkSetReviewed(reviewed: Boolean)
-
-    fun import(sources: List<Pair<ExternalSource, String>>)
-
-    fun importScan(result: ScanResult)
-
-    fun applySavedView(view: SavedView)
-
-    fun toggleSavedViewPin(view: SavedView)
-
-    fun deleteSavedView(view: SavedView)
-
-    /** Open the Inbox triage mode over the documents the current filter and sort show. */
-    fun startTriage()
-}
-
 /** The part of [LibraryContentState] that changes as the user types and the results arrive. */
 private data class LibraryListCore(
     val ui: LibraryUiState,
@@ -256,7 +196,7 @@ class LibraryViewModel(
     /** What the screen's back-stack entry saves for a restored process; a new one opens it afresh. */
     private val saved: SavedStateHandle = SavedStateHandle(),
 ) : MessagesViewModel(),
-    LibraryActions {
+    TriageActions {
     private val documentRepository = session.documents
     private val savedViewRepository = session.savedViews
     private val meta = session.meta
@@ -328,12 +268,13 @@ class LibraryViewModel(
     val triage: StateFlow<TriageState?> = _triage.asStateFlow()
 
     /**
-     * Open triage on the current result set, starting on the previewed document when it is in the
-     * set and on the first otherwise. The set is captured once so next/previous and the progress
-     * line do not shift while a document marked reviewed leaves the live results; the documents
-     * themselves keep being read live from their own viewmodels.
+     * Open the Inbox triage mode over the current result set (what the filter and sort show),
+     * starting on the previewed document when it is in the set and on the first otherwise. The set
+     * is captured once so next/previous and the progress line do not shift while a document marked
+     * reviewed leaves the live results; the documents themselves keep being read live from their
+     * own viewmodels.
      */
-    override fun startTriage() {
+    fun startTriage() {
         val items = documents.value?.items.orEmpty()
         val mode = reviewMode.value
         if (items.isEmpty() || !mode.reviewMarkerIsAuthoritative) return
@@ -614,7 +555,7 @@ class LibraryViewModel(
             )
         }.stateIn(viewModelScope, WhileSubscribedTimeout, initialContent)
 
-    override fun onQueryChange(text: String) {
+    fun onQueryChange(text: String) {
         queryInput.set(text)
     }
 
@@ -622,29 +563,29 @@ class LibraryViewModel(
      * Apply an autocomplete suggestion: updates the raw query text and the active filter
      * immediately (bypassing the filter debounce).
      */
-    override fun acceptSuggestion(text: String) {
+    fun acceptSuggestion(text: String) {
         val completed = completeActiveSearchToken(queryInput.value, text)
         queryInput.set(completed)
         updateUi { it.copy(filter = it.filter.copy(query = completed.ifBlank { null })) }
     }
 
-    override fun setFilter(filter: LibraryFilter) {
+    fun setFilter(filter: LibraryFilter) {
         updateUi { it.copy(filter = filter) }
         queryInput.set(filter.query.orEmpty())
     }
 
-    override fun clearFilter() {
+    fun clearFilter() {
         updateUi { it.copy(filter = LibraryFilter()) }
         queryInput.set("")
     }
 
     /** Review queue preset: the review mode's [reviewQueueFilter], replacing any active filter. */
-    override fun applyReviewPreset() {
+    fun applyReviewPreset() {
         updateUi { it.copy(filter = reviewMode.value.reviewQueueFilter()) }
         queryInput.set("")
     }
 
-    override fun setSort(
+    fun setSort(
         field: SortField,
         ascending: Boolean,
     ) {
@@ -654,14 +595,14 @@ class LibraryViewModel(
         launchReporting(Res.string.common_save_setting_failed) { settings.edit { it.copy(librarySort = sort) } }
     }
 
-    override fun setViewType(v: ViewType) {
+    fun setViewType(v: ViewType) {
         updateUi { it.copy(viewType = v) }
         // Persist so the choice becomes the default and survives restart (also keeps the settings
         // screen in sync with the top-bar switcher).
         launchReporting(Res.string.common_save_setting_failed) { settings.edit { it.copy(defaultViewType = v) } }
     }
 
-    override fun applySavedView(view: SavedView) {
+    fun applySavedView(view: SavedView) {
         // A saved view's sort is part of the view, not a new default, so it is not persisted.
         updateUi { it.copy(filter = view.filter, sort = view.sort, viewType = view.viewType) }
         queryInput.set(view.filter.query.orEmpty())
@@ -671,13 +612,13 @@ class LibraryViewModel(
      * Persist the grid cell width (dp) chosen by direct manipulation (pinch / ctrl+scroll / zoom
      * buttons) on the grid. The grid previews changes locally and commits through here.
      */
-    override fun setGridColumnWidth(dp: Int) =
+    fun setGridColumnWidth(dp: Int) =
         launchReporting(Res.string.common_save_setting_failed) { settings.edit { it.copy(gridColumnWidth = dp) } }
 
     /** The document a Shift+click selects from: the one last clicked into the selection. */
     private var selectionAnchor: String? = null
 
-    override fun toggleSelection(docId: String) {
+    fun toggleSelection(docId: String) {
         updateUi { cur ->
             val next = if (docId in cur.selected) cur.selected - docId else cur.selected + docId
             cur.copy(selected = next)
@@ -685,7 +626,7 @@ class LibraryViewModel(
         selectionAnchor = docId.takeIf { it in _ui.value.selected }
     }
 
-    override fun startSelection(docId: String) {
+    fun startSelection(docId: String) {
         updateUi { it.copy(selected = setOf(docId)) }
         selectionAnchor = docId
     }
@@ -695,7 +636,7 @@ class LibraryViewModel(
      * and [docId] to the selection, both included. The anchor stays, so another Shift+click extends
      * from the same place. Without an anchor among [order], it selects [docId] the way a click does.
      */
-    override fun selectRange(
+    fun selectRange(
         docId: String,
         order: List<String>,
     ) {
@@ -710,28 +651,28 @@ class LibraryViewModel(
     }
 
     /** Enter selection mode with every visible document selected (desktop Ctrl+A / Select all). */
-    override fun selectAll(docIds: List<String>) {
+    fun selectAll(docIds: List<String>) {
         updateUi { it.copy(selected = docIds.toSet()) }
     }
 
-    override fun clearSelection() {
+    fun clearSelection() {
         updateUi { it.copy(selected = emptySet()) }
         selectionAnchor = null
     }
 
     /** Dismiss the issues banner of the scan report shown now, until another report replaces it. */
-    override fun dismissBanner() {
+    fun dismissBanner() {
         updateUi { it.copy(dismissedScanReport = lastScanReport.value) }
     }
 
     /** Close the "Getting started" card on this device for good. */
-    override fun dismissGettingStarted() =
+    fun dismissGettingStarted() =
         launchReporting(Res.string.common_save_setting_failed) {
             settings.edit { it.copy(gettingStartedDismissed = true) }
         }
 
     /** Rescan the library folder (pull to refresh); a rescan that fails says so. */
-    override fun refresh() =
+    fun refresh() =
         launchReporting(Res.string.library_refresh_failed) {
             updateUi { it.copy(refreshing = true) }
             try {
@@ -747,7 +688,7 @@ class LibraryViewModel(
 
     fun bulkRemoveTag(tag: String) = runOnSelection(Res.string.detail_remove_tag_failed) { meta.removeTag(it, tag) }
 
-    override fun bulkSetReviewed(reviewed: Boolean) =
+    fun bulkSetReviewed(reviewed: Boolean) =
         runOnSelection(Res.string.library_review_failed) {
             meta.setReviewed(it, reviewed)
         }
@@ -830,7 +771,7 @@ class LibraryViewModel(
      * Import PDFs from external sources and say what became of them, with a Show action that narrows
      * the library to the new documents; once their text is read, offer the search tip.
      */
-    override fun import(sources: List<Pair<ExternalSource, String>>) =
+    fun import(sources: List<Pair<ExternalSource, String>>) =
         launchReporting(Res.string.library_import_failed) {
             val batch = ingest.importBatch(ImportRequest(sources))
             message(
@@ -847,7 +788,7 @@ class LibraryViewModel(
         }
 
     /** What a platform scan came to: import the PDF, say the scanner failed, or stay quiet. */
-    override fun importScan(result: ScanResult) =
+    fun importScan(result: ScanResult) =
         launchReporting(Res.string.common_scan_import_failed) { ingest.importScanned(result, ::message) }
 
     // Names arrive trimmed: TextInputDialog, which every name is typed into, trims what it confirms.
@@ -871,13 +812,13 @@ class LibraryViewModel(
     }
 
     /** Flip the pinned state of [view] and persist it. */
-    override fun toggleSavedViewPin(view: SavedView) =
+    fun toggleSavedViewPin(view: SavedView) =
         launchReporting(Res.string.library_save_view_failed) {
             savedViewRepository.save(view.copy(pinned = !view.pinned))
         }
 
     /** Delete [view] by id, with an Undo that puts the same view (and id) back. */
-    override fun deleteSavedView(view: SavedView) =
+    fun deleteSavedView(view: SavedView) =
         launchReporting(Res.string.library_delete_view_failed) {
             savedViewRepository.delete(view.id)
             message(
