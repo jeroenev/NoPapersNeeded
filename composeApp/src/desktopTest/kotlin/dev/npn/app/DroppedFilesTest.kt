@@ -24,12 +24,8 @@ class DroppedFilesTest : MainDispatcherTest() {
     @Test
     fun droppedFilesAreImportedAndTheUserIsToldWhatBecameOfThem() =
         runTest(dispatcher) {
-            val env = FakeAppEnvironment(backgroundScope, savedLocation = "/lib")
-            val vm = AppViewModel(env)
-            advanceUntilIdle()
-            env.sessions
-                .getValue("/lib")
-                .ingest.importOutcomes =
+            val (vm, library) = openLibrary()
+            library.ingest.importOutcomes =
                 listOf(ImportOutcome.Imported("a", "a.pdf"), ImportOutcome.Duplicate("b", "b.pdf"))
 
             messagesOf(vm) { vm.importFiles(dropped) {} } shouldContainExactly
@@ -40,12 +36,8 @@ class DroppedFilesTest : MainDispatcherTest() {
     @Test
     fun showOpensTheLibraryOnTheDroppedDocuments() =
         runTest(dispatcher) {
-            val env = FakeAppEnvironment(backgroundScope, savedLocation = "/lib")
-            val vm = AppViewModel(env)
-            advanceUntilIdle()
-            env.sessions
-                .getValue("/lib")
-                .ingest.importOutcomes =
+            val (vm, library) = openLibrary()
+            library.ingest.importOutcomes =
                 listOf(ImportOutcome.Imported("a", "a.pdf"), ImportOutcome.Imported("b", "b.pdf"))
             val messages = collecting(vm.messages)
             val shown = mutableListOf<List<String>>()
@@ -63,9 +55,7 @@ class DroppedFilesTest : MainDispatcherTest() {
     @Test
     fun droppedImagesBecomeOneDocument() =
         runTest(dispatcher) {
-            val env = FakeAppEnvironment(backgroundScope, savedLocation = "/lib")
-            val vm = AppViewModel(env)
-            advanceUntilIdle()
+            val vm = openLibrary().first
             val images =
                 ImportRequest(
                     pdfs = emptyList(),
@@ -94,16 +84,20 @@ class DroppedFilesTest : MainDispatcherTest() {
     @Test
     fun aDropThatFailsSaysWhy() =
         runTest(dispatcher) {
-            val env = FakeAppEnvironment(backgroundScope, savedLocation = "/lib")
-            val vm = AppViewModel(env)
-            advanceUntilIdle()
-            env.sessions
-                .getValue("/lib")
-                .ingest.failImport = { error("Library session is closed") }
+            val (vm, library) = openLibrary()
+            library.ingest.failImport = { error("Library session is closed") }
 
             messagesOf(vm) { vm.importFiles(dropped) {} } shouldContainExactly
                 listOf("Could not import the files: Library session is closed")
         }
+
+    /** The app with the library at `/lib` open, and that library. */
+    private fun TestScope.openLibrary(): Pair<AppViewModel, FakeLibrarySession> {
+        val env = FakeAppEnvironment(backgroundScope, savedLocation = "/lib")
+        val vm = AppViewModel(env)
+        advanceUntilIdle()
+        return vm to env.sessions.getValue("/lib")
+    }
 
     private fun TestScope.messagesOf(
         vm: AppViewModel,
