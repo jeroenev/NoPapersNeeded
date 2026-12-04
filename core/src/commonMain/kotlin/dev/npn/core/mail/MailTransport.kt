@@ -43,20 +43,33 @@ data class MailEnvelope(
      * so it is also the date "imported through" names.
      */
     val receivedMillis: Long? = dateMillis,
-    /** Set when even the envelope or structure could not be read; see [MailMessage.readFailure]. */
+    /**
+     * Set when the transport could not read this one message at all (an envelope or structure it
+     * cannot parse); its other fields are then empty. Reading it again gives the same answer, so it
+     * is passed over at once: never filtered, imported or given a post-action, and left in the
+     * mailbox. A download that cannot read the message is [MailDownloadResult.Unreadable].
+     */
     val readFailure: MailFailureReason? = null,
+    /**
+     * Why the message could not be read, as exception class names only (`ParseException <-
+     * IOException`): enough to tell a parse error from a decoding one in a log that may reach a
+     * public issue, without a subject, an address or a file name.
+     */
     val readFailureCause: String? = null,
-    /** The message's Message-ID, without its angle brackets; null when it has none. See [MailMessage.messageId]. */
+    /**
+     * The message's Message-ID, without its angle brackets; null when it has none. What tells the
+     * email PDF of a message read again from a new one: its bytes are no proof, as another build or
+     * renderer makes other bytes of the same email.
+     */
     val messageId: String? = null,
 )
 
-/** One message the transport read, reduced to what filtering, importing and the email PDF need. */
+/**
+ * One message downloaded: its [envelope], as the fetch read it, and what importing and the email
+ * PDF need of its parts.
+ */
 data class MailMessage(
-    val uid: Long,
-    val from: String,
-    val to: String,
-    val subject: String,
-    val dateMillis: Long?,
+    val envelope: MailEnvelope,
     /**
      * The plain-text body, downloaded only for the email PDF; HTML-only mail, and a download that
      * did not ask for it, leave this empty.
@@ -64,33 +77,15 @@ data class MailMessage(
     val bodyText: String,
     val attachments: List<MailAttachment>,
     /**
-     * Set when the transport could not read this one message at all (a structure it cannot parse).
-     * Its other fields may then be empty. Reading it again gives the same answer, so it is passed
-     * over at once: never filtered, imported or given a post-action, and left in the mailbox.
-     */
-    val readFailure: MailFailureReason? = null,
-    /**
-     * Why [readFailure] happened, as exception class names only (`ParseException <- IOException`):
-     * enough to tell a parse error from a decoding one in a log that may reach a public issue,
-     * without a subject, an address or a file name.
-     */
-    val readFailureCause: String? = null,
-    /**
      * Supported attachments the transport had to leave out (over the size cap, or a part it could
      * not decode). The rest of the message is still read; a message that lost a part keeps its
      * place in the mailbox, as no post-action runs on it.
      */
     val droppedParts: List<MailDroppedPart> = emptyList(),
     /**
-     * The message's Message-ID, without its angle brackets; null when it has none. What tells the
-     * email PDF of a message read again from a new one: its bytes are no proof, as another build or
-     * renderer makes other bytes of the same email.
-     */
-    val messageId: String? = null,
-    /**
-     * The offset from UTC, in seconds, that the Date header gave [dateMillis] in; null when the
-     * date came from elsewhere or the header named no zone this reads. The email PDF shows the date
-     * at this offset, the sender's, so it reads the same on every device.
+     * The offset from UTC, in seconds, that the Date header gave [MailEnvelope.dateMillis] in; null
+     * when the date came from elsewhere or the header named no zone this reads. The email PDF shows
+     * the date at this offset, the sender's, so it reads the same on every device.
      */
     val dateOffsetSeconds: Int? = null,
 )
@@ -175,6 +170,14 @@ sealed interface MailDownloadResult {
     data class Refused(
         val reason: MailFailureReason,
         val detail: String? = null,
+    ) : MailDownloadResult
+
+    /**
+     * The message could not be read at all (a structure the download cannot parse): passed over at
+     * once, as an envelope's [MailEnvelope.readFailure] is. [cause] as [MailEnvelope.readFailureCause].
+     */
+    data class Unreadable(
+        val cause: String,
     ) : MailDownloadResult
 }
 
@@ -271,13 +274,13 @@ interface MailConnection {
     suspend fun describe(uids: List<Long>): MailFetchResult
 
     /**
-     * Download the parts of [uid], one of the last fetch's messages, that the library could import
-     * (capped; a part over the cap or that cannot be decoded is reported as dropped), and its
-     * plain-text body only when [withBody] asks for it, for the email PDF. A message that cannot
-     * be read comes back as a [MailMessage.readFailure]; a lost connection as [MailDownloadResult.Failed].
+     * Download the parts of [envelope]'s message, one of the last fetch's, that the library could
+     * import (capped; a part over the cap or that cannot be decoded is reported as dropped), and its
+     * plain-text body only when [withBody] asks for it, for the email PDF. A message that cannot be
+     * read comes back as [MailDownloadResult.Unreadable]; a lost connection as [MailDownloadResult.Failed].
      */
     suspend fun download(
-        uid: Long,
+        envelope: MailEnvelope,
         withBody: Boolean,
     ): MailDownloadResult
 

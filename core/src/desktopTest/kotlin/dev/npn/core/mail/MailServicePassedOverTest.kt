@@ -67,9 +67,9 @@ class MailServicePassedOverTest {
     fun aRetryOfMailThatStillCannotBeReadKeepsItListed() =
         runTest {
             val unreadable =
-                testMessage(
-                    uid = 1,
-                ).copy(readFailure = MailFailureReason.MESSAGE_UNREADABLE, readFailureCause = "ParseException")
+                testMessage(uid = 1).withEnvelope {
+                    copy(readFailure = MailFailureReason.MESSAGE_UNREADABLE, readFailureCause = "ParseException")
+                }
             val transport = FakeTransport(messages = listOf(unreadable))
             val fixture = mailFixture(transport = transport)
             fixture.service.checkNow()
@@ -84,7 +84,10 @@ class MailServicePassedOverTest {
     @Test
     fun aRetryForgetsMailNoLongerInTheFolder() =
         runTest {
-            val unreadable = testMessage(uid = 1).copy(readFailure = MailFailureReason.MESSAGE_UNREADABLE)
+            val unreadable =
+                testMessage(
+                    uid = 1,
+                ).withEnvelope { copy(readFailure = MailFailureReason.MESSAGE_UNREADABLE) }
             val transport = FakeTransport(messages = listOf(unreadable, testMessage(uid = 2)))
             val fixture = mailFixture(transport = transport)
             fixture.service.checkNow()
@@ -111,7 +114,10 @@ class MailServicePassedOverTest {
     @Test
     fun aRenumberedFolderForgetsThePassedOverList() =
         runTest {
-            val unreadable = testMessage(uid = 1).copy(readFailure = MailFailureReason.MESSAGE_UNREADABLE)
+            val unreadable =
+                testMessage(
+                    uid = 1,
+                ).withEnvelope { copy(readFailure = MailFailureReason.MESSAGE_UNREADABLE) }
             val transport = FakeTransport(messages = listOf(unreadable))
             val fixture = mailFixture(transport = transport)
             fixture.service.checkNow()

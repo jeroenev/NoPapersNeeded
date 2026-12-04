@@ -339,14 +339,15 @@ private class JakartaMailConnection(
     }
 
     override suspend fun download(
-        uid: Long,
+        envelope: MailEnvelope,
         withBody: Boolean,
     ): MailDownloadResult =
         withContext(io) {
             try {
                 val message =
-                    message(uid) ?: return@withContext MailDownloadResult.Failed(MailFailureReason.FETCH_FAILED)
-                MailDownloadResult.Success(MimeParser.downloadOrFailed(uid, message, withBody))
+                    message(envelope.uid)
+                        ?: return@withContext MailDownloadResult.Failed(MailFailureReason.FETCH_FAILED)
+                MimeParser.downloadOrFailed(envelope, message, withBody)
             } catch (failure: Exception) {
                 if (isServerRefusal(failure) && !isConnectionLoss(failure)) {
                     MailDownloadResult.Refused(MailFailureReason.FETCH_FAILED, causeChain(failure))
@@ -630,35 +631,26 @@ internal object MimeParser {
         }
 
     /**
-     * [download], with a message that cannot be read at all returned as a [MailMessage.readFailure]
+     * [download], with a message that cannot be read at all returned as [MailDownloadResult.Unreadable]
      * instead of thrown, so one bad message is passed over alone. A lost connection is rethrown.
      */
     fun downloadOrFailed(
-        uid: Long,
+        envelope: MailEnvelope,
         message: Message,
         withBody: Boolean,
-    ): MailMessage =
+    ): MailDownloadResult =
         try {
-            download(uid, message, withBody)
+            MailDownloadResult.Success(download(envelope, message, withBody))
         } catch (failure: Exception) {
             // A lost connection is the fetch's to retry, a refusal the check's; neither says the
             // message cannot be read.
             if (isConnectionLoss(failure) || isServerRefusal(failure)) throw failure
-            MailMessage(
-                uid = uid,
-                from = "",
-                to = "",
-                subject = "",
-                dateMillis = null,
-                bodyText = "",
-                attachments = emptyList(),
-                readFailure = MailFailureReason.MESSAGE_UNREADABLE,
-                readFailureCause = causeChain(failure),
-            )
+            MailDownloadResult.Unreadable(causeChain(failure))
         }
 
+    /** [message]'s parts, under the [envelope] its fetch read: the headers are not read again. */
     private fun download(
-        uid: Long,
+        envelope: MailEnvelope,
         message: Message,
         withBody: Boolean,
     ): MailMessage {
@@ -688,15 +680,10 @@ internal object MimeParser {
             }
         }
         return MailMessage(
-            uid = uid,
-            from = addresses { message.from },
-            to = addresses { message.getRecipients(Message.RecipientType.TO) },
-            subject = decode(message.subject).orEmpty(),
-            dateMillis = message.sentDate?.time ?: message.receivedDate?.time,
+            envelope = envelope,
             bodyText = if (withBody) plainText(leaves) else "",
             attachments = attachments,
             droppedParts = dropped,
-            messageId = messageId(message),
             // Only the email PDF shows it, and only a date the Date header gave has its offset.
             dateOffsetSeconds = if (withBody && message.sentDate != null) sentOffsetSeconds(message) else null,
         )

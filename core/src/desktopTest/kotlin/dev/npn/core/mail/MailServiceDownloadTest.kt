@@ -35,10 +35,9 @@ class MailServiceDownloadTest {
         runTest {
             // A message whose structure does not parse: reading it again gives the same answer.
             val unreadable =
-                message(uid = 1, attachments = emptyList()).copy(
-                    readFailure = MailFailureReason.MESSAGE_UNREADABLE,
-                    readFailureCause = "ParseException",
-                )
+                message(uid = 1, attachments = emptyList()).withEnvelope {
+                    copy(readFailure = MailFailureReason.MESSAGE_UNREADABLE, readFailureCause = "ParseException")
+                }
             val transport = FakeTransport(messages = listOf(unreadable, message(uid = 2)))
             val fixture = fixture(transport = transport)
             val report = fixture.service.checkNow()

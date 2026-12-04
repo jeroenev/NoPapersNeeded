@@ -76,7 +76,7 @@ internal class MailMessageImporter(
             }
         if (early != null) return Considered(early)
         val message =
-            when (val downloaded = connection.download(envelope.uid, withBody = account.saveEmailAsPdf)) {
+            when (val downloaded = connection.download(envelope, withBody = account.saveEmailAsPdf)) {
                 is MailDownloadResult.Failed -> {
                     return Considered(MessageOutcome.Lost(MailCheckError(downloaded.reason, downloaded.detail)))
                 }
@@ -87,6 +87,10 @@ internal class MailMessageImporter(
                     return Considered(MessageOutcome.Failed(downloaded.reason, emptyList(), 0, downloaded.detail))
                 }
 
+                is MailDownloadResult.Unreadable -> {
+                    return Considered(MessageOutcome.Unreadable(downloaded.cause))
+                }
+
                 is MailDownloadResult.Success -> {
                     downloaded.message
                 }
@@ -94,8 +98,6 @@ internal class MailMessageImporter(
         val supported = message.attachments.filter { it.supportedKind() != null }
         val outcome =
             when {
-                message.readFailure != null -> MessageOutcome.Unreadable(message.readFailureCause)
-
                 // Its images were all decoration once measured: nothing to import, nothing to act on.
                 supported.isEmpty() && !account.saveEmailAsPdf -> MessageOutcome.SkippedMatched
 
@@ -162,6 +164,7 @@ internal class MailMessageImporter(
         message: MailMessage,
         supported: List<MailAttachment>,
     ): MessageOutcome {
+        val uid = message.envelope.uid
         val imported = mutableListOf<String>()
         var duplicates = 0
         var removed = false
@@ -199,7 +202,7 @@ internal class MailMessageImporter(
                     record(result)
                     if (result is MailImportResult.Imported) {
                         log.info(
-                            "Imported a PDF attachment of email UID ${message.uid}",
+                            "Imported a PDF attachment of email UID $uid",
                         )
                     }
                 }
@@ -215,11 +218,11 @@ internal class MailMessageImporter(
             val pdf = emailPdf(message)
             if (pdf == null) failure = failure ?: MailFailureReason.PDF_RENDER_FAILED else record(pdf)
         }
-        if (removed) log.info("Email UID ${message.uid} holds a document that was removed; left in the mailbox")
+        if (removed) log.info("Email UID $uid holds a document that was removed; left in the mailbox")
         // A message that lost an attachment keeps its place in the mailbox: moving it would take the
         // part the library could not take with it.
         if (failure == null && message.droppedParts.isEmpty() && !removed) {
-            failure = postAction(account, connection, message.uid)
+            failure = postAction(account, connection, uid)
         }
         val reason = failure
         return if (reason == null) {
@@ -237,13 +240,14 @@ internal class MailMessageImporter(
      * its PDF made again, by another build, need not have the same bytes.
      */
     private suspend fun emailPdf(message: MailMessage): MailImportResult? {
-        message.messageId?.let { id -> sink.emailPdfOf(id)?.let { return it } }
+        val messageId = message.envelope.messageId
+        messageId?.let { id -> sink.emailPdfOf(id)?.let { return it } }
         val pdf =
             runCatchingCancellable { pdfRenderer.render(message) }.getOrElse { thrown ->
                 log.warn("Rendering an email as a PDF failed", thrown)
                 null
             } ?: return null
-        return sink.importEmailPdf(pdf, emailPdfFileName(message), message.messageId)
+        return sink.importEmailPdf(pdf, emailPdfFileName(message.envelope), messageId)
     }
 }
 

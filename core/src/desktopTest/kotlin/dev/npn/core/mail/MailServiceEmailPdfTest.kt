@@ -13,7 +13,9 @@ class MailServiceEmailPdfTest {
     private val account = testAccount.copy(saveEmailAsPdf = true)
 
     private fun email(uid: Long = 1) =
-        testMessage(uid = uid, attachments = emptyList(), dateMillis = NOW).copy(messageId = "abc@mail.example.com")
+        testMessage(uid = uid, attachments = emptyList(), dateMillis = NOW).withEnvelope {
+            copy(messageId = "abc@mail.example.com")
+        }
 
     @Test
     fun anEmailReadAgainIsNotMadeIntoASecondPdf() =
@@ -54,7 +56,7 @@ class MailServiceEmailPdfTest {
     @Test
     fun anEmailWithoutAMessageIdIsMadeIntoAPdfAsBefore() =
         runTest {
-            val transport = FakeTransport(messages = listOf(email().copy(messageId = null)))
+            val transport = FakeTransport(messages = listOf(email().withEnvelope { copy(messageId = null) }))
             val fixture = mailFixture(account = account, transport = transport)
             assertEquals(1, fixture.service.checkNow().imported)
             assertEquals(emptyMap(), fixture.sink.messageIds)

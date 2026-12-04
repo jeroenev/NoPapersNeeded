@@ -147,13 +147,12 @@ class MailAccountTest {
     @Test
     fun theEmailPdfNameIsStableAndSafe() {
         val message =
-            MailMessage(
+            MailEnvelope(
                 uid = 1,
                 from = "sender@example.com",
                 to = "me@example.com",
                 subject = "../../March/Invoice \u0000 " + "x".repeat(300),
                 dateMillis = 0,
-                bodyText = "",
                 attachments = emptyList(),
             )
         val name = emailPdfFileName(message)

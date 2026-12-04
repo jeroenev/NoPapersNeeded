@@ -19,7 +19,6 @@ import javax.imageio.spi.ImageReaderSpi
 import javax.imageio.stream.ImageInputStream
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
@@ -94,7 +93,6 @@ class MimeParserFallbackTest {
                 ),
             )
 
-        assertNull(parsed.readFailure, parsed.readFailureCause)
         assertEquals(listOf("invoice.pdf"), parsed.attachments.map { it.fileName })
         assertTrue("Total: 12 EUR" in parsed.bodyText, parsed.bodyText)
     }
@@ -118,7 +116,6 @@ class MimeParserFallbackTest {
                 ),
             )
 
-        assertNull(parsed.readFailure, parsed.readFailureCause)
         // The HTML still read: the image it shows is part of its look, not a document.
         assertEquals(listOf("invoice.pdf"), parsed.attachments.map { it.fileName })
     }
@@ -137,7 +134,6 @@ class MimeParserFallbackTest {
                 ),
             )
 
-        assertNull(parsed.readFailure, parsed.readFailureCause)
         // `cid:a+b` is the image's own Content-ID: shown by the HTML, so not a document.
         assertEquals(listOf("invoice.pdf"), parsed.attachments.map { it.fileName })
     }
@@ -154,7 +150,6 @@ class MimeParserFallbackTest {
                     message(image("page.png", "page", ThrowingReaderSpi.MAGIC, disposition = "attachment"), invoice),
                 )
 
-            assertNull(parsed.readFailure, parsed.readFailureCause)
             assertEquals(listOf("page.png", "invoice.pdf"), parsed.attachments.map { it.fileName })
         } finally {
             registry.deregisterServiceProvider(spi, ImageReaderSpi::class.java)
