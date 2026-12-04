@@ -18,6 +18,7 @@ import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -101,20 +102,13 @@ class AiMetadataAcceptanceTest : MainDispatcherTest() {
     @Test
     fun acceptingBlocksSaveAndDiscardBeforeItsWriteStarts() =
         runTest(dispatcher) {
-            val fixture = AcceptanceFixture(this)
-            collecting(fixture.model.metadata)
-            fixture.model.suggestAiMetadata()
-            advanceUntilIdle()
+            val fixture = suggested()
 
             fixture.actions.acceptAiMetadata(FieldKeys.TITLE)
-            fixture.drafts.state
-                .getValue("one")
-                .saving shouldBe true
+            fixture.draft.saving shouldBe true
             fixture.drafts.save("one")
             fixture.drafts.discard("one")
-            fixture.drafts.state
-                .getValue("one")
-                .fields[FieldKeys.TITLE] shouldBe "Typed"
+            fixture.draft.fields[FieldKeys.TITLE] shouldBe "Typed"
             runCurrent()
             fixture.finish.complete(Unit)
             advanceUntilIdle()
@@ -127,10 +121,7 @@ class AiMetadataAcceptanceTest : MainDispatcherTest() {
     @Test
     fun aSaveInFlightBlocksAcceptanceUntilItFinishes() =
         runTest(dispatcher) {
-            val fixture = AcceptanceFixture(this)
-            collecting(fixture.model.metadata)
-            fixture.model.suggestAiMetadata()
-            advanceUntilIdle()
+            val fixture = suggested()
 
             fixture.drafts.save("one")
             fixture.actions.acceptAiMetadata(FieldKeys.TITLE)
@@ -152,10 +143,7 @@ class AiMetadataAcceptanceTest : MainDispatcherTest() {
     @Test
     fun revertingToTheStoredValueDuringAcceptanceRemainsAnEditOnceItLands() =
         runTest(dispatcher) {
-            val fixture = AcceptanceFixture(this)
-            collecting(fixture.model.metadata)
-            fixture.model.suggestAiMetadata()
-            advanceUntilIdle()
+            val fixture = suggested()
 
             fixture.actions.acceptAiMetadata(FieldKeys.TITLE)
             runCurrent()
@@ -163,12 +151,8 @@ class AiMetadataAcceptanceTest : MainDispatcherTest() {
             fixture.finish.complete(Unit)
             advanceUntilIdle()
 
-            fixture.drafts.state
-                .getValue("one")
-                .fields[FieldKeys.TITLE] shouldBe "Stored"
-            fixture.drafts.state
-                .getValue("one")
-                .saving shouldBe false
+            fixture.draft.fields[FieldKeys.TITLE] shouldBe "Stored"
+            fixture.draft.saving shouldBe false
             fixture.drafts.save("one")
             advanceUntilIdle()
             fixture.fake.meta.batchedEdits
@@ -179,32 +163,22 @@ class AiMetadataAcceptanceTest : MainDispatcherTest() {
     @Test
     fun clearingTheViewmodelReleasesAnAcceptanceThatHasNotStarted() =
         runTest(dispatcher) {
-            val fixture = AcceptanceFixture(this)
-            collecting(fixture.model.metadata)
-            fixture.model.suggestAiMetadata()
-            advanceUntilIdle()
+            val fixture = suggested()
             val models = ViewModelStore().apply { put("detail", fixture.model) }
 
             fixture.actions.acceptAiMetadata(FieldKeys.TITLE)
             models.clear()
             runCurrent()
 
-            fixture.drafts.state
-                .getValue("one")
-                .saving shouldBe false
-            fixture.drafts.state
-                .getValue("one")
-                .fields[FieldKeys.TITLE] shouldBe "Typed"
+            fixture.draft.saving shouldBe false
+            fixture.draft.fields[FieldKeys.TITLE] shouldBe "Typed"
             fixture.fake.meta.fieldSets shouldBe emptyList()
         }
 
     @Test
     fun cancellationOfAcceptanceDropsARevertThatNeverLanded() =
         runTest(dispatcher) {
-            val fixture = AcceptanceFixture(this)
-            collecting(fixture.model.metadata)
-            fixture.model.suggestAiMetadata()
-            advanceUntilIdle()
+            val fixture = suggested()
             val models = ViewModelStore().apply { put("detail", fixture.model) }
 
             fixture.actions.acceptAiMetadata(FieldKeys.TITLE)
@@ -215,6 +189,14 @@ class AiMetadataAcceptanceTest : MainDispatcherTest() {
 
             fixture.drafts.state shouldBe emptyMap()
             fixture.fake.meta.fieldSets shouldBe emptyList()
+        }
+
+    /** An [AcceptanceFixture] whose model has suggested a title, with its panel state collected. */
+    private fun TestScope.suggested(): AcceptanceFixture =
+        AcceptanceFixture(this).also {
+            collecting(it.model.metadata)
+            it.model.suggestAiMetadata()
+            advanceUntilIdle()
         }
 
     private inner class AcceptanceFixture(
@@ -250,6 +232,9 @@ class AiMetadataAcceptanceTest : MainDispatcherTest() {
         val model = DocDetailViewModel("one", session, aiConfiguredSettings())
         val drafts = DocumentDrafts(writer, scope)
         val actions = actions(model, drafts)
+
+        /** The draft of the one document. */
+        val draft get() = drafts.state.getValue("one")
 
         init {
             fake.aiSuggest.edit = suggestion("Suggested")

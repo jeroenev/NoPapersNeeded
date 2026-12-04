@@ -82,6 +82,15 @@ class AppViewModelTest : MainDispatcherTest() {
             beginResult = { SetupStep.Done(it.name) }
         }
 
+    /** Sign in through the onboarding's cloud wizard, then make a folder there and choose it. */
+    private fun TestScope.useNewCloudFolder(vm: AppViewModel) {
+        signIn(vm)
+        vm.cloudSetup.createFolder("NoPapersNeeded")
+        runCurrent()
+        vm.cloudSetup.useFolder()
+        runCurrent()
+    }
+
     /** Run the onboarding's cloud wizard up to the folder picker, signed in to `drive-1`. */
     private fun TestScope.signIn(vm: AppViewModel) {
         vm.cloudSetup.start()
@@ -131,11 +140,7 @@ class AppViewModelTest : MainDispatcherTest() {
             val vm = model(env)
             vm.cloudAvailable shouldBe true
 
-            signIn(vm)
-            vm.cloudSetup.createFolder("NoPapersNeeded")
-            runCurrent()
-            vm.cloudSetup.useFolder()
-            runCurrent()
+            useNewCloudFolder(vm)
 
             created.map { (parent, name) -> parent to name } shouldContainExactly listOf(CLOUD_LIBRARIES to "drive-1")
             env.opened shouldContainExactly listOf("$CLOUD_LIBRARIES/drive-1")
@@ -160,11 +165,7 @@ class AppViewModelTest : MainDispatcherTest() {
                 LibraryUnavailableException(OpenFailureReason.FOLDER_MISSING, "gone")
             val vm = model(env)
 
-            signIn(vm)
-            vm.cloudSetup.createFolder("NoPapersNeeded")
-            runCurrent()
-            vm.cloudSetup.useFolder()
-            runCurrent()
+            useNewCloudFolder(vm)
 
             vm.state.value shouldBe AppState.NoLibrary(OpenFailure(OpenFailureReason.FOLDER_MISSING, "gone"))
             setup.deletedRemotes shouldContainExactly listOf("drive-1")
@@ -179,11 +180,7 @@ class AppViewModelTest : MainDispatcherTest() {
             createdLocation = { _, _ -> null }
             val vm = model(env)
 
-            signIn(vm)
-            vm.cloudSetup.createFolder("NoPapersNeeded")
-            runCurrent()
-            vm.cloudSetup.useFolder()
-            runCurrent()
+            useNewCloudFolder(vm)
 
             vm.state.value shouldBe AppState.NoLibrary(OpenFailure(OpenFailureReason.FOLDER_NOT_CREATED))
             env.opened shouldBe emptyList()
@@ -217,11 +214,7 @@ class AppViewModelTest : MainDispatcherTest() {
             val vm = model(env)
             val messages = collecting(vm.messages.map { it.text })
 
-            signIn(vm)
-            vm.cloudSetup.createFolder("NoPapersNeeded")
-            runCurrent()
-            vm.cloudSetup.useFolder()
-            runCurrent()
+            useNewCloudFolder(vm)
 
             vm.state.value.shouldBeInstanceOf<AppState.Open>()
             messages shouldContainExactly
