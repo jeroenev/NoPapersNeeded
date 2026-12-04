@@ -89,9 +89,7 @@ private suspend fun wire(
             deps.ids,
         ).resolve()
     foldJournal(deps, coordinator)
-    val graph = SessionGraph(deps, lifetime, coordinator, indexer, deviceId)
-    graph.prepare()
-    return LibrarySessionImpl(deps, graph)
+    return LibrarySessionImpl(deps, lifetime, coordinator, indexer, deviceId).also { it.prepare() }
 }
 
 /** The `kv` keys an index from before [DeviceDatabase] kept for this device. */
