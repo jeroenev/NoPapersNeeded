@@ -10,6 +10,8 @@ workmd/
 docs/*
 !docs/AI_TOOL_DATA_GAPS.md
 !docs/SIMULATION.md
+!docs/SIMULATION_SPEED.md
+!docs/simulation-speed-profiling.patch
 !docs/MUTATION_TESTING.md
 !docs/SYNC_QUALIFICATION.md
 !docs/DEV_MEMORY.md
