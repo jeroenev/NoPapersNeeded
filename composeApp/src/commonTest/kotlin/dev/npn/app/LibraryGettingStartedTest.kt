@@ -20,10 +20,7 @@ import kotlin.test.Test
  * The library's "Getting started" card: shown once the library has documents, each step ticked off
  * as it is taken, gone for good once closed.
  */
-class LibraryGettingStartedTest : MainDispatcherTest() {
-    private val session = FakeLibrarySession()
-    private val settings = FakeSettingsRepository()
-
+class LibraryGettingStartedTest : FakeSessionTest() {
     @Test
     fun aLibraryWithoutDocumentsShowsNoCard() =
         runTest(dispatcher) {

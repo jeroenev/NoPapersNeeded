@@ -31,7 +31,7 @@ import kotlinx.coroutines.test.runTest
 import no_papers_needed.composeapp.generated.resources.*
 import kotlin.test.Test
 
-class CommandPaletteViewModelTest : MainDispatcherTest() {
+class CommandPaletteViewModelTest : FakeSessionTest() {
     private class FakePaletteNavigation : PaletteNavigation {
         val documents = mutableListOf<String>()
         val filters = mutableListOf<LibraryFilter>()
@@ -73,11 +73,8 @@ class CommandPaletteViewModelTest : MainDispatcherTest() {
         }
     }
 
-    private fun TestScope.vm(
-        session: FakeLibrarySession = FakeLibrarySession(),
-        navigation: FakePaletteNavigation = FakePaletteNavigation(),
-        settings: FakeSettingsRepository = FakeSettingsRepository(),
-    ): CommandPaletteViewModel = CommandPaletteViewModel(session, settings, navigation).also { collecting(it.state) }
+    private fun TestScope.vm(navigation: FakePaletteNavigation = FakePaletteNavigation()): CommandPaletteViewModel =
+        CommandPaletteViewModel(session, settings, navigation).also { collecting(it.state) }
 
     private fun CommandPaletteViewModel.syncCommand() =
         setSources(listOf(PaletteCommand(PaletteCommandId.SYNC_NOW, "Sync now")), emptyList())
@@ -85,8 +82,7 @@ class CommandPaletteViewModelTest : MainDispatcherTest() {
     @Test
     fun aSyncChoiceRunsTheSyncFacade() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession()
-            val model = vm(session)
+            val model = vm()
             model.syncCommand()
             model.open()
             advanceUntilIdle()
@@ -103,8 +99,7 @@ class CommandPaletteViewModelTest : MainDispatcherTest() {
     @Test
     fun syncReportsWhenItCannotStart() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession()
-            val model = vm(session)
+            val model = vm()
             val messages = collecting(model.messages.map { it.text })
             model.syncCommand()
             model.open()
@@ -149,13 +144,12 @@ class CommandPaletteViewModelTest : MainDispatcherTest() {
     @Test
     fun enterBeforeTheSearchAnswersRunsTheNewQuerysFirstResult() =
         runTest(dispatcher) {
-            val session =
-                FakeLibrarySession().apply {
-                    documents.documents.value = listOf(listItem(doc("doc-1", title = "Tax invoice")))
-                    tags.tags.value = listOf(TagInfo("taxes", null, null, 2))
-                }
+            session.apply {
+                documents.documents.value = listOf(listItem(doc("doc-1", title = "Tax invoice")))
+                tags.tags.value = listOf(TagInfo("taxes", null, null, 2))
+            }
             val navigation = FakePaletteNavigation()
-            val model = vm(session, navigation)
+            val model = vm(navigation)
             model.open()
             advanceUntilIdle()
 
@@ -172,9 +166,8 @@ class CommandPaletteViewModelTest : MainDispatcherTest() {
     @Test
     fun previousResultsStayUntilTheNewOnesArrive() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession()
             session.documents.documents.value = listOf(listItem(doc("doc-1", title = "Tax invoice")))
-            val model = vm(session)
+            val model = vm()
             model.open()
             model.onQueryChange("tax")
             advanceUntilIdle()
@@ -189,12 +182,9 @@ class CommandPaletteViewModelTest : MainDispatcherTest() {
     @Test
     fun aTagOpensTheLibraryFilteredToIt() =
         runTest(dispatcher) {
-            val session =
-                FakeLibrarySession().apply {
-                    tags.tags.value = listOf(TagInfo("invoice", null, null, 2))
-                }
+            session.tags.tags.value = listOf(TagInfo("invoice", null, null, 2))
             val navigation = FakePaletteNavigation()
-            val model = vm(session, navigation)
+            val model = vm(navigation)
             model.open()
             advanceUntilIdle()
 
@@ -218,9 +208,9 @@ class CommandPaletteViewModelTest : MainDispatcherTest() {
                     sort = LibrarySort(SortField.Name),
                     viewType = ViewType.LIST,
                 )
-            val session = FakeLibrarySession().apply { savedViews.views.value = listOf(view) }
+            session.savedViews.views.value = listOf(view)
             val navigation = FakePaletteNavigation()
-            val model = vm(session, navigation)
+            val model = vm(navigation)
             model.open()
             advanceUntilIdle()
 
@@ -236,10 +226,9 @@ class CommandPaletteViewModelTest : MainDispatcherTest() {
     @Test
     fun aDocumentResultOpensTheDocument() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession()
             session.documents.documents.value = listOf(listItem(doc("doc-1", title = "Tax invoice")))
             val navigation = FakePaletteNavigation()
-            val model = vm(session, navigation)
+            val model = vm(navigation)
             model.open()
             model.onQueryChange("tax")
             advanceUntilIdle()
@@ -324,15 +313,14 @@ class CommandPaletteViewModelTest : MainDispatcherTest() {
     @Test
     fun anEmptyQueryLeadsWithTheMostRecentChoice() =
         runTest(dispatcher) {
-            val session =
-                FakeLibrarySession().apply {
-                    tags.tags.value =
-                        listOf(
-                            TagInfo("invoice", null, null, 2),
-                            TagInfo("travel", null, null, 1),
-                        )
-                }
-            val model = vm(session)
+            session.apply {
+                tags.tags.value =
+                    listOf(
+                        TagInfo("invoice", null, null, 2),
+                        TagInfo("travel", null, null, 1),
+                    )
+            }
+            val model = vm()
             model.open()
             advanceUntilIdle()
             model.run(
@@ -381,9 +369,8 @@ class CommandPaletteViewModelTest : MainDispatcherTest() {
     @Test
     fun aRecentDocumentLeadsTheEmptyQuery() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession()
             session.documents.documents.value = listOf(listItem(doc("doc-1", title = "Tax invoice")))
-            val model = vm(session)
+            val model = vm()
             model.open()
             model.onQueryChange("tax")
             advanceUntilIdle()
@@ -405,8 +392,7 @@ class CommandPaletteViewModelTest : MainDispatcherTest() {
     @Test
     fun rapidTypingSearchesOnlyTheLastQuery() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession()
-            val model = vm(session)
+            val model = vm()
             model.open()
             advanceUntilIdle()
             model.onQueryChange("t")
@@ -467,11 +453,8 @@ class CommandPaletteViewModelTest : MainDispatcherTest() {
     @Test
     fun aGroupIsBoundedEvenWithManyMatches() =
         runTest(dispatcher) {
-            val session =
-                FakeLibrarySession().apply {
-                    tags.tags.value = (1..12).map { TagInfo("tag$it", null, null, it) }
-                }
-            val model = vm(session)
+            session.tags.tags.value = (1..12).map { TagInfo("tag$it", null, null, it) }
+            val model = vm()
             model.open()
             model.onQueryChange("tag")
             advanceUntilIdle()

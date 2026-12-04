@@ -29,12 +29,9 @@ import kotlinx.coroutines.test.runTest
 import no_papers_needed.composeapp.generated.resources.*
 import kotlin.test.Test
 
-class LibraryViewModelTest : MainDispatcherTest() {
+class LibraryViewModelTest : FakeSessionTest() {
     /** The viewmodel, its [LibraryViewModel.content] collected as the screen would. */
-    private fun TestScope.vm(
-        session: FakeLibrarySession = FakeLibrarySession(),
-        settings: FakeSettingsRepository = FakeSettingsRepository(),
-    ) = LibraryViewModel(session, settings).also { collecting(it.content) }
+    private fun TestScope.vm() = LibraryViewModel(session, settings).also { collecting(it.content) }
 
     /**
      * A restored process shows the library as the user left it: the filter and the search typed
@@ -44,11 +41,7 @@ class LibraryViewModelTest : MainDispatcherTest() {
     @Test
     fun aRestoredProcessShowsTheLibraryAsItWas() =
         runTest(dispatcher) {
-            val session =
-                FakeLibrarySession().apply {
-                    documents.documents.value = listOf(listItem(doc("doc-1")), listItem(doc("doc-2")))
-                }
-            val settings = FakeSettingsRepository()
+            session.documents.documents.value = listOf(listItem(doc("doc-1")), listItem(doc("doc-2")))
             val screen = recreatable { LibraryViewModel(session, settings, it) }
             screen.vm.apply {
                 applySavedView(
@@ -117,11 +110,8 @@ class LibraryViewModelTest : MainDispatcherTest() {
     @Test
     fun suggestionsUseActiveTokenAndExpandAsynchronously() =
         runTest(dispatcher) {
-            val session =
-                FakeLibrarySession().apply {
-                    documents.suggestionsList = listOf("invoice", "inventory")
-                }
-            val model = vm(session = session)
+            session.documents.suggestionsList = listOf("invoice", "inventory")
+            val model = vm()
             model.onQueryChange("annual inv")
             advanceTimeBy(99)
             runCurrent()
@@ -149,8 +139,8 @@ class LibraryViewModelTest : MainDispatcherTest() {
     @Test
     fun reviewPresetUntaggedOnly() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession().apply { reviewConfig.reviewModeFlow.value = ReviewMode.UNTAGGED_ONLY }
-            val model = vm(session = session)
+            session.reviewConfig.reviewModeFlow.value = ReviewMode.UNTAGGED_ONLY
+            val model = vm()
             // reviewMode is a WhileSubscribed StateFlow; keep a live collector so .value tracks upstream.
             advanceUntilIdle()
             model.applyReviewPreset()
@@ -160,8 +150,8 @@ class LibraryViewModelTest : MainDispatcherTest() {
     @Test
     fun reviewPresetInboxWorkflow() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession().apply { reviewConfig.reviewModeFlow.value = ReviewMode.INBOX_WORKFLOW }
-            val model = vm(session = session)
+            session.reviewConfig.reviewModeFlow.value = ReviewMode.INBOX_WORKFLOW
+            val model = vm()
             advanceUntilIdle()
             model.applyReviewPreset()
             model.ui.value.filter shouldBe LibraryFilter(unreviewedOrUntagged = true)
@@ -205,8 +195,8 @@ class LibraryViewModelTest : MainDispatcherTest() {
     @Test
     fun aRefreshThatFailsSaysSoAndStopsRefreshing() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession().apply { ingest.failRescan = { error("folder unavailable") } }
-            val model = vm(session = session)
+            session.ingest.failRescan = { error("folder unavailable") }
+            val model = vm()
             val messages = collecting(model.messages.map { it.text })
 
             model.refresh()
@@ -219,8 +209,7 @@ class LibraryViewModelTest : MainDispatcherTest() {
     @Test
     fun bulkAddTagSuccessClearsSelection() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession()
-            val model = vm(session = session)
+            val model = vm()
             model.startSelection("d1")
             model.toggleSelection("d2")
             model.bulkAddTag("finance")
@@ -233,8 +222,8 @@ class LibraryViewModelTest : MainDispatcherTest() {
     @Test
     fun bulkAddTagFailureKeepsSelectionAndEmitsMessage() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession().apply { meta.failBatchOps = { error("write failed") } }
-            val model = vm(session = session)
+            session.meta.failBatchOps = { error("write failed") }
+            val model = vm()
             model.startSelection("d1")
             model.toggleSelection("d2")
 
@@ -251,8 +240,7 @@ class LibraryViewModelTest : MainDispatcherTest() {
     @Test
     fun bulkSetReviewedNoSelectionIsNoOp() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession()
-            val model = vm(session = session)
+            val model = vm()
             model.bulkSetReviewed(true)
             advanceUntilIdle()
             session.meta.reviewedSets shouldBe emptyList()
@@ -262,9 +250,8 @@ class LibraryViewModelTest : MainDispatcherTest() {
     @Test
     fun tagColorsFollowTheLibrarysTags() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession()
             session.tags.tags.value = listOf(TagInfo("finance", "#ff0000", null, 3))
-            val model = vm(session = session)
+            val model = vm()
             runCurrent()
             model.content.value.tagColors shouldContainExactly mapOf("finance" to "#ff0000")
 
@@ -330,9 +317,8 @@ class LibraryViewModelTest : MainDispatcherTest() {
     @Test
     fun aDismissedScanBannerStaysDismissedWhenTheFilterChanges() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession()
             session.ingest.lastScanReportFlow.value = emptyScanReport().copy(conflictFiles = listOf("a.pdf"))
-            val model = vm(session = session)
+            val model = vm()
             runCurrent()
 
             model.dismissBanner()
@@ -345,10 +331,9 @@ class LibraryViewModelTest : MainDispatcherTest() {
     @Test
     fun aNewScanReportBringsADismissedBannerBack() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession()
             val issues = emptyScanReport().copy(conflictFiles = listOf("a.pdf"))
             session.ingest.lastScanReportFlow.value = issues
-            val model = vm(session = session)
+            val model = vm()
             runCurrent()
             model.dismissBanner()
             model.ui.value.scanIssuesDismissed(model.content.value.banners.lastScan) shouldBe true
@@ -373,13 +358,12 @@ class LibraryViewModelTest : MainDispatcherTest() {
     @Test
     fun needsReviewCountFollowsReviewMode() =
         runTest(dispatcher) {
-            val session =
-                FakeLibrarySession().apply {
-                    documents.untaggedCount.value = 5
-                    documents.unreviewedOrUntaggedCount.value = 9
-                    reviewConfig.reviewModeFlow.value = ReviewMode.UNTAGGED_ONLY
-                }
-            val model = vm(session = session)
+            session.apply {
+                documents.untaggedCount.value = 5
+                documents.unreviewedOrUntaggedCount.value = 9
+                reviewConfig.reviewModeFlow.value = ReviewMode.UNTAGGED_ONLY
+            }
+            val model = vm()
             advanceUntilIdle()
             model.content.value.reviewCount shouldBe 5
             session.reviewConfig.reviewModeFlow.value = ReviewMode.INBOX_WORKFLOW
@@ -390,11 +374,8 @@ class LibraryViewModelTest : MainDispatcherTest() {
     @Test
     fun documentsObservesWithCurrentFilterAndSort() =
         runTest(dispatcher) {
-            val session =
-                FakeLibrarySession().apply {
-                    documents.documents.value = listOf(listItem("d1"), listItem("d2"))
-                }
-            val model = vm(session = session)
+            session.documents.documents.value = listOf(listItem("d1"), listItem("d2"))
+            val model = vm()
             advanceUntilIdle()
             model.content.value.results
                 ?.items
@@ -412,11 +393,8 @@ class LibraryViewModelTest : MainDispatcherTest() {
     @Test
     fun resultsCarryTheFilterAndSortTheyWereQueriedWith() =
         runTest(dispatcher) {
-            val session =
-                FakeLibrarySession().apply {
-                    documents.documents.value = listOf(listItem("d1"), listItem("d2"))
-                }
-            val model = vm(session = session)
+            session.documents.documents.value = listOf(listItem("d1"), listItem("d2"))
+            val model = vm()
             advanceUntilIdle()
             model.content.value.results
                 ?.query shouldBe LibraryQuery(LibraryFilter(), LibrarySort())
@@ -431,11 +409,8 @@ class LibraryViewModelTest : MainDispatcherTest() {
     @Test
     fun updatingTheCurrentResultSetKeepsItsQuery() =
         runTest(dispatcher) {
-            val session =
-                FakeLibrarySession().apply {
-                    documents.documents.value = listOf(listItem("d1"))
-                }
-            val model = vm(session = session)
+            session.documents.documents.value = listOf(listItem("d1"))
+            val model = vm()
             val queries = collecting(model.content.map { it.results?.query })
             advanceUntilIdle()
 

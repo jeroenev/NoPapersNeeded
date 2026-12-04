@@ -36,14 +36,14 @@ import kotlinx.coroutines.test.runTest
 import no_papers_needed.composeapp.generated.resources.*
 import kotlin.test.Test
 
-class DocDetailViewModelTest : MainDispatcherTest() {
+class DocDetailViewModelTest : FakeSessionTest() {
     private fun tagSuggestions(vararg tags: String): List<TagSuggestion> = tags.map { TagSuggestion(it, isNew = false) }
 
     /** A viewmodel built for a restored process's view starts at the page that view saved. */
     @Test
     fun aViewModelStartsAtTheInitialPage() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession().apply { content.pageCountValue = 3 }
+            session.content.pageCountValue = 3
             val model = DocDetailViewModel("doc-1", session, aiConfiguredSettings(), initialPage = 2)
             advanceUntilIdle()
             model.ui.value.pageIndex shouldBe 2
@@ -52,7 +52,7 @@ class DocDetailViewModelTest : MainDispatcherTest() {
     @Test
     fun goToPageIgnoresOutOfRange() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession().apply { content.pageCountValue = 3 }
+            session.content.pageCountValue = 3
             val model = liveDocDetailVm(session = session)
             advanceUntilIdle()
             model.goToPage(2)
@@ -69,7 +69,6 @@ class DocDetailViewModelTest : MainDispatcherTest() {
     @Test
     fun defineFieldRegistersThenWritesTheValue() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession()
             val model = liveDocDetailVm(session = session)
             val def =
                 FieldDef("amount", "Amount", FieldType.DECIMAL, showByDefault = false, aiEnabled = false, position = 5)
@@ -84,7 +83,6 @@ class DocDetailViewModelTest : MainDispatcherTest() {
     @Test
     fun addAndRemoveTagTargetThisDoc() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession()
             val model = liveDocDetailVm(session = session)
             model.addTag("finance")
             model.removeTag("draft")
@@ -100,7 +98,6 @@ class DocDetailViewModelTest : MainDispatcherTest() {
     @Test
     fun aTagWriteReportsWhenItLanded() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession()
             val model = liveDocDetailVm(session = session)
             val messages = collecting(model.messages)
             advanceUntilIdle()
@@ -124,7 +121,7 @@ class DocDetailViewModelTest : MainDispatcherTest() {
     @Test
     fun addTagFailureEmitsMessage() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession().apply { meta.failBatchOps = { error("journal write failed") } }
+            session.meta.failBatchOps = { error("journal write failed") }
             val model = liveDocDetailVm(session = session)
             val messages = collecting(model.messages.map { it.text })
             advanceUntilIdle()
@@ -138,7 +135,7 @@ class DocDetailViewModelTest : MainDispatcherTest() {
     fun aWriteRefusedForANewerFormatAsksForAnUpdate() =
         runTest(dispatcher) {
             val refusal = MetadataWriteBlocked(WriteBlock.NEWER_FORMAT, "Metadata writes are disabled: unknown op")
-            val session = FakeLibrarySession().apply { meta.failBatchOps = { throw refusal } }
+            session.meta.failBatchOps = { throw refusal }
             val model = liveDocDetailVm(session = session)
             val messages = collecting(model.messages.map { it.text })
             advanceUntilIdle()
@@ -169,11 +166,10 @@ class DocDetailViewModelTest : MainDispatcherTest() {
                         "Metadata writes are disabled: .npn/journal/objects-v2-0001 disappeared",
                     )
                 val logged = mutableListOf<Throwable?>()
-                val session =
-                    FakeLibrarySession().apply {
-                        meta.failBatchOps = { throw refusal }
-                        log = NpnLog { _, _, error -> logged += error }
-                    }
+                session.apply {
+                    meta.failBatchOps = { throw refusal }
+                    log = NpnLog { _, _, error -> logged += error }
+                }
                 val model = liveDocDetailVm(session = session)
                 val messages = collecting(model.messages.map { it.text })
                 advanceUntilIdle()
@@ -192,11 +188,10 @@ class DocDetailViewModelTest : MainDispatcherTest() {
     fun historyFollowsTheDocumentAfterItFirstLoads() =
         runTest(dispatcher) {
             val tagged = historyRecord(1, HistoryEntry.TagAdded("invoice"))
-            val session =
-                FakeLibrarySession().apply {
-                    documents.singleDoc.value = listItem("doc-1")
-                    documents.historyList = listOf(tagged)
-                }
+            session.apply {
+                documents.singleDoc.value = listItem("doc-1")
+                documents.historyList = listOf(tagged)
+            }
             val model = liveDocDetailVm(session = session)
             model.loadHistory()
             advanceUntilIdle()
@@ -219,12 +214,11 @@ class DocDetailViewModelTest : MainDispatcherTest() {
     @Test
     fun ocrDetailsThatCannotBeReadAreReported() =
         runTest(dispatcher) {
-            val session =
-                FakeLibrarySession().apply {
-                    documents.singleDoc.value = listItem("doc-1")
-                    ocr.failOcrVersions = { error("index busy") }
-                    ocr.failAiOcrOffer = { error("index busy") }
-                }
+            session.apply {
+                documents.singleDoc.value = listItem("doc-1")
+                ocr.failOcrVersions = { error("index busy") }
+                ocr.failAiOcrOffer = { error("index busy") }
+            }
             val model = docDetailVm(session)
             val messages = collecting(model.messages.map { it.text })
             collecting(model.metadata)
@@ -251,7 +245,7 @@ class DocDetailViewModelTest : MainDispatcherTest() {
         runTest(dispatcher) {
             // Size is a warning the UI delivers, not a refusal: the state has to carry the number
             // so the confirmation can name it.
-            val session = FakeLibrarySession().apply { ocr.aiOcr = AiOcrOffer.Large(pages = 214) }
+            session.ocr.aiOcr = AiOcrOffer.Large(pages = 214)
             val model = liveDocDetailVm(session = session)
             advanceUntilIdle()
 
@@ -261,7 +255,6 @@ class DocDetailViewModelTest : MainDispatcherTest() {
     @Test
     fun setOcrEnginePinsAndClears() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession()
             val model = liveDocDetailVm(session = session)
             model.setOcrEngine(TESSERACT_REF)
             model.setOcrEngine(null)
@@ -276,7 +269,7 @@ class DocDetailViewModelTest : MainDispatcherTest() {
     @Test
     fun setOcrEngineFailureEmitsMessage() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession().apply { ocr.failSetOcrEngine = { error("reindex failed") } }
+            session.ocr.failSetOcrEngine = { error("reindex failed") }
             val model = liveDocDetailVm(session = session)
             val messages = collecting(model.messages.map { it.text })
             advanceUntilIdle()
@@ -289,11 +282,10 @@ class DocDetailViewModelTest : MainDispatcherTest() {
     @Test
     fun ocrVersionsLoadFromSession() =
         runTest(dispatcher) {
-            val session =
-                FakeLibrarySession().apply {
-                    ocr.ocrVersionsList = listOf(OcrVersion(TESSERACT_REF, "dev-a", "eng", 0L, active = true))
-                    documents.singleDoc.value = listItem("doc-1")
-                }
+            session.apply {
+                ocr.ocrVersionsList = listOf(OcrVersion(TESSERACT_REF, "dev-a", "eng", 0L, active = true))
+                documents.singleDoc.value = listItem("doc-1")
+            }
             val model = liveDocDetailVm(session = session)
             advanceUntilIdle()
             model.metadata.value.document.ocrVersions shouldContainExactly session.ocr.ocrVersionsList
@@ -302,10 +294,7 @@ class DocDetailViewModelTest : MainDispatcherTest() {
     @Test
     fun ocrVersionsReloadWhenOcrStateChanges() =
         runTest(dispatcher) {
-            val session =
-                FakeLibrarySession().apply {
-                    documents.singleDoc.value = listItem(doc("doc-1", ocrState = OcrState.NONE))
-                }
+            session.documents.singleDoc.value = listItem(doc("doc-1", ocrState = OcrState.NONE))
             val model = liveDocDetailVm(session = session)
             advanceUntilIdle()
             model.metadata.value.document.ocrVersions shouldBe emptyList()
@@ -325,12 +314,11 @@ class DocDetailViewModelTest : MainDispatcherTest() {
     @Test
     fun ocrTextFollowsTheSelectedEngine() =
         runTest(dispatcher) {
-            val session =
-                FakeLibrarySession().apply {
-                    content.extractedTextValue = "Tesseract text"
-                    documents.singleDoc.value =
-                        listItem(doc("doc-1", ocrState = OcrState.ADOPTED, ocrEngine = OcrEngineRef.of("tesseract")))
-                }
+            session.apply {
+                content.extractedTextValue = "Tesseract text"
+                documents.singleDoc.value =
+                    listItem(doc("doc-1", ocrState = OcrState.ADOPTED, ocrEngine = OcrEngineRef.of("tesseract")))
+            }
             val model = liveDocDetailVm(session = session)
             advanceUntilIdle()
             model.metadata.value.document.ocrText shouldBe "Tesseract text"
@@ -351,11 +339,10 @@ class DocDetailViewModelTest : MainDispatcherTest() {
 
             fun readBy(source: String) =
                 listItem(doc("doc-1", ocrState = OcrState.DONE, ocrEngine = tesseract, ocrSource = source))
-            val session =
-                FakeLibrarySession().apply {
-                    content.extractedTextValue = "Text read on this desktop"
-                    documents.singleDoc.value = readBy("desk.tesseract")
-                }
+            session.apply {
+                content.extractedTextValue = "Text read on this desktop"
+                documents.singleDoc.value = readBy("desk.tesseract")
+            }
             val model = liveDocDetailVm(session = session)
             advanceUntilIdle()
 
@@ -372,15 +359,14 @@ class DocDetailViewModelTest : MainDispatcherTest() {
     @Test
     fun metadataCarriesTheDocumentVocabularyAndDerivedReviewFlag() =
         runTest(dispatcher) {
-            val session =
-                FakeLibrarySession().apply {
-                    documents.singleDoc.value = listItem(doc("doc-1", reviewed = true), listOf("finance"))
-                    fieldRegistry.values.value =
-                        mapOf(FieldKeys.CORRESPONDENT to listOf("ACME"))
-                    fieldRegistry.orphans.value = listOf("amount")
-                    tags.tags.value = listOf(TagInfo("finance", "#ff0000", null, 1))
-                    reviewConfig.reviewModeFlow.value = ReviewMode.INBOX_WORKFLOW
-                }
+            session.apply {
+                documents.singleDoc.value = listItem(doc("doc-1", reviewed = true), listOf("finance"))
+                fieldRegistry.values.value =
+                    mapOf(FieldKeys.CORRESPONDENT to listOf("ACME"))
+                fieldRegistry.orphans.value = listOf("amount")
+                tags.tags.value = listOf(TagInfo("finance", "#ff0000", null, 1))
+                reviewConfig.reviewModeFlow.value = ReviewMode.INBOX_WORKFLOW
+            }
             val model = liveDocDetailVm(session = session)
             advanceUntilIdle()
 
@@ -418,16 +404,15 @@ class DocDetailViewModelTest : MainDispatcherTest() {
                     position = 5,
                     perDocument = true,
                 )
-            val session =
-                FakeLibrarySession().apply {
-                    fieldRegistry.defs.value = fieldRegistry.defs.value + subject
-                    fieldRegistry.values.value =
-                        mapOf(
-                            FieldKeys.TITLE to listOf("Electricity invoice January", "Water bill March"),
-                            FieldKeys.CORRESPONDENT to listOf("ACME", "City water"),
-                            "subject" to listOf("Meter reading"),
-                        )
-                }
+            session.apply {
+                fieldRegistry.defs.value = fieldRegistry.defs.value + subject
+                fieldRegistry.values.value =
+                    mapOf(
+                        FieldKeys.TITLE to listOf("Electricity invoice January", "Water bill March"),
+                        FieldKeys.CORRESPONDENT to listOf("ACME", "City water"),
+                        "subject" to listOf("Meter reading"),
+                    )
+            }
             val model = liveDocDetailVm(session = session)
             advanceUntilIdle()
 
@@ -453,12 +438,11 @@ class DocDetailViewModelTest : MainDispatcherTest() {
     @Test
     fun metadataDerivesReviewedFromTagsInUntaggedOnlyMode() =
         runTest(dispatcher) {
-            val session =
-                FakeLibrarySession().apply {
-                    // Stored flag false, but the doc carries a tag: UNTAGGED_ONLY treats it reviewed.
-                    documents.singleDoc.value = listItem(doc("doc-1", reviewed = false), listOf("finance"))
-                    reviewConfig.reviewModeFlow.value = ReviewMode.UNTAGGED_ONLY
-                }
+            session.apply {
+                // Stored flag false, but the doc carries a tag: UNTAGGED_ONLY treats it reviewed.
+                documents.singleDoc.value = listItem(doc("doc-1", reviewed = false), listOf("finance"))
+                reviewConfig.reviewModeFlow.value = ReviewMode.UNTAGGED_ONLY
+            }
             val model = liveDocDetailVm(session = session)
             advanceUntilIdle()
 
@@ -468,10 +452,7 @@ class DocDetailViewModelTest : MainDispatcherTest() {
     @Test
     fun suggestAiTagsStoresSuggestions() =
         runTest(dispatcher) {
-            val session =
-                FakeLibrarySession().apply {
-                    aiSuggest.edit = AiEditSuggestion(addTags = tagSuggestions("finance", "invoice"))
-                }
+            session.aiSuggest.edit = AiEditSuggestion(addTags = tagSuggestions("finance", "invoice"))
             val model = liveDocDetailVm(session = session)
             advanceUntilIdle()
             model.suggestAiTags()
@@ -484,10 +465,7 @@ class DocDetailViewModelTest : MainDispatcherTest() {
     @Test
     fun acceptAiTagAddsTagAndRemovesSuggestion() =
         runTest(dispatcher) {
-            val session =
-                FakeLibrarySession().apply {
-                    aiSuggest.edit = AiEditSuggestion(addTags = tagSuggestions("finance", "invoice"))
-                }
+            session.aiSuggest.edit = AiEditSuggestion(addTags = tagSuggestions("finance", "invoice"))
             val model = liveDocDetailVm(session = session)
             advanceUntilIdle()
             model.suggestAiTags()
@@ -501,11 +479,10 @@ class DocDetailViewModelTest : MainDispatcherTest() {
     @Test
     fun acceptAiTagFailureKeepsSuggestion() =
         runTest(dispatcher) {
-            val session =
-                FakeLibrarySession().apply {
-                    aiSuggest.edit = AiEditSuggestion(addTags = tagSuggestions("finance", "invoice"))
-                    meta.failBatchOps = { error("disk full") }
-                }
+            session.apply {
+                aiSuggest.edit = AiEditSuggestion(addTags = tagSuggestions("finance", "invoice"))
+                meta.failBatchOps = { error("disk full") }
+            }
             val model = liveDocDetailVm(session = session)
             advanceUntilIdle()
             model.suggestAiTags()
@@ -520,7 +497,7 @@ class DocDetailViewModelTest : MainDispatcherTest() {
     @Test
     fun suggestAiTagsEmptySurfacesMessage() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession().apply { aiSuggest.edit = AiEditSuggestion.EMPTY }
+            session.aiSuggest.edit = AiEditSuggestion.EMPTY
             val model = liveDocDetailVm(session = session)
             val messages = collecting(model.messages.map { it.text })
             advanceUntilIdle()
@@ -534,7 +511,7 @@ class DocDetailViewModelTest : MainDispatcherTest() {
     @Test
     fun suggestAiTagsFailureSurfacesErrorAndClearsBusy() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession().apply { aiSuggest.failWith = { error("network down") } }
+            session.aiSuggest.failWith = { error("network down") }
             val model = liveDocDetailVm(session = session)
             val messages = collecting(model.messages.map { it.text })
             advanceUntilIdle()
@@ -549,7 +526,6 @@ class DocDetailViewModelTest : MainDispatcherTest() {
     @Test
     fun aiAvailabilityFollowsSettings() =
         runTest(dispatcher) {
-            val settings = FakeSettingsRepository()
             val model = liveDocDetailVm(settings = settings)
             advanceUntilIdle()
             model.metadata.value.ai.available shouldBe false
@@ -574,7 +550,7 @@ class DocDetailViewModelTest : MainDispatcherTest() {
                         FieldKeys.DOC_DATE to "2024-01-15",
                     ),
                 )
-            val session = FakeLibrarySession().apply { aiSuggest.edit = AiEditSuggestion(metadata = suggestion) }
+            session.aiSuggest.edit = AiEditSuggestion(metadata = suggestion)
             val model = liveDocDetailVm(session = session)
             advanceUntilIdle()
             model.suggestAiMetadata()
@@ -595,7 +571,7 @@ class DocDetailViewModelTest : MainDispatcherTest() {
                         FieldKeys.DOC_DATE to "2024-01-15",
                     ),
                 )
-            val session = FakeLibrarySession().apply { aiSuggest.edit = AiEditSuggestion(metadata = suggestion) }
+            session.aiSuggest.edit = AiEditSuggestion(metadata = suggestion)
             val model = liveDocDetailVm(session = session)
             advanceUntilIdle()
             model.suggestAiMetadata()
@@ -626,7 +602,7 @@ class DocDetailViewModelTest : MainDispatcherTest() {
                         FieldKeys.DOC_DATE to "2024-01-15",
                     ),
                 )
-            val session = FakeLibrarySession().apply { aiSuggest.edit = AiEditSuggestion(metadata = suggestion) }
+            session.aiSuggest.edit = AiEditSuggestion(metadata = suggestion)
             val model = liveDocDetailVm(session = session)
             advanceUntilIdle()
             model.suggestAiMetadata()
@@ -642,7 +618,7 @@ class DocDetailViewModelTest : MainDispatcherTest() {
     @Test
     fun suggestAiMetadataEmptySurfacesMessage() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession() // fake defaults to AiEditSuggestion.EMPTY
+            // The fake suggests AiEditSuggestion.EMPTY unless told otherwise.
             val model = liveDocDetailVm(session = session)
             val messages = collecting(model.messages.map { it.text })
             advanceUntilIdle()
@@ -655,7 +631,7 @@ class DocDetailViewModelTest : MainDispatcherTest() {
     @Test
     fun suggestAiMetadataFailureSurfacesErrorAndClearsBusy() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession().apply { aiSuggest.failWith = { error("network down") } }
+            session.aiSuggest.failWith = { error("network down") }
             val model = liveDocDetailVm(session = session)
             val messages = collecting(model.messages.map { it.text })
             advanceUntilIdle()
@@ -669,14 +645,13 @@ class DocDetailViewModelTest : MainDispatcherTest() {
     @Test
     fun tagColorsMapsNameToColor() =
         runTest(dispatcher) {
-            val session =
-                FakeLibrarySession().apply {
-                    tags.tags.value =
-                        listOf(
-                            TagInfo("finance", "#ff0000", null, 3),
-                            TagInfo("draft", null, null, 1),
-                        )
-                }
+            session.apply {
+                tags.tags.value =
+                    listOf(
+                        TagInfo("finance", "#ff0000", null, 3),
+                        TagInfo("draft", null, null, 1),
+                    )
+            }
             val model = liveDocDetailVm(session = session)
             advanceUntilIdle()
             model.metadata.value.vocabulary.tagColors shouldContainExactly

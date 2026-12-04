@@ -10,6 +10,7 @@ import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -17,9 +18,19 @@ import no_papers_needed.composeapp.generated.resources.*
 import kotlin.test.Test
 
 /** Bulk trash from the library selection, and the Undo message that takes it back. */
-class LibraryTrashTest : MainDispatcherTest() {
-    private fun vm(session: FakeLibrarySession = FakeLibrarySession()) =
-        LibraryViewModel(session, FakeSettingsRepository())
+class LibraryTrashTest : FakeSessionTest() {
+    private fun vm() = LibraryViewModel(session, settings)
+
+    /** Select [ids] and press bulk trash; the caller runs what that starts. */
+    private fun TestScope.trash(
+        model: LibraryViewModel,
+        vararg ids: String,
+    ) {
+        model.startSelection(ids.first())
+        ids.drop(1).forEach(model::toggleSelection)
+        runCurrent()
+        model.bulkTrash()
+    }
 
     /**
      * A restored process still asks to trash the selection the user was confirming; the Undo of a
@@ -28,8 +39,7 @@ class LibraryTrashTest : MainDispatcherTest() {
     @Test
     fun aRestoredProcessKeepsTheTrashConfirmationOverTheSelection() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession()
-            val screen = recreatable { LibraryViewModel(session, FakeSettingsRepository(), it) }
+            val screen = recreatable { LibraryViewModel(session, settings, it) }
             screen.vm.startSelection("d1")
             screen.vm.bulkTrash()
             advanceUntilIdle()
@@ -45,12 +55,8 @@ class LibraryTrashTest : MainDispatcherTest() {
     @Test
     fun bulkTrashAllSucceedClearsSelection() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession()
-            val model = vm(session = session)
-            model.startSelection("d1")
-            model.toggleSelection("d2")
-            model.toggleSelection("d3")
-            model.bulkTrash()
+            val model = vm()
+            trash(model, "d1", "d2", "d3")
             advanceUntilIdle()
             session.docLifecycle.trashedDocs shouldContainExactlyInAnyOrder listOf("d1", "d2", "d3")
             model.ui.value.selected shouldBe emptySet()
@@ -60,13 +66,9 @@ class LibraryTrashTest : MainDispatcherTest() {
     @Test
     fun bulkTrashOffersAnUndoThatRestoresTheTrashedIds() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession()
-            val model = vm(session = session)
+            val model = vm()
             val messages = collecting(model.messages)
-            model.startSelection("d1")
-            model.toggleSelection("d2")
-            runCurrent()
-            model.bulkTrash()
+            trash(model, "d1", "d2")
             advanceUntilIdle()
 
             val undo = messages.single()
@@ -80,14 +82,10 @@ class LibraryTrashTest : MainDispatcherTest() {
     @Test
     fun bulkTrashPartialFailureUndoesOnlyTrashedIds() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession().apply { docLifecycle.failTrashDocIds = setOf("d2") }
-            val model = vm(session = session)
+            session.docLifecycle.failTrashDocIds = setOf("d2")
+            val model = vm()
             val messages = collecting(model.messages)
-            model.startSelection("d1")
-            model.toggleSelection("d2")
-            model.toggleSelection("d3")
-            runCurrent()
-            model.bulkTrash()
+            trash(model, "d1", "d2", "d3")
             advanceUntilIdle()
 
             // Only the successfully trashed ids are offered for undo; d2 failed and stays selected.
@@ -107,14 +105,10 @@ class LibraryTrashTest : MainDispatcherTest() {
     @Test
     fun bulkTrashLeavesADocumentAlreadyGoneOutOfTheCountAndTheUndo() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession().apply { docLifecycle.goneDocIds = setOf("d2") }
-            val model = vm(session = session)
+            session.docLifecycle.goneDocIds = setOf("d2")
+            val model = vm()
             val messages = collecting(model.messages)
-            model.startSelection("d1")
-            model.toggleSelection("d2")
-            model.toggleSelection("d3")
-            runCurrent()
-            model.bulkTrash()
+            trash(model, "d1", "d2", "d3")
             advanceUntilIdle()
 
             val undo = messages.single()
@@ -130,12 +124,10 @@ class LibraryTrashTest : MainDispatcherTest() {
     fun aSecondBulkTrashWhileOneRunsDoesNothing() =
         runTest(dispatcher) {
             val gate = CompletableDeferred<Unit>()
-            val session = FakeLibrarySession().apply { docLifecycle.trashGate = gate }
-            val model = vm(session = session)
+            session.docLifecycle.trashGate = gate
+            val model = vm()
             val messages = collecting(model.messages.map { it.text })
-            model.startSelection("d1")
-            runCurrent()
-            model.bulkTrash()
+            trash(model, "d1")
             runCurrent()
 
             model.bulkTrash()
@@ -154,11 +146,9 @@ class LibraryTrashTest : MainDispatcherTest() {
     fun aBulkTrashLeavesASelectionMadeWhileItRan() =
         runTest(dispatcher) {
             val gate = CompletableDeferred<Unit>()
-            val session = FakeLibrarySession().apply { docLifecycle.trashGate = gate }
-            val model = vm(session = session)
-            model.startSelection("d1")
-            runCurrent()
-            model.bulkTrash()
+            session.docLifecycle.trashGate = gate
+            val model = vm()
+            trash(model, "d1")
             runCurrent()
 
             model.clearSelection()
@@ -176,16 +166,12 @@ class LibraryTrashTest : MainDispatcherTest() {
     fun aFailedBulkTrashKeepsOnlyWhatIsStillSelected() =
         runTest(dispatcher) {
             val gate = CompletableDeferred<Unit>()
-            val session =
-                FakeLibrarySession().apply {
-                    docLifecycle.trashGate = gate
-                    docLifecycle.failTrashDocIds = setOf("d1", "d2")
-                }
-            val model = vm(session = session)
-            model.startSelection("d1")
-            model.toggleSelection("d2")
-            runCurrent()
-            model.bulkTrash()
+            session.apply {
+                docLifecycle.trashGate = gate
+                docLifecycle.failTrashDocIds = setOf("d1", "d2")
+            }
+            val model = vm()
+            trash(model, "d1", "d2")
             runCurrent()
 
             model.toggleSelection("d1")
@@ -201,15 +187,12 @@ class LibraryTrashTest : MainDispatcherTest() {
     fun aSelectionClearedWhileABulkTrashRanStaysCleared() =
         runTest(dispatcher) {
             val gate = CompletableDeferred<Unit>()
-            val session =
-                FakeLibrarySession().apply {
-                    docLifecycle.trashGate = gate
-                    docLifecycle.failTrashDocIds = setOf("d1")
-                }
-            val model = vm(session = session)
-            model.startSelection("d1")
-            runCurrent()
-            model.bulkTrash()
+            session.apply {
+                docLifecycle.trashGate = gate
+                docLifecycle.failTrashDocIds = setOf("d1")
+            }
+            val model = vm()
+            trash(model, "d1")
             runCurrent()
 
             model.clearSelection()
@@ -225,8 +208,8 @@ class LibraryTrashTest : MainDispatcherTest() {
     fun aBulkTagLeavesASelectionMadeWhileItRan() =
         runTest(dispatcher) {
             val gate = CompletableDeferred<Unit>()
-            val session = FakeLibrarySession().apply { meta.addTagGate = gate }
-            val model = vm(session = session)
+            session.meta.addTagGate = gate
+            val model = vm()
             model.startSelection("d1")
             runCurrent()
             model.bulkAddTag("finance")
@@ -245,14 +228,10 @@ class LibraryTrashTest : MainDispatcherTest() {
     @Test
     fun bulkTrashCountsSeveralFailures() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession().apply { docLifecycle.failTrashDocIds = setOf("d1", "d2") }
-            val model = vm(session = session)
+            session.docLifecycle.failTrashDocIds = setOf("d1", "d2")
+            val model = vm()
             val messages = collecting(model.messages.map { it.text })
-            model.startSelection("d1")
-            model.toggleSelection("d2")
-            model.toggleSelection("d3")
-            runCurrent()
-            model.bulkTrash()
+            trash(model, "d1", "d2", "d3")
             advanceUntilIdle()
 
             messages shouldContainExactly
@@ -266,12 +245,10 @@ class LibraryTrashTest : MainDispatcherTest() {
     @Test
     fun bulkTrashNoSuccessOffersNoUndo() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession().apply { docLifecycle.failTrashDocIds = setOf("d1") }
-            val model = vm(session = session)
+            session.docLifecycle.failTrashDocIds = setOf("d1")
+            val model = vm()
             val messages = collecting(model.messages)
-            model.startSelection("d1")
-            runCurrent()
-            model.bulkTrash()
+            trash(model, "d1")
             advanceUntilIdle()
             messages.filter { it.action != null } shouldBe emptyList()
         }
@@ -279,8 +256,7 @@ class LibraryTrashTest : MainDispatcherTest() {
     @Test
     fun undoTrashRestoresGivenTrashes() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession()
-            val model = vm(session = session)
+            val model = vm()
             model.undoTrash(listOf("d1", "d2").mapNotNull { session.docLifecycle.trashDoc(it) })
             advanceUntilIdle()
             session.docLifecycle.restoredDocs shouldContainExactly listOf("d1", "d2")
@@ -293,13 +269,9 @@ class LibraryTrashTest : MainDispatcherTest() {
     @Test
     fun theUndoLeavesADocumentTrashedAgainSince() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession()
-            val model = vm(session = session)
+            val model = vm()
             val messages = collecting(model.messages)
-            model.startSelection("d1")
-            model.toggleSelection("d2")
-            runCurrent()
-            model.bulkTrash()
+            trash(model, "d1", "d2")
             advanceUntilIdle()
 
             session.docLifecycle.trashAgain("d1")
@@ -316,8 +288,8 @@ class LibraryTrashTest : MainDispatcherTest() {
     @Test
     fun undoTrashPartialFailureEmitsMessage() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession().apply { docLifecycle.failRestore = { error("path taken") } }
-            val model = vm(session = session)
+            session.docLifecycle.failRestore = { error("path taken") }
+            val model = vm()
             val messages = collecting(model.messages.map { it.text })
             model.undoTrash(listOf("d1", "d2").mapNotNull { session.docLifecycle.trashDoc(it) })
             advanceUntilIdle()
@@ -327,15 +299,10 @@ class LibraryTrashTest : MainDispatcherTest() {
     @Test
     fun bulkTrashPartialFailureKeepsOnlyFailedIdsSelected() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession().apply { docLifecycle.failTrashDocIds = setOf("d2") }
-            val model = vm(session = session)
-            model.startSelection("d1")
-            model.toggleSelection("d2")
-            model.toggleSelection("d3")
-
+            session.docLifecycle.failTrashDocIds = setOf("d2")
+            val model = vm()
             val messages = collecting(model.messages.map { it.text })
-            runCurrent()
-            model.bulkTrash()
+            trash(model, "d1", "d2", "d3")
             advanceUntilIdle()
             // Both messages show, in order: why the one failed, then the Undo for what did move.
             messages shouldContainExactly

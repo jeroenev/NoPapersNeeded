@@ -15,8 +15,8 @@ import kotlinx.coroutines.test.runTest
 import no_papers_needed.composeapp.generated.resources.*
 import kotlin.test.Test
 
-class TagManagementViewModelTest : MainDispatcherTest() {
-    private fun vm(session: FakeLibrarySession = FakeLibrarySession()) = TagManagementViewModel(session)
+class TagManagementViewModelTest : FakeSessionTest() {
+    private fun vm() = TagManagementViewModel(session)
 
     private fun tag(
         name: String,
@@ -27,10 +27,7 @@ class TagManagementViewModelTest : MainDispatcherTest() {
     @Test
     fun aRestoredProcessKeepsTheSelectionAndTheOpenDialog() =
         runTest(dispatcher) {
-            val session =
-                FakeLibrarySession().apply {
-                    tags.tags.value = listOf(tag("invoice", 2), tag("tax", 1), tag("travel", 1))
-                }
+            session.tags.tags.value = listOf(tag("invoice", 2), tag("tax", 1), tag("travel", 1))
             val screen = recreatable { TagManagementViewModel(session, it) }
             collecting(screen.vm.rows)
             advanceUntilIdle()
@@ -78,8 +75,7 @@ class TagManagementViewModelTest : MainDispatcherTest() {
     @Test
     fun mergeAllMergesEverythingIntoPrimaryExceptItself() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession()
-            val model = vm(session)
+            val model = vm()
             model.merge(listOf("finance", "invoices", "bills"), into = "finance")
             advanceUntilIdle()
             session.tagAdmin.mergedTags shouldContainExactly
@@ -89,8 +85,7 @@ class TagManagementViewModelTest : MainDispatcherTest() {
     @Test
     fun setStyleAllAppliesOneColorToEverySelectedTag() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession()
-            val model = vm(session)
+            val model = vm()
             model.setStyle(listOf("finance", "travel"), "#abc")
             advanceUntilIdle()
             session.tagAdmin.tagStyles shouldContainExactly
@@ -103,8 +98,7 @@ class TagManagementViewModelTest : MainDispatcherTest() {
     @Test
     fun deleteAllDeletesEverySelectedTag() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession()
-            val model = vm(session)
+            val model = vm()
             model.delete(listOf("finance", "travel"))
             advanceUntilIdle()
             session.tagAdmin.deletedTags shouldContainExactly listOf("finance", "travel")
@@ -113,9 +107,8 @@ class TagManagementViewModelTest : MainDispatcherTest() {
     @Test
     fun theSelectionTogglesSelectsAllAndClears() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession()
             session.tags.tags.value = listOf(tag("finance.tax"), tag("travel"))
-            val model = vm(session)
+            val model = vm()
             collecting(model.rows) // the screen shows the rows, which the selection follows
             advanceUntilIdle()
 
@@ -140,9 +133,8 @@ class TagManagementViewModelTest : MainDispatcherTest() {
     @Test
     fun theSelectionForgetsATagThatVanishes() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession()
             session.tags.tags.value = listOf(tag("invoice"), tag("tax"))
-            val model = vm(session)
+            val model = vm()
             collecting(model.rows) // the screen shows the rows, which the selection follows
             advanceUntilIdle()
             model.selectAll()
@@ -161,8 +153,7 @@ class TagManagementViewModelTest : MainDispatcherTest() {
     @Test
     fun renameMergeDeleteDelegate() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession()
-            val model = vm(session)
+            val model = vm()
             model.rename("old", "new")
             model.merge(listOf("src"), "dest")
             model.delete(listOf("gone"))
@@ -175,8 +166,7 @@ class TagManagementViewModelTest : MainDispatcherTest() {
     @Test
     fun setStyleDelegatesWithoutTrimmingExistingName() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession()
-            val model = vm(session)
+            val model = vm()
             model.setStyle(listOf("finance"), "#abc")
             advanceUntilIdle()
             session.tagAdmin.tagStyles shouldContainExactly listOf(Triple("finance", "#abc", null))
@@ -186,8 +176,8 @@ class TagManagementViewModelTest : MainDispatcherTest() {
     @Test
     fun bulkTagActionsContinuePastAFailedTagAndSayWhy() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession().apply { tagAdmin.failTags = setOf("invoices") }
-            val model = vm(session)
+            session.tagAdmin.failTags = setOf("invoices")
+            val model = vm()
             val messages = collecting(model.messages.map { it.text })
             advanceUntilIdle()
             model.delete(listOf("finance", "invoices", "travel"))
@@ -209,8 +199,8 @@ class TagManagementViewModelTest : MainDispatcherTest() {
     @Test
     fun bulkTagActionsCountSeveralFailures() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession().apply { tagAdmin.failTags = setOf("invoices", "travel") }
-            val model = vm(session)
+            session.tagAdmin.failTags = setOf("invoices", "travel")
+            val model = vm()
             val messages = collecting(model.messages.map { it.text })
             advanceUntilIdle()
             model.delete(listOf("finance", "invoices", "travel"))
@@ -229,8 +219,8 @@ class TagManagementViewModelTest : MainDispatcherTest() {
     @Test
     fun failedTagWritesEmitMessages() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession().apply { tagAdmin.failTagAdmin = { error("segment write failed") } }
-            val model = vm(session)
+            session.tagAdmin.failTagAdmin = { error("segment write failed") }
+            val model = vm()
             val messages = collecting(model.messages.map { it.text })
             advanceUntilIdle()
             model.delete(listOf("gone"))
@@ -248,8 +238,8 @@ class TagManagementViewModelTest : MainDispatcherTest() {
     @Test
     fun creatingATagThatExistsSaysSo() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession().apply { tagAdmin.existingTags = setOf("Invoices") }
-            val model = vm(session)
+            session.tagAdmin.existingTags = setOf("Invoices")
+            val model = vm()
             val messages = collecting(model.messages.map { it.text })
             advanceUntilIdle()
             model.create("Invoices", "#4C5CC7")

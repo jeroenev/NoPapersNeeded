@@ -14,20 +14,18 @@ import kotlin.test.Test
  * The remove-tag picker's candidate list. Kept out of the already-large [LibraryViewModelTest]
  * because it is a self-contained read over the selection.
  */
-class LibrarySelectionTagsTest : MainDispatcherTest() {
-    private fun vm(session: FakeLibrarySession = FakeLibrarySession()) =
-        LibraryViewModel(session, FakeSettingsRepository())
+class LibrarySelectionTagsTest : FakeSessionTest() {
+    private fun vm() = LibraryViewModel(session, settings)
 
     /** A restored process has the remove-tag picker open again, offering the selection's tags. */
     @Test
     fun aRestoredProcessKeepsTheOpenPickerOverTheSelection() =
         runTest(dispatcher) {
-            val session =
-                FakeLibrarySession().apply {
-                    documents.documents.value =
-                        listOf(listItem("d1", tags = listOf("invoices")), listItem("d2", tags = listOf("urgent")))
-                }
-            val screen = recreatable { LibraryViewModel(session, FakeSettingsRepository(), it) }
+            session.apply {
+                documents.documents.value =
+                    listOf(listItem("d1", tags = listOf("invoices")), listItem("d2", tags = listOf("urgent")))
+            }
+            val screen = recreatable { LibraryViewModel(session, settings, it) }
             screen.vm.startSelection("d1")
             screen.vm.toggleSelection("d2")
             screen.vm.openDialog(LibraryDialog.RemoveTag)
@@ -39,17 +37,16 @@ class LibrarySelectionTagsTest : MainDispatcherTest() {
     @Test
     fun removeTagPickerListsOnlyTagsCarriedByTheSelection() =
         runTest(dispatcher) {
-            val session =
-                FakeLibrarySession().apply {
-                    documents.documents.value =
-                        listOf(
-                            listItem("d1", tags = listOf("invoices", "urgent")),
-                            listItem("d2", tags = listOf("urgent", "archive")),
-                            // Not selected: its tags must not be offered.
-                            listItem("d3", tags = listOf("unrelated")),
-                        )
-                }
-            val model = vm(session = session)
+            session.apply {
+                documents.documents.value =
+                    listOf(
+                        listItem("d1", tags = listOf("invoices", "urgent")),
+                        listItem("d2", tags = listOf("urgent", "archive")),
+                        // Not selected: its tags must not be offered.
+                        listItem("d3", tags = listOf("unrelated")),
+                    )
+            }
+            val model = vm()
             collecting(model.selectionTags)
             model.startSelection("d1")
             model.toggleSelection("d2")
@@ -60,11 +57,8 @@ class LibrarySelectionTagsTest : MainDispatcherTest() {
     @Test
     fun removeTagPickerFollowsTheSelectionsDocuments() =
         runTest(dispatcher) {
-            val session =
-                FakeLibrarySession().apply {
-                    documents.documents.value = listOf(listItem("d1", tags = listOf("invoices")))
-                }
-            val model = vm(session = session)
+            session.documents.documents.value = listOf(listItem("d1", tags = listOf("invoices")))
+            val model = vm()
             collecting(model.selectionTags)
             model.startSelection("d1")
             advanceUntilIdle()

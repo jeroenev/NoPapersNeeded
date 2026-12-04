@@ -26,12 +26,11 @@ import no_papers_needed.composeapp.generated.resources.*
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
-class QueueViewModelTest : MainDispatcherTest() {
+class QueueViewModelTest : FakeSessionTest() {
     @Test
     fun retryRequeuesTheFailedDocumentThroughOcrFacade() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession()
-            val vm = QueueViewModel(session, FakeSettingsRepository())
+            val vm = QueueViewModel(session, settings)
 
             vm.retry("failed-doc")
             advanceUntilIdle()
@@ -42,8 +41,7 @@ class QueueViewModelTest : MainDispatcherTest() {
     @Test
     fun discardingAnEditRunDropsItQuietly() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession()
-            val vm = QueueViewModel(session, FakeSettingsRepository())
+            val vm = QueueViewModel(session, settings)
             val messages = collecting(vm.messages.map { it.text })
 
             vm.discardEditRun("run")
@@ -57,9 +55,8 @@ class QueueViewModelTest : MainDispatcherTest() {
     @Test
     fun aDiscardThatFailsSaysWhy() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession()
             session.aiEditQueue.discardFailure = IllegalStateException("database is locked")
-            val vm = QueueViewModel(session, FakeSettingsRepository())
+            val vm = QueueViewModel(session, settings)
             val messages = collecting(vm.messages.map { it.text })
 
             vm.discardEditRun("run")
@@ -73,8 +70,7 @@ class QueueViewModelTest : MainDispatcherTest() {
     @Test
     fun theSyncRowShowsOnlyForALibraryWithACloudFolder() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession()
-            val vm = QueueViewModel(session, FakeSettingsRepository())
+            val vm = QueueViewModel(session, settings)
             collecting(vm.sync)
             advanceUntilIdle()
             vm.sync.value shouldBe null
@@ -92,8 +88,7 @@ class QueueViewModelTest : MainDispatcherTest() {
     @Test
     fun syncNowSaysOnlyWhyAPassCouldNotStart() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession()
-            val vm = QueueViewModel(session, FakeSettingsRepository())
+            val vm = QueueViewModel(session, settings)
             val messages = collecting(vm.messages.map { it.text })
 
             session.sync.outcome = SyncOutcome.Failed(SyncFailure.REMOTE_UNREACHABLE)
@@ -124,8 +119,7 @@ class QueueViewModelTest : MainDispatcherTest() {
     @Test
     fun theEmailRowShowsForAConfiguredAccountAndCarriesItsProblem() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession()
-            val vm = QueueViewModel(session, FakeSettingsRepository())
+            val vm = QueueViewModel(session, settings)
             collecting(vm.mail)
             advanceUntilIdle()
             vm.mail.value shouldBe null
@@ -183,8 +177,7 @@ class QueueViewModelTest : MainDispatcherTest() {
     @Test
     fun theEmailRowIsForADeviceThatChecksAndCountsWhatIsLeftBehind() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession()
-            val vm = QueueViewModel(session, FakeSettingsRepository())
+            val vm = QueueViewModel(session, settings)
             collecting(vm.mail)
             val account = MailAccount(host = "mail.example.com", username = "someone")
 
@@ -207,8 +200,7 @@ class QueueViewModelTest : MainDispatcherTest() {
     @Test
     fun checkNowAndCancelReachTheMailFacet() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession()
-            val vm = QueueViewModel(session, FakeSettingsRepository())
+            val vm = QueueViewModel(session, settings)
             val messages = collecting(vm.messages.map { it.text })
             session.mail.report = MailCheckReport(errors = listOf(MailCheckError(MailFailureReason.CONNECTION_FAILED)))
 

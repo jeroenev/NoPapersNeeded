@@ -24,7 +24,7 @@ import no_papers_needed.composeapp.generated.resources.*
 import kotlin.test.Test
 
 /** The storage path rule on the Settings screen: its template, its preview and turning it on. */
-class SettingsStoragePathTest : SettingsTest() {
+class SettingsStoragePathTest : FakeSessionTest() {
     /** A restored process shows the storage rule as the user typed it, saved when the old screen went. */
     @Test
     fun aRestoredProcessShowsTheTypedTemplate() =

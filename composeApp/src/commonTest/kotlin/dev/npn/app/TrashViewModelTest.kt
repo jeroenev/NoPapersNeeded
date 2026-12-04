@@ -19,17 +19,14 @@ import kotlinx.coroutines.test.runTest
 import no_papers_needed.composeapp.generated.resources.*
 import kotlin.test.Test
 
-class TrashViewModelTest : MainDispatcherTest() {
-    private fun vm(session: FakeLibrarySession = FakeLibrarySession()) = TrashViewModel(session)
+class TrashViewModelTest : FakeSessionTest() {
+    private fun vm() = TrashViewModel(session)
 
     /** A restored process shows the tab the user was on. */
     @Test
     fun aRestoredProcessKeepsTheTab() =
         runTest(dispatcher) {
-            val session =
-                FakeLibrarySession().apply {
-                    documents.trashed.value = listOf(listItem(doc("doc-1", trashed = true)))
-                }
+            session.documents.trashed.value = listOf(listItem(doc("doc-1", trashed = true)))
             val screen = recreatable { TrashViewModel(session, it) }
             screen.vm.selectTab(TrashTab.MISSING)
 
@@ -54,7 +51,7 @@ class TrashViewModelTest : MainDispatcherTest() {
     @Test
     fun theStateCarriesTheLibrarysRetention() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession().apply { trashRetention.days.value = 7 }
+            session.trashRetention.days.value = 7
             val model = TrashViewModel(session)
             collecting(model.state)
             advanceUntilIdle()
@@ -78,10 +75,9 @@ class TrashViewModelTest : MainDispatcherTest() {
     @Test
     fun relinkCandidatesExtractedFromReport() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession()
             val candidate = RelinkCandidate("old", "new", setOf(RelinkSignal.SAME_NAME, RelinkSignal.SAME_SIZE), 10)
             session.ingest.lastScanReportFlow.value = emptyScanReport().copy(relinkCandidates = listOf(candidate))
-            val model = vm(session)
+            val model = vm()
             collecting(model.state)
             advanceUntilIdle()
             model.state.value?.relinks shouldBe mapOf("old" to listOf(candidate))
@@ -90,11 +86,10 @@ class TrashViewModelTest : MainDispatcherTest() {
     @Test
     fun trashedDuplicatesMissingPassThroughOneState() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession()
             session.documents.trashed.value = listOf(listItem("d1"))
             session.documents.duplicates.value = listOf(DuplicateReport("d2", "copy/d2.pdf"))
             session.documents.missing.value = listOf(doc("d3"))
-            val model = vm(session)
+            val model = vm()
             collecting(model.state)
             advanceUntilIdle()
             val state = model.state.value.shouldNotBeNull()
@@ -106,8 +101,7 @@ class TrashViewModelTest : MainDispatcherTest() {
     @Test
     fun restoreAndDeleteForeverDelegate() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession()
-            val model = vm(session)
+            val model = vm()
             model.restore("d1")
             model.deleteForever("d2")
             advanceUntilIdle()
@@ -118,10 +112,9 @@ class TrashViewModelTest : MainDispatcherTest() {
     @Test
     fun restoreAllRestoresEveryTrashedDocumentAndSaysHowManyFailed() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession()
             session.documents.trashed.value = listOf(listItem("d1"), listItem("d2"))
             session.docLifecycle.failRestore = { error("file exists at original path") }
-            val model = vm(session)
+            val model = vm()
             collecting(model.state)
             val messages = collecting(model.messages.map { it.text })
             advanceUntilIdle()
@@ -135,9 +128,8 @@ class TrashViewModelTest : MainDispatcherTest() {
     @Test
     fun emptyTrashDeletesEveryTrashedDocument() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession()
             session.documents.trashed.value = listOf(listItem("d1"), listItem("d2"))
-            val model = vm(session)
+            val model = vm()
             collecting(model.state)
             val messages = collecting(model.messages.map { it.text })
             advanceUntilIdle()
@@ -153,9 +145,8 @@ class TrashViewModelTest : MainDispatcherTest() {
     @Test
     fun deletingForeverSaysWhenTheFileCouldNotBeRemoved() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession()
             session.docLifecycle.filesLeftDocIds = setOf("d1")
-            val model = vm(session)
+            val model = vm()
             val messages = collecting(model.messages.map { it.text })
             advanceUntilIdle()
 
@@ -169,10 +160,9 @@ class TrashViewModelTest : MainDispatcherTest() {
     @Test
     fun emptyTrashSaysHowManyFilesCouldNotBeRemoved() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession()
             session.documents.trashed.value = listOf(listItem("d1"), listItem("d2"), listItem("d3"))
             session.docLifecycle.filesLeftDocIds = setOf("d1", "d3")
-            val model = vm(session)
+            val model = vm()
             collecting(model.state)
             val messages = collecting(model.messages.map { it.text })
             advanceUntilIdle()
@@ -186,12 +176,11 @@ class TrashViewModelTest : MainDispatcherTest() {
     @Test
     fun restoreFailureEmitsMessage() =
         runTest(dispatcher) {
-            val session =
-                FakeLibrarySession().apply {
-                    docLifecycle.failRestore =
-                        { error("file exists at original path") }
-                }
-            val model = vm(session)
+            session.apply {
+                docLifecycle.failRestore =
+                    { error("file exists at original path") }
+            }
+            val model = vm()
             val messages = collecting(model.messages.map { it.text })
             advanceUntilIdle()
             model.restore("d1")

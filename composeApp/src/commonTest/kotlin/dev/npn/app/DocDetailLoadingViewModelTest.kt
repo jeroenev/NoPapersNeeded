@@ -10,11 +10,11 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 
-class DocDetailLoadingViewModelTest : MainDispatcherTest() {
+class DocDetailLoadingViewModelTest : FakeSessionTest() {
     @Test
     fun pageCountResolvedOnInit() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession().apply { content.pageCountValue = 7 }
+            session.content.pageCountValue = 7
             val model = liveDocDetailVm(session)
             advanceUntilIdle()
             model.ui.value.pageCount shouldBe PageCountState.Ready(7)
@@ -23,7 +23,7 @@ class DocDetailLoadingViewModelTest : MainDispatcherTest() {
     @Test
     fun pageCountFailureIsModelledAsFailedNotZero() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession().apply { content.pageCountValue = null }
+            session.content.pageCountValue = null
             val model = liveDocDetailVm(session)
             advanceUntilIdle()
             model.ui.value.pageCount shouldBe PageCountState.Failed
@@ -32,7 +32,7 @@ class DocDetailLoadingViewModelTest : MainDispatcherTest() {
     @Test
     fun pageCountZeroIsModelledAsEmpty() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession().apply { content.pageCountValue = 0 }
+            session.content.pageCountValue = 0
             val model = liveDocDetailVm(session)
             advanceUntilIdle()
             model.ui.value.pageCount shouldBe PageCountState.Empty
@@ -41,7 +41,7 @@ class DocDetailLoadingViewModelTest : MainDispatcherTest() {
     @Test
     fun retryPageCountReResolvesAfterAFailure() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession().apply { content.pageCountValue = null }
+            session.content.pageCountValue = null
             val model = liveDocDetailVm(session)
             advanceUntilIdle()
             model.ui.value.pageCount shouldBe PageCountState.Failed
@@ -78,7 +78,6 @@ class DocDetailLoadingViewModelTest : MainDispatcherTest() {
     @Test
     fun loadStateBecomesPresentWhenTheRowArrives() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession()
             val model = liveDocDetailVm(session)
             val row = listItem(doc("doc-1", title = "Arrived"))
             session.documents.singleDoc.value = row
@@ -89,7 +88,6 @@ class DocDetailLoadingViewModelTest : MainDispatcherTest() {
     @Test
     fun aTrashedRowStopsBeingEditableAndRestoringItBringsItBack() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession()
             val row = listItem("doc-1")
             session.documents.singleDoc.value = row
             val model = liveDocDetailVm(session)
@@ -109,7 +107,6 @@ class DocDetailLoadingViewModelTest : MainDispatcherTest() {
     @Test
     fun aDeletedRowStopsBeingEditableAndUndeletingItBringsItBack() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession()
             val row = listItem("doc-1")
             session.documents.singleDoc.value = row
             val model = liveDocDetailVm(session)
@@ -145,7 +142,6 @@ class DocDetailLoadingViewModelTest : MainDispatcherTest() {
     @Test
     fun aMissingFileStillHasEditableMetadata() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession()
             val row = listItem(doc("doc-1").copy(missing = true))
             session.documents.singleDoc.value = row
             val model = liveDocDetailVm(session)

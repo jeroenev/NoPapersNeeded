@@ -21,11 +21,8 @@ import no_papers_needed.composeapp.generated.resources.*
 import kotlin.test.Test
 
 /** How the library shows its documents: view type, sort and grid width, kept in settings, and saved views. */
-class LibrarySortAndViewTest : MainDispatcherTest() {
-    private fun vm(
-        session: FakeLibrarySession = FakeLibrarySession(),
-        settings: FakeSettingsRepository = FakeSettingsRepository(),
-    ) = LibraryViewModel(session, settings)
+class LibrarySortAndViewTest : FakeSessionTest() {
+    private fun vm(settings: FakeSettingsRepository = this.settings) = LibraryViewModel(session, settings)
 
     /**
      * A restored process shows the list sorted and laid out as the user chose, the persisted choices
@@ -34,8 +31,6 @@ class LibrarySortAndViewTest : MainDispatcherTest() {
     @Test
     fun aRestoredProcessKeepsTheSortTheLayoutAndTheSaveViewDialog() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession()
-            val settings = FakeSettingsRepository()
             val screen = recreatable { LibraryViewModel(session, settings, it) }
             screen.vm.setSort(SortField.Name, ascending = true)
             screen.vm.setViewType(ViewType.GRID)
@@ -58,8 +53,7 @@ class LibrarySortAndViewTest : MainDispatcherTest() {
     @Test
     fun setViewTypePersistsChoice() =
         runTest(dispatcher) {
-            val settings = FakeSettingsRepository()
-            val model = vm(settings = settings)
+            val model = vm()
             model.setViewType(ViewType.GRID)
             advanceUntilIdle()
             settings.settingsFlow.value.defaultViewType shouldBe ViewType.GRID
@@ -96,8 +90,7 @@ class LibrarySortAndViewTest : MainDispatcherTest() {
     @Test
     fun setSortPersistsToSettings() =
         runTest(dispatcher) {
-            val settings = FakeSettingsRepository()
-            val model = vm(settings = settings)
+            val model = vm()
             model.setSort(SortField.Size, ascending = true)
             advanceUntilIdle()
             settings.settingsFlow.value.librarySort shouldBe LibrarySort(SortField.Size, ascending = true)
@@ -106,11 +99,8 @@ class LibrarySortAndViewTest : MainDispatcherTest() {
     @Test
     fun opensOnThePersistedSort() =
         runTest(dispatcher) {
-            val settings =
-                FakeSettingsRepository().apply {
-                    updateSettings { it.copy(librarySort = LibrarySort(SortField.Name, ascending = true)) }
-                }
-            val model = vm(settings = settings)
+            settings.updateSettings { it.copy(librarySort = LibrarySort(SortField.Name, ascending = true)) }
+            val model = vm()
             model.ui.value.sort shouldBe LibrarySort(SortField.Name, ascending = true)
         }
 
@@ -118,15 +108,14 @@ class LibrarySortAndViewTest : MainDispatcherTest() {
     @Test
     fun theFirstContentCarriesTheGridWidthFromSettings() =
         runTest(dispatcher) {
-            val settings = FakeSettingsRepository().apply { updateSettings { it.copy(gridColumnWidth = 240) } }
-            vm(settings = settings).content.value.gridColumnWidth shouldBe 240
+            settings.updateSettings { it.copy(gridColumnWidth = 240) }
+            vm().content.value.gridColumnWidth shouldBe 240
         }
 
     @Test
     fun setGridColumnWidthPersistsToSettings() =
         runTest(dispatcher) {
-            val settings = FakeSettingsRepository()
-            val model = vm(settings = settings)
+            val model = vm()
             model.setGridColumnWidth(220)
             advanceUntilIdle()
             settings.settingsFlow.value.gridColumnWidth shouldBe 220
@@ -136,8 +125,8 @@ class LibrarySortAndViewTest : MainDispatcherTest() {
     @Test
     fun aFailedSaveOfTheSortViewOrGridWidthIsReportedNotCrashed() =
         runTest(dispatcher) {
-            val settings = FakeSettingsRepository().apply { failEdit = { error("read-only file system") } }
-            val model = vm(settings = settings)
+            settings.failEdit = { error("read-only file system") }
+            val model = vm()
             val messages = collecting(model.messages.map { it.text })
 
             model.setSort(SortField.Size, ascending = true)
@@ -154,8 +143,7 @@ class LibrarySortAndViewTest : MainDispatcherTest() {
     @Test
     fun saveCurrentViewCapturesLiveFilterAndSort() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession()
-            val model = vm(session = session)
+            val model = vm()
             model.setFilter(LibraryFilter(query = "tax", fieldEquals = mapOf(FieldKeys.DOC_TYPE to "form")))
             model.setSort(SortField.Name, ascending = true)
             model.saveCurrentView("Taxes")
@@ -173,8 +161,7 @@ class LibrarySortAndViewTest : MainDispatcherTest() {
     @Test
     fun renameSavedViewSavesTheNewName() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession()
-            val model = vm(session = session)
+            val model = vm()
             val view =
                 SavedView(id = "v1", name = "Old", filter = LibraryFilter(docIds = listOf("a", "b")), pinned = true)
             session.savedViews.views.value = listOf(view)
@@ -187,8 +174,7 @@ class LibrarySortAndViewTest : MainDispatcherTest() {
     @Test
     fun toggleSavedViewPinFlipsPinnedState() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession()
-            val model = vm(session = session)
+            val model = vm()
             val view = SavedView(id = "v1", name = "Pinned?", pinned = false)
             model.toggleSavedViewPin(view)
             advanceUntilIdle()
@@ -198,8 +184,7 @@ class LibrarySortAndViewTest : MainDispatcherTest() {
     @Test
     fun deleteSavedViewPassesViewId() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession()
-            val model = vm(session = session)
+            val model = vm()
             model.deleteSavedView(SavedView(id = "v1", name = "Doomed"))
             advanceUntilIdle()
             session.savedViews.deleted shouldContainExactly listOf("v1")
@@ -209,8 +194,7 @@ class LibrarySortAndViewTest : MainDispatcherTest() {
     @Test
     fun deletingASavedViewOffersUndoThatRestoresIt() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession()
-            val model = vm(session = session)
+            val model = vm()
             val view = SavedView(id = "v1", name = "Doomed", pinned = true)
             val messages = collecting(model.messages)
             advanceUntilIdle()
@@ -232,8 +216,8 @@ class LibrarySortAndViewTest : MainDispatcherTest() {
     @Test
     fun saveCurrentViewFailureSurfacesMessage() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession().apply { savedViews.failSave = { error("disk full") } }
-            val model = vm(session = session)
+            session.savedViews.failSave = { error("disk full") }
+            val model = vm()
             val messages = collecting(model.messages.map { it.text })
             model.saveCurrentView("Taxes")
             advanceUntilIdle()

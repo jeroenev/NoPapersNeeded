@@ -34,7 +34,7 @@ import kotlinx.coroutines.test.runTest
 import no_papers_needed.composeapp.generated.resources.*
 import kotlin.test.Test
 
-class SettingsViewModelTest : SettingsTest() {
+class SettingsViewModelTest : FakeSessionTest() {
     private fun vm(compute: CoroutineDispatcher = Dispatchers.Default) =
         settingsVm(settings, session, compute = compute)
 

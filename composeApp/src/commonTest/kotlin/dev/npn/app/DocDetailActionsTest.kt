@@ -26,11 +26,10 @@ import kotlin.test.Test
  * The document actions menu (trash, rename, OCR, split, bake, export and share): each runs in the
  * viewmodel and reports through its message channel, so a result outlives the dialog that started it.
  */
-class DocDetailActionsTest : MainDispatcherTest() {
+class DocDetailActionsTest : FakeSessionTest() {
     @Test
     fun trashCallsSessionAndLeaves() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession()
             val model = docDetailVm(session = session)
             model.trash()
             advanceUntilIdle()
@@ -45,11 +44,10 @@ class DocDetailActionsTest : MainDispatcherTest() {
     @Test
     fun trashSaysSoBeyondTheScreenAndUndoRestoresTheDocument() =
         runTest(dispatcher) {
-            val session =
-                FakeLibrarySession().apply {
-                    documents.singleDoc.value =
-                        listItem(doc("doc-1", title = "Invoice"))
-                }
+            session.apply {
+                documents.singleDoc.value =
+                    listItem(doc("doc-1", title = "Invoice"))
+            }
             val notices = DocumentNotices(this)
             val model = DocDetailViewModel("doc-1", session, aiConfiguredSettings(), notices = notices)
             collecting(model.metadata)
@@ -75,7 +73,7 @@ class DocDetailActionsTest : MainDispatcherTest() {
     @Test
     fun aTrashThatFoundTheDocumentGoneOffersNoUndo() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession().apply { docLifecycle.goneDocIds = setOf("doc-1") }
+            session.docLifecycle.goneDocIds = setOf("doc-1")
             val model = docDetailVm(session = session)
             val messages = collecting(model.messages)
             model.trash()
@@ -87,7 +85,7 @@ class DocDetailActionsTest : MainDispatcherTest() {
     @Test
     fun trashFailureStaysAndEmitsMessage() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession().apply { docLifecycle.failTrashDocIds = setOf("doc-1") }
+            session.docLifecycle.failTrashDocIds = setOf("doc-1")
             val model = docDetailVm(session = session)
             val messages = collecting(model.messages.map { it.text })
             advanceUntilIdle()
@@ -100,7 +98,6 @@ class DocDetailActionsTest : MainDispatcherTest() {
     @Test
     fun aRenameThatWorkedSaysNothing() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession()
             val model = docDetailVm(session = session)
             val messages = collecting(model.messages.map { it.text })
             advanceUntilIdle()
@@ -120,7 +117,7 @@ class DocDetailActionsTest : MainDispatcherTest() {
                 RelocationOutcome.TAKEN to Res.string.detail_rename_taken,
                 RelocationOutcome.INVALID_NAME to Res.string.detail_rename_invalid,
             )) {
-                val session = FakeLibrarySession().apply { docLifecycle.relocation = outcome }
+                session.docLifecycle.relocation = outcome
                 val model = docDetailVm(session = session)
                 val messages = collecting(model.messages.map { it.text })
                 advanceUntilIdle()
@@ -135,7 +132,6 @@ class DocDetailActionsTest : MainDispatcherTest() {
     @Test
     fun reOcrTogglesReindexingFlag() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession()
             val model = docDetailVm(session = session)
             model.reOcr()
             advanceUntilIdle()
@@ -146,7 +142,7 @@ class DocDetailActionsTest : MainDispatcherTest() {
     @Test
     fun reOcrFailureClearsFlagAndEmitsMessage() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession().apply { ocr.failReOcr = { error("ocr engine missing") } }
+            session.ocr.failReOcr = { error("ocr engine missing") }
             val model = docDetailVm(session = session)
             val messages = collecting(model.messages.map { it.text })
             advanceUntilIdle()
@@ -159,7 +155,7 @@ class DocDetailActionsTest : MainDispatcherTest() {
     @Test
     fun ocrWithAiQueuesTheDocumentAndClearsTheReindexingFlag() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession().apply { ocr.aiOcr = AiOcrOffer.Ready }
+            session.ocr.aiOcr = AiOcrOffer.Ready
             val model = docDetailVm(session = session)
             model.ocrWithAi()
             advanceUntilIdle()
@@ -172,7 +168,7 @@ class DocDetailActionsTest : MainDispatcherTest() {
         runTest(dispatcher) {
             // The confirmation lives in the UI, so the viewmodel must not add a second refusal
             // behind it: a confirmed long document queues like any other.
-            val session = FakeLibrarySession().apply { ocr.aiOcr = AiOcrOffer.Large(pages = 214) }
+            session.ocr.aiOcr = AiOcrOffer.Large(pages = 214)
             val model = docDetailVm(session = session)
             model.ocrWithAi()
             advanceUntilIdle()
@@ -186,11 +182,10 @@ class DocDetailActionsTest : MainDispatcherTest() {
         runTest(dispatcher) {
             // The endpoint went away between offering the action and tapping it: the user has to
             // see why nothing happened rather than watch the action do nothing.
-            val session =
-                FakeLibrarySession().apply {
-                    ocr.aiOcr = AiOcrOffer.Ready
-                    ocr.aiOcrOutcome = AiOcrOutcome.NO_ENDPOINT
-                }
+            session.apply {
+                ocr.aiOcr = AiOcrOffer.Ready
+                ocr.aiOcrOutcome = AiOcrOutcome.NO_ENDPOINT
+            }
             val model = docDetailVm(session = session)
             val messages = collecting(model.messages.map { it.text })
             advanceUntilIdle()
@@ -203,11 +198,10 @@ class DocDetailActionsTest : MainDispatcherTest() {
     @Test
     fun aiOcrThatThrowsSurfacesAsAMessage() =
         runTest(dispatcher) {
-            val session =
-                FakeLibrarySession().apply {
-                    ocr.aiOcr = AiOcrOffer.Ready
-                    ocr.failAiOcr = { error("Library session is closed") }
-                }
+            session.apply {
+                ocr.aiOcr = AiOcrOffer.Ready
+                ocr.failAiOcr = { error("Library session is closed") }
+            }
             val model = docDetailVm(session = session)
             val messages = collecting(model.messages.map { it.text })
             advanceUntilIdle()
@@ -222,13 +216,12 @@ class DocDetailActionsTest : MainDispatcherTest() {
     @Test
     fun aSplitThatWorkedLeavesTheScreenWithoutAMessage() =
         runTest(dispatcher) {
-            val session =
-                FakeLibrarySession().apply {
-                    maintenance.splitOutcome =
-                        SplitOutcome.Done(
-                            listOf("p1", "p2"),
-                        )
-                }
+            session.apply {
+                maintenance.splitOutcome =
+                    SplitOutcome.Done(
+                        listOf("p1", "p2"),
+                    )
+            }
             val model = docDetailVm(session = session)
             val messages = collecting(model.messages.map { it.text })
 
@@ -244,10 +237,7 @@ class DocDetailActionsTest : MainDispatcherTest() {
     @Test
     fun aSplitThatFailedSaysWhyAndStays() =
         runTest(dispatcher) {
-            val session =
-                FakeLibrarySession().apply {
-                    maintenance.splitOutcome = SplitOutcome.Failed(SplitFailure.UNREADABLE_PDF)
-                }
+            session.maintenance.splitOutcome = SplitOutcome.Failed(SplitFailure.UNREADABLE_PDF)
             val model = docDetailVm(session = session)
             val messages = collecting(model.messages.map { it.text })
 
@@ -262,7 +252,6 @@ class DocDetailActionsTest : MainDispatcherTest() {
     @Test
     fun aBakeThatWorkedSaysSo() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession()
             val model = docDetailVm(session = session)
             val messages = collecting(model.messages.map { it.text })
 
@@ -277,8 +266,7 @@ class DocDetailActionsTest : MainDispatcherTest() {
     @Test
     fun aBakeThatWasRefusedSaysWhy() =
         runTest(dispatcher) {
-            val session =
-                FakeLibrarySession().apply { content.bakeResult = BakeOutcome.Failed(BakeFailure.UNSUPPORTED_PDF) }
+            session.content.bakeResult = BakeOutcome.Failed(BakeFailure.UNSUPPORTED_PDF)
             val model = docDetailVm(session = session)
             val messages = collecting(model.messages.map { it.text })
 
@@ -292,7 +280,7 @@ class DocDetailActionsTest : MainDispatcherTest() {
     @Test
     fun aBakeThatThrewIsReported() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession().apply { content.failBake = { error("Library session is closed") } }
+            session.content.failBake = { error("Library session is closed") }
             val model = docDetailVm(session = session)
             val messages = collecting(model.messages.map { it.text })
 
@@ -306,7 +294,7 @@ class DocDetailActionsTest : MainDispatcherTest() {
     @Test
     fun anExportWritesTheBakedCopyAndSaysSo() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession().apply { content.bakedBytes = byteArrayOf(1, 2, 3) }
+            session.content.bakedBytes = byteArrayOf(1, 2, 3)
             val model = docDetailVm(session = session)
             val messages = collecting(model.messages.map { it.text })
             var written: ByteArray? = null
@@ -335,7 +323,7 @@ class DocDetailActionsTest : MainDispatcherTest() {
     @Test
     fun aFailedShareSaysWhy() =
         runTest(dispatcher) {
-            val session = FakeLibrarySession().apply { content.bakedBytes = byteArrayOf(1) }
+            session.content.bakedBytes = byteArrayOf(1)
             val model = docDetailVm(session = session)
             val messages = collecting(model.messages.map { it.text })
 
