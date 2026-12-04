@@ -85,9 +85,7 @@ class RemindersTest {
             // The due date is one of the e-invoice fields, which a new library has off.
             rig.session.fieldRegistry.setEInvoiceFields(true)
             val reminders = rig.session.reminders
-            rig.session.fieldRegistry.upsert(
-                FieldDef("renewal", "Renewal", FieldType.DATE, false, false, FieldDef.PLACE_LAST),
-            )
+            rig.addRenewalField()
             reminders.setFieldKeys(listOf("renewal"))
             rig.session.fieldRegistry.remove("renewal")
             reminders.setEnabled(true)
@@ -124,14 +122,10 @@ class RemindersTest {
             rig.session.meta.setField(b, FieldKeys.DOC_DATE, due.toString())
             rig.session.docLifecycle.trashDoc(b)
 
+            rig.watchDocDate()
             val reminders = rig.session.reminders
-            reminders.setFieldKeys(listOf(FieldKeys.DOC_DATE))
-            reminders.setEnabled(true)
-            rig.clock.now = ReminderWindow.triggerAt(today, LocalTime(10, 0), zone)
 
-            reminders
-                .claimDueReminders()
-                .map { it.docId } shouldContainExactly listOf(a)
+            reminders.claimDueReminders().map { it.docId } shouldContainExactly listOf(a)
             // The same reminder is not repeated on the next check.
             reminders.claimDueReminders().shouldBeEmpty()
 
@@ -148,29 +142,18 @@ class RemindersTest {
             rig.session.meta.setField(soon, FieldKeys.DOC_DATE, today.plusDays(2).toString())
             rig.session.meta.setField(later, FieldKeys.DOC_DATE, today.plusDays(20).toString())
 
-            val reminders = rig.session.reminders
-            reminders.setFieldKeys(listOf(FieldKeys.DOC_DATE))
-            reminders.setLeadDays(3)
-            reminders.setEnabled(true)
-            rig.clock.now = ReminderWindow.triggerAt(today, LocalTime(10, 0), zone)
+            rig.watchDocDate(leadDays = 3)
 
-            reminders.claimDueReminders().map { it.docId } shouldContainExactly listOf(soon)
+            rig.session.reminders
+                .claimDueReminders()
+                .map { it.docId } shouldContainExactly listOf(soon)
         }
 
     @Test
     fun aDocumentWithTwoWatchedDatesIsOneUpcomingRowAndTwoNotifications() =
         appSessionTest { rig ->
             val today = ReminderWindow.today(rig.clock.now, zone)
-            rig.session.fieldRegistry.upsert(
-                FieldDef(
-                    "renewal",
-                    "Renewal",
-                    FieldType.DATE,
-                    showByDefault = false,
-                    aiEnabled = false,
-                    position = FieldDef.PLACE_LAST,
-                ),
-            )
+            rig.addRenewalField()
             val doc = rig.importPdf("contract.pdf", "contract")
             rig.session.meta.setField(doc, FieldKeys.DOC_DATE, today.plusDays(1).toString())
             rig.session.meta.setField(doc, "renewal", today.plusDays(5).toString())
@@ -198,11 +181,8 @@ class RemindersTest {
             val doc = rig.importPdf("old.pdf", "old")
             rig.session.meta.setField(doc, FieldKeys.DOC_DATE, today.plusDays(-30).toString())
 
+            rig.watchDocDate(leadDays = 3)
             val reminders = rig.session.reminders
-            reminders.setFieldKeys(listOf(FieldKeys.DOC_DATE))
-            reminders.setLeadDays(3)
-            reminders.setEnabled(true)
-            rig.clock.now = ReminderWindow.triggerAt(today, LocalTime(10, 0), zone)
 
             reminders
                 .observeUpcoming()
@@ -231,6 +211,19 @@ class RemindersTest {
             upcoming.map { it.bucket } shouldContainExactly
                 listOf(ReminderBucket.OVERDUE, ReminderBucket.TODAY, ReminderBucket.LATER)
         }
+
+    /** A custom date field, "renewal". */
+    private suspend fun AppSessionRig.addRenewalField() =
+        session.fieldRegistry.upsert(
+            FieldDef(
+                "renewal",
+                "Renewal",
+                FieldType.DATE,
+                showByDefault = false,
+                aiEnabled = false,
+                position = FieldDef.PLACE_LAST,
+            ),
+        )
 
     /** Watch the document date and move the clock past this morning's check. */
     private suspend fun AppSessionRig.watchDocDate(leadDays: Int = ReminderSettings.DEFAULT_LEAD_DAYS): LocalDate {
@@ -341,9 +334,7 @@ class RemindersTest {
     @Test
     fun aStaleOverdueDateDoesNotHideTheDocumentsNextDate() =
         appSessionTest { rig ->
-            rig.session.fieldRegistry.upsert(
-                FieldDef("renewal", "Renewal", FieldType.DATE, false, false, FieldDef.PLACE_LAST),
-            )
+            rig.addRenewalField()
             val doc = rig.importPdf("policy.pdf", "policy")
             val today = ReminderWindow.today(rig.clock.now, zone)
             rig.session.meta.setField(doc, FieldKeys.DOC_DATE, today.plusDays(-400).toString())
