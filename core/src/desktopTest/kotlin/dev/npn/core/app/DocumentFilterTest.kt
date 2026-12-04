@@ -256,6 +256,8 @@ class DocumentFilterTest {
             repo.docIdsWithPrefix("%", 5) shouldContainExactly emptyList()
             repo.docIdsWithPrefix("_" + a.drop(1), 5) shouldContainExactly emptyList()
             repo.docIdsWithPrefix(a, 0) shouldContainExactly emptyList()
+            // A negative limit asks for nothing, not for SQLite's "no limit".
+            repo.docIdsWithPrefix(a, -1) shouldContainExactly emptyList()
             repo.docIdsWithPrefix("", 5) shouldContainExactly listOf(a)
         }
 
@@ -482,6 +484,9 @@ class DocumentFilterTest {
             rig.session.documents
                 .searchDocuments("invoice", limit = Int.MAX_VALUE)
                 .size shouldBe 3
+            rig.session.documents
+                .searchDocuments("zebra", limit = 10)
+                .size shouldBe 0
         }
 
     /** A sorted search: the query's live matches alone, in the sort's order rather than best match first. */
@@ -504,6 +509,16 @@ class DocumentFilterTest {
 
             sorted.map { it.doc.fileName } shouldContainExactly listOf("charlie.pdf", "bravo.pdf", "alpha.pdf")
             sorted.all { it.snippet == null } shouldBe true
+
+            // Without a query, or with a blank one, every live document; a query nothing matches, none.
+            suspend fun names(query: String?) =
+                rig.session.documents
+                    .sortedDocuments(LibraryFilter(query = query), LibrarySort(SortField.Name, ascending = true))
+                    .map { it.doc.fileName }
+            val everyLive = listOf("alpha.pdf", "bravo.pdf", "charlie.pdf", "letter.pdf")
+            names(null) shouldContainExactly everyLive
+            names("  ") shouldContainExactly everyLive
+            names("zebra") shouldContainExactly emptyList()
         }
 
     /** An id list too long to bind in one statement narrows the result like a short one does. */
