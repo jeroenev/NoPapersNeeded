@@ -6,56 +6,34 @@ import ai.koog.prompt.executor.clients.google.GoogleParams
 import ai.koog.prompt.executor.clients.openai.OpenAIChatParams
 import ai.koog.prompt.executor.clients.openai.base.models.ReasoningEffort
 import ai.koog.prompt.executor.ollama.client.OllamaParams
+import io.kotest.assertions.withClue
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
 import kotlin.test.Test
 
 class AiRuntimeTest {
+    /** A typed server address reduced to the root a provider client appends its own paths to. */
     @Test
-    fun normalizeBaseUrlStripsTrailingSlash() {
-        AiProviderClients.normalizeBaseUrl("https://api.openai.com/") shouldBe "https://api.openai.com"
-    }
-
-    @Test
-    fun normalizeBaseUrlStripsTrailingV1() {
-        AiProviderClients.normalizeBaseUrl("https://api.openai.com/v1") shouldBe "https://api.openai.com"
-    }
-
-    @Test
-    fun normalizeBaseUrlStripsV1WithTrailingSlash() {
-        AiProviderClients.normalizeBaseUrl("https://api.openai.com/v1/") shouldBe "https://api.openai.com"
-    }
-
-    @Test
-    fun normalizeBaseUrlLeavesPlainHostUntouched() {
-        AiProviderClients.normalizeBaseUrl("http://localhost:11434") shouldBe "http://localhost:11434"
-    }
-
-    @Test
-    fun normalizeBaseUrlTrimsWhitespace() {
-        AiProviderClients.normalizeBaseUrl("  https://api.openai.com/v1  ") shouldBe "https://api.openai.com"
-    }
-
-    @Test
-    fun normalizeBaseUrlKeepsMidPathV1() {
-        AiProviderClients.normalizeBaseUrl("https://x/v1/proxy") shouldBe "https://x/v1/proxy"
-    }
-
-    @Test
-    fun normalizeBaseUrlStripsFullChatCompletionsEndpoint() {
-        AiProviderClients.normalizeBaseUrl("https://opencode.ai/zen/go/v1/chat/completions") shouldBe
-            "https://opencode.ai/zen/go"
-    }
-
-    @Test
-    fun normalizeBaseUrlStripsChatCompletionsWithoutV1() {
-        AiProviderClients.normalizeBaseUrl("https://gateway.example/api/chat/completions/") shouldBe
-            "https://gateway.example/api"
-    }
-
-    @Test
-    fun normalizeBaseUrlKeepsGatewayPathPrefix() {
-        AiProviderClients.normalizeBaseUrl("https://opencode.ai/zen/go") shouldBe "https://opencode.ai/zen/go"
+    fun normalizeBaseUrlKeepsOnlyTheServerRoot() {
+        val cases =
+            listOf(
+                "strips a trailing slash" to ("https://api.openai.com/" to "https://api.openai.com"),
+                "strips a trailing v1" to ("https://api.openai.com/v1" to "https://api.openai.com"),
+                "strips v1 with a trailing slash" to ("https://api.openai.com/v1/" to "https://api.openai.com"),
+                "leaves a plain host untouched" to ("http://localhost:11434" to "http://localhost:11434"),
+                "trims whitespace" to ("  https://api.openai.com/v1  " to "https://api.openai.com"),
+                "keeps a mid-path v1" to ("https://x/v1/proxy" to "https://x/v1/proxy"),
+                "strips a full chat/completions endpoint" to
+                    ("https://opencode.ai/zen/go/v1/chat/completions" to "https://opencode.ai/zen/go"),
+                "strips chat/completions without v1" to
+                    ("https://gateway.example/api/chat/completions/" to "https://gateway.example/api"),
+                "keeps a gateway's path prefix" to ("https://opencode.ai/zen/go" to "https://opencode.ai/zen/go"),
+            )
+        for ((name, case) in cases) {
+            withClue(
+                name,
+            ) { AiProviderClients.normalizeBaseUrl(case.first) shouldBe case.second }
+        }
     }
 
     @Test

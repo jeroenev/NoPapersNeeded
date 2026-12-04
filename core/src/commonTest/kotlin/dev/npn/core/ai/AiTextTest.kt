@@ -3,6 +3,7 @@ package dev.npn.core.ai
 import dev.npn.core.model.FieldDef
 import dev.npn.core.model.FieldKeys
 import dev.npn.core.model.FieldType
+import io.kotest.assertions.withClue
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.shouldBe
 import kotlinx.serialization.json.Json
@@ -22,64 +23,45 @@ class AiTextTest {
     private val hashB = "b".repeat(64)
 
     @Test
-    fun extractDocRefsFindsValidHexRef() {
-        extractDocRefs("see [doc:$hashA] here") shouldContainExactly listOf(hashA)
+    fun extractDocRefsReadsEachValidRefOnce() {
+        val cases =
+            listOf(
+                "finds a valid hex ref" to ("see [doc:$hashA] here" to listOf(hashA)),
+                "lowercases the hash" to ("[doc:${"A".repeat(64)}]" to listOf(hashA)),
+                "dedupes, keeping first-occurrence order" to
+                    ("[doc:$hashB] then [doc:$hashA] and again [doc:$hashB]" to listOf(hashB, hashA)),
+                "ignores short or invalid hashes and plain brackets" to
+                    ("[doc:abc] [see above] plain [brackets]" to emptyList()),
+            )
+        for ((name, case) in cases) withClue(name) { extractDocRefs(case.first) shouldContainExactly case.second }
     }
 
+    /** A transcription reply read as the page's text, "" for a page reported blank, or null for no answer. */
     @Test
-    fun extractDocRefsLowercasesHash() {
-        val upper = "A".repeat(64)
-        extractDocRefs("[doc:$upper]") shouldContainExactly listOf("a".repeat(64))
-    }
-
-    @Test
-    fun extractDocRefsDedupesPreservingFirstOccurrenceOrder() {
-        val text = "[doc:$hashB] then [doc:$hashA] and again [doc:$hashB]"
-        extractDocRefs(text) shouldContainExactly listOf(hashB, hashA)
-    }
-
-    @Test
-    fun extractDocRefsIgnoresShortOrInvalidHashesAndPlainBrackets() {
-        extractDocRefs("[doc:abc] [see above] plain [brackets]") shouldContainExactly emptyList()
-    }
-
-    @Test
-    fun parseTranscriptionReturnsThePageText() {
-        AiText.parseTranscription("Invoice 42\nAcme Corporation") shouldBe "Invoice 42\nAcme Corporation"
-    }
-
-    @Test
-    fun parseTranscriptionKeepsInternalLineBreaksAndBlankLines() {
-        // The text goes verbatim into a write-once sidecar and the search index, so the page's own
-        // layout must survive; only the reply's outer whitespace is dropped.
-        AiText.parseTranscription("\n  line one\n\nline two  \n") shouldBe "line one\n\nline two"
-    }
-
-    @Test
-    fun parseTranscriptionUnwrapsACodeFenceTheModelAdded() {
-        AiText.parseTranscription("```\nInvoice 42\nAcme\n```") shouldBe "Invoice 42\nAcme"
-        AiText.parseTranscription("```text\nInvoice 42\n```") shouldBe "Invoice 42"
-    }
-
-    @Test
-    fun parseTranscriptionReportsAnExplicitlyBlankPageAsEmptyText() {
-        // "" is a definitive answer, not a failure: retrying would only buy the same one again.
-        AiText.parseTranscription(AiText.BLANK_PAGE_MARKER) shouldBe ""
-        AiText.parseTranscription("  [[blank]]  ") shouldBe ""
-    }
-
-    @Test
-    fun parseTranscriptionReportsAnEmptyReplyAsNoAnswer() {
-        // null, not "": the page's text is still unknown, so the caller may retry.
-        AiText.parseTranscription("") shouldBe null
-        AiText.parseTranscription("   \n  ") shouldBe null
-    }
-
-    @Test
-    fun parseTranscriptionKeepsAPageWhoseTextMerelyMentionsTheMarker() {
-        // Only a reply that is nothing but the marker means "blank"; a page quoting it is content.
-        AiText.parseTranscription("The form says ${AiText.BLANK_PAGE_MARKER} here") shouldBe
-            "The form says ${AiText.BLANK_PAGE_MARKER} here"
+    fun parseTranscriptionReadsThePageText() {
+        val cases =
+            listOf(
+                "returns the page text" to ("Invoice 42\nAcme Corporation" to "Invoice 42\nAcme Corporation"),
+                // The text goes verbatim into a write-once sidecar and the search index, so the page's own
+                // layout must survive; only the reply's outer whitespace is dropped.
+                "keeps internal line breaks and blank lines" to
+                    ("\n  line one\n\nline two  \n" to "line one\n\nline two"),
+                "unwraps a code fence the model added" to ("```\nInvoice 42\nAcme\n```" to "Invoice 42\nAcme"),
+                "unwraps a code fence with a language" to ("```text\nInvoice 42\n```" to "Invoice 42"),
+                // "" is a definitive answer, not a failure: retrying would only buy the same one again.
+                "reports an explicitly blank page as empty text" to (AiText.BLANK_PAGE_MARKER to ""),
+                "reports a padded blank-page marker as empty text" to ("  [[blank]]  " to ""),
+                // null, not "": the page's text is still unknown, so the caller may retry.
+                "reports an empty reply as no answer" to ("" to null),
+                "reports a whitespace reply as no answer" to ("   \n  " to null),
+                // Only a reply that is nothing but the marker means "blank"; a page quoting it is content.
+                "keeps a page whose text merely mentions the marker" to
+                    (
+                        "The form says ${AiText.BLANK_PAGE_MARKER} here" to
+                            "The form says ${AiText.BLANK_PAGE_MARKER} here"
+                    ),
+            )
+        for ((name, case) in cases) withClue(name) { AiText.parseTranscription(case.first) shouldBe case.second }
     }
 }
 
@@ -152,39 +134,6 @@ class ParseFieldSuggestionTest {
     }
 
     @Test
-    fun textFieldCanonicalizesToExistingVocabularySpelling() {
-        val result =
-            parse(
-                """{"correspondent": "acme corp"}""",
-                fields = listOf(spec(FieldKeys.CORRESPONDENT, vocabulary = listOf("ACME Corp", "Utility Co"))),
-            )
-        result[FieldKeys.CORRESPONDENT] shouldBe "ACME Corp"
-    }
-
-    @Test
-    fun newTextValueKeptVerbatimWhenNoVocabularyMatches() {
-        parse(
-            """{"correspondent": "Fresh Name"}""",
-            fields = listOf(spec(FieldKeys.CORRESPONDENT, vocabulary = listOf("ACME Corp"))),
-        )[FieldKeys.CORRESPONDENT] shouldBe "Fresh Name"
-    }
-
-    @Test
-    fun invalidDatesAreDropped() {
-        val date = listOf(spec(FieldKeys.DOC_DATE))
-        parse("""{"docDate": "not a date"}""", date)[FieldKeys.DOC_DATE] shouldBe null
-        parse("""{"docDate": "January 15, 2024"}""", date)[FieldKeys.DOC_DATE] shouldBe null
-        parse("""{"docDate": "2024-13-01"}""", date)[FieldKeys.DOC_DATE] shouldBe null
-        parse("""{"docDate": "2024-01-32"}""", date)[FieldKeys.DOC_DATE] shouldBe null
-    }
-
-    @Test
-    fun overlongTitleIsDropped() {
-        val longTitle = "x".repeat(AiText.MAX_PER_DOCUMENT_CHARS + 1)
-        parse("""{"title": "$longTitle"}""", listOf(spec(FieldKeys.TITLE)))[FieldKeys.TITLE] shouldBe null
-    }
-
-    @Test
     fun onlyRequestedFieldsAreAccepted() {
         // The reply names three fields, but only correspondent was asked for.
         val result =
@@ -195,32 +144,34 @@ class ParseFieldSuggestionTest {
         result shouldBe FieldSuggestion(mapOf(FieldKeys.CORRESPONDENT to "Acme"))
     }
 
+    /** One requested field: what the reply's value for it is read as, or null when it is dropped. */
     @Test
-    fun numberFieldAcceptsANumberDropsWordsAndReadsTheNestedFieldsObject() {
-        val amount = listOf(numberField("amount"))
+    fun aSingleFieldIsReadOrDroppedByItsType() {
+        fun reads(
+            name: String,
+            body: String,
+            field: AiFieldSpec,
+            expected: String?,
+        ) = withClue(name) { parse(body, listOf(field))[field.def.key] shouldBe expected }
+
+        val correspondent = spec(FieldKeys.CORRESPONDENT, vocabulary = listOf("ACME Corp", "Utility Co"))
+        val date = spec(FieldKeys.DOC_DATE)
+        val amount = numberField("amount")
+        val longTitle = "x".repeat(AiText.MAX_PER_DOCUMENT_CHARS + 1)
+
+        reads("text takes the vocabulary's spelling", """{"correspondent": "acme corp"}""", correspondent, "ACME Corp")
+        reads("new text is kept verbatim", """{"correspondent": "Fresh Name"}""", correspondent, "Fresh Name")
+        reads("nested text snaps", """{"fields": {"correspondent": "acme corp"}}""", correspondent, "ACME Corp")
+        reads("an invalid date is dropped", """{"docDate": "not a date"}""", date, null)
+        reads("a spelled-out date is dropped", """{"docDate": "January 15, 2024"}""", date, null)
+        reads("a date with month 13 is dropped", """{"docDate": "2024-13-01"}""", date, null)
+        reads("a date with day 32 is dropped", """{"docDate": "2024-01-32"}""", date, null)
+        reads("a date field drops an off-type answer", """{"fields": {"docDate": "not a date"}}""", date, null)
+        reads("an overlong title is dropped", """{"title": "$longTitle"}""", spec(FieldKeys.TITLE), null)
         // A plain integer answers a NUMBER field; the value is read from the nested "fields" object.
-        parse("""{"fields": {"amount": "42"}}""", amount)["amount"] shouldBe "42"
+        reads("a number field accepts a number", """{"fields": {"amount": "42"}}""", amount, "42")
         // A spelled-out number is off-type for a NUMBER field, so it is dropped.
-        parse("""{"fields": {"amount": "forty-two"}}""", amount)["amount"] shouldBe null
-    }
-
-    @Test
-    fun dateFieldDropsAnOffTypeAnswer() {
-        parse(
-            """{"fields": {"docDate": "not a date"}}""",
-            listOf(spec(FieldKeys.DOC_DATE)),
-        )[FieldKeys.DOC_DATE] shouldBe
-            null
-    }
-
-    @Test
-    fun textFieldSnapsToVocabularyCaseInsensitively() {
-        val result =
-            parse(
-                """{"fields": {"correspondent": "acme corp"}}""",
-                fields = listOf(spec(FieldKeys.CORRESPONDENT, vocabulary = listOf("ACME Corp"))),
-            )
-        result[FieldKeys.CORRESPONDENT] shouldBe "ACME Corp"
+        reads("a number field drops words", """{"fields": {"amount": "forty-two"}}""", amount, null)
     }
 }
 
@@ -305,23 +256,19 @@ class ParseEditSuggestionTest {
     }
 
     @Test
-    fun removalsRestrictedToCurrentTagsAndCanonicalized() {
-        val result =
-            parse(
-                """{"remove_tags": ["UTILITY", "not-there"]}""",
-                currentTags = listOf("Utility", "Invoice"),
+    fun removalsAreRestrictedToCurrentTagsCanonicalizedAndDeduped() {
+        val cases =
+            listOf(
+                "restricted to current tags and canonicalized" to
+                    ("""{"remove_tags": ["UTILITY", "not-there"]}""" to listOf("Utility", "Invoice")),
+                "deduped case-insensitively" to ("""{"remove_tags": ["utility", "Utility"]}""" to listOf("Utility")),
             )
-        result.removeTags shouldContainExactly listOf("Utility")
-    }
-
-    @Test
-    fun removalsDedupeCaseInsensitively() {
-        val result =
-            parse(
-                """{"remove_tags": ["utility", "Utility"]}""",
-                currentTags = listOf("Utility"),
-            )
-        result.removeTags shouldContainExactly listOf("Utility")
+        for ((name, case) in cases) {
+            withClue(name) {
+                parse(case.first, currentTags = case.second).removeTags shouldContainExactly
+                    listOf("Utility")
+            }
+        }
     }
 
     @Test
@@ -335,36 +282,26 @@ class ParseEditSuggestionTest {
         result.addTags shouldContainExactly listOf(TagSuggestion("n1", true), TagSuggestion("n2", true))
     }
 
+    /** Whether a suggested title is kept depends on the field's mode and whether the document has one. */
     @Test
-    fun unfilledModeDropsValueWhenCurrentPresent() {
-        val result =
-            parse(
-                """{"fields": {"title": "New title"}}""",
-                currentFields = mapOf(FieldKeys.TITLE to "Old title"),
-                fields = listOf(spec(FieldKeys.TITLE, AiFieldMode.UNFILLED)),
+    fun aFieldsModeDecidesWhetherItsValueMayReplaceTheCurrentOne() {
+        val cases =
+            listOf(
+                Triple("unfilled mode drops the value when one is present", AiFieldMode.UNFILLED, "Old title") to null,
+                Triple("unfilled mode keeps the value when the current one is blank", AiFieldMode.UNFILLED, null) to
+                    "New title",
+                Triple("all mode allows an overwrite suggestion", AiFieldMode.ALL, "Old title") to "New title",
             )
-        result.metadata shouldBe FieldSuggestion.EMPTY
-    }
-
-    @Test
-    fun unfilledModeKeepsValueWhenCurrentBlank() {
-        val result =
-            parse(
-                """{"fields": {"title": "New title"}}""",
-                fields = listOf(spec(FieldKeys.TITLE, AiFieldMode.UNFILLED)),
-            )
-        result.metadata[FieldKeys.TITLE] shouldBe "New title"
-    }
-
-    @Test
-    fun allModeAllowsOverwriteSuggestion() {
-        val result =
-            parse(
-                """{"fields": {"title": "New title"}}""",
-                currentFields = mapOf(FieldKeys.TITLE to "Old title"),
-                fields = listOf(spec(FieldKeys.TITLE, AiFieldMode.ALL)),
-            )
-        result.metadata[FieldKeys.TITLE] shouldBe "New title"
+        for ((case, expected) in cases) {
+            val (name, mode, current) = case
+            withClue(name) {
+                parse(
+                    """{"fields": {"title": "New title"}}""",
+                    currentFields = listOfNotNull(current?.let { FieldKeys.TITLE to it }).toMap(),
+                    fields = listOf(spec(FieldKeys.TITLE, mode)),
+                ).metadata[FieldKeys.TITLE] shouldBe expected
+            }
+        }
     }
 
     @Test
