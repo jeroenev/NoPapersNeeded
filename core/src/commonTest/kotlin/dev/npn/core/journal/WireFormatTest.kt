@@ -9,7 +9,6 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class WireFormatTest {
@@ -227,66 +226,66 @@ class WireFormatTest {
         assertTrue(pc["value"] is JsonNull)
     }
 
-    @Test
-    fun unknownOpParsesAsUnknownNotCrash() {
-        val line =
-            """{"v":1,"seq":5,"hlc":{"t":1,"c":0,"d":"x"},"dev":"x","doc":null,""" +
-                """"op":"future-op","p":{"whatever":true}}"""
-        val parsed = JournalCodec.decodeLineOrNull(line)!!
-        assertTrue(parsed.op is JournalOp.Unknown)
-        assertEquals("future-op", parsed.op.wire)
-    }
-
-    @Test
-    fun unknownOpParsesAsUnknownAndGarbageAsNothing() {
-        val good = JournalCodec.encode(event(sha, JournalOp.TagAdd("t")))
-        val unknown = """{"v":1,"seq":6,"hlc":{"t":1,"c":0,"d":"x"},"dev":"x","doc":null,"op":"future-op","p":{}}"""
-        assertTrue(JournalCodec.decodeLineOrNull(good)!!.op is JournalOp.TagAdd)
-        assertTrue(JournalCodec.decodeLineOrNull(unknown)!!.op is JournalOp.Unknown)
-        assertNull(JournalCodec.decodeLineOrNull("not json at all"))
-    }
-
-    @Test
-    fun unknownPropKeyBecomesUnknownOp() {
-        val line =
-            """{"v":1,"seq":1,"hlc":{"t":1,"c":0,"d":"x"},"dev":"x","doc":"$sha",""" +
-                """"op":"prop-set","p":{"key":"bogus","value":"z"}}"""
-        val parsed = JournalCodec.decodeLineOrNull(line)!!
-        assertTrue(parsed.op is JournalOp.Unknown)
-    }
-
     private fun propSetLine(
         key: String,
         value: String,
     ) = """{"v":1,"seq":1,"hlc":{"t":1,"c":0,"d":"x"},"dev":"x","doc":"$sha",""" +
         """"op":"prop-set","p":{"key":"$key","value":"$value"}}"""
 
+    /**
+     * What one line decodes to: an op this build does not know parses as [JournalOp.Unknown] (compared
+     * here by its wire name), a structurally broken or blank line as nothing. Libraries written before
+     * the field registry hold prop-set events for the well-known five: those keys decode as the
+     * FieldSet they would be written as today, so metadata survives, while system-state keys stay
+     * PropSet and unknown keys degrade to Unknown.
+     */
     @Test
-    fun legacyPropSetForWellKnownFieldDecodesAsFieldSet() {
-        // Libraries written before the field registry hold prop-set events for the well-known five.
-        // Those keys decode as the FieldSet they would be written as today, so metadata survives,
-        // while system-state keys stay PropSet and unknown keys degrade to Unknown.
-        val title = JournalCodec.decodeLineOrNull(propSetLine("title", "Invoice"))!!.op
-        assertTrue(title is JournalOp.FieldSet, "title prop-set should decode as FieldSet")
-        assertEquals("title", title.key)
-        assertEquals("Invoice", title.value)
-
-        val docDate = JournalCodec.decodeLineOrNull(propSetLine("docDate", "2024-01-02"))!!.op
-        assertTrue(docDate is JournalOp.FieldSet, "docDate prop-set should decode as FieldSet")
-        assertEquals("docDate", docDate.key)
-        assertEquals("2024-01-02", docDate.value)
-
-        val reviewed = JournalCodec.decodeLineOrNull(propSetLine("reviewed", "true"))!!.op
-        assertTrue(reviewed is JournalOp.PropSet, "reviewed prop-set should stay a PropSet")
-        assertEquals(SystemProperty.REVIEWED, reviewed.key)
-
-        val unknown = JournalCodec.decodeLineOrNull(propSetLine("bogus", "z"))!!.op
-        assertTrue(unknown is JournalOp.Unknown, "unknown prop-set key should decode as Unknown")
-    }
-
-    @Test
-    fun blankLinesDecodeAsNothing() {
-        assertNull(JournalCodec.decodeLineOrNull(""))
-        assertNull(JournalCodec.decodeLineOrNull("   "))
+    fun eachLineDecodesToItsOpOrToNothing() {
+        val cases =
+            listOf(
+                Triple(
+                    "an unknown op parses as Unknown, not a crash",
+                    """{"v":1,"seq":5,"hlc":{"t":1,"c":0,"d":"x"},"dev":"x","doc":null,""" +
+                        """"op":"future-op","p":{"whatever":true}}""",
+                    JournalOp.Unknown("future-op"),
+                ),
+                Triple(
+                    "an unknown op with an empty payload parses as Unknown",
+                    """{"v":1,"seq":6,"hlc":{"t":1,"c":0,"d":"x"},"dev":"x","doc":null,"op":"future-op","p":{}}""",
+                    JournalOp.Unknown("future-op"),
+                ),
+                Triple(
+                    "a known op parses as itself",
+                    JournalCodec.encode(event(sha, JournalOp.TagAdd("t"))),
+                    JournalOp.TagAdd("t"),
+                ),
+                Triple("garbage parses as nothing", "not json at all", null),
+                Triple(
+                    "an unknown prop-set key becomes an Unknown op",
+                    propSetLine("bogus", "z"),
+                    JournalOp.Unknown("prop-set"),
+                ),
+                Triple(
+                    "a legacy title prop-set decodes as FieldSet",
+                    propSetLine("title", "Invoice"),
+                    JournalOp.FieldSet("title", "Invoice"),
+                ),
+                Triple(
+                    "a legacy docDate prop-set decodes as FieldSet",
+                    propSetLine("docDate", "2024-01-02"),
+                    JournalOp.FieldSet("docDate", "2024-01-02"),
+                ),
+                Triple(
+                    "a reviewed prop-set stays a PropSet",
+                    propSetLine("reviewed", "true"),
+                    JournalOp.PropSet(SystemProperty.REVIEWED, "true"),
+                ),
+                Triple("an empty line decodes as nothing", "", null),
+                Triple("a blank line decodes as nothing", "   ", null),
+            )
+        for ((name, line, expected) in cases) {
+            val op = JournalCodec.decodeLineOrNull(line)?.op
+            assertEquals(expected, if (op is JournalOp.Unknown) JournalOp.Unknown(op.wire) else op, name)
+        }
     }
 }
