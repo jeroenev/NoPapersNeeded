@@ -146,7 +146,7 @@ class SyncEngine(
         localMetadata: Set<String>,
     ) {
         if (manifest.entries.isNotEmpty()) return
-        val remoteObjects = remote.objectHashes.keys
+        val remoteObjects = remote.objects
         if (remoteObjects.any { it in localMetadata }) return
         val holdsDocuments = remote.documents.isNotEmpty() || remote.trash.isNotEmpty()
         if (remoteObjects.isEmpty() && !holdsDocuments) return

@@ -98,11 +98,11 @@ class SyncPlannerTest {
         val remote = remote(entry(objectPath), entry(sidecar), entry(otherPath))
         val localFiles = setOf(otherPath, localSidecar)
 
-        val pull = SyncPlanner.metadataPull(remote, localFiles).map { it.entry.path }
+        val pull = SyncPlanner.metadataPull(remote, localFiles).map { it.path }
         pull shouldContainExactlyInAnyOrder listOf(objectPath, sidecar)
 
         val snapshot = local(metadataFiles = localFiles)
-        plan(snapshot, remote).pushMetadata.map { it.relPath } shouldContainExactly listOf(localSidecar)
+        plan(snapshot, remote).pushMetadata shouldContainExactly listOf(localSidecar)
     }
 
     // ---- live documents -------------------------------------------------------------------
@@ -299,7 +299,7 @@ class SyncPlannerTest {
     fun metadataOfAnotherSizeOnTheRemoteIsUploadedAgain() {
         val truncated = RemoteEntry(objectPath, size = 3, mtimeMillis = now)
         plan(local(metadataFiles = setOf(objectPath)), remote(truncated)).pushMetadata shouldContainExactly
-            listOf(SyncAction.UploadObject(objectPath))
+            listOf(objectPath)
     }
 
     @Test
