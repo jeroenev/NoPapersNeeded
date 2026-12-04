@@ -795,13 +795,7 @@ internal class MailService(
                 )
             }
             val dropped = considered.dropped
-            report =
-                report
-                    .copy(
-                        messagesSeen = report.messagesSeen + 1,
-                        droppedAttachments =
-                            report.droppedAttachments + dropped.size,
-                    ).tallied(outcome)
+            report = report.tallied(considered)
             if (dropped.isNotEmpty()) {
                 log.warn(
                     "Email UID ${message.uid}: left out ${dropped.joinToString { it.name }}; it stays in the mailbox",
