@@ -465,7 +465,7 @@ report; then Phase 4, Phase 3.1/3.3/3.4/3.5, Phase 5 `core.ai`/`core.sync`, 3.6,
 | 0 (worktree) | Done | | | | | | |
 | 1 | Items 5, 6 done; 2–4 running | | | | −1,951 | | |
 | 2 | Dropped (spike +116) | | | | | | |
-| 3 | Pending | | | | | | |
+| 3 | 3.3, 3.4, 3.5 merged; 3.2 dropped; 3.1, 3.6 next | | | | −191 | | |
 | 4 | Done: 4.1 merged, 4.2–4.4 skipped | | | | −55 | pending | pending |
 | 5 | Pending | | | | | | |
 | 6 | Pending | | | | | | |
@@ -500,6 +500,7 @@ after, gates run and their results, and for a dropped step the spike's numbers a
 | 2026-12-04 | 6 tests: other `core` packages | 9 commits | test −578 | pre-commit, core desktop (1,987 tests) and host tests, detektTyped: green; mutation pending | No case dropped (ai 134 → 154, xmp 24 → 25, security 27 → 29, pathrules 20 → 23, rules 8 → 16; others unchanged). `TempDirTest` base class replaces ~20 temp-folder blocks; `FakeSseGateway.serving`; tables with `withClue(name)`. Sync, mail service, prompt and pipeline scenario tests left as they are |
 | 2026-12-04 | 3.2 declarative settings | dropped (branch `feature/declarative-settings` kept, 12 commits) | +136 main, +82 test | all green; 60 offscreen renders pixel-identical | All ten panes converted, but `ui/settings` main grew 7,959 → 8,095: the declaration helpers cost more than the hand-kept keyword lists they replaced (already guarded by `SettingsSearchCoverageTest`), and the larger panes read less like plain Compose. Search's subtitle changed for 35 of 1,254 queries (now pane order). Folding `SettingsViewModel` forwarders would move tested writes into composables. Its pinning test `SettingsSearchResultsTest` is `49b9da58` on that branch |
 | 2026-12-04 | 3.4 list scaffold | 1 commit | main −16 | pre-commit, composeApp desktop (1,007) and host (763) tests, detektTyped: green; Activity renders byte-identical | Hypothesis refuted: no screen has a search field; loading, empty state, dialogs and reporting already come from `ui/common`; the four lists (card grid, reorderable list, tabs, sectioned feed) share nothing. Queue rows now built on `ActivityRow`. Trash card-list helper (+5) and a shared top bar (~+15) dropped |
+| 2026-12-04 | 3.5 AI edit UI | 1 commit | main −55 | pre-commit, composeApp desktop and host tests, detektTyped: green; UI walk of setup, interactive and background review against a local mock endpoint | Hypothesis refuted: both review paths already share `ReviewController`, `ReviewViewModel`, `ReviewBatchState` and the review UI; the preview belongs to setup only. Removed `AiEditSetupActions` (one implementation, no test renders the form alone) |
 
 ### Running long jobs
 
