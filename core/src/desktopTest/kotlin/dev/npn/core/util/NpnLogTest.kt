@@ -1,5 +1,6 @@
 package dev.npn.core.util
 
+import dev.npn.core.fs.TempDirTest
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
@@ -11,7 +12,7 @@ import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertFailsWith
 
-class NpnLogTest {
+class NpnLogTest : TempDirTest("npn-log") {
     @Test
     fun runLoggedReportsAFailureAndReturnsNull() {
         val log = RecordingLog()
@@ -38,57 +39,42 @@ class NpnLogTest {
 
     @Test
     fun jvmLogWritesEachEntryToStderrAndTheFile() {
-        val dir = Files.createTempDirectory("npn-log")
-        try {
-            val file = dir.resolve("logs/npn.log")
-            val stderr = ByteArrayOutputStream()
-            val log = JvmLog(file, stderr = PrintStream(stderr, true))
+        val file = root.resolve("logs/npn.log")
+        val stderr = ByteArrayOutputStream()
+        val log = JvmLog(file, stderr = PrintStream(stderr, true))
 
-            log.warn("rescan failed", IllegalStateException("disk full"))
+        log.warn("rescan failed", IllegalStateException("disk full"))
 
-            val written = Files.readString(file)
-            written shouldContain "WARN rescan failed"
-            written shouldContain "IllegalStateException: disk full"
-            stderr.toString() shouldBe written
-        } finally {
-            dir.toFile().deleteRecursively()
-        }
+        val written = Files.readString(file)
+        written shouldContain "WARN rescan failed"
+        written shouldContain "IllegalStateException: disk full"
+        stderr.toString() shouldBe written
     }
 
     @Test
     fun jvmLogRollsTheFileOverOnceItReachesTheCap() {
-        val dir = Files.createTempDirectory("npn-log")
-        try {
-            val file = dir.resolve("npn.log")
-            val log = JvmLog(file, maxBytes = 200, stderr = PrintStream(ByteArrayOutputStream()))
+        val file = root.resolve("npn.log")
+        val log = JvmLog(file, maxBytes = 200, stderr = PrintStream(ByteArrayOutputStream()))
 
-            repeat(10) { log.info("entry $it ${"x".repeat(40)}") }
+        repeat(10) { log.info("entry $it ${"x".repeat(40)}") }
 
-            val current = Files.readString(file)
-            val previous = Files.readString(dir.resolve("npn.log.1"))
-            current shouldContain "entry 9"
-            previous shouldNotContain "entry 9"
-            // Never more than one entry past the cap, and no third file.
-            (Files.size(file) < 300) shouldBe true
-            Files.list(dir).use { it.count() } shouldBe 2L
-        } finally {
-            dir.toFile().deleteRecursively()
-        }
+        val current = Files.readString(file)
+        val previous = Files.readString(root.resolve("npn.log.1"))
+        current shouldContain "entry 9"
+        previous shouldNotContain "entry 9"
+        // Never more than one entry past the cap, and no third file.
+        (Files.size(file) < 300) shouldBe true
+        Files.list(root).use { it.count() } shouldBe 2L
     }
 
     @Test
     fun jvmLogSurvivesAFileItCannotWrite() {
-        val dir = Files.createTempDirectory("npn-log")
-        try {
-            // A directory where the file should be: every write fails.
-            val file = Files.createDirectories(dir.resolve("npn.log").resolve("blocked")).parent
-            val stderr = ByteArrayOutputStream()
+        // A directory where the file should be: every write fails.
+        val file = Files.createDirectories(root.resolve("npn.log").resolve("blocked")).parent
+        val stderr = ByteArrayOutputStream()
 
-            JvmLog(file, stderr = PrintStream(stderr, true)).error("still reported")
+        JvmLog(file, stderr = PrintStream(stderr, true)).error("still reported")
 
-            stderr.toString() shouldContain "ERROR still reported"
-        } finally {
-            dir.toFile().deleteRecursively()
-        }
+        stderr.toString() shouldContain "ERROR still reported"
     }
 }

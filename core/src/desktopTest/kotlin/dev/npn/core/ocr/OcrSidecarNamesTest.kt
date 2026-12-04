@@ -1,14 +1,10 @@
 package dev.npn.core.ocr
 
-import dev.npn.core.fs.JvmLibraryFileSystem
 import dev.npn.core.fs.NpnPaths
-import dev.npn.core.fs.PathExternalIo
+import dev.npn.core.fs.TempDirTest
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.test.runTest
-import java.nio.file.Files
-import java.nio.file.Path
-import kotlin.test.AfterTest
 import kotlin.test.Test
 
 /**
@@ -16,18 +12,11 @@ import kotlin.test.Test
  * document, discovery across the library, a writer key's device, engine and run, and the
  * watcher's test for this device's own writes.
  */
-class OcrSidecarNamesTest {
-    private val root: Path = Files.createTempDirectory("npn-sidecar-names")
-    private val fs = JvmLibraryFileSystem(root, PathExternalIo)
+class OcrSidecarNamesTest : TempDirTest("npn-sidecar-names") {
     private val versions = OcrVersions(OcrSidecarFiles(fs), minEmbeddedCharsPerPage = 1)
 
     private val hash = "ab" + "0".repeat(62)
     private val otherHash = "cd" + "0".repeat(62)
-
-    @AfterTest
-    fun teardown() {
-        root.toFile().deleteRecursively()
-    }
 
     private suspend fun sidecar(
         name: String,

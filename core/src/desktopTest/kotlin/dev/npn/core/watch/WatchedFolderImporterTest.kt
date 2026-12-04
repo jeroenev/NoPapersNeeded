@@ -8,6 +8,7 @@ import dev.npn.core.app.LibraryFilter
 import dev.npn.core.app.LibrarySort
 import dev.npn.core.app.appSessionTest
 import dev.npn.core.fs.ExternalSource
+import dev.npn.core.fs.TempDirTest
 import dev.npn.core.ocr.OcrEngine
 import dev.npn.core.ocr.OcrState
 import dev.npn.core.pdf.PdfFixtures
@@ -24,16 +25,10 @@ import kotlinx.coroutines.yield
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.attribute.FileTime
-import kotlin.test.AfterTest
 import kotlin.test.Test
 
-class WatchedFolderImporterTest {
-    private val watchDir: Path = Files.createTempDirectory("npn-watched")
-
-    @AfterTest
-    fun cleanup() {
-        watchDir.toFile().deleteRecursively()
-    }
+class WatchedFolderImporterTest : TempDirTest("npn-watched") {
+    private val watchDir: Path = root
 
     /** Write a PDF into the watched folder with an old mtime so the quiet-window check passes. */
     private fun stagePdf(

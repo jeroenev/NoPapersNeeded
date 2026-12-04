@@ -1,24 +1,17 @@
 package dev.npn.core.util
 
+import dev.npn.core.fs.TempDirTest
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import java.io.ByteArrayOutputStream
 import java.io.PrintStream
 import java.nio.file.Files
-import kotlin.test.AfterTest
 import kotlin.test.Test
 
-class RotatingLogFileTest {
-    private val directory = Files.createTempDirectory("npn-rotating-log")
-
-    @AfterTest
-    fun cleanup() {
-        directory.toFile().deleteRecursively()
-    }
-
+class RotatingLogFileTest : TempDirTest("npn-rotating-log") {
     @Test
     fun tailReturnsTheMostRecentEntries() {
-        val file = directory.resolve("npn.log")
+        val file = root.resolve("npn.log")
         val log = JvmLog(file, stderr = PrintStream(ByteArrayOutputStream()), clock = FixedClock(1_000))
 
         log.info("first entry")
@@ -31,7 +24,7 @@ class RotatingLogFileTest {
 
     @Test
     fun tailAlsoReadsThePreviousFileAfterRotation() {
-        val file = directory.resolve("npn.log")
+        val file = root.resolve("npn.log")
         val log = JvmLog(file, maxBytes = 40, stderr = PrintStream(ByteArrayOutputStream()), clock = FixedClock(1_000))
 
         repeat(3) { log.info("entry $it") }
@@ -40,7 +33,7 @@ class RotatingLogFileTest {
         // The current file holds the newest entry; the previous one still holds the earliest.
         tail shouldContain "entry 2"
         tail shouldContain "entry 0"
-        Files.exists(directory.resolve("npn.log.1")) shouldBe true
+        Files.exists(root.resolve("npn.log.1")) shouldBe true
     }
 
     @Test
@@ -50,7 +43,7 @@ class RotatingLogFileTest {
 
     @Test
     fun aFileThatCannotBeReadDoesNotThrow() {
-        val file = Files.createDirectories(directory.resolve("npn.log").resolve("blocked")).parent.resolve("npn.log")
+        val file = Files.createDirectories(root.resolve("npn.log").resolve("blocked")).parent.resolve("npn.log")
         // A directory where the file should be: writing and reading both fail.
         Files.createDirectory(file)
         val log = JvmLog(file, stderr = PrintStream(ByteArrayOutputStream()), clock = FixedClock(1_000))

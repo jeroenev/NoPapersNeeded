@@ -1,10 +1,9 @@
 package dev.npn.core.xmp
 
 import dev.npn.core.fs.DocumentFacts
-import dev.npn.core.fs.JvmLibraryFileSystem
 import dev.npn.core.fs.LibraryFileSystem
 import dev.npn.core.fs.NpnPaths
-import dev.npn.core.fs.PathExternalIo
+import dev.npn.core.fs.TempDirTest
 import dev.npn.core.fs.sha256Bytes
 import dev.npn.core.util.NpnLog
 import dev.npn.core.util.RecordingLog
@@ -24,20 +23,11 @@ import org.apache.pdfbox.pdmodel.PDPage
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.nio.file.Files
-import java.nio.file.Path
-import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertFailsWith
 
-class BakeServiceTest {
-    private val root: Path = Files.createTempDirectory("npn-bake-test")
-    private val fs = JvmLibraryFileSystem(root, PathExternalIo)
+class BakeServiceTest : TempDirTest("npn-bake-test") {
     private val io = PdfBoxXmpIO()
-
-    @AfterTest
-    fun teardown() {
-        root.toFile().deleteRecursively()
-    }
 
     private fun fixturePdf(): ByteArray {
         PDDocument().use { doc ->
