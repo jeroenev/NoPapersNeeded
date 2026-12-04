@@ -202,7 +202,7 @@ class MailServiceTest {
             val fixture = fixture(account = account, transport = transport)
             val report = fixture.service.checkNow()
             assertEquals(1, report.imported)
-            assertEquals(listOf(emailPdfFileName(plain)), fixture.sink.importedNames)
+            assertEquals(listOf(emailPdfFileName(plain.envelope)), fixture.sink.importedNames)
             assertEquals(listOf(1L to "Processed"), transport.moved)
             assertEquals(1, fixture.renderer.rendered.size)
         }
@@ -451,8 +451,7 @@ class MailServiceTest {
             // alone would start past them.
             fixture.now += MailStartPoint.DAY_MILLIS
             transport.validity = 8
-            transport.messages =
-                backlog(1L..12L).map { it.copy(dateMillis = it.dateMillis!! + MailStartPoint.DAY_MILLIS) }
+            transport.messages = testBacklog(1L..12L, lastMillis = NOW + MailStartPoint.DAY_MILLIS)
             fixture.service.checkNow()
             assertEquals(listOf(NOW - MailStartPoint.DAY_MILLIS), transport.searchedSince)
             assertEquals((10L..12L).map { "invoice-$it.pdf" }, fixture.sink.importedNames)

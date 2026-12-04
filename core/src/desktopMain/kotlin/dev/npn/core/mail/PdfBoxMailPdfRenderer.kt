@@ -47,10 +47,11 @@ internal class PdfBoxMailPdfRenderer(
                 val regular = Typeface(PDType0Font.load(document, ByteArrayInputStream(REGULAR), true))
                 val bold = Typeface(PDType0Font.load(document, ByteArrayInputStream(BOLD), true))
                 val writer = PageWriter(document, regular)
-                writer.line("From: ${printable(message.from)}", bold, SIZE + 1, GAP)
-                writer.line("To: ${printable(message.to)}", regular, SIZE, GAP)
-                writer.line("Date: ${formatDate(message.dateMillis, message.dateOffsetSeconds)}", regular, SIZE, GAP)
-                writer.line("Subject: ${printable(message.subject)}", bold, SIZE + 1, GAP * 1.5f)
+                val envelope = message.envelope
+                writer.line("From: ${printable(envelope.from)}", bold, SIZE + 1, GAP)
+                writer.line("To: ${printable(envelope.to)}", regular, SIZE, GAP)
+                writer.line("Date: ${formatDate(envelope.dateMillis, message.dateOffsetSeconds)}", regular, SIZE, GAP)
+                writer.line("Subject: ${printable(envelope.subject)}", bold, SIZE + 1, GAP * 1.5f)
                 writer.paragraphs(printable(message.bodyText).ifBlank { "(no text)" })
                 writer.close()
                 // A deterministic identity and metadata: saving the same email again must be an
@@ -98,12 +99,13 @@ internal class PdfBoxMailPdfRenderer(
     /** A stable `/ID` from what the PDF shows, so the same message always hashes to the same bytes. */
     private fun pdfId(message: MailMessage): ByteArray {
         val digest = MessageDigest.getInstance("SHA-256")
+        val envelope = message.envelope
         for (part in listOf(
-            message.from,
-            message.to,
-            message.subject,
+            envelope.from,
+            envelope.to,
+            envelope.subject,
             message.bodyText,
-            message.dateMillis?.toString().orEmpty(),
+            envelope.dateMillis?.toString().orEmpty(),
             message.dateOffsetSeconds?.toString().orEmpty(),
         )) {
             val bytes = part.toByteArray(Charsets.UTF_8)

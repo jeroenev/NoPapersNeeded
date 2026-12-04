@@ -268,7 +268,7 @@ private fun globMatches(
  * file name. The UID makes it stable across restarts; the import deduplicates repeated saves. It
  * holds the subject, so no log line may name it.
  */
-fun emailPdfFileName(message: MailMessage): String {
+fun emailPdfFileName(message: MailEnvelope): String {
     val stem =
         NpnPaths
             .sanitizeSegment("email-${message.uid} ${message.subject}".trim())

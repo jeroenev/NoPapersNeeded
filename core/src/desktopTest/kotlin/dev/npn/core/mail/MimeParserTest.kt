@@ -10,14 +10,28 @@ import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
-import kotlin.test.assertNotNull
+import kotlin.test.assertIs
 import kotlin.test.assertTrue
+
+/** What downloading [message] comes to, after its envelope was read as a fetch reads it. */
+internal fun MimeParser.downloadResult(
+    uid: Long,
+    message: jakarta.mail.Message,
+    withBody: Boolean,
+): MailDownloadResult = downloadOrFailed(envelopeOrFailed(uid, message), message, withBody)
+
+/** [message] downloaded after its envelope; the test fails when it cannot be read. */
+internal fun MimeParser.downloaded(
+    uid: Long,
+    message: jakarta.mail.Message,
+    withBody: Boolean,
+): MailMessage = assertIs<MailDownloadResult.Success>(downloadResult(uid, message, withBody)).message
 
 /** Everything of [message] at once, its text included, as a download for the email PDF reads it. */
 internal fun MimeParser.read(
     uid: Long,
     message: jakarta.mail.Message,
-): MailMessage = downloadOrFailed(uid, message, withBody = true)
+): MailMessage = downloaded(uid, message, withBody = true)
 
 /**
  * MIME walking over a raw RFC 822 message: no server, no credentials, and explicit Content-Type
@@ -105,7 +119,7 @@ class MimeParserTest {
         val raw = raw().replace("22:13:20 +0000", "23:13:20 +0100 (CET)")
         val message = MimeMessage(Session.getInstance(Properties()), ByteArrayInputStream(raw.toByteArray()))
         val read = MimeParser.read(1, message)
-        assertEquals(1_700_000_000_000, read.dateMillis)
+        assertEquals(1_700_000_000_000, read.envelope.dateMillis)
         assertEquals(3600, read.dateOffsetSeconds)
     }
 
@@ -126,7 +140,6 @@ class MimeParserTest {
         val message =
             mixed(pdfPart("large.pdf", "x".repeat(25 * 1024 * 1024 + 1), encoding = "7bit"), pdfPart("small.pdf"))
         val read = MimeParser.read(1, message)
-        assertEquals(null, read.readFailure)
         assertEquals(listOf("small.pdf"), read.attachments.map { it.fileName })
         assertEquals(listOf(MailDroppedPart.TOO_LARGE), read.droppedParts)
     }
@@ -151,9 +164,10 @@ class MimeParserTest {
                 "--B--",
             ).joinToString("\r\n")
         val message = MimeMessage(Session.getInstance(Properties()), ByteArrayInputStream(raw.toByteArray()))
-        val read = MimeParser.read(7, message)
-        assertEquals(MailFailureReason.MESSAGE_UNREADABLE, read.readFailure)
-        val cause = assertNotNull(read.readFailureCause)
+        val cause =
+            assertIs<MailDownloadResult.Unreadable>(
+                MimeParser.downloadResult(7, message, withBody = true),
+            ).cause
         assertTrue(cause.isNotBlank())
         assertFalse(cause.contains("Secret"))
         assertTrue(cause.split(" <- ").all { name -> name.all { it.isLetterOrDigit() } })
@@ -178,13 +192,12 @@ class MimeParserTest {
     @Test
     fun headersTextAndOnlySupportedAttachmentsAreRead() {
         val parsed = MimeParser.read(42, message())
-        assertEquals(42, parsed.uid)
-        assertEquals("invoice-4711@mail.example.com", parsed.messageId)
-        assertEquals("invoice-4711@mail.example.com", MimeParser.envelopeOrFailed(42, message()).messageId)
-        assertTrue(parsed.from.contains("sender@example.com"))
-        assertTrue(parsed.to.contains("me@example.com"))
-        assertEquals("Invoice March", parsed.subject)
-        assertEquals(1_700_000_000_000, parsed.dateMillis)
+        assertEquals(42, parsed.envelope.uid)
+        assertEquals("invoice-4711@mail.example.com", parsed.envelope.messageId)
+        assertTrue(parsed.envelope.from.contains("sender@example.com"))
+        assertTrue(parsed.envelope.to.contains("me@example.com"))
+        assertEquals("Invoice March", parsed.envelope.subject)
+        assertEquals(1_700_000_000_000, parsed.envelope.dateMillis)
         assertEquals("Hello\nWorld", parsed.bodyText)
         assertEquals(1, parsed.attachments.size)
         assertEquals("Invoice March.pdf", parsed.attachments.single().fileName)

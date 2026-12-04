@@ -83,14 +83,14 @@ class MimeParserPassesTest {
         val html = text("<p>Your statement</p>", "html")
         val pdf = file("statement.pdf", "application/pdf", byteArrayOf(1, 2, 3))
         val message = message(plain, html, pdf)
-        val downloaded = MimeParser.downloadOrFailed(1, message, withBody = false)
+        val downloaded = MimeParser.downloaded(1, message, withBody = false)
         assertEquals(listOf("statement.pdf"), downloaded.attachments.map { it.fileName })
         assertEquals("", downloaded.bodyText)
         assertEquals(0, plain.reads)
         assertEquals(0, html.reads)
 
         // The email PDF needs the text, and only then is it read; the HTML still is not.
-        val withText = MimeParser.downloadOrFailed(1, message, withBody = true)
+        val withText = MimeParser.downloaded(1, message, withBody = true)
         assertEquals("Your statement", withText.bodyText)
         assertEquals(0, html.reads)
     }
@@ -99,7 +99,7 @@ class MimeParserPassesTest {
     fun theHtmlIsReadOnlyToCheckAnImageItMayShow() {
         val html = text("""<p><img src="cid:photo@example"></p>""", "html")
         val shown = file("photo.png", "image/png", png(800, 600), disposition = "inline", contentId = "photo@example")
-        val downloaded = MimeParser.downloadOrFailed(1, message(html, shown), withBody = false)
+        val downloaded = MimeParser.downloaded(1, message(html, shown), withBody = false)
         // The HTML shows it: part of the body, not a document.
         assertEquals(emptyList(), downloaded.attachments)
         assertTrue(html.reads > 0)
@@ -110,7 +110,7 @@ class MimeParserPassesTest {
     @Test
     fun anHtmlOnlyEmailGivesItsTextToTheEmailPdf() {
         val html = text("<html><body><p>Your order <b>#42</b></p><p>Total: 12&nbsp;&euro;</p></body></html>", "html")
-        val downloaded = MimeParser.downloadOrFailed(1, message(html), withBody = true)
+        val downloaded = MimeParser.downloaded(1, message(html), withBody = true)
         assertEquals("Your order #42\n\nTotal: 12 €", downloaded.bodyText)
     }
 
@@ -140,7 +140,7 @@ class MimeParserPassesTest {
             }
         val thrown =
             kotlin.test.assertFailsWith<jakarta.mail.MessagingException> {
-                MimeParser.downloadOrFailed(1, message, withBody = false)
+                MimeParser.downloaded(1, message, withBody = false)
             }
         assertTrue(isServerRefusal(thrown))
     }

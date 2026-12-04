@@ -71,8 +71,7 @@ class JakartaMailTransportTest {
                 val messageId = assertNotNull(page.messages[0].messageId)
                 assertFalse(messageId.startsWith("<") || messageId.endsWith(">"), messageId)
 
-                val downloaded = assertIs<MailDownloadResult.Success>(connection.download(page.messages[0].uid, false))
-                assertEquals(messageId, downloaded.message.messageId)
+                val downloaded = assertIs<MailDownloadResult.Success>(connection.download(page.messages[0], false))
                 assertContentEquals(
                     PDF,
                     downloaded.message.attachments

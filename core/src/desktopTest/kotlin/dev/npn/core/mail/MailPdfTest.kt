@@ -14,11 +14,14 @@ import kotlin.test.assertTrue
 class MailPdfTest {
     private val message =
         MailMessage(
-            uid = 7,
-            from = "Sender <sender@example.com>",
-            to = "Me <me@example.com>",
-            subject = "Invoice March",
-            dateMillis = 1_700_000_000_000,
+            MailEnvelope(
+                uid = 7,
+                from = "Sender <sender@example.com>",
+                to = "Me <me@example.com>",
+                subject = "Invoice March",
+                dateMillis = 1_700_000_000_000,
+                attachments = emptyList(),
+            ),
             bodyText = "Hello,\n\nPlease find the invoice attached.\n\nRegards",
             attachments = emptyList(),
         )
@@ -99,8 +102,7 @@ class MailPdfTest {
     fun tabsAndControlCharactersDoNotPrintAsQuestionMarks() =
         runTest {
             val tabbed =
-                message.copy(
-                    subject = "Invoice\tMarch",
+                message.withEnvelope { copy(subject = "Invoice\tMarch") }.copy(
                     bodyText = "Item\tPrice\nPaper\t3\u000C\u200B\uFEFF euro",
                 )
             val text = text(assertNotNull(PdfBoxMailPdfRenderer().render(tabbed)))
@@ -114,7 +116,13 @@ class MailPdfTest {
     @Test
     fun textBeyondLatinIsKeptAndWhatTheFontLacksIsMarked() =
         runTest {
-            val greek = message.copy(subject = "Τιμολόγιο", bodyText = "Счёт № 42 · Zürich 12,50 € · 請求書")
+            val greek =
+                message
+                    .withEnvelope {
+                        copy(
+                            subject = "Τιμολόγιο",
+                        )
+                    }.copy(bodyText = "Счёт № 42 · Zürich 12,50 € · 請求書")
             val bytes = assertNotNull(PdfBoxMailPdfRenderer().render(greek))
             Loader.loadPDF(bytes).use { document ->
                 val text = PDFTextStripper().getText(document)

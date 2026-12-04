@@ -10,19 +10,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
  * sink, a PDF renderer and an in-memory IMAP folder, none of which touch a network or a disk.
  */
 
-/** What a batch fetch knows of [this] before any download: its envelope and its parts' names. */
-internal fun MailMessage.envelope() =
-    MailEnvelope(
-        uid = uid,
-        from = from,
-        to = to,
-        subject = subject,
-        dateMillis = dateMillis,
-        attachments = attachments.map { MailAttachmentInfo(it.fileName, it.contentType) },
-        readFailure = readFailure,
-        readFailureCause = readFailureCause,
-        messageId = messageId,
-    )
+/** [this] with its envelope, what a batch fetch knows of it before any download, changed by [change]. */
+internal fun MailMessage.withEnvelope(change: MailEnvelope.() -> MailEnvelope) = copy(envelope = envelope.change())
+
+internal val MailMessage.uid: Long get() = envelope.uid
 
 internal const val NOW = 1_000L * MailStartPoint.DAY_MILLIS
 
@@ -49,15 +40,29 @@ internal fun testMessage(
     from: String = "sender@example.com",
     subject: String = "Invoice",
     dateMillis: Long = 0,
-) = MailMessage(uid, from, "me@example.com", subject, dateMillis, "body", attachments)
+) = MailMessage(
+    MailEnvelope(
+        uid,
+        from,
+        "me@example.com",
+        subject,
+        dateMillis,
+        attachments.map { MailAttachmentInfo(it.fileName, it.contentType) },
+    ),
+    "body",
+    attachments,
+)
 
-/** A message per UID in [uids], each with its own attachment name, sent a day apart ending today. */
-internal fun testBacklog(uids: LongRange): List<MailMessage> =
+/** A message per UID in [uids], each with its own attachment name, sent a day apart ending [lastMillis]. */
+internal fun testBacklog(
+    uids: LongRange,
+    lastMillis: Long = NOW,
+): List<MailMessage> =
     uids.map { uid ->
         testMessage(
             uid = uid,
             attachments = listOf(testPdf.copy(fileName = "invoice-$uid.pdf")),
-            dateMillis = NOW - (uids.last - uid) * MailStartPoint.DAY_MILLIS,
+            dateMillis = lastMillis - (uids.last - uid) * MailStartPoint.DAY_MILLIS,
         )
     }
 
@@ -237,7 +242,7 @@ internal class FakeTransport(
     var receivedMillis: Map<Long, Long> = emptyMap(),
 ) : MailTransport {
     private fun MailMessage.described(): MailEnvelope =
-        envelope().let { envelope -> receivedMillis[uid]?.let { envelope.copy(receivedMillis = it) } ?: envelope }
+        receivedMillis[uid]?.let { envelope.copy(receivedMillis = it) } ?: envelope
 
     /** Every download asked for, as (UID, with its text), in order: what a check cost in bodies. */
     val downloads = mutableListOf<Pair<Long, Boolean>>()
@@ -283,7 +288,8 @@ internal class FakeTransport(
             touch()
             searchedSince += sinceMillis
             if (searchFails) return null
-            return messages.filter { (it.dateMillis ?: 0) >= sinceMillis }.minOfOrNull(MailMessage::uid) ?: uidNext
+            return messages.filter { (it.envelope.dateMillis ?: 0) >= sinceMillis }.minOfOrNull(MailMessage::uid)
+                ?: uidNext
         }
 
         override suspend fun countAfter(uid: Long): Int? {
@@ -320,9 +326,10 @@ internal class FakeTransport(
         }
 
         override suspend fun download(
-            uid: Long,
+            envelope: MailEnvelope,
             withBody: Boolean,
         ): MailDownloadResult {
+            val uid = envelope.uid
             touch()
             downloadCalls++
             if (downloadCalls in failingDownloads || uid in droppingUids) {
@@ -335,7 +342,9 @@ internal class FakeTransport(
             }
             downloads += uid to withBody
             val message = messages.single { it.uid == uid }
-            return MailDownloadResult.Success(if (withBody) message else message.copy(bodyText = ""))
+            return MailDownloadResult.Success(
+                message.copy(envelope = envelope, bodyText = if (withBody) message.bodyText else ""),
+            )
         }
 
         override suspend fun markRead(uid: Long): MailFailureReason? {
