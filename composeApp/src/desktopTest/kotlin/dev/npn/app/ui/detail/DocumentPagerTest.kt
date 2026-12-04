@@ -12,8 +12,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.text.AnnotatedString
-import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewmodel.compose.viewModel
+import dev.npn.app.ui.ClearedProbe
 import dev.npn.app.ui.click
 import dev.npn.app.ui.closing
 import dev.npn.app.ui.common.KeyedViewModelStores
@@ -40,14 +40,6 @@ import kotlin.test.assertTrue
 
 /** The compact detail's document pager: settled selection and drafts committed when a page leaves. */
 class DocumentPagerTest {
-    private class Probe : ViewModel() {
-        var cleared = false
-
-        override fun onCleared() {
-            cleared = true
-        }
-    }
-
     @Test
     fun composedPageKeepsItsStoreUntilItLeavesEvenWhenRouteMovesOn() =
         onUiThread {
@@ -57,12 +49,12 @@ class DocumentPagerTest {
             route.of("a")
             panel.of("a")
             var visible by mutableStateOf(true)
-            lateinit var probe: Probe
+            lateinit var probe: ClearedProbe
             val scene =
                 themedScene(WIDTH, HEIGHT) {
                     if (visible) {
                         val owner = rememberPageStore(stores, "a")
-                        probe = viewModel(viewModelStoreOwner = owner) { Probe() }
+                        probe = viewModel(viewModelStoreOwner = owner) { ClearedProbe() }
                     }
                 }
             scene.closing {

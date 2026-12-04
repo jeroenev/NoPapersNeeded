@@ -172,7 +172,7 @@ class DetailBackTest : EnglishLocaleTest() {
                                     writeBlock = null,
                                     snackbar = remember { SnackbarHostState() },
                                     onOpenLibrary = {},
-                                    writeBlockActions = NoBlockActions,
+                                    writeBlockActions = NoWriteBlockActions,
                                 )
                             }
                         }
@@ -254,12 +254,6 @@ class DetailBackTest : EnglishLocaleTest() {
         var result: Result<T>? = null
         onUiThread { result = runCatching(block) }
         return checkNotNull(result).getOrThrow()
-    }
-
-    private object NoBlockActions : WriteBlockActions {
-        override fun retry() = Unit
-
-        override fun rebuildIndex() = Unit
     }
 
     private companion object {

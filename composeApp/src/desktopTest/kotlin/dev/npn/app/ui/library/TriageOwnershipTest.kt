@@ -4,7 +4,6 @@ package dev.npn.app.ui.library
 
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.ImageComposeScene
-import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
@@ -13,6 +12,7 @@ import androidx.navigationevent.DirectNavigationEventInput
 import androidx.navigationevent.NavigationEventDispatcher
 import androidx.navigationevent.NavigationEventDispatcherOwner
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
+import dev.npn.app.ui.ClearedProbe
 import dev.npn.app.ui.closing
 import dev.npn.app.ui.common.KeyedViewModelStores
 import dev.npn.app.ui.common.ViewModelStoreLease
@@ -21,14 +21,6 @@ import io.kotest.matchers.shouldBe
 import kotlin.test.Test
 
 class TriageOwnershipTest {
-    private class Probe : ViewModel() {
-        var cleared = false
-
-        override fun onCleared() {
-            cleared = true
-        }
-    }
-
     @Test
     fun previewAndTriageLeasesDoNotReleaseEachOthersDocuments() =
         onUiThread {
@@ -39,13 +31,13 @@ class TriageOwnershipTest {
                 }
             lateinit var preview: ViewModelStoreLease<String>
             lateinit var triage: ViewModelStoreLease<String>
-            lateinit var probe: Probe
+            lateinit var probe: ClearedProbe
             val scene =
                 ImageComposeScene(100, 100) {
                     CompositionLocalProvider(LocalViewModelStoreOwner provides owner) {
                         preview = viewModel { ViewModelStoreLease(stores) }
                         triage = rememberTriageLease(stores)
-                        probe = viewModel(viewModelStoreOwner = triage.of("doc")) { Probe() }
+                        probe = viewModel(viewModelStoreOwner = triage.of("doc")) { ClearedProbe() }
                     }
                 }
             scene.closing {

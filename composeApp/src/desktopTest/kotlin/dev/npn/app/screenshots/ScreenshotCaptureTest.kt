@@ -284,9 +284,6 @@ class ScreenshotCaptureTest {
 
     private fun ImageComposeScene.frame() = render(clock.also { clock += FRAME_NANOS })
 
-    /** Every text the scene shows, dialogs and popups included. */
-    private fun ImageComposeScene.texts(): List<String> = nodes().flatMap { it.texts() }
-
     /** Render on the UI thread (where the scene composes) until [predicate] holds there. */
     private fun await(
         what: String,

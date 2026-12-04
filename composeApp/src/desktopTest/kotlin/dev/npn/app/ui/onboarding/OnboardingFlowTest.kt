@@ -4,19 +4,17 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.saveable.LocalSaveableStateRegistry
 import androidx.compose.runtime.saveable.SaveableStateRegistry
 import androidx.compose.ui.ImageComposeScene
-import androidx.compose.ui.semantics.SemanticsNode
-import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.semantics.getOrNull
+import dev.npn.app.NoCloudSetupActions
 import dev.npn.app.platform.defaultLibraryLocation
 import dev.npn.app.ui.click
 import dev.npn.app.ui.closing
 import dev.npn.app.ui.common.TestTags
 import dev.npn.app.ui.has
+import dev.npn.app.ui.hasText
 import dev.npn.app.ui.hostedScene
 import dev.npn.app.ui.onUiThread
-import dev.npn.app.ui.settings.CloudSetupActions
 import dev.npn.app.ui.settings.CloudSetupState
-import dev.npn.app.ui.texts
+import dev.npn.app.ui.tagged
 import dev.npn.core.sync.RcloneProvider
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.shouldBe
@@ -55,13 +53,13 @@ class OnboardingFlowTest {
                 settle()
                 click(tagged(TestTags.ALREADY_USE))
                 settle()
-                has(text("Connect to your library")) shouldBe true
+                has(hasText("Connect to your library")) shouldBe true
                 val saved = registry.performSave()
                 registry = SaveableStateRegistry(saved) { true }
             }
             scene(registry).closing {
                 settle()
-                has(text("Connect to your library")) shouldBe true
+                has(hasText("Connect to your library")) shouldBe true
                 has(tagged(TestTags.GET_STARTED)) shouldBe false
             }
         }
@@ -79,12 +77,13 @@ class OnboardingFlowTest {
                 )
             scene(cloudState = CloudSetupState.Providers(providers)).closing {
                 settle()
-                has(text("Google Drive")) shouldBe true
-                has(text("Sign in through your browser")) shouldBe true
-                has(text("WebDAV / Nextcloud")) shouldBe true
-                has(text("MEGA")) shouldBe false
-                has(text("Amazon S3 / compatible")) shouldBe false
-                has(text("More providers are in Settings under Cloud sync, once your library is open.")) shouldBe true
+                has(hasText("Google Drive")) shouldBe true
+                has(hasText("Sign in through your browser")) shouldBe true
+                has(hasText("WebDAV / Nextcloud")) shouldBe true
+                has(hasText("MEGA")) shouldBe false
+                has(hasText("Amazon S3 / compatible")) shouldBe false
+                has(hasText("More providers are in Settings under Cloud sync, once your library is open.")) shouldBe
+                    true
             }
         }
 
@@ -102,45 +101,12 @@ class OnboardingFlowTest {
             onCreate = { _, _ -> },
             onUseRecommendedFolder = { recommended += it },
             cloudState = cloudState,
-            cloudSetup = NoCloudSetup,
+            cloudSetup = NoCloudSetupActions,
             onBegin = { begun += it },
         )
     }
 
     private fun ImageComposeScene.settle() = repeat(FRAMES) { render() }
-
-    private fun tagged(tag: String): (SemanticsNode) -> Boolean =
-        { it.config.getOrNull(SemanticsProperties.TestTag) == tag }
-
-    private fun text(value: String): (SemanticsNode) -> Boolean = { value in it.texts() }
-
-    /** A wizard that goes nowhere: the screen only shows the step it is handed. */
-    private object NoCloudSetup : CloudSetupActions {
-        override fun start() = Unit
-
-        override fun chooseProvider(provider: RcloneProvider) = Unit
-
-        override fun setValue(
-            option: String,
-            value: String,
-        ) = Unit
-
-        override fun submit() = Unit
-
-        override fun cancel() = Unit
-
-        override fun openFolder(name: String) = Unit
-
-        override fun openFolderUp() = Unit
-
-        override fun createFolder(name: String) = Unit
-
-        override fun useFolder() = Unit
-
-        override fun changeFolder() = Unit
-
-        override fun disconnect() = Unit
-    }
 
     private companion object {
         const val WIDTH = 800

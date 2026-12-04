@@ -4,7 +4,6 @@ package dev.npn.app.ui.nav
 
 import androidx.compose.material3.Text
 import androidx.compose.runtime.remember
-import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavHostController
@@ -13,6 +12,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import dev.npn.app.LibrarySessionUi
 import dev.npn.app.LibraryUi
+import dev.npn.app.ui.ClearedProbe
 import dev.npn.app.ui.detail.DocumentDrafts
 import dev.npn.app.ui.hostedScene
 import dev.npn.app.ui.onUiThread
@@ -158,7 +158,7 @@ class ShellNavigationTest {
     /** The app's navigation host with stand-ins for its screens, in a window of its own. */
     private class Shell {
         lateinit var nav: NavHostController
-        val probes = mutableListOf<Probe>()
+        val probes = mutableListOf<ClearedProbe>()
         private var time = 0L
         private val scene =
             hostedScene(WIDTH, HEIGHT) {
@@ -173,7 +173,7 @@ class ShellNavigationTest {
                     composable<Route.DocDetail> { Text("Document") }
                     composable<Route.AiChat> { Text("AiChat") }
                     composable<Route.AiEdit> {
-                        val probe = viewModel { Probe() }
+                        val probe = viewModel { ClearedProbe() }
                         remember(probe) { probes += probe }
                         Text("AiEdit")
                     }
@@ -194,15 +194,6 @@ class ShellNavigationTest {
             }
 
         fun close() = scene.close()
-    }
-
-    /** A screen's viewmodel, which says whether it was cleared. */
-    private class Probe : ViewModel() {
-        var cleared = false
-
-        override fun onCleared() {
-            cleared = true
-        }
     }
 
     private companion object {
