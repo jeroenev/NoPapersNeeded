@@ -100,7 +100,7 @@ internal class AiFacadeImpl(
         }.flowOn(AiGatewaySession(sessionId))
 
     override suspend fun chatTranscriptFor(sessionId: String): List<AiChatHistoryItem> =
-        KoogChatHistoryMapper.map(chatHistoryStore.load(sessionId))
+        chatHistoryStore.transcript(sessionId)
 
     override suspend fun chatSessions(): List<AiChatSession> = sessions.list()
 

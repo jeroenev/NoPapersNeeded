@@ -43,6 +43,40 @@ internal class RoomChatHistoryProvider(
                 json.decodeFromString(ListSerializer(Message.serializer()), it).let(::sanitize)
             }.orEmpty()
 
+    /** [conversationId]'s stored messages as the items the chat transcript renders. */
+    suspend fun transcript(conversationId: String): List<AiChatHistoryItem> {
+        val items = mutableListOf<AiChatHistoryItem>()
+        val toolIndexes = mutableMapOf<String, Int>()
+
+        load(conversationId).forEach { message ->
+            when (message) {
+                is Message.User -> {
+                    val text = message.parts.filterIsInstance<MessagePart.Text>().joinToString("") { it.text }
+                    if (text.isNotBlank()) items += AiChatHistoryItem.UserTurn(text)
+                    message.parts.filterIsInstance<MessagePart.Tool.Result>().forEach { result ->
+                        val index = toolIndexes[result.id] ?: return@forEach
+                        val tool = items[index] as AiChatHistoryItem.ToolUse
+                        items[index] = tool.copy(result = result.output)
+                    }
+                }
+
+                is Message.Assistant -> {
+                    message.textContent().takeIf { it.isNotBlank() }?.let { text ->
+                        items += AiChatHistoryItem.AssistantTurn(text)
+                    }
+                    message.parts.filterIsInstance<MessagePart.Tool.Call>().forEach { call ->
+                        toolIndexes[call.id ?: "tool-${items.size}"] = items.size
+                        items += AiChatHistoryItem.ToolUse(call.tool, toolArgs(call.args), result = "")
+                    }
+                }
+
+                else -> {}
+            }
+        }
+
+        return items
+    }
+
     /** Whether [conversationId] has anything stored, without decoding it. */
     suspend fun has(conversationId: String): Boolean = kv.get(key(conversationId)) != null
 
