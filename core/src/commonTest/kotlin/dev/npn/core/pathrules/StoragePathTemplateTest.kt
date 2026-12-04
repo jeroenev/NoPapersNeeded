@@ -2,6 +2,7 @@ package dev.npn.core.pathrules
 
 import dev.npn.core.model.FieldKeys
 import dev.npn.core.model.FieldType
+import io.kotest.assertions.withClue
 import io.kotest.matchers.shouldBe
 import kotlin.test.Test
 
@@ -46,8 +47,9 @@ class StoragePathTemplateTest {
         StoragePathTemplate.expand("{title}.pdf", deviceTitle).pathOrNull shouldBe "_CON.pdf"
     }
 
+    /** Each template that cannot expand, with the reason it gives: what, and for a broken brace where. */
     @Test
-    fun rejectsUnsafeAndInvalidPathsSayingWhy() {
+    fun rejectsUnsafeAndInvalidTemplatesSayingWhy() {
         val expected =
             mapOf(
                 "/root/{title}.pdf" to StoragePathError.Absolute,
@@ -61,28 +63,18 @@ class StoragePathTemplateTest {
                 " " to StoragePathError.Blank,
                 "a\\b/{title}.pdf" to StoragePathError.Backslash,
                 "a /{title}.pdf" to StoragePathError.EdgeWhitespace,
+                "a/{title.pdf" to StoragePathError.UnclosedPlaceholder(2),
+                "a}/{title}.pdf" to StoragePathError.UnexpectedClosingBrace(1),
+                "{unknown}.pdf" to StoragePathError.UnknownVariable("unknown"),
+                "{title:yyyy}.pdf" to StoragePathError.FormatNotAllowed("title"),
+                "{tags:yyyy}/{title}.pdf" to StoragePathError.FormatNotAllowed("tags"),
             )
         expected.forEach { (template, error) ->
-            StoragePathTemplate.expand(template, context) shouldBe StoragePathExpansion.Invalid(error)
+            withClue(template) {
+                StoragePathTemplate.expand(template, context) shouldBe
+                    StoragePathExpansion.Invalid(error)
+            }
         }
-    }
-
-    @Test
-    fun rejectsBrokenPlaceholdersSayingWhere() {
-        StoragePathTemplate.expand("a/{title.pdf", context) shouldBe
-            StoragePathExpansion.Invalid(StoragePathError.UnclosedPlaceholder(2))
-        StoragePathTemplate.expand("a}/{title}.pdf", context) shouldBe
-            StoragePathExpansion.Invalid(StoragePathError.UnexpectedClosingBrace(1))
-    }
-
-    @Test
-    fun rejectsUnknownVariablesAndUnsupportedFormatting() {
-        StoragePathTemplate.expand("{unknown}.pdf", context) shouldBe
-            StoragePathExpansion.Invalid(StoragePathError.UnknownVariable("unknown"))
-        StoragePathTemplate.expand("{title:yyyy}.pdf", context) shouldBe
-            StoragePathExpansion.Invalid(StoragePathError.FormatNotAllowed("title"))
-        StoragePathTemplate.expand("{tags:yyyy}/{title}.pdf", context) shouldBe
-            StoragePathExpansion.Invalid(StoragePathError.FormatNotAllowed("tags"))
     }
 
     @Test
