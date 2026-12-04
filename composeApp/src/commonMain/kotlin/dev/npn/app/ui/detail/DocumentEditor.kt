@@ -74,6 +74,12 @@ internal fun DocumentEditor(
         return
     }
     val editing = rememberDraftEditing(item.doc.docId, item, state.document.fieldDefs, writes)
+    val onReview =
+        if (state.document.reviewMode.reviewMarkerIsAuthoritative) {
+            { editing.markReviewed(onReviewNext) }
+        } else {
+            null
+        }
     if (peekSheet != null) {
         var pickedTab by rememberSaveable { mutableStateOf<PanelTab?>(null) }
         PeekDocumentSheet(
@@ -84,98 +90,28 @@ internal fun DocumentEditor(
             metadata = { metadataModifier ->
                 MetadataTabs(
                     state = state,
-                    item = editing.item,
-                    refused = editing.draft.refused,
-                    writeBlocked = editing.draft.saving || !editing.draft.writable,
-                    actions = editing.actions,
+                    editing = editing,
                     picked = pickedTab,
                     onPick = { pickedTab = it },
                     previewTab = null,
                     modifier = metadataModifier,
                 )
             },
-            statusBar = { statusModifier ->
-                EditorStatusBar(
-                    draft = editing.draft,
-                    onRetry = editing.actions::commitDraft,
-                    onUndo = editing::undo,
-                    onDiscard = editing::discard,
-                    onReview =
-                        if (state.document.reviewMode.reviewMarkerIsAuthoritative) {
-                            { editing.markReviewed(onReviewNext) }
-                        } else {
-                            null
-                        },
-                    hasNext = hasNext,
-                    modifier = statusModifier,
-                )
-            },
-            modifier = modifier.imePadding().saveKeys(editing.actions::commitDraft),
+            statusBar = { EditorStatusBar(editing, onReview, hasNext, it) },
+            modifier = modifier.imePadding().saveKeys(editing::commitDraft),
         )
         return
     }
-    Column(modifier.imePadding().saveKeys(editing.actions::commitDraft)) {
+    Column(modifier.imePadding().saveKeys(editing::commitDraft)) {
         MetadataPanel(
             state = state,
-            item = editing.item,
-            refused = editing.draft.refused,
-            writeBlocked = editing.draft.saving || !editing.draft.writable,
-            actions = editing.actions,
+            editing = editing,
             previewTab = preview,
             modifier = Modifier.fillMaxSize().weight(1f),
         )
-        EditorStatusBar(
-            draft = editing.draft,
-            onRetry = editing.actions::commitDraft,
-            onUndo = editing::undo,
-            onDiscard = editing::discard,
-            onReview =
-                if (state.document.reviewMode.reviewMarkerIsAuthoritative) {
-                    { editing.markReviewed(onReviewNext) }
-                } else {
-                    null
-                },
-            hasNext = hasNext,
-        )
+        EditorStatusBar(editing, onReview, hasNext)
     }
 }
-
-/**
- * One document's draft editing, with the autosave, undo and review rules the detail editor and the
- * Inbox triage mode share. [item] is the document as its draft shows it; [actions] routes field
- * edits into the draft and everything else straight to [writes].
- */
-internal class DraftEditing(
-    internal val docId: String,
-    internal val draft: DocumentDraft,
-    internal val item: DocListItem,
-    internal val actions: MetadataActions,
-    private val store: DocumentDrafts,
-    private val persisted: State<Map<String, String>>,
-    private val title: State<String>,
-) {
-    fun undo() = store.undo(docId)
-
-    fun discard() = store.discard(docId)
-
-    /** Save the draft and the reviewed marker together, then run [onSaved]: the status bar's button. */
-    fun markReviewed(onSaved: () -> Unit) =
-        store.commitTriageReview(docId, persisted.value, title.value, item.doc.reviewed, onSaved)
-}
-
-/**
- * The detail editor's and the triage mode's "mark reviewed" action: one save of the draft and the
- * marker, then [onSaved] once both landed. Its Undo puts the marker back to [wasReviewed] along with
- * the fields. A draft that cannot be written, or a save already running, makes this the same no-op
- * or queued save as any other commit.
- */
-internal fun DocumentDrafts.commitTriageReview(
-    docId: String,
-    persisted: Map<String, String>,
-    title: String,
-    wasReviewed: Boolean,
-    onSaved: () -> Unit,
-) = commit(docId, persisted, title, reviewed = true, wasReviewed = wasReviewed, onSaved = onSaved)
 
 /**
  * The one place a document enters the drafts' "being edited" state: while it is on screen the resume
@@ -191,16 +127,15 @@ internal fun rememberDraftEditing(
     writes: DocumentWrites,
 ): DraftEditing {
     val store = LocalDocumentDrafts.current
-    // Snapshot state, read directly: a keystroke committed through [store] must be visible to the
-    // very next composition, which a flow's later dispatch cannot guarantee.
-    val draft = store.state[docId] ?: DocumentDraft()
-    val edited = draft.overlay(item)
-    // What the library holds, the type each key is edited as (an unregistered key is text) and the
-    // title, kept per document: leaving one for the next disposes the old document's effect after
-    // this composition moved on, and it must still save the old document with the old values.
-    val persisted = key(docId) { rememberUpdatedState(item.doc.fields) }
+    // The document as the library holds it, the type each key is edited as (an unregistered key is
+    // text) and the title as its draft shows it, kept per document: leaving one for the next disposes
+    // the old document's effect after this composition moved on, and it must still save the old
+    // document with the old values.
+    val stored = key(docId) { rememberUpdatedState(item) }
     val types = key(docId) { rememberUpdatedState(fieldDefs.associate { it.key to it.type }) }
-    val title = key(docId) { rememberUpdatedState(edited.doc.displayTitle) }
+    val title =
+        key(docId) { rememberUpdatedState((store.state[docId] ?: DocumentDraft()).overlay(item).doc.displayTitle) }
+    val editing = remember(writes, store, docId) { DraftEditing(writes, store, docId, stored, types, title) }
     // Tell the store this document is on screen while the editor is composed, so the resume banner
     // never offers to open a draft that is already in front of the user (detail route, preview panel
     // or triage), and that the user left it once the last editor showing it goes.
@@ -208,57 +143,85 @@ internal fun rememberDraftEditing(
         store.registerEditing(docId)
         onDispose {
             store.unregisterEditing(docId)
-            store.left(docId, persisted.value, title.value)
+            store.left(docId, editing.persisted, title.value)
         }
     }
     // The app going to the background (or this screen under another one) is a way of leaving too,
     // and the last chance before the process may be killed.
-    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { store.commit(docId, persisted.value, title.value) }
-    val reviewed = key(docId) { rememberUpdatedState(item.doc.reviewed) }
-    val actions =
-        remember(writes, store, docId) { DraftedActions(writes, store, docId, persisted, types, title, reviewed) }
-    return DraftEditing(docId, draft, edited, actions, store, persisted, title)
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { editing.commitDraft() }
+    return editing
 }
 
 /**
- * The panel's actions for one document: field values and the review flag go into [store]'s draft
- * for it, measured against the [persisted] values, and everything else goes straight to [writes].
- * Tags are written at once, and each one that lands joins the document's Undo. [title] is the
- * document's, as its draft shows it, for the notice a save gives; [reviewed] is its stored marker,
- * which Undo puts back.
+ * One document's draft editing, with the autosave, undo and review rules the detail editor and the
+ * Inbox triage mode share. As the panel's [MetadataActions], field values and the review flag go
+ * into [store]'s draft for the document, measured against what the library holds ([stored]), and
+ * everything else goes straight to [writes]. Tags are written at once, and each one that lands joins
+ * the document's Undo. [title] is the document's, as its draft shows it, for the notice a save gives;
+ * Undo puts back the stored reviewed marker.
  */
-internal class DraftedActions(
+internal class DraftEditing(
     private val writes: DocumentWrites,
     private val store: DocumentDrafts,
     private val docId: String,
-    private val persisted: State<Map<String, String>>,
+    private val stored: State<DocListItem>,
     private val types: State<Map<String, FieldType>>,
     private val title: State<String>,
-    private val reviewed: State<Boolean>,
 ) : MetadataActions,
     DocumentWrites by writes {
+    /**
+     * The document's draft. Snapshot state, read directly: a keystroke committed through [store]
+     * must be visible to the very next composition, which a flow's later dispatch cannot guarantee.
+     */
+    val draft: DocumentDraft get() = store.state[docId] ?: DocumentDraft()
+
+    /** The document as its draft shows it. */
+    val item: DocListItem get() = draft.overlay(stored.value)
+
+    /**
+     * While this document cannot be written: a save is in flight, or the draft is not writable yet
+     * (an unparseable date). Only controls that *trigger* a write follow it.
+     */
+    val writeBlocked: Boolean get() = draft.saving || !draft.writable
+
+    /** What the library holds. */
+    val persisted: Map<String, String> get() = stored.value.doc.fields
+
+    fun undo() = store.undo(docId)
+
+    fun discard() = store.discard(docId)
+
+    /**
+     * The status bar's "mark reviewed", in the detail editor and the triage mode: one save of the
+     * draft and the marker, then [onSaved] once both landed. Its Undo puts the marker back along with
+     * the fields. A draft that cannot be written, or a save already running, makes this the same
+     * no-op or queued save as any other commit.
+     */
+    fun markReviewed(onSaved: () -> Unit) =
+        store.commit(docId, persisted, title.value, reviewed = true, wasReviewed = stored.value.doc.reviewed, onSaved)
+
     override fun commitField(
         key: String,
         entry: FieldParse,
     ) {
         val type = types.value[key] ?: FieldType.TEXT
         when (entry) {
-            is FieldParse.Ok -> store.field(docId, key, entry.canonical, persisted.value[key], type)
-            is FieldParse.Invalid -> store.field(docId, key, entry.raw, persisted.value[key], type, refused = true)
+            is FieldParse.Ok -> store.field(docId, key, entry.canonical, persisted[key], type)
+            is FieldParse.Invalid -> store.field(docId, key, entry.raw, persisted[key], type, refused = true)
         }
     }
 
-    override fun commitDraft() = store.commit(docId, persisted.value, title.value)
+    override fun commitDraft() = store.commit(docId, persisted, title.value)
 
     // Removing a field is a finished edit, like a field losing focus.
     override fun removeField(key: String) {
-        store.field(docId, key, null, persisted.value[key])
+        store.field(docId, key, null, persisted[key])
         commitDraft()
     }
 
     // Saves the draft along with the flag, like the status line's "reviewed" button.
     override fun setReviewed(reviewed: Boolean) =
-        store.commit(docId, persisted.value, title.value, reviewed = reviewed, wasReviewed = this.reviewed.value)
+        store.commit(docId, persisted, title.value, reviewed = reviewed, wasReviewed = stored.value.doc.reviewed)
 
     override fun addTag(
         tag: String,
@@ -315,14 +278,12 @@ internal class DraftedActions(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun EditorStatusBar(
-    draft: DocumentDraft,
-    onRetry: () -> Unit,
-    onUndo: () -> Unit,
-    onDiscard: () -> Unit,
+    editing: DraftEditing,
     onReview: (() -> Unit)?,
     hasNext: Boolean,
     modifier: Modifier = Modifier,
 ) {
+    val draft = editing.draft
     var confirmDiscard by rememberSaveable { mutableStateOf(false) }
     val status =
         when {
@@ -357,11 +318,11 @@ internal fun EditorStatusBar(
                     )
                 }
                 if (draft.undo != null && !draft.saving) {
-                    TextButton(onClick = onUndo) { Text(stringResource(Res.string.library_undo)) }
+                    TextButton(onClick = editing::undo) { Text(stringResource(Res.string.library_undo)) }
                 }
                 if (draft.error != null && draft.writable) {
                     TextButton(
-                        onClick = onRetry,
+                        onClick = editing::commitDraft,
                         enabled = !draft.saving,
                     ) { Text(stringResource(Res.string.common_retry)) }
                 }
@@ -385,7 +346,7 @@ internal fun EditorStatusBar(
                 confirmLabel = stringResource(Res.string.ux_discard),
                 onConfirm = {
                     confirmDiscard = false
-                    onDiscard()
+                    editing.discard()
                 },
                 onDismiss = { confirmDiscard = false },
             )

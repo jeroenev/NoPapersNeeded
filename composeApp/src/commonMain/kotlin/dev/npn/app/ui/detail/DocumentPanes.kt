@@ -19,6 +19,7 @@ import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -31,7 +32,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.unit.dp
 import dev.npn.app.ui.common.LocalWindowWidthClass
-import dev.npn.core.app.DocListItem
 import no_papers_needed.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.stringResource
 
@@ -45,21 +45,16 @@ private val DividerWidth = 48.dp
 private const val KEY_STEP = 0.05f
 
 /**
- * The page preview and the metadata tabs of [item], the document as its draft shows it: side by
- * side on a wide window, or the preview as the first tab on a compact one. The library's side panel
- * counts as compact (see [dev.npn.app.ui.library.DocPreviewPanel]). [refused] are the keys whose
- * draft value is an entry its editor refused, as typed. [writeBlocked] holds while this document
- * cannot be written: a save is in flight, or the draft is not writable yet (an unparseable date).
- * Only controls that *trigger* a write follow it — editing itself stays live, so a save in progress
- * never disables the field the user is typing in.
+ * The page preview and the metadata tabs of the document [editing] edits: side by side on a wide
+ * window, or the preview as the first tab on a compact one. The library's side panel counts as
+ * compact (see [dev.npn.app.ui.library.DocPreviewPanel]). Only controls that *trigger* a write follow
+ * [DraftEditing.writeBlocked]: editing itself stays live, so a save in progress never disables the
+ * field the user is typing in.
  */
 @Composable
-fun MetadataPanel(
+internal fun MetadataPanel(
     state: MetadataUiState,
-    item: DocListItem,
-    refused: Set<String>,
-    writeBlocked: Boolean,
-    actions: MetadataActions,
+    editing: DraftEditing,
     previewTab: @Composable (Modifier) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -67,76 +62,25 @@ fun MetadataPanel(
     // BoxWithConstraints, a subcomposition, and movable content keeps its state when it moves out
     // of one but not into one, so a tab picked on a compact window would be lost on a wide one.
     var picked by rememberSaveable { mutableStateOf<PanelTab?>(null) }
+    val currentState by rememberUpdatedState(state)
+    val currentEditing by rememberUpdatedState(editing)
     // One composition of the tabs, moved between the two layouts rather than built again in each:
     // what they hold (a dialog open over them, text typed into it, an editor's entry) stays when the
     // window turns compact.
     val tabs =
         remember {
-            movableContentOf { args: MetadataTabsArgs ->
-                MetadataTabs(
-                    args.state,
-                    args.item,
-                    args.refused,
-                    args.writeBlocked,
-                    args.actions,
-                    args.picked,
-                    args.onPick,
-                    args.previewTab,
-                    args.modifier,
-                )
+            movableContentOf { tabsPreview: (@Composable (Modifier) -> Unit)?, tabsModifier: Modifier ->
+                MetadataTabs(currentState, currentEditing, picked, { picked = it }, tabsPreview, tabsModifier)
             }
         }
-    val onPick = { tab: PanelTab -> picked = tab }
     Box(modifier) {
         if (LocalWindowWidthClass.current.isWide) {
-            DocumentPanes(
-                preview = previewTab,
-                details = {
-                    tabs(
-                        MetadataTabsArgs(
-                            state,
-                            item,
-                            refused,
-                            writeBlocked,
-                            actions,
-                            picked,
-                            onPick,
-                            previewTab = null,
-                            it,
-                        ),
-                    )
-                },
-            )
+            DocumentPanes(preview = previewTab, details = { tabs(null, it) })
         } else {
-            tabs(
-                MetadataTabsArgs(
-                    state,
-                    item,
-                    refused,
-                    writeBlocked,
-                    actions,
-                    picked,
-                    onPick,
-                    previewTab,
-                    Modifier.fillMaxSize(),
-                ),
-            )
+            tabs(previewTab, Modifier.fillMaxSize())
         }
     }
 }
-
-/** What [MetadataTabs] is shown with, as one value its movable content takes. */
-private class MetadataTabsArgs(
-    val state: MetadataUiState,
-    val item: DocListItem,
-    val refused: Set<String>,
-    val writeBlocked: Boolean,
-    val actions: MetadataActions,
-    val picked: PanelTab?,
-    val onPick: (PanelTab) -> Unit,
-    val previewTab: (@Composable (Modifier) -> Unit)?,
-    val modifier: Modifier,
-)
 
 @Composable
 private fun DocumentPanes(

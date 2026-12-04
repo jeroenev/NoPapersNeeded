@@ -1,7 +1,6 @@
 package dev.npn.app
 
 import dev.npn.app.ui.detail.DocumentDrafts
-import dev.npn.app.ui.detail.commitTriageReview
 import dev.npn.core.model.FieldKeys
 import dev.npn.core.testing.FakeMetadataWriter
 import io.kotest.matchers.collections.shouldBeEmpty
@@ -30,7 +29,7 @@ class TriageReviewTest : MainDispatcherTest() {
             drafts.field("one", FieldKeys.TITLE, "New", persisted = "Old")
             var moved = 0
 
-            drafts.commitTriageReview("one", stored, "New", wasReviewed = false) { moved++ }
+            drafts.commit("one", stored, "New", reviewed = true, wasReviewed = false) { moved++ }
             advanceUntilIdle()
 
             writer.batchedEdits.single().fields shouldBe mapOf(FieldKeys.TITLE to "New")
@@ -64,7 +63,7 @@ class TriageReviewTest : MainDispatcherTest() {
             drafts.field("one", FieldKeys.TITLE, "New", persisted = "Old")
             var moved = 0
 
-            drafts.commitTriageReview("one", stored, "New", wasReviewed = false) { moved++ }
+            drafts.commit("one", stored, "New", reviewed = true, wasReviewed = false) { moved++ }
             advanceUntilIdle()
 
             moved shouldBe 0
@@ -79,7 +78,7 @@ class TriageReviewTest : MainDispatcherTest() {
             val drafts = DocumentDrafts(writer, this)
             drafts.registerEditing("one")
 
-            drafts.commitTriageReview("one", stored, "Old", wasReviewed = false) {}
+            drafts.commit("one", stored, "Old", reviewed = true, wasReviewed = false) {}
             runCurrent()
             drafts.undo("one")
             runCurrent()
@@ -101,7 +100,7 @@ class TriageReviewTest : MainDispatcherTest() {
             drafts.registerEditing("one")
             drafts.field("one", FieldKeys.TITLE, "New", persisted = "Old")
 
-            drafts.commitTriageReview("one", stored, "New", wasReviewed = false) {
+            drafts.commit("one", stored, "New", reviewed = true, wasReviewed = false) {
                 // The move: the document's editor goes away.
                 drafts.unregisterEditing("one")
                 drafts.left("one", stored, "New")
@@ -127,7 +126,7 @@ class TriageReviewTest : MainDispatcherTest() {
             val undone = collecting(drafts.reviewUndone)
             drafts.registerEditing("one")
 
-            drafts.commitTriageReview("one", stored, "Old", wasReviewed = false) {}
+            drafts.commit("one", stored, "Old", reviewed = true, wasReviewed = false) {}
             runCurrent()
             undone.shouldBeEmpty()
             drafts.undo("one")
@@ -145,7 +144,7 @@ class TriageReviewTest : MainDispatcherTest() {
             val undone = collecting(drafts.reviewUndone)
             drafts.registerEditing("one")
 
-            drafts.commitTriageReview("one", stored, "Old", wasReviewed = false) {}
+            drafts.commit("one", stored, "Old", reviewed = true, wasReviewed = false) {}
             runCurrent()
             writer.failBatchOps = { error("write failed") }
             drafts.undo("one")
@@ -164,7 +163,7 @@ class TriageReviewTest : MainDispatcherTest() {
             drafts.registerEditing("one")
             drafts.field("one", FieldKeys.TITLE, "New", persisted = "Old")
 
-            drafts.commitTriageReview("one", stored, "New", wasReviewed = true) {}
+            drafts.commit("one", stored, "New", reviewed = true, wasReviewed = true) {}
             runCurrent()
             drafts.undo("one")
             runCurrent()
@@ -184,7 +183,7 @@ class TriageReviewTest : MainDispatcherTest() {
 
             drafts.tagged("one", "Old", "invoice", added = true)
             drafts.tagged("one", "Old", "draft", added = false)
-            drafts.commitTriageReview("one", stored, "Old", wasReviewed = false) {}
+            drafts.commit("one", stored, "Old", reviewed = true, wasReviewed = false) {}
             runCurrent()
             drafts.undo("one")
             runCurrent()

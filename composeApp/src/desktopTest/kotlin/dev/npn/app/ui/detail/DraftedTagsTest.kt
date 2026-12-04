@@ -4,6 +4,7 @@ import androidx.compose.runtime.mutableStateOf
 import dev.npn.app.MainDispatcherTest
 import dev.npn.core.model.FieldType
 import dev.npn.core.testing.FakeMetadataWriter
+import dev.npn.core.testing.listItem
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
@@ -54,14 +55,13 @@ class DraftedTagsTest : MainDispatcherTest() {
             val store = DocumentDrafts(writer, this)
             store.registerEditing("one")
             val actions =
-                DraftedActions(
+                DraftEditing(
                     landing,
                     store,
                     "one",
-                    persisted = mutableStateOf(emptyMap()),
+                    stored = mutableStateOf(listItem("one")),
                     types = mutableStateOf(emptyMap<String, FieldType>()),
                     title = mutableStateOf("Invoice"),
-                    reviewed = mutableStateOf(false),
                 )
 
             actions.addTag("invoice")
