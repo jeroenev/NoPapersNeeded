@@ -43,7 +43,7 @@ import org.jetbrains.compose.resources.stringResource
 internal fun LibraryViewsMenuButton(
     reviewMode: ReviewMode,
     savedViews: List<SavedView>,
-    actions: LibraryActions,
+    vm: LibraryViewModel,
     onSaveCurrentView: () -> Unit,
     onRenameSavedView: (SavedView) -> Unit,
 ) {
@@ -65,7 +65,7 @@ internal fun LibraryViewsMenuButton(
                     TopBarAction(
                         Icons.Filled.Home,
                         stringResource(Res.string.library_all_documents),
-                        actions::clearFilter,
+                        vm::clearFilter,
                     ),
                 ),
                 onDismiss = { open = false },
@@ -74,7 +74,7 @@ internal fun LibraryViewsMenuButton(
                 DropdownMenuItem(
                     text = { Text(stringResource(Res.string.library_untagged_documents)) },
                     leadingIcon = { Icon(Icons.AutoMirrored.Filled.LabelOff, contentDescription = null) },
-                    onClick = { dismissThen(actions::applyReviewPreset) },
+                    onClick = { dismissThen(vm::applyReviewPreset) },
                 )
             }
             HorizontalDivider(Modifier.padding(vertical = 4.dp))
@@ -88,10 +88,10 @@ internal fun LibraryViewsMenuButton(
             savedViews.sortedByDescending { it.pinned }.forEach { view ->
                 SavedViewMenuItem(
                     view = view,
-                    onOpen = { dismissThen { actions.applySavedView(view) } },
+                    onOpen = { dismissThen { vm.applySavedView(view) } },
                     onRename = { dismissThen { onRenameSavedView(view) } },
-                    onDelete = { dismissThen { actions.deleteSavedView(view) } },
-                    onTogglePin = { actions.toggleSavedViewPin(view) },
+                    onDelete = { dismissThen { vm.deleteSavedView(view) } },
+                    onTogglePin = { vm.toggleSavedViewPin(view) },
                 )
             }
             ActionMenuItems(

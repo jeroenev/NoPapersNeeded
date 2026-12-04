@@ -198,7 +198,7 @@ internal fun LibraryScreen(
             Box(Modifier.weight(1f)) {
                 LibraryContent(
                     state = state,
-                    actions = vm,
+                    vm = vm,
                     content = session.content,
                     snackbar = snackbar,
                     onOpenDoc = onDocClick,
@@ -297,15 +297,15 @@ private class LibraryExits(
 
 /**
  * The library list with its bars, search, chips and banners: a renderer of [state] that acts
- * through [actions]. The screen hands over the rest of what the list cannot know: the snackbar it
+ * through [vm]. The screen hands over the rest of what the list cannot know: the snackbar it
  * shares with the preview panel, where navigation goes ([onOpenDoc], [exits]), and [onDialog] for
  * the dialogs the screen hosts. [onAiEdit] is null while no AI endpoint is configured.
  */
-@Suppress("LongParameterList") // The screen's own wiring: state, actions, and one callback per exit.
+@Suppress("LongParameterList") // The screen's own wiring: state, its viewmodel, and one callback per exit.
 @Composable
 private fun LibraryContent(
     state: LibraryContentState,
-    actions: LibraryActions,
+    vm: LibraryViewModel,
     content: DocContentFacade,
     snackbar: SnackbarHostState,
     onOpenDoc: (String) -> Unit,
@@ -335,12 +335,12 @@ private fun LibraryContent(
             mode = FileKitMode.Multiple(),
         ) { files ->
             if (files.isNullOrEmpty()) return@rememberFilePickerLauncher
-            actions.import(files.map { platformFileToExternalSource(it) to it.name })
+            vm.import(files.map { platformFileToExternalSource(it) to it.name })
         }
     val onImport: () -> Unit = { importPicker.launch() }
     // Null without a scanner (desktop); the scan's result comes back to the viewmodel, even when
     // this activity was recreated while the scanner was open.
-    val scan = LocalDocumentScanner.current?.rememberLauncher(actions::importScan)
+    val scan = LocalDocumentScanner.current?.rememberLauncher(vm::importScan)
 
     // Remembered, like the item wiring built from them below, so they outlive a state change.
     val currentOnDialog by rememberUpdatedState(onDialog)
@@ -353,7 +353,7 @@ private fun LibraryContent(
         onAiEdit?.let { open ->
             {
                 val selected = ui.selected.toList()
-                actions.clearSelection()
+                vm.clearSelection()
                 open(selected)
             }
         }
@@ -371,7 +371,7 @@ private fun LibraryContent(
             state.tagColors,
             reviewMode,
             wide,
-            actions,
+            vm,
             onOpenDoc,
             onAddTag,
             onRemoveTag,
@@ -379,7 +379,7 @@ private fun LibraryContent(
         ) {
             fun onSelection(action: () -> Unit): (String) -> Unit =
                 { docId ->
-                    if (docId !in selectedNow) actions.startSelection(docId)
+                    if (docId !in selectedNow) vm.startSelection(docId)
                     action()
                 }
             DocItemWiring(
@@ -388,9 +388,9 @@ private fun LibraryContent(
                 reviewMode = reviewMode,
                 previewOnClick = wide,
                 onOpen = onOpenDoc,
-                onToggleSelect = actions::toggleSelection,
-                onSelectRange = { docId -> actions.selectRange(docId, currentDocIds) },
-                onStartSelection = actions::startSelection,
+                onToggleSelect = vm::toggleSelection,
+                onSelectRange = { docId -> vm.selectRange(docId, currentDocIds) },
+                onStartSelection = vm::startSelection,
                 onAddTag = onSelection(onAddTag),
                 onRemoveTag = onSelection(onRemoveTag),
                 onTrash = onSelection(onRequestTrash),
@@ -406,7 +406,7 @@ private fun LibraryContent(
                     allDocIds = allDocIds,
                     reviewMode = reviewMode,
                     wide = wide,
-                    actions = actions,
+                    vm = vm,
                     onAddTag = onAddTag,
                     onRemoveTag = onRemoveTag,
                     onAiEdit = aiEditSelection,
@@ -420,15 +420,15 @@ private fun LibraryContent(
                         LibraryViewsMenuButton(
                             reviewMode = reviewMode,
                             savedViews = state.savedViews,
-                            actions = actions,
+                            vm = vm,
                             onSaveCurrentView = { onDialog(LibraryDialog.SaveView) },
                             onRenameSavedView = { onDialog(LibraryDialog.RenameView(it.id, it.name)) },
                         )
                     },
                     onOpenFilter = { onDialog(LibraryDialog.Filter) },
-                    onSetView = actions::setViewType,
-                    onSelectAll = { actions.selectAll(allDocIds) }.takeIf { allDocIds.isNotEmpty() },
-                    onRefresh = actions::refresh,
+                    onSetView = vm::setViewType,
+                    onSelectAll = { vm.selectAll(allDocIds) }.takeIf { allDocIds.isNotEmpty() },
+                    onRefresh = vm::refresh,
                 )
             }
         },
@@ -457,18 +457,18 @@ private fun LibraryContent(
                     selectionMode = ui.selectionMode,
                     onFocusSearch = searchFocus::requestFocus,
                     onImport = onImport,
-                    onSelectAll = { if (allDocIds.isNotEmpty()) actions.selectAll(allDocIds) },
+                    onSelectAll = { if (allDocIds.isNotEmpty()) vm.selectAll(allDocIds) },
                     onRequestTrash = onRequestTrash,
-                    onClearSelection = actions::clearSelection,
-                    onClearQuery = { actions.onQueryChange("") },
+                    onClearSelection = vm::clearSelection,
+                    onClearQuery = { vm.onQueryChange("") },
                 ),
         ) {
             SearchField(
                 value = state.queryText,
-                onValueChange = actions::onQueryChange,
+                onValueChange = vm::onQueryChange,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                 suggestions = state.suggestions,
-                onPickSuggestion = actions::acceptSuggestion,
+                onPickSuggestion = vm::acceptSuggestion,
                 focusRequester = searchFocus,
                 onFocusChange = { searchFocused = it },
             )
@@ -480,10 +480,10 @@ private fun LibraryContent(
                     itemVerticalAlignment = Alignment.CenterVertically,
                 ) {
                     if (state.reviewCount > 0) {
-                        ReviewChip(count = state.reviewCount, filter = ui.filter, actions = actions)
+                        ReviewChip(count = state.reviewCount, filter = ui.filter, vm = vm)
                     }
                     FilledTonalButton(
-                        onClick = actions::startTriage,
+                        onClick = vm::startTriage,
                         enabled = !results?.items.isNullOrEmpty(),
                     ) {
                         Text(stringResource(Res.string.triage_title))
@@ -498,15 +498,15 @@ private fun LibraryContent(
             ActiveFilters(
                 filter = ui.filter,
                 fields = state.fields,
-                onFilterChange = actions::setFilter,
+                onFilterChange = vm::setFilter,
                 modifier = Modifier.padding(horizontal = 16.dp),
             )
             Banners(
                 banners = state.banners,
                 dismissed = ui.scanIssuesDismissed(state.banners.lastScan),
-                onDismiss = actions::dismissBanner,
+                onDismiss = vm::dismissBanner,
                 onGoToTrash = exits.trash,
-                onShowDocuments = { docIds -> actions.setFilter(LibraryFilter(docIds = docIds)) },
+                onShowDocuments = { docIds -> vm.setFilter(LibraryFilter(docIds = docIds)) },
                 onOpenQueue = exits.queue,
             )
             if (gettingStarted != null && !ui.selectionMode) {
@@ -516,7 +516,7 @@ private fun LibraryContent(
                     onAddTag = { allDocIds.firstOrNull()?.let(onOpenDoc) },
                     onTrySearch = searchFocus::requestFocus,
                     onOpenSettings = exits.settings,
-                    onDismiss = actions::dismissGettingStarted,
+                    onDismiss = vm::dismissGettingStarted,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
                 )
             }
@@ -529,14 +529,14 @@ private fun LibraryContent(
                     count = items.size,
                     sort = ui.sort,
                     sortableFields = state.sortableFields,
-                    onSetSort = actions::setSort,
+                    onSetSort = vm::setSort,
                     modifier = Modifier.padding(horizontal = 4.dp),
                 )
             }
 
             PullToRefreshBox(
                 isRefreshing = ui.refreshing,
-                onRefresh = actions::refresh,
+                onRefresh = vm::refresh,
                 modifier = Modifier.fillMaxSize(),
             ) {
                 if (results == null) {
@@ -565,7 +565,7 @@ private fun LibraryContent(
                             title = stringResource(Res.string.library_no_matches_title),
                             subtitle = stringResource(Res.string.library_no_matches_subtitle),
                             actionLabel = stringResource(Res.string.library_clear_filters),
-                            onAction = actions::clearFilter,
+                            onAction = vm::clearFilter,
                         )
                     }
                 } else {
@@ -577,7 +577,7 @@ private fun LibraryContent(
                                 selectionMode = ui.selectionMode,
                                 selected = ui.selected,
                                 columnWidth = state.gridColumnWidth,
-                                onColumnWidthChange = actions::setGridColumnWidth,
+                                onColumnWidthChange = vm::setGridColumnWidth,
                                 zoom = gridZoom,
                             )
                         }
@@ -610,7 +610,7 @@ private fun LibraryContent(
 private fun ReviewChip(
     count: Int,
     filter: LibraryFilter,
-    actions: LibraryActions,
+    vm: LibraryViewModel,
 ) {
     val reviewFilterActive = filter.unreviewedOrUntagged
     FilterChip(
@@ -620,9 +620,9 @@ private fun ReviewChip(
         // queue with after applying the preset.
         onClick = {
             if (reviewFilterActive) {
-                actions.setFilter(filter.copy(unreviewedOrUntagged = false))
+                vm.setFilter(filter.copy(unreviewedOrUntagged = false))
             } else {
-                actions.applyReviewPreset()
+                vm.applyReviewPreset()
             }
         },
         label = { Text(stringResource(Res.string.ux_review_count, count)) },

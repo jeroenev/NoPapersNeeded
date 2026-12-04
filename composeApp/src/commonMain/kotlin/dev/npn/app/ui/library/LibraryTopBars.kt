@@ -198,7 +198,7 @@ internal fun LibrarySelectionTopBar(
     allDocIds: List<String>,
     reviewMode: ReviewMode,
     wide: Boolean,
-    actions: LibraryActions,
+    vm: LibraryViewModel,
     onAddTag: () -> Unit,
     onRemoveTag: () -> Unit,
     onAiEdit: (() -> Unit)?,
@@ -231,22 +231,22 @@ internal fun LibrarySelectionTopBar(
                     TopBarAction(
                         icon = Icons.Filled.CheckCircle,
                         label = stringResource(Res.string.library_mark_reviewed),
-                        onClick = { actions.bulkSetReviewed(true) },
+                        onClick = { vm.bulkSetReviewed(true) },
                     ),
                 )
                 add(
                     TopBarAction(
                         icon = Icons.Filled.RadioButtonUnchecked,
                         label = stringResource(Res.string.library_mark_needs_review),
-                        onClick = { actions.bulkSetReviewed(false) },
+                        onClick = { vm.bulkSetReviewed(false) },
                     ),
                 )
             }
         }
     SelectionTopBar(
         count = count,
-        onClose = actions::clearSelection,
-        onSelectAll = { actions.selectAll(allDocIds) }.takeIf { allDocIds.isNotEmpty() },
+        onClose = vm::clearSelection,
+        onSelectAll = { vm.selectAll(allDocIds) }.takeIf { allDocIds.isNotEmpty() },
         inline = inline,
         // Select all leads it, so it is never empty.
         overflow = overflow,
