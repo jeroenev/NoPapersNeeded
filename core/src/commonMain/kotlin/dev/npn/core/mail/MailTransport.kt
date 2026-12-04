@@ -204,18 +204,13 @@ interface MailTransport {
     /** Whether this host can do IMAP at all; false on Android, where the feature is not offered. */
     val available: Boolean
 
-    /** Connect and open the configured folder, changing nothing; the post-action is checked as [open] does. */
-    suspend fun testConnection(
-        account: MailAccount,
-        password: String,
-    ): MailFailureReason?
-
     /**
      * Connect and open the account's folder for one whole check: every page and every post-action
      * of the check goes over the returned connection, which the caller closes. The account's
      * post-action is checked here, before anything is imported: a move target the server does not
      * have, or a server that cannot move one message alone, fails the open, rather than every
-     * message failing its post-action one check at a time.
+     * message failing its post-action one check at a time. Opened and closed again, it is the
+     * settings pane's connection test, which changes nothing.
      */
     suspend fun open(
         account: MailAccount,
@@ -298,11 +293,6 @@ interface MailConnection {
 /** A transport for a host that does not offer email import (Android): every call fails typed. */
 object UnsupportedMailTransport : MailTransport {
     override val available: Boolean = false
-
-    override suspend fun testConnection(
-        account: MailAccount,
-        password: String,
-    ): MailFailureReason = MailFailureReason.UNSUPPORTED
 
     override suspend fun open(
         account: MailAccount,

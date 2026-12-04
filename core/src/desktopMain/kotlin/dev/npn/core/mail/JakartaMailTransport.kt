@@ -52,21 +52,6 @@ internal class JakartaMailTransport(
 ) : MailTransport {
     override val available: Boolean = true
 
-    override suspend fun testConnection(
-        account: MailAccount,
-        password: String,
-    ): MailFailureReason? =
-        when (val opened = open(account, password)) {
-            is MailOpenResult.Failed -> {
-                opened.reason
-            }
-
-            is MailOpenResult.Opened -> {
-                opened.connection.close()
-                null
-            }
-        }
-
     override suspend fun open(
         account: MailAccount,
         password: String,

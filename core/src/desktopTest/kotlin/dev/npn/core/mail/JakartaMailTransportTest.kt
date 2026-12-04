@@ -121,14 +121,14 @@ class JakartaMailTransportTest {
             val nowhere = account.copy(postAction = MailPostAction.MOVE, moveToFolder = "Nowhere")
             val move = transport.open(nowhere, PASSWORD)
             assertEquals(MailFailureReason.MOVE_FOLDER_NOT_FOUND, assertIs<MailOpenResult.Failed>(move).reason)
-            assertEquals(MailFailureReason.MOVE_FOLDER_NOT_FOUND, transport.testConnection(nowhere, PASSWORD))
         }
 
     @Test
     fun aWrongPasswordIsAnAuthenticationFailure() =
         runTest {
-            assertEquals(MailFailureReason.AUTHENTICATION_FAILED, transport.testConnection(account, "wrong"))
-            assertEquals(null, transport.testConnection(account, PASSWORD))
+            val wrong = assertIs<MailOpenResult.Failed>(transport.open(account, "wrong"))
+            assertEquals(MailFailureReason.AUTHENTICATION_FAILED, wrong.reason)
+            open(account).close()
         }
 
     private suspend fun open(account: MailAccount): MailConnection =
