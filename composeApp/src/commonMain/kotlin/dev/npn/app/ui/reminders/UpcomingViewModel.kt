@@ -26,16 +26,9 @@ internal data class UpcomingUiState(
     val items: List<UpcomingReminder> = emptyList(),
 )
 
-/** The actions an Upcoming row offers. */
-internal interface UpcomingActions {
-    /** Mark [reminder] done (paid, renewed): it leaves the list on every device, with an Undo. */
-    fun markDone(reminder: UpcomingReminder)
-}
-
 internal class UpcomingViewModel(
     private val session: LibrarySession,
-) : MessagesViewModel(),
-    UpcomingActions {
+) : MessagesViewModel() {
     override val log: NpnLog get() = session.log
 
     /** Null until both the settings and the documents have answered, so the screen can show a spinner. */
@@ -48,7 +41,8 @@ internal class UpcomingViewModel(
             UpcomingUiState(settings.enabled, settings.isActive, notifiesHere, settings.leadDays, items)
         }.stateIn(viewModelScope, WhileSubscribedTimeout, null)
 
-    override fun markDone(reminder: UpcomingReminder) =
+    /** Mark [reminder] done (paid, renewed): it leaves the list on every device, with an Undo. */
+    fun markDone(reminder: UpcomingReminder) =
         launchReporting(Res.string.reminders_mark_done_failed) {
             val docId = reminder.doc.docId
             session.reminders.markDone(docId, reminder.fieldKey, reminder.dueDate)
