@@ -161,8 +161,7 @@ class AiEditViewModel(
     editRun: (handedOver: List<String>) -> AiEditRun = {
         AiEditRun(session, it, readConfig = { settings.settings.value.toAiConfig() })
     },
-) : ReviewViewModel(session.meta, session.documents),
-    AiEditSetupActions {
+) : ReviewViewModel(session.meta, session.documents) {
     private val editQueue = session.aiEditQueue
     override val log = session.log
     private val fieldRegistry = session.fieldRegistry
@@ -320,34 +319,46 @@ class AiEditViewModel(
     private fun reportSetupFailure(failure: Throwable) =
         message(uiText(Res.string.ai_edit_setup_load_failed, failure.reasonText()))
 
-    override fun setTask(task: EditTask) = updateIdle { it.withTask(task) }
+    /**
+     * Pick the job this run does, applying its preset over the current configuration. Re-picking
+     * the task the run already carries resets it to the preset, a one-click way out of a form the
+     * user has edited into a corner.
+     */
+    fun setTask(task: EditTask) = updateIdle { it.withTask(task) }
 
-    override fun clearTask() = updateIdle { it.copy(task = null) }
+    /** Drop back to the task chooser, keeping the scope and the numeric overrides. */
+    fun clearTask() = updateIdle { it.copy(task = null) }
 
-    override fun setScope(scope: EditScope) =
-        updateIdle { if (it.scopeAvailable(scope)) it.copy(scope = scope) else it }
+    /** Change the scope; unavailable scopes are ignored. */
+    fun setScope(scope: EditScope) = updateIdle { if (it.scopeAvailable(scope)) it.copy(scope = scope) else it }
 
-    override fun setSavedView(id: String) =
+    /** Pick which saved view backs the [EditScope.SAVED_VIEW] scope. */
+    fun setSavedView(id: String) =
         updateIdle { state -> if (state.savedViews.any { it.id == id }) state.copy(savedViewId = id) else state }
 
-    override fun setMaxTags(value: Int) = updateIdle { it.copy(maxTags = value.coerceIn(AiTagging.RANGE)) }
+    /** Set the per-run max suggested tags per document; clamped to [AiTagging.RANGE]. */
+    fun setMaxTags(value: Int) = updateIdle { it.copy(maxTags = value.coerceIn(AiTagging.RANGE)) }
 
-    override fun setMaxNewTags(value: Int) =
-        updateIdle { it.copy(maxNewTags = value.coerceIn(AiTagging.NEW_TAGS_RANGE)) }
+    /** Set the per-run max new tags per document; clamped to [AiTagging.NEW_TAGS_RANGE]. */
+    fun setMaxNewTags(value: Int) = updateIdle { it.copy(maxNewTags = value.coerceIn(AiTagging.NEW_TAGS_RANGE)) }
 
-    override fun setBatchSize(value: Int) = updateIdle { it.copy(batchSize = value.coerceIn(AiEditLimits.BATCH_RANGE)) }
+    /** Set the per-run batch size; clamped to [AiEditLimits.BATCH_RANGE]. */
+    fun setBatchSize(value: Int) = updateIdle { it.copy(batchSize = value.coerceIn(AiEditLimits.BATCH_RANGE)) }
 
-    override fun setFieldEnabled(
+    /** Toggle whether field [key] participates in the run. */
+    fun setFieldEnabled(
         key: String,
         enabled: Boolean,
     ) = updateFieldOption(key) { it.copy(enabled = enabled) }
 
-    override fun setFieldMode(
+    /** Set the autofill [mode] for field [key]. */
+    fun setFieldMode(
         key: String,
         mode: AiFieldMode,
     ) = updateFieldOption(key) { it.copy(mode = mode) }
 
-    override fun addField(key: String) =
+    /** Add a registered field the seed left out to this run, enabled. */
+    fun addField(key: String) =
         updateIdle {
             if (key in it.fieldOptions) {
                 it
@@ -356,15 +367,20 @@ class AiEditViewModel(
             }
         }
 
-    override fun setIncludeTags(value: Boolean) = updateIdle { it.asCustom().copy(includeTags = value) }
+    /** Toggle whether tag additions are suggested at all. */
+    fun setIncludeTags(value: Boolean) = updateIdle { it.asCustom().copy(includeTags = value) }
 
-    override fun setAllowNewTags(value: Boolean) = updateIdle { it.asCustom().copy(allowNewTags = value) }
+    /** Toggle whether the model may invent tags outside the current vocabulary. */
+    fun setAllowNewTags(value: Boolean) = updateIdle { it.asCustom().copy(allowNewTags = value) }
 
-    override fun setIncludeTagRemovals(value: Boolean) = updateIdle { it.asCustom().copy(includeTagRemovals = value) }
+    /** Toggle whether tag removals are suggested. */
+    fun setIncludeTagRemovals(value: Boolean) = updateIdle { it.asCustom().copy(includeTagRemovals = value) }
 
-    override fun setCustomPrompt(value: String) = updateIdle { it.copy(customPrompt = value) }
+    /** Set the free-text extra instructions. */
+    fun setCustomPrompt(value: String) = updateIdle { it.copy(customPrompt = value) }
 
-    override fun setBackground(value: Boolean) = updateIdle { it.copy(backgroundOverride = value) }
+    /** Choose whether this run goes to the background queue, overriding the size-based default. */
+    fun setBackground(value: Boolean) = updateIdle { it.copy(backgroundOverride = value) }
 
     private fun updateFieldOption(
         key: String,
@@ -400,7 +416,7 @@ class AiEditViewModel(
      * finished run asked for a next batch that is no longer there stops offering one. A scope that
      * cannot be read is reported, and the page stays where it was.
      */
-    override fun start() {
+    fun start() {
         if (run?.isActive == true) return
         val state = _ui.value
         run =
