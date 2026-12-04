@@ -31,7 +31,7 @@ import kotlin.test.Test
 
 /** The library check as the settings screen drives it: progress, a result, cancel and failure. */
 @OptIn(ExperimentalCoroutinesApi::class)
-class SettingsViewModelVerificationTest : SettingsTest() {
+class SettingsViewModelVerificationTest : FakeSessionTest() {
     private fun TestScope.vm(): SettingsViewModel = settingsVm(session = session).also { collecting(it.paneState) }
 
     private fun report(): LibraryVerificationReport =

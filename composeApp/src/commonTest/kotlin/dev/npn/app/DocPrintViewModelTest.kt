@@ -17,7 +17,7 @@ import no_papers_needed.composeapp.generated.resources.*
 import kotlin.test.Test
 
 /** The document's print action: what reaches the platform, and what it tells the user. */
-class DocPrintViewModelTest : MainDispatcherTest() {
+class DocPrintViewModelTest : FakeSessionTest() {
     /**
      * A print sends the document's own bytes, never a baked copy, and says it started. The bytes are
      * streamed from the library chunk by chunk when the platform reads them.
@@ -26,13 +26,12 @@ class DocPrintViewModelTest : MainDispatcherTest() {
     fun printStreamsTheDocumentToThePrinter() =
         runTest(dispatcher) {
             val bytes = byteArrayOf(1, 2, 3, 4, 5)
-            val session =
-                FakeLibrarySession().apply {
-                    documents.singleDoc.value = listItem("doc-1")
-                    content.documentBytesValue = bytes
-                    content.streamChunkSize = 2
-                    content.pageCountValue = 4
-                }
+            session.apply {
+                documents.singleDoc.value = listItem("doc-1")
+                content.documentBytesValue = bytes
+                content.streamChunkSize = 2
+                content.pageCountValue = 4
+            }
             var printed: Triple<String, List<List<Byte>>, Int?>? = null
             val printer =
                 PdfPrinter { fileName, source, pages ->
@@ -59,11 +58,10 @@ class DocPrintViewModelTest : MainDispatcherTest() {
     @Test
     fun theDocumentIsReadOnlyWhenThePlatformAsksForIt() =
         runTest(dispatcher) {
-            val session =
-                FakeLibrarySession().apply {
-                    documents.singleDoc.value = listItem("doc-1")
-                    content.documentBytesValue = byteArrayOf(1)
-                }
+            session.apply {
+                documents.singleDoc.value = listItem("doc-1")
+                content.documentBytesValue = byteArrayOf(1)
+            }
             val model = liveDocDetailVm(session = session)
             advanceUntilIdle()
 
@@ -77,11 +75,10 @@ class DocPrintViewModelTest : MainDispatcherTest() {
     @Test
     fun printingIsTrueWhileThePlatformTakesTheJob() =
         runTest(dispatcher) {
-            val session =
-                FakeLibrarySession().apply {
-                    documents.singleDoc.value = listItem("doc-1")
-                    content.documentBytesValue = byteArrayOf(1)
-                }
+            session.apply {
+                documents.singleDoc.value = listItem("doc-1")
+                content.documentBytesValue = byteArrayOf(1)
+            }
             val entered = CompletableDeferred<Unit>()
             val release = CompletableDeferred<Unit>()
             val printer =
@@ -110,11 +107,10 @@ class DocPrintViewModelTest : MainDispatcherTest() {
         runTest(dispatcher) {
             val entered = CompletableDeferred<Unit>()
             val release = CompletableDeferred<Unit>()
-            val session =
-                FakeLibrarySession().apply {
-                    documents.singleDoc.value = listItem("doc-1")
-                    content.documentBytesValue = byteArrayOf(1)
-                }
+            session.apply {
+                documents.singleDoc.value = listItem("doc-1")
+                content.documentBytesValue = byteArrayOf(1)
+            }
             var calls = 0
             val printer =
                 PdfPrinter { _, _, _ ->
@@ -141,11 +137,10 @@ class DocPrintViewModelTest : MainDispatcherTest() {
     @Test
     fun printWithoutReadableBytesSaysWhy() =
         runTest(dispatcher) {
-            val session =
-                FakeLibrarySession().apply {
-                    documents.singleDoc.value = listItem("doc-1")
-                    content.documentBytesValue = null
-                }
+            session.apply {
+                documents.singleDoc.value = listItem("doc-1")
+                content.documentBytesValue = null
+            }
             val printer =
                 PdfPrinter { _, source, _ ->
                     if (source.stream { _, _ -> }) {
@@ -169,12 +164,11 @@ class DocPrintViewModelTest : MainDispatcherTest() {
     @Test
     fun printRefusesADocumentThatIsNotAPdf() =
         runTest(dispatcher) {
-            val session =
-                FakeLibrarySession().apply {
-                    documents.singleDoc.value =
-                        listItem(doc("doc-1", fileName = "scan.txt", relPath = "scan.txt"))
-                    content.documentBytesValue = byteArrayOf(1)
-                }
+            session.apply {
+                documents.singleDoc.value =
+                    listItem(doc("doc-1", fileName = "scan.txt", relPath = "scan.txt"))
+                content.documentBytesValue = byteArrayOf(1)
+            }
             var calls = 0
             val model = liveDocDetailVm(session = session)
             val messages = collecting(model.messages.map { it.text })
@@ -193,11 +187,10 @@ class DocPrintViewModelTest : MainDispatcherTest() {
     @Test
     fun printCancelledSaysSo() =
         runTest(dispatcher) {
-            val session =
-                FakeLibrarySession().apply {
-                    documents.singleDoc.value = listItem("doc-1")
-                    content.documentBytesValue = byteArrayOf(1)
-                }
+            session.apply {
+                documents.singleDoc.value = listItem("doc-1")
+                content.documentBytesValue = byteArrayOf(1)
+            }
             val model = liveDocDetailVm(session)
             val messages = collecting(model.messages.map { it.text })
             advanceUntilIdle()
@@ -214,12 +207,11 @@ class DocPrintViewModelTest : MainDispatcherTest() {
         runTest(dispatcher) {
             val cause = IllegalStateException("printer offline")
             val logged = mutableListOf<Throwable?>()
-            val session =
-                FakeLibrarySession().apply {
-                    documents.singleDoc.value = listItem("doc-1")
-                    content.documentBytesValue = byteArrayOf(1)
-                    log = NpnLog { _, _, error -> logged += error }
-                }
+            session.apply {
+                documents.singleDoc.value = listItem("doc-1")
+                content.documentBytesValue = byteArrayOf(1)
+                log = NpnLog { _, _, error -> logged += error }
+            }
             val model = liveDocDetailVm(session = session)
             val messages = collecting(model.messages.map { it.text })
             advanceUntilIdle()

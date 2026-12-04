@@ -38,7 +38,7 @@ import kotlin.test.Test
  * from [SettingsViewModelTest] to keep either class within bounds.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
-class SettingsViewModelCloudSyncTest : SettingsTest() {
+class SettingsViewModelCloudSyncTest : FakeSessionTest() {
     private val setup = FakeCloudSetup()
 
     /** A viewmodel over [session] whose pane state is collected, as the screen collects it. */

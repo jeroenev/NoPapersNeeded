@@ -16,7 +16,7 @@ import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 
 /** The AI endpoint on the Settings screen: provider, base URL, key, model and tagging limits. */
-class SettingsAiEndpointTest : SettingsTest() {
+class SettingsAiEndpointTest : FakeSessionTest() {
     /**
      * A restored process shows the AI pane with the endpoint address the user typed: a viewmodel
      * that goes saves what was typed into it, so the new one reads it back as saved.

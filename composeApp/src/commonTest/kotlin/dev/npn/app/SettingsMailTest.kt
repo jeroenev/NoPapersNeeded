@@ -15,7 +15,7 @@ import kotlinx.coroutines.test.runTest
 import no_papers_needed.composeapp.generated.resources.*
 import kotlin.test.Test
 
-class SettingsMailTest : SettingsTest() {
+class SettingsMailTest : FakeSessionTest() {
     @Test
     fun passwordDraftIsAcknowledgedOnlyAfterSuccess() =
         runTest(dispatcher) {

@@ -27,3 +27,9 @@ open class MainDispatcherTest {
         Dispatchers.resetMain()
     }
 }
+
+/** A viewmodel test over a fake library [session] and device [settings], fresh for each test. */
+abstract class FakeSessionTest : MainDispatcherTest() {
+    protected val session = FakeLibrarySession()
+    protected val settings = FakeSettingsRepository()
+}
