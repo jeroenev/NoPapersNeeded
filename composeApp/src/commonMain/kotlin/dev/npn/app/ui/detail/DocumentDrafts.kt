@@ -25,9 +25,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.Transient
 import kotlinx.serialization.encodeToString
-import no_papers_needed.composeapp.generated.resources.Res
-import no_papers_needed.composeapp.generated.resources.detail_saved_changes
-import no_papers_needed.composeapp.generated.resources.detail_undo_save_failed
+import no_papers_needed.composeapp.generated.resources.*
 import kotlin.time.Duration.Companion.seconds
 
 /** How long the editor keeps confirming a save before the settled draft is dropped. */

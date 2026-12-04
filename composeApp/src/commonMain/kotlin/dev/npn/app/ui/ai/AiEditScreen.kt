@@ -33,24 +33,7 @@ import dev.npn.app.ui.common.rememberSnackbarMessages
 import dev.npn.core.app.LibrarySession
 import dev.npn.core.app.aiedit.EditProgress
 import dev.npn.core.settings.SettingsRepository
-import no_papers_needed.composeapp.generated.resources.Res
-import no_papers_needed.composeapp.generated.resources.ai_edit_applying
-import no_papers_needed.composeapp.generated.resources.ai_edit_cancel_confirm
-import no_papers_needed.composeapp.generated.resources.ai_edit_cancel_keep
-import no_papers_needed.composeapp.generated.resources.ai_edit_cancel_message
-import no_papers_needed.composeapp.generated.resources.ai_edit_cancel_title
-import no_papers_needed.composeapp.generated.resources.ai_edit_done
-import no_papers_needed.composeapp.generated.resources.ai_edit_last_completed
-import no_papers_needed.composeapp.generated.resources.ai_edit_leave_confirm
-import no_papers_needed.composeapp.generated.resources.ai_edit_leave_message
-import no_papers_needed.composeapp.generated.resources.ai_edit_leave_stay
-import no_papers_needed.composeapp.generated.resources.ai_edit_leave_title
-import no_papers_needed.composeapp.generated.resources.ai_edit_queued
-import no_papers_needed.composeapp.generated.resources.ai_edit_queued_open
-import no_papers_needed.composeapp.generated.resources.ai_edit_suggesting_finishing
-import no_papers_needed.composeapp.generated.resources.ai_edit_suggesting_progress
-import no_papers_needed.composeapp.generated.resources.ai_edit_title
-import no_papers_needed.composeapp.generated.resources.common_cancel
+import no_papers_needed.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 
@@ -59,9 +42,6 @@ import org.jetbrains.compose.resources.stringResource
  * result here, or hand it to the background and pick the result up from Activity later. [onChat]
  * switches the assistant to its chat, asking first when that would discard suggestions, as Back does.
  */
-@Suppress("ViewModelForwarding")
-// The setup and the batch get the viewmodel only as its AiEditSetupActions and ReviewController
-// interfaces, the hand-down the conventions prescribe.
 @Composable
 fun AiEditScreen(
     session: LibrarySession,

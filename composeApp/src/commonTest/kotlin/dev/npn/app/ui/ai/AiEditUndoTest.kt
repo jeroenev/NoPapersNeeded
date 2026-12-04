@@ -22,11 +22,7 @@ import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
-import no_papers_needed.composeapp.generated.resources.Res
-import no_papers_needed.composeapp.generated.resources.ai_edit_applied
-import no_papers_needed.composeapp.generated.resources.ai_edit_undo_failed
-import no_papers_needed.composeapp.generated.resources.ai_edit_undone
-import no_papers_needed.composeapp.generated.resources.library_undo
+import no_papers_needed.composeapp.generated.resources.*
 import kotlin.test.Test
 
 /** The Undo an Apply offers: it puts back exactly what the Apply wrote, and only that. */

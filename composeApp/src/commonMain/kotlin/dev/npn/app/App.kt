@@ -81,12 +81,7 @@ import dev.npn.core.app.SavedView
 import dev.npn.core.fs.ExternalSource
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.receiveAsFlow
-import no_papers_needed.composeapp.generated.resources.Res
-import no_papers_needed.composeapp.generated.resources.common_app_name
-import no_papers_needed.composeapp.generated.resources.common_could_not_open_library
-import no_papers_needed.composeapp.generated.resources.common_ok
-import no_papers_needed.composeapp.generated.resources.common_opening_library
-import no_papers_needed.composeapp.generated.resources.common_settings_report_problem
+import no_papers_needed.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.stringResource
 import kotlin.random.Random
 
@@ -247,7 +242,6 @@ internal fun LibraryViewModelHost(
     CompositionLocalProvider(LocalViewModelStoreOwner provides library.viewModels, content = content)
 }
 
-@Suppress("ViewModelForwarding") // LockScreen receives the viewmodel only as LockActions and state.
 @Composable
 private fun AppRoot(
     env: AppEnvironment,

@@ -19,8 +19,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
-import no_papers_needed.composeapp.generated.resources.Res
-import no_papers_needed.composeapp.generated.resources.common_save_field_failed
+import no_papers_needed.composeapp.generated.resources.*
 import kotlin.test.Test
 
 /** Accepting a suggestion must retain its retry and the user's draft until the write lands. */

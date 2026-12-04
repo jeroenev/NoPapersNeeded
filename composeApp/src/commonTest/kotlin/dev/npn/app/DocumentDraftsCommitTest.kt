@@ -15,8 +15,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
-import no_papers_needed.composeapp.generated.resources.Res
-import no_papers_needed.composeapp.generated.resources.detail_saved_changes
+import no_papers_needed.composeapp.generated.resources.*
 import kotlin.test.Test
 
 /**

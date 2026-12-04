@@ -19,8 +19,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
-import no_papers_needed.composeapp.generated.resources.Res
-import no_papers_needed.composeapp.generated.resources.common_scan_capture_failed
+import no_papers_needed.composeapp.generated.resources.*
 import kotlin.test.Test
 
 class FirstRunViewModelTest : MainDispatcherTest() {

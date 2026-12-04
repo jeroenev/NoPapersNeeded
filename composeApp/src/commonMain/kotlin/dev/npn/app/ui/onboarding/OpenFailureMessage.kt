@@ -11,13 +11,7 @@ import androidx.compose.ui.text.style.TextAlign
 import dev.npn.app.OpenFailure
 import dev.npn.app.di.OpenFailureReason
 import dev.npn.app.ui.common.TechnicalDetails
-import no_papers_needed.composeapp.generated.resources.Res
-import no_papers_needed.composeapp.generated.resources.common_open_failed_folder_missing
-import no_papers_needed.composeapp.generated.resources.common_open_failed_folder_not_created
-import no_papers_needed.composeapp.generated.resources.common_open_failed_needs_newer_app
-import no_papers_needed.composeapp.generated.resources.common_open_failed_storage_access
-import no_papers_needed.composeapp.generated.resources.common_open_failed_unreadable
-import no_papers_needed.composeapp.generated.resources.common_open_failed_unsupported_storage
+import no_papers_needed.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 

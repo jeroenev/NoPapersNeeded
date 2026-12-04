@@ -40,22 +40,7 @@ import dev.npn.app.ui.common.ocrLanguageName
 import dev.npn.app.ui.common.rememberStorageAccess
 import dev.npn.core.ocr.OcrLanguages
 import io.github.vinceglb.filekit.dialogs.compose.rememberDirectoryPickerLauncher
-import no_papers_needed.composeapp.generated.resources.Res
-import no_papers_needed.composeapp.generated.resources.common_settings_choose_folder
-import no_papers_needed.composeapp.generated.resources.common_settings_no_watched_folder
-import no_papers_needed.composeapp.generated.resources.common_settings_ocr
-import no_papers_needed.composeapp.generated.resources.common_settings_ocr_add_language
-import no_papers_needed.composeapp.generated.resources.common_settings_ocr_android_help
-import no_papers_needed.composeapp.generated.resources.common_settings_ocr_languages_help
-import no_papers_needed.composeapp.generated.resources.common_settings_ocr_match_app_language
-import no_papers_needed.composeapp.generated.resources.common_settings_ocr_match_app_language_help
-import no_papers_needed.composeapp.generated.resources.common_settings_ocr_other_language
-import no_papers_needed.composeapp.generated.resources.common_settings_ocr_other_language_help
-import no_papers_needed.composeapp.generated.resources.common_settings_remove_after_import
-import no_papers_needed.composeapp.generated.resources.common_settings_remove_after_import_help
-import no_papers_needed.composeapp.generated.resources.common_settings_stop_watching
-import no_papers_needed.composeapp.generated.resources.common_settings_watched_folder
-import no_papers_needed.composeapp.generated.resources.common_settings_watched_folder_help
+import no_papers_needed.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.stringResource
 
 /** Example codes shown with the other-language field: languages the picker does not list. */

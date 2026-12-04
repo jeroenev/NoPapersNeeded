@@ -2,13 +2,7 @@ package dev.npn.app.platform
 
 import dev.npn.core.app.ReminderBucket
 import dev.npn.core.app.ReminderCandidate
-import no_papers_needed.composeapp.generated.resources.Res
-import no_papers_needed.composeapp.generated.resources.reminders_notification_body
-import no_papers_needed.composeapp.generated.resources.reminders_notification_hidden_body
-import no_papers_needed.composeapp.generated.resources.reminders_notification_hidden_title
-import no_papers_needed.composeapp.generated.resources.reminders_notification_overdue
-import no_papers_needed.composeapp.generated.resources.reminders_notification_summary
-import no_papers_needed.composeapp.generated.resources.reminders_notification_title
+import no_papers_needed.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.getPluralString
 import org.jetbrains.compose.resources.getString
 

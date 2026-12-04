@@ -12,11 +12,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import dev.npn.app.OpenFailure
-import no_papers_needed.composeapp.generated.resources.Res
-import no_papers_needed.composeapp.generated.resources.common_open_library_title
-import no_papers_needed.composeapp.generated.resources.common_pick_folder_again
-import no_papers_needed.composeapp.generated.resources.common_retry
-import no_papers_needed.composeapp.generated.resources.common_settings_report_problem
+import no_papers_needed.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.stringResource
 
 /**

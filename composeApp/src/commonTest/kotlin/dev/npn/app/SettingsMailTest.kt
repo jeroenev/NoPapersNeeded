@@ -12,11 +12,7 @@ import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
-import no_papers_needed.composeapp.generated.resources.Res
-import no_papers_needed.composeapp.generated.resources.email_check_cancelled
-import no_papers_needed.composeapp.generated.resources.email_check_failed
-import no_papers_needed.composeapp.generated.resources.email_check_report
-import no_papers_needed.composeapp.generated.resources.email_reason_authentication_failed
+import no_papers_needed.composeapp.generated.resources.*
 import kotlin.test.Test
 
 class SettingsMailTest : MainDispatcherTest() {

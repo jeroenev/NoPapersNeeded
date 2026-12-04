@@ -32,10 +32,7 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import no_papers_needed.composeapp.generated.resources.Res
-import no_papers_needed.composeapp.generated.resources.library_import_failed
-import no_papers_needed.composeapp.generated.resources.library_show
-import no_papers_needed.composeapp.generated.resources.queue_sync_now_failed
+import no_papers_needed.composeapp.generated.resources.*
 
 /** What the palette's overlay asks of it: the query, the keyboard, and running a result. */
 internal interface CommandPaletteActions {

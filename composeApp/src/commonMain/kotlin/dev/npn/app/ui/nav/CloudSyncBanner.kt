@@ -11,10 +11,7 @@ import androidx.compose.runtime.setValue
 import dev.npn.app.ui.common.TopBanner
 import dev.npn.app.ui.common.WithTopBanner
 import dev.npn.core.sync.SyncStatus
-import no_papers_needed.composeapp.generated.resources.Res
-import no_papers_needed.composeapp.generated.resources.common_cloud_banner_failed
-import no_papers_needed.composeapp.generated.resources.common_cloud_banner_open
-import no_papers_needed.composeapp.generated.resources.library_dismiss
+import no_papers_needed.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.stringResource
 
 /**

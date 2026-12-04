@@ -12,7 +12,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import no_papers_needed.composeapp.generated.resources.Res
+import no_papers_needed.composeapp.generated.resources.*
 
 /**
  * Decides whether this device should see "What's new" once for the version now running.

@@ -66,12 +66,7 @@ import dev.npn.core.model.FieldKeys
 import dev.npn.core.model.reviewMarkerIsAuthoritative
 import dev.npn.core.settings.SettingsRepository
 import dev.npn.core.util.runCatchingCancellable
-import no_papers_needed.composeapp.generated.resources.Res
-import no_papers_needed.composeapp.generated.resources.detail_tags
-import no_papers_needed.composeapp.generated.resources.triage_next_document
-import no_papers_needed.composeapp.generated.resources.triage_previous_document
-import no_papers_needed.composeapp.generated.resources.triage_progress
-import no_papers_needed.composeapp.generated.resources.triage_title
+import no_papers_needed.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.stringResource
 
 /** The registry keys the triage mode edits, in the order they appear. */
@@ -112,7 +107,7 @@ internal fun TriageScreen(
     // An Undo of "Mark reviewed & next" puts its document back among those left to review.
     LaunchedEffect(drafts, actions) { drafts.reviewUndone.collect(actions::triageReviewUndone) }
 
-    @Suppress("ViewModelInjection") // built here so it starts from the row the library already has
+    // Built here so it starts from the row the library already has.
     val vm =
         viewModel(viewModelStoreOwner = viewModels) {
             DocDetailViewModel(item.doc.docId, session, settings, initialItem = item, notices = drafts.notices)

@@ -46,14 +46,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import dev.npn.app.ui.common.LocalWindowWidthClass
 import dev.npn.app.ui.common.TooltipIconButton
-import no_papers_needed.composeapp.generated.resources.Res
-import no_papers_needed.composeapp.generated.resources.nav_more
-import no_papers_needed.composeapp.generated.resources.nav_more_destinations
-import no_papers_needed.composeapp.generated.resources.nav_queue_failed
-import no_papers_needed.composeapp.generated.resources.nav_queue_pending
-import no_papers_needed.composeapp.generated.resources.nav_queue_review
-import no_papers_needed.composeapp.generated.resources.nav_shortcuts
-import no_papers_needed.composeapp.generated.resources.palette_title
+import no_papers_needed.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 

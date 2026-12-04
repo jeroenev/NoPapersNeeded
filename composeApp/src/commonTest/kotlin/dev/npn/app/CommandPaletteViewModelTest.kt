@@ -28,9 +28,7 @@ import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
-import no_papers_needed.composeapp.generated.resources.Res
-import no_papers_needed.composeapp.generated.resources.queue_sync_not_configured
-import no_papers_needed.composeapp.generated.resources.queue_sync_unavailable
+import no_papers_needed.composeapp.generated.resources.*
 import kotlin.test.Test
 
 class CommandPaletteViewModelTest : MainDispatcherTest() {

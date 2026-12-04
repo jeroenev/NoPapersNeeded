@@ -1,0 +1,495 @@
+# Simplification & Refactoring Plan
+
+**Goal:** make the repo smaller, simpler and easier to maintain, with bold structural refactors where
+they pay off, and without giving up any feature or any reliability.
+
+**Line count is the scoreboard, not the target.** A change belongs here when it removes a concept, a
+layer or a duplicate. A change that only moves the same code onto fewer lines (joined parameter
+lists, stripped comments, merged files) does not, and none of those are counted below.
+
+Time is not a constraint: every gate below may be as slow as it needs to be (full PIT runs, long
+simulations, device checks).
+
+---
+
+## Start here (handoff)
+
+This file is written to be picked up by an agent with no other context. Read it whole, then
+AGENTS.md and ARCHITECTURE.md, before touching code.
+
+- **Where things stand:** nothing has been refactored yet. Section 0 (worktree) is done; **the next
+  step is Phase 1, item 1.** Section 13 is the checkpoint: update it after every sub-phase.
+- **This file is untracked** in the worktree `t3/3f73b352`, which sits on `origin/develop` at
+  `dd8a4e90`. Nothing has been committed or pushed. AGENTS.md wants a checkpoint for work spanning
+  sessions under `docs/`: the first commit of Phase 1 moves this file to `docs/REFACTORING.md`
+  (ask the owner before committing; they have not yet asked for a commit).
+- **Order:** Phase 1 first, always. Phases 2 to 5 are independent of each other and may run in any
+  order or in parallel on separate branches; the suggested order is 1, 2, 3, 4, 5. Phase 6 runs
+  last for a module, after that module's main code has settled, since refactors move tests.
+- **Branches:** one per sub-phase, from `develop`, named `refactor/<what>` (for example
+  `refactor/settings-registry`); commit messages `[refactor/<what>] Imperative summary`; pull
+  requests target `develop`.
+- **How every step runs:** measure, spike on the smallest real case, compare the spike with the
+  estimate, then do the rest or drop the step and record why in section 13. A step that does not
+  make the code simpler is dropped, whatever lines it saves.
+- **What is verified and what is not.** Every file, count and rule named here was checked on
+  `dd8a4e90`. The *diagnoses* in Phases 3.3 to 3.5 and in Phase 5's `core.mail`, `core.sync` and
+  `aiedit` items (that layers overlap or plumbing is duplicated) come from the first draft's survey
+  and were not confirmed line by line: treat each as a hypothesis its spike has to confirm.
+- **Ask the owner before:** committing or pushing; reducing the AI tool surface; removing a
+  feature; a paid live AI run; anything section 10 lists as left alone; changing Git hooks or
+  configuration.
+
+### Measuring
+
+Lines are counted over tracked `.kt` files; a file is "test" when its path contains `test`
+(any case), otherwise "main". This reproduces section 1:
+
+```bash
+for m in core core-testing composeApp androidApp desktopApp cli buildSrc baselineprofile; do
+  main=$(git ls-files "$m/*.kt" | grep -vi test | xargs -r cat | wc -l)
+  test=$(git ls-files "$m/*.kt" | grep -i test | xargs -r cat | wc -l)
+  echo "$m main=$main test=$test"
+done
+```
+
+---
+
+## 0. State of this plan
+
+- **Worktree repaired (2026-12-04).** The files match `origin/develop` at `dd8a4e90`; this file is
+  the only addition.
+- **Checked against develop at `dd8a4e90`.** Every file, count and rule named below was looked up
+  on that commit. Re-check a phase's numbers when it starts if develop has moved on.
+- **What develop added since the first draft (93 commits, `b6df1d2e..dd8a4e90`), and where it lands
+  here:**
+  - the `cli` module, 5.5k lines main and 3.5k test: Phase 5 ("One read path") and Phase 6;
+  - about 3k lines of `core` tests, nearly all from `fix/*` branches pinning a named bug, plus four
+    simulation-side harness tests: these fall under Phase 6's "pins a past bug" rule and stay;
+  - about 1k lines net in `core` main (bug fixes in sync, bake, trash, the verifier) and 400 in
+    `composeApp` (the command line's settings): no new target of their own.
+
+---
+
+## 1. Baseline (develop at `dd8a4e90`)
+
+| Module | Main files | Main lines | Test files | Test lines |
+|---|---:|---:|---:|---:|
+| `core` | 300 | 48,736 | 360 | 64,690 |
+| `composeApp` | 251 | 44,931 | 181 | 28,666 |
+| `cli` | 20 | 5,528 | 14 | 3,562 |
+| `buildSrc` | 20 | 1,738 | 15 | 1,241 |
+| `androidApp` | 6 | 970 | 1 | 107 |
+| `desktopApp` | 4 | 522 | 3 | 140 |
+| `core-testing` | 0 | 0 | 7 | 580 |
+| `baselineprofile` | 1 | 128 | 0 | 0 |
+| **Total `.kt`** | **602** | **102,553** | **581** | **98,986** |
+
+**201,539 lines of Kotlin.** Two findings shape the plan:
+
+- **There is almost no dead code.** A scan on the older tree found one unused property and eight
+  helpers only tests call. Reduction has to come from structure, not from sweeping.
+- **Tests are half the repo**, and much of their bulk is repeated setup and near-identical cases
+  rather than distinct coverage.
+
+Phase 1 records these numbers, plus comment-free "code lines", in the tracking table.
+
+---
+
+## 2. What must not break
+
+1. **Every feature on Android and Linux desktop**, including the command line (`cli`).
+2. **The architecture invariants in AGENTS.md**: library folder as source of truth, disposable
+   index, `device.db` with real migrations and pinned hashes, write-once `.npn/`, journal through
+   `JournalCoordinator` only, SHA-256 identity, merge semantics, fields as registry data.
+3. **The measured gates**: long simulation green with `KnownIssues` empty; mutation score does not
+   drop; `DeviceDatabaseSchemaTest`, `checkLocalization`, `checkFieldTypeBranches`,
+   `LogMessageUserDataTest` stay.
+4. **The safety rules typed detekt enforces**: cancellation (`runCatchingCancellable`,
+   `NonCancellable` in a suspending `finally`), injected clock, no `runBlocking`/`println`/
+   `GlobalScope`, the `Json {}` ban, `WhileSubscribedTimeout`.
+5. **Journal wire format**: no new op, no changed op.
+
+### Rules this plan deliberately changes
+
+AGENTS.md welcomes a refactor in `core.app`, `core.index` and `core.journal` that makes the code
+easier to reason about, on three conditions, and this plan follows them for every step there: its
+own branch with no behaviour change mixed in; a long simulation run on fresh seeds green on the base
+before starting and again on the branch; no drop in those packages' mutation score. `core.index` and
+`core.journal` get no structural refactor at all (section 10).
+
+The plan changes these rules, and updates AGENTS.md and `detekt.yml` in the same commit as the code:
+
+- **"Leaf composables take state and an actions interface, never a viewmodel"** (AGENTS.md,
+  Conventions) is narrowed by Phase 3.1 to composables that several viewmodels share or that a test
+  renders on their own.
+- the Compose ruleset's `ViewModelForwarding` and `ViewModelInjection`, which enforce that
+  convention (nine suppressions today);
+- the complexity caps where they force a split: `TooManyFunctions` (20 per file or class) and
+  `LongParameterList` (nine parameters). Only eight suppressions name them today, so check during
+  Phase 3 whether they actually shape the code before turning them off; `LongMethod` and
+  `LargeClass` stay unless a spike shows the same.
+
+Spotless and the formatting style stay as they are.
+
+---
+
+## 3. Gates
+
+| Gate | Used by |
+|---|---|
+| **Fast** | every commit |
+| **Suites** | every sub-phase, before its pull request |
+| **Simulation** | any change under `core.app`, `core.sync`, `core.fs`: on the base before starting, and on the branch |
+| **Mutation** | any change to `core` main code, any deleted `core` test |
+| **UI** | any `composeApp` change |
+| **Release** | once per phase that renames or merges classes |
+
+One Gradle invocation at a time; builds queue for a machine-wide slot, so let a waiting build wait.
+For the long ones, write the command and log path into section 13 and check the running process
+before restarting.
+
+```bash
+# Fast: the pre-commit set, then the classes you touched
+./gradlew spotlessCheck detekt checkLocalization checkFieldTypeBranches
+./gradlew :core:desktopTest --tests '<classes you touched and their neighbours>'
+
+# Suites (each line its own invocation)
+./gradlew :core:desktopTest :composeApp:desktopTest
+./gradlew :cli:test :desktopApp:test :buildSrc:test :buildSrc:detekt
+./gradlew :core:testAndroidHostTest :composeApp:testAndroidHostTest
+./gradlew compileDeviceTests :androidApp:assembleDebug
+./gradlew :androidApp:lintDebug
+./gradlew detektTyped
+
+# Simulation: long run on fresh seeds (pick a first seed not used before; record it)
+./gradlew --max-workers=8 :core:desktopTest -Pnpn.test.forks=8 \
+  --tests 'dev.npn.core.sim.LibrarySimulationTest*' \
+  -Dnpn.sim.seeds=500 -Dnpn.sim.steps=400 -Dnpn.sim.firstSeed=<n>
+gh workflow run simulation.yml   # after the branch is pushed, for session/index/journal/fs/sync changes
+
+# Mutation: one package at a time, compared with its Phase 1 baseline
+./gradlew :core:mutationTest -Pnpn.mutation.packages=dev.npn.core.app
+./gradlew :core:compareMutationScore -Pnpn.mutation.baseline=<baseline dir>/core.app.xml
+```
+
+- **UI:** walk the touched screens with the `driving-the-desktop-app` skill (never `mise hot`), and
+  compare `ScreenshotCaptureTest` stills with the Phase 1 references (`refreshing-screenshots`
+  skill for how to render them). A refactor leaves the stills pixel-identical or the difference is
+  explained in the pull request.
+- **Release:** `installBenchmarkRelease` on a device and a walk through the app
+  (`testing-on-android` skill; DEVELOPMENT.md), `mise baseline-profile` to regenerate the profile,
+  and a read of `androidApp/proguard-rules.pro` for names that moved. Needs a phone or emulator:
+  if none is available, say so in section 13 and leave the phase open rather than skipping it.
+- **CI:** a pushed branch is verified only when the `build` job on that commit reports.
+
+Two extensions the gates need first (Phase 1):
+
+- **Mutation baselines for more packages.** The default run covers `core.index` and `core.app`
+  only; `core.journal` has to be named. Record baselines for `core.sync`, `core.mail`, `core.ai`,
+  `core.pdf` and `core.settings` too (`-Pnpn.mutation.packages=…`), so Phases 4 to 6 are gated
+  where they work.
+- **`composeApp` has no mutation gate.** There, tests are restructured but no test case is dropped
+  (Phase 6).
+
+---
+
+## 4. Phase 1: safety net and lint changes
+
+Items 1 to 4 change no code and produce the references every later gate compares against.
+
+1. Re-run the measuring script; if develop has moved, update section 1 and the baseline row.
+2. Run and store a mutation baseline per package: `dev.npn.core.index`, `.app`, `.journal`,
+   `.sync`, `.mail`, `.ai`, `.pdf`, `.settings`. Copy each run's
+   `core/build/reports/pitest/mutations.xml` to a directory outside the worktree (it must survive
+   `clean` and a worktree removal), one file per package, and write that directory's path and each
+   package's score into section 13.
+3. Run the long simulation once on untouched develop, so a later failure is known to be new.
+   Record the seeds and the result.
+4. Capture reference stills of every major screen with `ScreenshotCaptureTest`, stored beside the
+   mutation baselines.
+5. Branch `refactor/lint-rules`: turn off `ViewModelForwarding` and `ViewModelInjection` in
+   `config/detekt/detekt.yml` (read the config's own notes first, as AGENTS.md asks), remove their
+   `@Suppress` lines, and reword the "Leaf composables" convention in AGENTS.md as section 2 says.
+   The complexity caps are decided in Phase 3, not here.
+6. Branch `refactor/resource-imports`: switch the generated string-resource imports to one wildcard
+   import per file (`…generated.resources.*`: 2,126 import lines in 172 files today, about 1.9k
+   saved). Check first that Spotless/ktlint accepts it, and allow it for that package only if it
+   does not. Nothing else becomes a wildcard: a star import ranks below a same-package declaration,
+   so a wider change could silently rebind a name.
+
+**Gate:** Suites for items 5 and 6. **Done when:** section 13 holds the baseline scores, the
+simulation result, the paths of the stored baselines and stills, and both branches are merged.
+
+---
+
+## 5. Phase 2: one PDF and XMP implementation
+
+Desktop (`org.apache.pdfbox`) and Android (`com.tom_roush.pdfbox`) each carry their own engine
+(195 and 262 lines) and XMP reader/writer (57 and 67 lines). The four files are 581 lines together
+and only partly alike, so this is a small win in lines; its value is that a PDF fix is made once.
+
+- Move the shared logic to common code behind a small adapter each platform implements
+  (`PdfBoxEngine`/`PdfBoxAndroidEngine`, `PdfBoxXmpIO`/`PdfBoxAndroidXmpIO`).
+- Merge the two platforms' tests into `commonTest` where the adapter allows.
+
+**Estimate:** 100 to 200 lines. **Gate:** Suites, Mutation (`core.pdf`), a bake and an XMP
+round-trip on a device (`testing-on-android`). **Done when:** each PDF or XMP rule exists once and
+both platforms' tests pass; if the two libraries' APIs differ too much for a clean adapter, drop
+the phase and say so in section 13.
+
+---
+
+## 6. Phase 3: `composeApp` restructuring
+
+The biggest structural win. Each step starts with a one-screen spike that is measured before the
+rest follows; an estimate below is replaced by the spike's number. One branch per step (3.1 to
+3.6), and within 3.1 and 3.2 one commit per screen or pane so a regression bisects to it.
+
+Rules that hold throughout: every user-visible string stays a whole-sentence resource in all six
+locales (`checkLocalization`); viewmodels still report through `MessagesViewModel`; keys still bind
+through `keyShortcuts`; screens are still built from `ui/common` pieces.
+
+### 3.1 Remove the forwarding layer
+
+A screen takes its viewmodel as a defaulted `vm` parameter and hands its children state plus an
+actions interface. There are 21 `*Actions`/`*Writes` interfaces in main code, and 33 test files
+name one.
+
+- Delete an interface where the viewmodel is its only implementation **and** no test or screenshot
+  renders the composable without one; the composable then takes the viewmodel.
+- Where a test fakes the interface, either keep it or move the test onto a real viewmodel over the
+  shared fakes, whichever leaves less code. Expect a good share of the 21 to stay.
+- Keep the interface where a leaf composable is shared by several viewmodels (the metadata editor in
+  detail, peek and triage).
+
+### 3.2 Declarative settings
+
+`ui/settings` is the largest UI package (31 files, 8,631 lines) and keeps two descriptions of every
+setting: the pane that renders it and the hand-written search index.
+
+- Each setting is declared once (category, title, description, keywords, visibility, control); the
+  pane layout and settings search both read that declaration.
+- **Spike first:** convert one pane, measure, and check search results are identical.
+- Fold the one-caller forwarders in `SettingsViewModel` into the declarations.
+
+### 3.3 One metadata editor, simpler detail state
+
+- Detail, peek and triage share one editor and one draft model; remove the state-projection and
+  adapter layers between `DocumentDrafts`, `DocDetailViewModel`, `DocumentEditor` and `MetadataTabs`.
+
+### 3.4 A shared management-list scaffold
+
+- Tags, auto-match rules, fields, trash and the queue each rebuild search, empty state,
+  create/edit/delete dialogs and reporting. Extract one scaffold in `ui/common`.
+
+### 3.5 AI edit UI
+
+- Collapse the duplicated preview and review plumbing in `ui/ai`.
+
+### 3.6 Files follow concepts
+
+- With `TooManyFunctions` gone, merge a file into its only caller's file when it has one caller and
+  no life of its own. No bulk merge of `ui/common` into a dozen catch-all files: its pieces are
+  shared, and one file per piece is how they are found.
+
+**Estimate:** 6k to 12k lines of main code. **Gate per step:** Suites, UI. **Once at the end:**
+Release (class names changed, so the baseline profile is regenerated). **Done when:** each of 3.1
+to 3.6 is merged or recorded as dropped with its spike's numbers, and the stills match.
+
+---
+
+## 7. Phase 4: `core.app` session and facets
+
+`LibrarySession` exposes 26 members, backed by 11 `*Impl` classes in `core.app`; each is declared in
+`SessionGraph` (581 lines), again in `LibrarySessionImpl` (575 lines) and again on the interface,
+and mirrored in `composeApp`'s `FakeSessionFacets` (824 lines) and in `core-testing`. The `cli`
+module also runs on these facets, so its tests gate every merge too.
+
+1. **Wiring once.** Merge `SessionGraph` and `LibrarySessionImpl` so a facet is constructed and
+   exposed in one place. No behaviour moves.
+2. **Fewer, cohesive facets.** Merge facets that are always used together and share dependencies.
+   Decide each merge from the call sites, not from a target count; keep a facet separate when a
+   viewmodel or the `cli` depends on it alone, since that is what keeps their fakes small.
+3. **Interfaces only where substituted.** A facet with one implementation that no test fakes
+   becomes a concrete class.
+4. **Fakes shrink with the facets.** Keep hand-written fakes for viewmodel tests (a real in-memory
+   session would make every one of them slower); delete each fake member the merges made redundant.
+
+The facet contract in ARCHITECTURE.md (main-safe, typed outcomes, throws only for bugs) is
+unchanged; ARCHITECTURE.md's package map is updated in the same commits.
+
+Each numbered step is its own branch with no behaviour change, and follows AGENTS.md's three
+conditions: long simulation green on the base before starting and on the branch, mutation score of
+`core.app` not below its baseline.
+
+**Estimate:** 3k to 6k lines across main and fakes. **Gate per step:** Suites, Simulation, Mutation
+(`core.app`). **Done when:** a facet is declared in one place, and section 13 lists which facets
+were merged and which were deliberately kept apart.
+
+---
+
+## 8. Phase 5: `core.ai`, `core.mail`, `core.sync`, `cli`
+
+Each is a self-contained pass. Order by confidence: `core.ai` wrappers, `cli`, `core.mail`,
+`core.sync` last.
+
+- **`core.ai` and `core.app.aiedit`:** fold the single-purpose wrapper files into the client, chat,
+  suggest and spend files they serve; unify the suggestion-application and queue-drain logic the
+  edit queue, the edit run and the auto-enricher each carry.
+- **One read path for the AI tools and the command line.** The library now has two agent-facing
+  read surfaces built separately. The command line's `LibraryReads` (`cli/…/Library.kt`) is a thin
+  interface over the session's facets: list by `LibraryFilter`, search, one document, history,
+  tags, fields, field values, text, counts. `LibraryAiTools` (1,088 lines) answers the same
+  questions by going to `DocumentDao`, `FtsDao`, `TagDao` and `DocumentFieldDao` itself, with its
+  own query loops and its own liveness and review-state checks. Move the read interface into `core`
+  (the `cli` keeps its gate and its read/write split, which `CommandBoundaryTest` pins) and rebuild
+  the ten tools on it, so a rule such as "what counts as live" or "what needs review" is written
+  once. **The ten tool names, arguments and result shapes the model sees stay as they are, and so
+  does the command line's JSON** (`SKILL.md` is its published contract): the two share the read
+  path, not their output types. Reducing the tool surface itself (10 to 3)
+  changes what the assistant can do and no CI test can judge it; it is a separate product decision
+  that needs a paid live evaluation (`NPN_LIVE_AI=1`) and the owner's go-ahead, so it is not part
+  of this plan. `docs/AI_TOOL_DATA_GAPS.md` describes the ten tools as the assistant's whole data
+  surface; keep it accurate.
+- **`cli`** (5.5k lines main, 3.5k test): it depends on `core` alone and its last three commits
+  already folded its one-caller helpers and shared its test client, so expect little beyond the
+  shared read path above. `Socket.kt` (663 lines: framing, client, connection) and the
+  reach/headless start-up logic are new, deliberate and well tested; leave their structure alone.
+  The committed `SKILL.md` golden must come out byte-identical.
+- **`core.mail`:** merge the overlapping DTO and state layers between service, transport, account
+  and importer; simplify the repeated MIME-part handling in the Jakarta transport.
+- **`core.sync`:** collapse intermediate plan and snapshot projections between planner, resolver,
+  applier and pusher, keeping the planner a pure, separately tested decision model.
+
+**Estimate:** 3k to 7k lines. **Gate per pass:** Suites, Mutation (that package), and for
+`core.sync` and `aiedit` the Simulation plus `gh workflow run simulation.yml`. For the read path,
+also: every existing `LibraryAiTools` test passes unchanged (they pin the result shapes), and
+`:cli:test` with the `SKILL.md` golden untouched. **Done when:** each pass is merged or recorded as
+dropped; no live AI call is needed for any of them.
+
+---
+
+## 9. Phase 6: test suite
+
+Tests are restructured so the same checks take far fewer lines. A check is only removed where a gate
+proves nothing is lost.
+
+1. **Shared fixtures (all modules).** Replace repeated database, session and codec setup with
+   builders in `core-testing` and each module's test helpers.
+2. **Table-driven cases (all modules).** Groups of near-identical `@Test` functions over an
+   input/output matrix (parsers, filters, validators, formatters, codecs, state transitions) become
+   one table with a named row per case, so a failure still names its case.
+3. **Remove subsumed example tests (`core` only).** A test goes only when all three hold:
+   - the package's mutation score is unchanged without it, on a full PIT run;
+   - the simulation demonstrably generates the operation it exercises;
+   - it does not pin a named past bug. A regression test that reproduces a specific bug
+     deterministically stays, whatever the score says.
+4. **Recent bug-fix tests stay.** The roughly 3k lines of `core` tests develop gained from `fix/*`
+   branches each pin a named bug, so step 3 does not touch them; steps 1 and 2 may still tighten
+   their setup. Where one of those bugs can be expressed as a simulation operation or fault (AGENTS.md
+   asks for that first), adding it to the simulation is welcome, and only then may the example
+   test be weighed under step 3.
+5. **`composeApp` and `cli`:** steps 1 and 2 only. No case is dropped, since no mutation gate
+   covers them.
+
+Work one package at a time, one branch per package, so a batch stays reviewable. A table-driven
+rewrite keeps every case: count the `@Test` functions and rows before and after and put both
+numbers in the pull request.
+
+**Estimate:** 15k to 25k lines, most of it from steps 1 and 2. **Gate:** Suites after each batch;
+Mutation after each `core` batch; Simulation once at the end. **Done when:** every test package has
+been visited once and section 13 records its before and after.
+
+---
+
+## 10. Left alone, and why
+
+| Not doing | Reason |
+|---|---|
+| Removing detekt or Spotless | They enforce the safety rules in section 2 and keep 47 worktrees formatted alike. Only the rules that force boilerplate go. |
+| Joining wrapped parameter lists, repo-wide wildcard imports | Fewer lines, same code; a conflict with every open branch. |
+| Deleting relevant comments | See "Comments" in section 12: comments are tightened, never emptied of information. |
+| Restructuring `core.index` and `core.journal` | The highest-risk code with the least boilerplate; nothing found there is worth the exposure. |
+| Reducing the AI tool surface | A feature change; see Phase 5. |
+| Removing any feature | Out of scope. If a feature is a candidate for removal, that is the owner's call and a separate issue. |
+
+---
+
+## 11. Expected result
+
+| Phase | Main | Test | Confidence |
+|---|---:|---:|---|
+| 1. Lint changes, resource imports | ~2k | <1k | High |
+| 2. PDF/XMP | 0.1–0.2k | small | High |
+| 3. `composeApp` | 6–12k | 2–4k | Medium; spikes decide |
+| 4. `core.app` facets | 2–4k | 1–2k | Medium |
+| 5. AI, mail, sync, cli | 3–7k | 1–3k | Medium to low |
+| 6. Tests | 0 | 15–25k | Medium |
+| **Total** | **13–25k** | **19–35k** | |
+
+**32k to 60k lines, 16% to 30% of the Kotlin.** These are estimates, not measurements; each is
+replaced by a spike's number as its phase starts. Half the repo is not reachable without the
+cosmetic cuts section 10 rules out, or without dropping features or coverage.
+
+---
+
+## 12. Working rules
+
+- **One concern per branch**, rebased on develop, merged `--ff-only`, with the commit message format
+  from AGENTS.md. A push counts as verified when the CI run on that commit reports.
+- **Announce wide changes.** Before a phase that touches many files (Phase 1 imports, Phase 3.1),
+  check which open branches touch the same files and land it when few do.
+- **A refactor commit changes no behaviour.** A bug found on the way becomes a simulation operation
+  or a failing test first, in its own commit.
+- **Stop rule.** If a step fails the Simulation or Mutation gate and the cause is not found, revert
+  the step and record it here; do not weaken the gate.
+- **Comments.** Applied to the files a phase touches, in a commit of their own, never as a
+  repo-wide sweep:
+  - a comment that only restates what the code does, or repeats a name or a type, is dropped;
+  - a verbose comment is cut to its essential information, and every fact in it survives: the
+    reason, the invariant, the ordering constraint, the bug or platform quirk it guards against,
+    the reference to an issue or document;
+  - when in doubt whether something is information, it stays;
+  - a comment-only commit changes no code, so its diff can be reviewed for lost facts alone.
+  Lines saved this way are not counted in section 11.
+- **Docs move with the code:** AGENTS.md, ARCHITECTURE.md and DEVELOPMENT.md in the same commit as
+  the change that outdates them.
+
+## 13. Tracking (the checkpoint: keep it current)
+
+**Next step:** Phase 1, item 1.
+
+| Phase | Status | Main `.kt` | Test `.kt` | Total | Cut | Sim | Mutation |
+|---|---|---:|---:|---:|---:|---|---|
+| Baseline (`dd8a4e90`) | Recorded | 102,553 | 98,986 | 201,539 | 0% | pending | pending |
+| 0 (worktree) | Done | | | | | | |
+| 1 | Pending | | | | | | |
+| 2 | Pending | | | | | | |
+| 3 | Pending | | | | | | |
+| 4 | Pending | | | | | | |
+| 5 | Pending | | | | | | |
+| 6 | Pending | | | | | | |
+
+### Stored references (fill in during Phase 1)
+
+| What | Path or value |
+|---|---|
+| Mutation baselines directory | |
+| Scores: index / app / journal / sync / mail / ai / pdf / settings | |
+| Baseline simulation: first seed, seeds, steps, result | |
+| Reference stills directory | |
+
+### Log
+
+One line per sub-phase as it finishes or is dropped: date, branch, pull request, lines before and
+after, gates run and their results, and for a dropped step the spike's numbers and the reason.
+
+| Date | Step | Branch / PR | Lines | Gates | Note |
+|---|---|---|---|---|---|
+| 2026-12-04 | 0 worktree | none | | | Files brought up to `dd8a4e90`; plan checked against it |
+
+### Running long jobs
+
+Command, log path and start time of any simulation or mutation run in progress, so the next
+session checks it before starting another.

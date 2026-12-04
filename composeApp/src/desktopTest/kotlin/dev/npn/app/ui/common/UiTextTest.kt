@@ -7,10 +7,7 @@ import dev.npn.core.index.MetadataWriteBlocked
 import dev.npn.core.index.WriteBlock
 import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.test.runTest
-import no_papers_needed.composeapp.generated.resources.Res
-import no_papers_needed.composeapp.generated.resources.detail_add_tag_failed
-import no_papers_needed.composeapp.generated.resources.library_moved_to_trash
-import no_papers_needed.composeapp.generated.resources.library_trash_failed
+import no_papers_needed.composeapp.generated.resources.*
 import java.util.Locale
 import kotlin.test.Test
 

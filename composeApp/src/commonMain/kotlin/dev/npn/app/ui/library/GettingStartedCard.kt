@@ -32,18 +32,7 @@ import dev.npn.app.ui.common.TooltipIconButton
 import dev.npn.app.ui.common.expander
 import dev.npn.app.ui.common.focusRing
 import dev.npn.app.ui.settings.SettingsCategoryId
-import no_papers_needed.composeapp.generated.resources.Res
-import no_papers_needed.composeapp.generated.resources.library_getting_started
-import no_papers_needed.composeapp.generated.resources.library_getting_started_assistant
-import no_papers_needed.composeapp.generated.resources.library_getting_started_assistant_note
-import no_papers_needed.composeapp.generated.resources.library_getting_started_close
-import no_papers_needed.composeapp.generated.resources.library_getting_started_device
-import no_papers_needed.composeapp.generated.resources.library_getting_started_done
-import no_papers_needed.composeapp.generated.resources.library_getting_started_inbox
-import no_papers_needed.composeapp.generated.resources.library_getting_started_progress
-import no_papers_needed.composeapp.generated.resources.library_getting_started_search
-import no_papers_needed.composeapp.generated.resources.library_getting_started_tag
-import no_papers_needed.composeapp.generated.resources.library_getting_started_to_do
+import no_papers_needed.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 

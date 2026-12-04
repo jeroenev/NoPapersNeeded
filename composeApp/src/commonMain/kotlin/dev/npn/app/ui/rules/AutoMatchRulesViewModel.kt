@@ -30,13 +30,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
-import no_papers_needed.composeapp.generated.resources.Res
-import no_papers_needed.composeapp.generated.resources.automation_rule_move_failed
-import no_papers_needed.composeapp.generated.resources.automation_rule_preview_count
-import no_papers_needed.composeapp.generated.resources.automation_rule_preview_more
-import no_papers_needed.composeapp.generated.resources.common_rules_delete_failed
-import no_papers_needed.composeapp.generated.resources.common_rules_save_failed
-import no_papers_needed.composeapp.generated.resources.common_rules_update_failed
+import no_papers_needed.composeapp.generated.resources.*
 
 /** The one dialog the rules screen has open, or none; [AutoMatchRulesViewModel.dialog] keeps it. */
 @Serializable

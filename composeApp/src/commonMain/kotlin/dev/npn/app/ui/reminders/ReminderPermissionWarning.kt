@@ -22,9 +22,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import dev.npn.app.platform.canShowReminderNotifications
 import dev.npn.app.platform.rememberNotificationSettingsAction
-import no_papers_needed.composeapp.generated.resources.Res
-import no_papers_needed.composeapp.generated.resources.reminders_notifications_allow
-import no_papers_needed.composeapp.generated.resources.reminders_notifications_blocked
+import no_papers_needed.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.stringResource
 
 /**

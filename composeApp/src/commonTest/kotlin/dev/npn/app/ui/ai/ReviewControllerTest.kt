@@ -19,13 +19,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
-import no_papers_needed.composeapp.generated.resources.Res
-import no_papers_needed.composeapp.generated.resources.ai_edit_applied
-import no_papers_needed.composeapp.generated.resources.ai_edit_apply_failed
-import no_papers_needed.composeapp.generated.resources.ai_edit_apply_fields_failed
-import no_papers_needed.composeapp.generated.resources.ai_edit_apply_finish_failed
-import no_papers_needed.composeapp.generated.resources.ai_edit_apply_tags_failed
-import no_papers_needed.composeapp.generated.resources.ai_edit_more_remain_failed
+import no_papers_needed.composeapp.generated.resources.*
 import kotlin.test.Test
 
 /** What a [BatchUnderReview] shows: the batch under review, or what an Apply came to. */

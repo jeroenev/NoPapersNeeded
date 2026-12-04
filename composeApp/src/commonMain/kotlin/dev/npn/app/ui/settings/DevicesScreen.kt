@@ -24,19 +24,7 @@ import dev.npn.app.ui.common.formatEpochDateTime
 import dev.npn.app.ui.common.rememberSnackbarMessages
 import dev.npn.core.app.LibraryDevice
 import dev.npn.core.app.LibrarySession
-import no_papers_needed.composeapp.generated.resources.Res
-import no_papers_needed.composeapp.generated.resources.common_devices_device
-import no_papers_needed.composeapp.generated.resources.common_devices_empty
-import no_papers_needed.composeapp.generated.resources.common_devices_last_heard
-import no_papers_needed.composeapp.generated.resources.common_devices_needs_update
-import no_papers_needed.composeapp.generated.resources.common_devices_not_yet_heard
-import no_papers_needed.composeapp.generated.resources.common_devices_retire
-import no_papers_needed.composeapp.generated.resources.common_devices_retired
-import no_papers_needed.composeapp.generated.resources.common_devices_silent
-import no_papers_needed.composeapp.generated.resources.common_devices_this_device
-import no_papers_needed.composeapp.generated.resources.common_devices_unretire
-import no_papers_needed.composeapp.generated.resources.common_settings_devices
-import no_papers_needed.composeapp.generated.resources.common_settings_devices_help
+import no_papers_needed.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.stringResource
 
 /**

@@ -48,6 +48,9 @@ complexity:
     allowedDepth: 5
 
 style:
+  WildcardImport:
+    # The Compose resource accessors are imported whole (.editorconfig); nothing else is a wildcard.
+    excludeImports: ["no_papers_needed.composeapp.generated.resources.*"]
   MagicNumber:
     # Compose UI uses many dp/sp/weight literals; enforcing this everywhere is noise. Outside the UI
     # it finds about 20 places (36 literals): bit and UTF-16 arithmetic, Room migration versions,
@@ -209,6 +212,13 @@ config:
 
 # The Compose ruleset, loaded by the typed run only.
 Compose:
+  # A screen may hand its viewmodel to the composables it is built from, and build one where it
+  # needs a starting state a parameter's default cannot give. Only a leaf composable that several
+  # viewmodels share, or that a test renders on its own, takes state and an actions interface.
+  ViewModelForwarding:
+    active: false
+  ViewModelInjection:
+    active: false
   CompositionLocalAllowlist:
     # Deliberate implicit dependencies: the window's width class, decided once at the root, the
     # document scanner the platform entry point provides, and the library's one store of unsaved

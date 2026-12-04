@@ -26,11 +26,7 @@ import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
 import io.kotest.matchers.types.shouldBeInstanceOf
 import kotlinx.coroutines.runBlocking
-import no_papers_needed.composeapp.generated.resources.Res
-import no_papers_needed.composeapp.generated.resources.detail_field_seed_hint_correspondent
-import no_papers_needed.composeapp.generated.resources.detail_field_seed_hint_doc_date
-import no_papers_needed.composeapp.generated.resources.detail_field_seed_hint_title
-import no_papers_needed.composeapp.generated.resources.detail_title_hint
+import no_papers_needed.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.getString
 import java.util.Locale

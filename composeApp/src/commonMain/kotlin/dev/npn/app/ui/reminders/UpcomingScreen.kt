@@ -36,20 +36,7 @@ import dev.npn.app.ui.common.rememberSnackbarMessages
 import dev.npn.core.app.LibrarySession
 import dev.npn.core.app.ReminderBucket
 import dev.npn.core.app.UpcomingReminder
-import no_papers_needed.composeapp.generated.resources.Res
-import no_papers_needed.composeapp.generated.resources.reminders_disabled_subtitle
-import no_papers_needed.composeapp.generated.resources.reminders_disabled_title
-import no_papers_needed.composeapp.generated.resources.reminders_empty_subtitle
-import no_papers_needed.composeapp.generated.resources.reminders_empty_title
-import no_papers_needed.composeapp.generated.resources.reminders_group_later
-import no_papers_needed.composeapp.generated.resources.reminders_group_overdue
-import no_papers_needed.composeapp.generated.resources.reminders_group_soon
-import no_papers_needed.composeapp.generated.resources.reminders_group_today
-import no_papers_needed.composeapp.generated.resources.reminders_mark_done
-import no_papers_needed.composeapp.generated.resources.reminders_no_fields_subtitle
-import no_papers_needed.composeapp.generated.resources.reminders_no_fields_title
-import no_papers_needed.composeapp.generated.resources.reminders_row_meta
-import no_papers_needed.composeapp.generated.resources.reminders_upcoming_title
+import no_papers_needed.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 

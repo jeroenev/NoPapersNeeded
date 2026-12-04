@@ -16,19 +16,7 @@ import dev.npn.app.ui.common.SwitchRow
 import dev.npn.app.ui.diagnostics.ProblemReportHandler
 import dev.npn.app.ui.diagnostics.ProblemReportState
 import dev.npn.app.ui.whatsnew.WhatsNewDialog
-import no_papers_needed.composeapp.generated.resources.Res
-import no_papers_needed.composeapp.generated.resources.common_app_name
-import no_papers_needed.composeapp.generated.resources.common_settings_about_help
-import no_papers_needed.composeapp.generated.resources.common_settings_product_version
-import no_papers_needed.composeapp.generated.resources.common_settings_report_problem
-import no_papers_needed.composeapp.generated.resources.common_settings_report_problem_building
-import no_papers_needed.composeapp.generated.resources.common_settings_report_problem_help
-import no_papers_needed.composeapp.generated.resources.common_settings_support_help
-import no_papers_needed.composeapp.generated.resources.common_settings_support_sponsor
-import no_papers_needed.composeapp.generated.resources.common_settings_support_title
-import no_papers_needed.composeapp.generated.resources.common_settings_update_check
-import no_papers_needed.composeapp.generated.resources.common_settings_update_check_help
-import no_papers_needed.composeapp.generated.resources.common_settings_whats_new
+import no_papers_needed.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.stringResource
 
 /** Where the sponsor button in About goes: the maintainer's GitHub Sponsors page. */

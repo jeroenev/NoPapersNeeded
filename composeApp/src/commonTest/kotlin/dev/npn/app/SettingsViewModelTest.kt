@@ -28,14 +28,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
-import no_papers_needed.composeapp.generated.resources.Res
-import no_papers_needed.composeapp.generated.resources.common_folder_access_not_kept_watched
-import no_papers_needed.composeapp.generated.resources.common_folder_in_library_watched
-import no_papers_needed.composeapp.generated.resources.common_save_setting_failed
-import no_papers_needed.composeapp.generated.resources.common_settings_report_problem_failed
-import no_papers_needed.composeapp.generated.resources.common_settings_review_workflow_failed
-import no_papers_needed.composeapp.generated.resources.common_settings_thumbnail_cache_empty
-import no_papers_needed.composeapp.generated.resources.common_settings_thumbnails_cleared
+import no_papers_needed.composeapp.generated.resources.*
 import kotlin.test.Test
 
 class SettingsViewModelTest : MainDispatcherTest() {

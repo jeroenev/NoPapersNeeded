@@ -13,12 +13,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
-import no_papers_needed.composeapp.generated.resources.Res
-import no_papers_needed.composeapp.generated.resources.common_restore_documents_failed
-import no_papers_needed.composeapp.generated.resources.detail_trash_failed
-import no_papers_needed.composeapp.generated.resources.library_moved_to_trash
-import no_papers_needed.composeapp.generated.resources.library_trash_failed
-import no_papers_needed.composeapp.generated.resources.library_undo
+import no_papers_needed.composeapp.generated.resources.*
 import kotlin.test.Test
 
 /** Bulk trash from the library selection, and the Undo message that takes it back. */

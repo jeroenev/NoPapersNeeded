@@ -1079,10 +1079,11 @@ One package per screen under `app/ui/`: `library/`, `detail/`, `tags/`, `rules/`
 Viewmodels sit beside their screen. `whatsnew/` shows the bundled `composeResources/files/whats-new.md`
 once per version; `settings/` owns the About pane's diagnostics report through `SettingsViewModel`.
 
-- Leaf composables take state plus an actions interface, never a viewmodel: a screen hands its
-  viewmodel down as a small interface it implements (`LibraryActions`, `DocumentWrites`,
-  `DocumentActions`, `MetadataActions`, `SettingsActions`, `TagWrites`, `TrashWrites`,
-  `ReviewController`, `AiEditSetupActions`).
+- A screen may hand its viewmodel to the composables it is built from. A leaf composable that
+  several viewmodels share, or that a test renders on its own, takes state plus an actions
+  interface the viewmodels implement (`LibraryActions`, `DocumentWrites`, `DocumentActions`,
+  `MetadataActions`, `SettingsActions`, `TagWrites`, `TrashWrites`, `ReviewController`,
+  `AiEditSetupActions`).
 - `DocumentView` is the one wiring of a document to its `DocDetailViewModel`; the detail screen and
   the library's side panel frame it with their own chrome and share it.
 - Wide-or-compact comes from `LocalWindowWidthClass`, never a screen's own check.

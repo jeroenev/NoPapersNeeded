@@ -18,9 +18,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
-import no_papers_needed.composeapp.generated.resources.Res
-import no_papers_needed.composeapp.generated.resources.automation_rule_preview_count
-import no_papers_needed.composeapp.generated.resources.automation_rule_preview_more
+import no_papers_needed.composeapp.generated.resources.*
 import kotlin.test.Test
 
 class AutoMatchRulesViewModelTest : MainDispatcherTest() {

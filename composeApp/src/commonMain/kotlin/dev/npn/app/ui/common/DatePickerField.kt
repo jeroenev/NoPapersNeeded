@@ -24,12 +24,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import kotlinx.datetime.LocalDate
-import no_papers_needed.composeapp.generated.resources.Res
-import no_papers_needed.composeapp.generated.resources.common_cancel
-import no_papers_needed.composeapp.generated.resources.common_choose_date
-import no_papers_needed.composeapp.generated.resources.common_clear_date
-import no_papers_needed.composeapp.generated.resources.common_confirm
-import no_papers_needed.composeapp.generated.resources.detail_iso_date_template
+import no_papers_needed.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.stringResource
 
 private const val MILLIS_PER_DAY = 86_400_000L

@@ -37,12 +37,7 @@ import dev.npn.app.ui.common.HelpText
 import dev.npn.app.ui.common.formatEpochDateTime
 import dev.npn.app.ui.common.resolve
 import dev.npn.core.app.HistoryEntry
-import no_papers_needed.composeapp.generated.resources.Res
-import no_papers_needed.composeapp.generated.resources.common_retry
-import no_papers_needed.composeapp.generated.resources.detail_history_load_failed
-import no_papers_needed.composeapp.generated.resources.detail_history_newer_changes
-import no_papers_needed.composeapp.generated.resources.detail_history_secondary
-import no_papers_needed.composeapp.generated.resources.detail_no_history
+import no_papers_needed.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 

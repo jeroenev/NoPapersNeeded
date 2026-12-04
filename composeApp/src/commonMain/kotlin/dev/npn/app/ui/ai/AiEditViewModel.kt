@@ -47,16 +47,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.nullable
 import kotlinx.serialization.builtins.serializer
-import no_papers_needed.composeapp.generated.resources.Res
-import no_papers_needed.composeapp.generated.resources.ai_edit_apply_failed
-import no_papers_needed.composeapp.generated.resources.ai_edit_apply_fields_failed
-import no_papers_needed.composeapp.generated.resources.ai_edit_apply_tags_failed
-import no_papers_needed.composeapp.generated.resources.ai_edit_cap_reached
-import no_papers_needed.composeapp.generated.resources.ai_edit_more_remain_failed
-import no_papers_needed.composeapp.generated.resources.ai_edit_queue_failed
-import no_papers_needed.composeapp.generated.resources.ai_edit_setup_load_failed
-import no_papers_needed.composeapp.generated.resources.ai_edit_start_failed
-import no_papers_needed.composeapp.generated.resources.ai_edit_suggest_failed
+import no_papers_needed.composeapp.generated.resources.*
 
 /**
  * Whether a run over [count] documents goes to the background queue: the user's choice when they

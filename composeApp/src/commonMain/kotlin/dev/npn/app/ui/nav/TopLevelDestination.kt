@@ -14,13 +14,7 @@ import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.ui.graphics.vector.ImageVector
-import no_papers_needed.composeapp.generated.resources.Res
-import no_papers_needed.composeapp.generated.resources.library_documents
-import no_papers_needed.composeapp.generated.resources.library_settings
-import no_papers_needed.composeapp.generated.resources.library_tags
-import no_papers_needed.composeapp.generated.resources.library_trash
-import no_papers_needed.composeapp.generated.resources.nav_assistant
-import no_papers_needed.composeapp.generated.resources.queue_nav_label
+import no_papers_needed.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.StringResource
 
 /**

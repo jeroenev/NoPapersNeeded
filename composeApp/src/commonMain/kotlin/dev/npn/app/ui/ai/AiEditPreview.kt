@@ -24,8 +24,7 @@ import dev.npn.core.app.DocContentFacade
 import dev.npn.core.app.DocListItem
 import dev.npn.core.model.FieldDef
 import dev.npn.core.model.FieldValues
-import no_papers_needed.composeapp.generated.resources.Res
-import no_papers_needed.composeapp.generated.resources.ai_edit_blocked_loading
+import no_papers_needed.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.stringResource
 
 /** Thumbnail size of a preview row; small enough that a full batch stays scannable. */

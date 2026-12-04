@@ -23,17 +23,7 @@ import dev.npn.core.model.FieldLocale
 import dev.npn.core.model.FieldParse
 import dev.npn.core.model.FieldType
 import dev.npn.core.model.FieldValues
-import no_papers_needed.composeapp.generated.resources.Res
-import no_papers_needed.composeapp.generated.resources.common_choose_date
-import no_papers_needed.composeapp.generated.resources.common_field_invalid_date
-import no_papers_needed.composeapp.generated.resources.common_field_invalid_decimal
-import no_papers_needed.composeapp.generated.resources.common_field_invalid_number
-import no_papers_needed.composeapp.generated.resources.common_field_type_date
-import no_papers_needed.composeapp.generated.resources.common_field_type_decimal
-import no_papers_needed.composeapp.generated.resources.common_field_type_long_text
-import no_papers_needed.composeapp.generated.resources.common_field_type_number
-import no_papers_needed.composeapp.generated.resources.common_field_type_text
-import no_papers_needed.composeapp.generated.resources.detail_iso_date_template
+import no_papers_needed.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.stringResource
 
 /** The [FieldLocale] for the app language in effect, for number entry and display. */

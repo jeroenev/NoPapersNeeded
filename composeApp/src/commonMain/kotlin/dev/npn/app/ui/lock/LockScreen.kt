@@ -44,18 +44,7 @@ import dev.npn.app.platform.usesOnScreenKeyboard
 import dev.npn.app.ui.common.FocusOnEntry
 import dev.npn.core.security.UnlockResult
 import kotlinx.coroutines.delay
-import no_papers_needed.composeapp.generated.resources.Res
-import no_papers_needed.composeapp.generated.resources.security_device_prompt_subtitle
-import no_papers_needed.composeapp.generated.resources.security_locked_help
-import no_papers_needed.composeapp.generated.resources.security_locked_title
-import no_papers_needed.composeapp.generated.resources.security_not_encrypted
-import no_papers_needed.composeapp.generated.resources.security_pin
-import no_papers_needed.composeapp.generated.resources.security_recovery_android
-import no_papers_needed.composeapp.generated.resources.security_recovery_desktop
-import no_papers_needed.composeapp.generated.resources.security_too_many
-import no_papers_needed.composeapp.generated.resources.security_unlock
-import no_papers_needed.composeapp.generated.resources.security_unlock_device
-import no_papers_needed.composeapp.generated.resources.security_wrong_pin
+import no_papers_needed.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.stringResource
 
 /** How often the lock screen refreshes a running retry countdown. */

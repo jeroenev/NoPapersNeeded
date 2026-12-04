@@ -16,13 +16,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import no_papers_needed.composeapp.generated.resources.Res
-import no_papers_needed.composeapp.generated.resources.common_no_ai_metadata_suggestions
-import no_papers_needed.composeapp.generated.resources.common_no_ai_tag_suggestions
-import no_papers_needed.composeapp.generated.resources.common_save_field_failed
-import no_papers_needed.composeapp.generated.resources.detail_add_tag_failed
-import no_papers_needed.composeapp.generated.resources.detail_suggest_details_failed
-import no_papers_needed.composeapp.generated.resources.detail_suggest_tags_failed
+import no_papers_needed.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.StringResource
 
 /**

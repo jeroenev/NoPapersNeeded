@@ -115,8 +115,8 @@ mise wraps Gradle (`mise tasks` lists all).
   - `./gradlew detekt`: source-only over every source set. Fast, needs no compile.
   - `./gradlew detektTyped`: the type-resolved per-compilation tasks. Only these run the rules
     that need the Analysis API (`LongParameterList`, `UnusedPrivate*`, `UnusedVariable`,
-    `SuspendFunSwallowedCancellation`, ...) and the Compose ruleset (viewmodels forwarded into
-    child composables, missing `modifier`, parameter order and naming). Device tests, release
+    `SuspendFunSwallowedCancellation`, ...) and the Compose ruleset (missing `modifier`,
+    parameter order and naming). Device tests, release
     variants and `baselineprofile` only get the source-only run.
 - A rule that exempts tests lists `*testSources` as its `excludes`; detekt's defaults miss
   `desktopTest` and the Android source sets.
@@ -236,8 +236,10 @@ in `docs/adr/` (`docs/agents/domain.md`).
   only for untranslated text. Viewmodel tests assert on the `UiText`.
 - UI is built from the shared pieces in `ui/common` (`SettingsSection`, `SwitchRow`, `HelpText`,
   `Dropdown`, `ExpanderRow`, `SuggestField`, `BackTopBar`, `TooltipIconButton`, ...); keys bind
-  only through `keyShortcuts`/`previewKeyShortcuts`. Leaf composables take state and an actions
-  interface, never a viewmodel; wide-or-compact comes from `LocalWindowWidthClass`.
+  only through `keyShortcuts`/`previewKeyShortcuts`. A screen may hand its viewmodel to the
+  composables it is built from; a leaf composable that several viewmodels share, or that a test
+  renders on its own, takes state and an actions interface. Wide-or-compact comes from
+  `LocalWindowWidthClass`.
 - Facets follow ARCHITECTURE.md's contract: main-safe, expected failures as a typed outcome with an
   error enum (mapped to a string resource in `composeApp`, never English from `core`), throws only
   for bugs and misuse. Sole exception: the AI endpoint's failures (`AiChat.ask`,

@@ -44,24 +44,7 @@ import dev.npn.core.app.DocListItem
 import dev.npn.core.model.FieldKeys
 import dev.npn.core.model.ReviewMode
 import dev.npn.core.model.reviewMarkerIsAuthoritative
-import no_papers_needed.composeapp.generated.resources.Res
-import no_papers_needed.composeapp.generated.resources.detail_created
-import no_papers_needed.composeapp.generated.resources.detail_document_unavailable
-import no_papers_needed.composeapp.generated.resources.detail_document_unavailable_hint
-import no_papers_needed.composeapp.generated.resources.detail_file
-import no_papers_needed.composeapp.generated.resources.detail_location
-import no_papers_needed.composeapp.generated.resources.detail_mark_needs_review
-import no_papers_needed.composeapp.generated.resources.detail_mark_reviewed
-import no_papers_needed.composeapp.generated.resources.detail_ocr
-import no_papers_needed.composeapp.generated.resources.detail_pages
-import no_papers_needed.composeapp.generated.resources.detail_tab_details
-import no_papers_needed.composeapp.generated.resources.detail_tab_history
-import no_papers_needed.composeapp.generated.resources.detail_tab_preview
-import no_papers_needed.composeapp.generated.resources.detail_tab_text
-import no_papers_needed.composeapp.generated.resources.detail_tags
-import no_papers_needed.composeapp.generated.resources.einvoice_badge
-import no_papers_needed.composeapp.generated.resources.ux_discard
-import no_papers_needed.composeapp.generated.resources.ux_discard_prompt
+import no_papers_needed.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.stringResource
 
 /**

@@ -62,28 +62,7 @@ import dev.npn.core.model.ReviewMode
 import dev.npn.core.model.reviewMarkerIsAuthoritative
 import dev.npn.core.util.NpnJson
 import kotlinx.serialization.encodeToString
-import no_papers_needed.composeapp.generated.resources.Res
-import no_papers_needed.composeapp.generated.resources.common_cancel
-import no_papers_needed.composeapp.generated.resources.common_needs_review
-import no_papers_needed.composeapp.generated.resources.common_reviewed
-import no_papers_needed.composeapp.generated.resources.library_any
-import no_papers_needed.composeapp.generated.resources.library_apply_filters
-import no_papers_needed.composeapp.generated.resources.library_clear_all
-import no_papers_needed.composeapp.generated.resources.library_filters
-import no_papers_needed.composeapp.generated.resources.library_from
-import no_papers_needed.composeapp.generated.resources.library_no_tags_yet
-import no_papers_needed.composeapp.generated.resources.library_reviewed_filter
-import no_papers_needed.composeapp.generated.resources.library_search_field
-import no_papers_needed.composeapp.generated.resources.library_search_tags
-import no_papers_needed.composeapp.generated.resources.library_to
-import no_papers_needed.composeapp.generated.resources.library_untagged_only
-import no_papers_needed.composeapp.generated.resources.ux_exclude_tags
-import no_papers_needed.composeapp.generated.resources.ux_include_tags
-import no_papers_needed.composeapp.generated.resources.ux_match_all
-import no_papers_needed.composeapp.generated.resources.ux_match_any
-import no_papers_needed.composeapp.generated.resources.ux_mixed_tags
-import no_papers_needed.composeapp.generated.resources.ux_no_matching_tags
-import no_papers_needed.composeapp.generated.resources.ux_refine_tag_search
+import no_papers_needed.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.stringResource
 
 /**

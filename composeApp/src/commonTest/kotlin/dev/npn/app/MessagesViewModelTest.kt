@@ -12,10 +12,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
-import no_papers_needed.composeapp.generated.resources.Res
-import no_papers_needed.composeapp.generated.resources.common_restore_documents_failed
-import no_papers_needed.composeapp.generated.resources.common_save_setting_failed
-import no_papers_needed.composeapp.generated.resources.common_trash_restore_failed
+import no_papers_needed.composeapp.generated.resources.*
 import kotlin.test.Test
 
 /** The one message path every screen's viewmodel reports through. */

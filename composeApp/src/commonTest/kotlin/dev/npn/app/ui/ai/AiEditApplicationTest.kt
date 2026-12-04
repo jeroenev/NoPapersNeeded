@@ -22,9 +22,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
-import no_papers_needed.composeapp.generated.resources.Res
-import no_papers_needed.composeapp.generated.resources.ai_edit_applied
-import no_papers_needed.composeapp.generated.resources.ai_edit_more_remain_failed
+import no_papers_needed.composeapp.generated.resources.*
 import kotlin.test.Test
 
 /** Review → Apply: selecting in the review, and how the run's apply outcome shows on the page. */

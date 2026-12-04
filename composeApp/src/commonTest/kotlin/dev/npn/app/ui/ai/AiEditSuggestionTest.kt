@@ -13,9 +13,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
-import no_papers_needed.composeapp.generated.resources.Res
-import no_papers_needed.composeapp.generated.resources.ai_edit_start_failed
-import no_papers_needed.composeapp.generated.resources.ai_edit_suggest_failed
+import no_papers_needed.composeapp.generated.resources.*
 import kotlin.test.Test
 
 /** Start → Suggesting → Review: how a batch's progress and answer show on the page. */

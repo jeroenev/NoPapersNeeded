@@ -2,15 +2,7 @@ package dev.npn.app.ui.common
 
 import androidx.compose.runtime.Composable
 import dev.npn.core.model.AppLanguages
-import no_papers_needed.composeapp.generated.resources.Res
-import no_papers_needed.composeapp.generated.resources.common_settings_language_dutch
-import no_papers_needed.composeapp.generated.resources.common_settings_language_english
-import no_papers_needed.composeapp.generated.resources.common_settings_language_french
-import no_papers_needed.composeapp.generated.resources.common_settings_language_german
-import no_papers_needed.composeapp.generated.resources.common_settings_language_portuguese
-import no_papers_needed.composeapp.generated.resources.common_settings_language_spanish
-import no_papers_needed.composeapp.generated.resources.common_settings_language_system
-import no_papers_needed.composeapp.generated.resources.common_settings_ocr_language_portuguese
+import no_papers_needed.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 

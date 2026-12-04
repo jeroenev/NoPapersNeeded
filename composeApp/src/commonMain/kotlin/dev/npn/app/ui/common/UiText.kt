@@ -5,12 +5,7 @@ import androidx.compose.runtime.Composable
 import dev.npn.core.index.MetadataWriteBlocked
 import dev.npn.core.index.WriteBlock
 import kotlinx.coroutines.flow.MutableStateFlow
-import no_papers_needed.composeapp.generated.resources.Res
-import no_papers_needed.composeapp.generated.resources.common_unknown_error
-import no_papers_needed.composeapp.generated.resources.common_writes_journal_incomplete
-import no_papers_needed.composeapp.generated.resources.common_writes_need_newer_app
-import no_papers_needed.composeapp.generated.resources.common_writes_reconcile_failed
-import no_papers_needed.composeapp.generated.resources.library_undo
+import no_papers_needed.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.PluralStringResource
 import org.jetbrains.compose.resources.ResourceEnvironment
 import org.jetbrains.compose.resources.StringResource

@@ -16,11 +16,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
-import no_papers_needed.composeapp.generated.resources.Res
-import no_papers_needed.composeapp.generated.resources.common_restore_documents_failed
-import no_papers_needed.composeapp.generated.resources.common_trash_delete_all_files_left
-import no_papers_needed.composeapp.generated.resources.common_trash_delete_file_left
-import no_papers_needed.composeapp.generated.resources.common_trash_restore_failed
+import no_papers_needed.composeapp.generated.resources.*
 import kotlin.test.Test
 
 class TrashViewModelTest : MainDispatcherTest() {

@@ -24,13 +24,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
-import no_papers_needed.composeapp.generated.resources.Res
-import no_papers_needed.composeapp.generated.resources.common_rerun_ocr_failed
-import no_papers_needed.composeapp.generated.resources.email_check_failed
-import no_papers_needed.composeapp.generated.resources.queue_edit_run_discard_failed
-import no_papers_needed.composeapp.generated.resources.queue_sync_not_configured
-import no_papers_needed.composeapp.generated.resources.queue_sync_now_failed
-import no_papers_needed.composeapp.generated.resources.queue_sync_unavailable
+import no_papers_needed.composeapp.generated.resources.*
 
 /**
  * The cloud sync as Activity shows it: a pass [running] now, and how the [lastRun] ended (null

@@ -33,16 +33,7 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
-import no_papers_needed.composeapp.generated.resources.Res
-import no_papers_needed.composeapp.generated.resources.common_onboarding_cloud_connect_failed
-import no_papers_needed.composeapp.generated.resources.common_writes_journal_incomplete
-import no_papers_needed.composeapp.generated.resources.email_imported_documents
-import no_papers_needed.composeapp.generated.resources.library_rebuild_failed
-import no_papers_needed.composeapp.generated.resources.library_rebuild_not_completed
-import no_papers_needed.composeapp.generated.resources.library_refresh_failed
-import no_papers_needed.composeapp.generated.resources.library_show
-import no_papers_needed.composeapp.generated.resources.onboarding_landed_reading
-import no_papers_needed.composeapp.generated.resources.onboarding_landed_search
+import no_papers_needed.composeapp.generated.resources.*
 import kotlin.coroutines.ContinuationInterceptor
 import kotlin.test.Test
 

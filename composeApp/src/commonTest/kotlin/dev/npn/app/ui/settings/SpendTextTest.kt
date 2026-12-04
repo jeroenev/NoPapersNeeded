@@ -5,17 +5,7 @@ import dev.npn.app.ui.common.uiText
 import dev.npn.core.ai.AiUsageKind
 import dev.npn.core.ai.AiUsageTotals
 import io.kotest.matchers.shouldBe
-import no_papers_needed.composeapp.generated.resources.Res
-import no_papers_needed.composeapp.generated.resources.common_settings_ai_spend_approx
-import no_papers_needed.composeapp.generated.resources.common_settings_ai_spend_kind_chat
-import no_papers_needed.composeapp.generated.resources.common_settings_ai_spend_kind_ocr
-import no_papers_needed.composeapp.generated.resources.common_settings_ai_spend_kind_other
-import no_papers_needed.composeapp.generated.resources.common_settings_ai_spend_model_line
-import no_papers_needed.composeapp.generated.resources.common_settings_ai_spend_model_line_partial
-import no_papers_needed.composeapp.generated.resources.common_settings_ai_spend_model_line_unpriced
-import no_papers_needed.composeapp.generated.resources.common_settings_ai_spend_total
-import no_papers_needed.composeapp.generated.resources.common_settings_ai_spend_total_partial
-import no_papers_needed.composeapp.generated.resources.common_settings_ai_spend_total_unpriced
+import no_papers_needed.composeapp.generated.resources.*
 import kotlin.test.Test
 
 class SpendTextTest {

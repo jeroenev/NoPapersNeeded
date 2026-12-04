@@ -18,15 +18,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
-import no_papers_needed.composeapp.generated.resources.Res
-import no_papers_needed.composeapp.generated.resources.common_restore_documents_failed
-import no_papers_needed.composeapp.generated.resources.common_trash_delete_all_failed
-import no_papers_needed.composeapp.generated.resources.common_trash_delete_all_files_left
-import no_papers_needed.composeapp.generated.resources.common_trash_delete_failed
-import no_papers_needed.composeapp.generated.resources.common_trash_delete_file_left
-import no_papers_needed.composeapp.generated.resources.common_trash_relink_failed
-import no_papers_needed.composeapp.generated.resources.common_trash_remove_duplicate_failed
-import no_papers_needed.composeapp.generated.resources.common_trash_restore_failed
+import no_papers_needed.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.PluralStringResource
 
 /** Everything the trash screen shows. */
