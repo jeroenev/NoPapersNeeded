@@ -3,6 +3,7 @@ package dev.npn.core.index
 import dev.npn.core.db.FtsRows
 import dev.npn.core.db.NpnDatabase
 import dev.npn.core.db.StatementLog
+import dev.npn.core.db.TempIndexDb
 import dev.npn.core.db.isFullFtsScan
 import dev.npn.core.db.queryPlan
 import dev.npn.core.db.recordingDatabase
@@ -13,7 +14,6 @@ import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.collections.shouldNotBeEmpty
 import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.test.runTest
-import java.nio.file.Files
 import kotlin.test.Test
 
 /**
@@ -50,8 +50,7 @@ class FtsQueryPlanTest {
     fun aRescanAndACommitNeverScanTheIndex() =
         runTest {
             val log = StatementLog()
-            val rig = IndexRig.create(log)
-            try {
+            IndexRig.create(log).use { rig ->
                 rig.writePdf("a.pdf", "alpha")
                 rig.writePdf("b.pdf", "bravo")
                 rig.rescan()
@@ -63,8 +62,6 @@ class FtsQueryPlanTest {
                 rig.db.ftsDao().searchDocIds("invoice") shouldContainExactly listOf(docId)
 
                 noFtsStatementScans(rig.db, log)
-            } finally {
-                rig.close()
             }
         }
 
@@ -85,14 +82,7 @@ class FtsQueryPlanTest {
 
     private fun withDatabase(block: suspend (NpnDatabase, StatementLog) -> Unit) =
         runTest {
-            val dir = Files.createTempDirectory("npn-fts-plan").toFile()
             val log = StatementLog()
-            val db = recordingDatabase(dir.resolve("index.db"), log)
-            try {
-                block(db, log)
-            } finally {
-                db.close()
-                dir.deleteRecursively()
-            }
+            TempIndexDb("npn-fts-plan") { recordingDatabase(it, log) }.use { block(it.db, log) }
         }
 }

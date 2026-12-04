@@ -15,6 +15,7 @@ import dev.npn.core.fs.KeepStore
 import dev.npn.core.fs.LibraryFileSystem
 import dev.npn.core.fs.PathExternalIo
 import dev.npn.core.journal.ContentAddressedJournalWriter
+import dev.npn.core.journal.FoldedState
 import dev.npn.core.journal.HlcWatermarkAllocator
 import dev.npn.core.util.EpochClock
 import kotlinx.coroutines.CoroutineDispatcher
@@ -49,14 +50,11 @@ internal class IndexRig private constructor(
     /** Real persisted accumulator: reads the same journal objects the writers publish. */
     val accumulator = MetadataAccumulator(fs, db)
 
-    val importService =
-        ImportService(
-            fs,
-            db,
-            deviceDb.ocrQueueDao(),
-            clock,
-            serialize = unserialized,
-        )
+    /** An import service over this rig seeing the library through [files], under no coordinator's lock. */
+    fun imports(files: LibraryFileSystem = fs): ImportService =
+        ImportService(files, db, deviceDb.ocrQueueDao(), clock, serialize = unserialized)
+
+    val importService = imports()
 
     val duplicates =
         DuplicateResolver(fs, db.documentDao(), db.duplicateDao(), serialize = { it() })
@@ -93,6 +91,26 @@ internal class IndexRig private constructor(
         accumulator: MetadataAccumulator = this.accumulator,
         dispatcher: CoroutineDispatcher = Dispatchers.Default,
     ): JournalCoordinator = JournalCoordinator(writer, indexer, accumulator, dispatcher = dispatcher)
+
+    /**
+     * The fold a fresh index, rebuilt from the library folder alone, reads; null when it reads
+     * nothing.
+     */
+    suspend fun rebuiltState(): FoldedState? =
+        TempIndexDb("npn-rebuild").use { rebuilt -> MetadataAccumulator(fs, rebuilt.db).reconcile().state }
+
+    /** The index row of [docId], failing the test with the id when the index has none. */
+    suspend fun rowOf(docId: String): DocumentEntity = db.documentDao().requireByDocId(docId)
+
+    /** Write [relPath] with [content], rescan, and return the id of the document indexed there. */
+    suspend fun indexed(
+        relPath: String,
+        content: String,
+    ): String {
+        writePdf(relPath, content)
+        rescan()
+        return db.documentDao().requireRowAtPath(relPath).docId
+    }
 
     /** Write a fake PDF (bytes need not be valid; only the .pdf suffix matters to the indexer). */
     fun writePdf(

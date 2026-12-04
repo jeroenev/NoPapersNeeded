@@ -21,8 +21,7 @@ import kotlin.test.Test
 class ImportDuplicateTest {
     private val rig = IndexRig.create()
     private val watched = WatchedFileSystem(rig.fs).also { it.db = rig.db }
-    private val imports =
-        ImportService(watched, rig.db, rig.deviceDb.ocrQueueDao(), rig.clock, serialize = unserialized)
+    private val imports = rig.imports(watched)
 
     @AfterTest
     fun teardown() = rig.close()
@@ -91,8 +90,7 @@ class ImportDuplicateTest {
                         }
                     }
                 }
-            val racing =
-                ImportService(overwriting, rig.db, rig.deviceDb.ocrQueueDao(), rig.clock, serialize = unserialized)
+            val racing = rig.imports(overwriting)
 
             val imported =
                 racing.importBytes("alpha".encodeToByteArray(), "a.pdf").shouldBeInstanceOf<ImportResult.Imported>()
@@ -103,10 +101,7 @@ class ImportDuplicateTest {
                 .documentDao()
                 .getByRelPath(imported.relPath)
                 ?.docId shouldBe replacement
-            rig.db
-                .documentDao()
-                .requireByDocId(imported.docId)
-                .missing shouldBe true
+            rig.rowOf(imported.docId).missing shouldBe true
         }
 
     /** Index a PDF of [content] at [relPath] and forget the calls that took; returns its document id. */

@@ -26,6 +26,7 @@ import kotlin.test.assertFailsWith
 /** A split is all or nothing: the parts of one that fails partway are taken back. */
 class SplitServiceTest {
     private val rig = IndexRig.create()
+    private val dao = rig.db.documentDao()
 
     @AfterTest
     fun tearDown() = rig.close()
@@ -58,7 +59,7 @@ class SplitServiceTest {
                 size = bytes.size.toLong(),
                 mtime = 1,
             )
-        rig.db.documentDao().upsert(row)
+        dao.upsert(row)
         return row
     }
 
@@ -77,16 +78,13 @@ class SplitServiceTest {
         runTest {
             val original = stageOriginal()
             val engine = FailingPart(2, IllegalStateException("bad page"))
-            val split = SplitService(rig.fs, engine, rig.importService, rig.db.documentDao())
+            val split = SplitService(rig.fs, engine, rig.importService, dao)
 
             val result = split.split(original.docId, listOf(0..0, 1..1))
 
             result.shouldBeInstanceOf<SplitService.Result.Failed>().reason shouldBe SplitFailure.NOT_COMPLETED
             rig.fs.libraryPdfs() shouldBe listOf("contract.pdf")
-            rig.db
-                .documentDao()
-                .getAllLive()
-                .map { it.docId } shouldBe listOf(original.docId)
+            dao.getAllLive().map { it.docId } shouldBe listOf(original.docId)
             rig.deviceDb
                 .ocrQueueDao()
                 .observeQueue()
@@ -108,7 +106,7 @@ class SplitServiceTest {
                             toRelPath: String,
                         ) {
                             if ("(part 1, " in toRelPath) {
-                                rig.db.documentDao().upsert(documentEntity("d".repeat(64), toRelPath, deleted = true))
+                                dao.upsert(documentEntity("d".repeat(64), toRelPath, deleted = true))
                             }
                             rig.fs.move(fromRelPath, toRelPath)
                         }
@@ -120,10 +118,7 @@ class SplitServiceTest {
             val parts = result.shouldBeInstanceOf<SplitService.Result.Done>().parts.map { it as ImportResult.Imported }
             parts.map { it.relPath } shouldBe
                 parts.mapIndexed { i, part -> withNameToken("contract.pdf", part.docId, label = "part ${i + 1}") }
-            rig.db
-                .documentDao()
-                .getAllLive()
-                .map { it.docId } shouldContainExactlyInAnyOrder parts.map { it.docId } + original.docId
+            dao.getAllLive().map { it.docId } shouldContainExactlyInAnyOrder parts.map { it.docId } + original.docId
         }
 
     /**
@@ -134,7 +129,7 @@ class SplitServiceTest {
     fun aRollBackFollowsAMovedPartAndSparesTheFileAtItsOldName() =
         runTest {
             val original = stageOriginal()
-            val split = SplitService(rig.fs, PdfBoxEngine(), rig.importService, rig.db.documentDao())
+            val split = SplitService(rig.fs, PdfBoxEngine(), rig.importService, dao)
             val result = split.split(original.docId, listOf(0..0, 1..1))
             val parts = result.shouldBeInstanceOf<SplitService.Result.Done>().parts
             val first = parts[0] as ImportResult.Imported
@@ -144,10 +139,7 @@ class SplitServiceTest {
             split.rollBack(parts)
 
             rig.fs.libraryPdfs() shouldContainExactlyInAnyOrder listOf("contract.pdf", first.relPath)
-            rig.db
-                .documentDao()
-                .getAllLive()
-                .map { it.docId } shouldBe listOf(original.docId)
+            dao.getAllLive().map { it.docId } shouldBe listOf(original.docId)
         }
 
     /** Taking a part back never deletes bytes that are not the part's, wherever its row points. */
@@ -155,7 +147,7 @@ class SplitServiceTest {
     fun aRollBackKeepsAFileThatNoLongerHoldsThePart() =
         runTest {
             val original = stageOriginal()
-            val split = SplitService(rig.fs, PdfBoxEngine(), rig.importService, rig.db.documentDao())
+            val split = SplitService(rig.fs, PdfBoxEngine(), rig.importService, dao)
             val result = split.split(original.docId, listOf(0..0, 1..1))
             val parts = result.shouldBeInstanceOf<SplitService.Result.Done>().parts
             val first = parts[0] as ImportResult.Imported
@@ -165,7 +157,7 @@ class SplitServiceTest {
             split.rollBack(parts)
 
             rig.fs.libraryPdfs() shouldContainExactlyInAnyOrder listOf("contract.pdf", first.relPath)
-            rig.db.documentDao().getByDocId(first.docId) shouldBe null
+            dao.getByDocId(first.docId) shouldBe null
         }
 
     /**
@@ -186,12 +178,9 @@ class SplitServiceTest {
                     .shouldBeInstanceOf<ImportResult.Imported>()
             part.broughtBack shouldBe true
 
-            SplitService(rig.fs, PdfBoxEngine(), rig.importService, rig.db.documentDao()).rollBack(listOf(part))
+            SplitService(rig.fs, PdfBoxEngine(), rig.importService, dao).rollBack(listOf(part))
 
-            rig.db
-                .documentDao()
-                .getByDocId(doc)
-                ?.isLive shouldBe true
+            dao.getByDocId(doc)?.isLive shouldBe true
             rig.fs.sha256(part.relPath) shouldBe doc
         }
 
@@ -200,7 +189,7 @@ class SplitServiceTest {
         runTest {
             val original = stageOriginal()
             val engine = FailingPart(2, CancellationException("closing"))
-            val split = SplitService(rig.fs, engine, rig.importService, rig.db.documentDao())
+            val split = SplitService(rig.fs, engine, rig.importService, dao)
 
             assertFailsWith<CancellationException> { split.split(original.docId, listOf(0..0, 1..1)) }
 
@@ -229,17 +218,8 @@ class SplitServiceTest {
     }
 
     /** A split over [fs], whose parts an import over it places. */
-    private fun splitService(fs: LibraryFileSystem): SplitService {
-        val imports =
-            ImportService(
-                fs,
-                rig.db,
-                rig.deviceDb.ocrQueueDao(),
-                rig.clock,
-                serialize = unserialized,
-            )
-        return SplitService(fs, PdfBoxEngine(), imports, rig.db.documentDao())
-    }
+    private fun splitService(fs: LibraryFileSystem): SplitService =
+        SplitService(fs, PdfBoxEngine(), rig.imports(fs), dao)
 
     /** A part placed while the split was cancelled is handed back to it, so its rollback takes that part too. */
     @Test
@@ -253,10 +233,7 @@ class SplitServiceTest {
             job.join()
 
             rig.fs.libraryPdfs() shouldBe listOf("contract.pdf")
-            rig.db
-                .documentDao()
-                .getAllLive()
-                .map { it.docId } shouldBe listOf(original.docId)
+            dao.getAllLive().map { it.docId } shouldBe listOf(original.docId)
             rig.deviceDb
                 .ocrQueueDao()
                 .observeQueue()

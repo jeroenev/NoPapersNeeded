@@ -79,23 +79,14 @@ class DocumentPathReplicationTest {
                 copyJournal(b, a)
                 a.rescan()
                 b.rescan()
-                a.db
-                    .documentDao()
-                    .requireByDocId(hash)
-                    .relPath shouldBe "b.pdf"
-                b.db
-                    .documentDao()
-                    .requireByDocId(hash)
-                    .relPath shouldBe "b.pdf"
+                a.rowOf(hash).relPath shouldBe "b.pdf"
+                b.rowOf(hash).relPath shouldBe "b.pdf"
                 a.exists("a.pdf") shouldBe false
                 copyJournal(a, rebuilt)
                 rebuilt.writePdf("old.pdf", "document")
                 rebuilt.writePdf("b.pdf", "document")
                 rebuilt.rescan()
-                rebuilt.db
-                    .documentDao()
-                    .requireByDocId(hash)
-                    .relPath shouldBe "b.pdf"
+                rebuilt.rowOf(hash).relPath shouldBe "b.pdf"
                 rebuilt.fs.sha256("b.pdf") shouldBe hash
                 // The copy at old.pdf stays, a duplicate: a device still intending old.pdf could be
                 // deleting b.pdf for the same reason right now, and the sync tool would lose both.
@@ -121,18 +112,9 @@ class DocumentPathReplicationTest {
             rig.writer("other").commit(listOf(PendingOp.propSet(blocker, SystemProperty.REVIEWED, "true")))
             rig.rescan().pathConflicts shouldBe emptyList()
             rig.fs.sha256("new.pdf") shouldBe hash
-            rig.db
-                .documentDao()
-                .requireByDocId(blocker)
-                .missing shouldBe true
-            rig.db
-                .documentDao()
-                .requireByDocId(blocker)
-                .reviewed shouldBe true
-            rig.db
-                .documentDao()
-                .requireByDocId(hash)
-                .relPath shouldBe "new.pdf"
+            rig.rowOf(blocker).missing shouldBe true
+            rig.rowOf(blocker).reviewed shouldBe true
+            rig.rowOf(hash).relPath shouldBe "new.pdf"
         }
 
     @Test
@@ -148,10 +130,7 @@ class DocumentPathReplicationTest {
                     PendingOp.propSet(hash, SystemProperty.REVIEWED, "true"),
                 ),
             )
-            rig.db
-                .documentDao()
-                .requireByDocId(hash)
-                .reviewed shouldBe true
+            rig.rowOf(hash).reviewed shouldBe true
             rig.rescan().pathConflicts.size shouldBe 1
             rig.exists("old.pdf") shouldBe true
             rig.deleteFile("archive")
@@ -246,10 +225,7 @@ class DocumentPathReplicationTest {
             rig.rescan()
             rig.writePdf("old.pdf", "document")
             rig.rescan()
-            rig.db
-                .documentDao()
-                .requireByDocId(hash)
-                .relPath shouldBe "archive/new.pdf"
+            rig.rowOf(hash).relPath shouldBe "archive/new.pdf"
             rig.fs.sha256("archive/new.pdf") shouldBe hash
             rig.exists("old.pdf") shouldBe false
             rig.rescan().pathConflicts shouldBe emptyList()
@@ -326,10 +302,7 @@ class DocumentPathReplicationTest {
 
             rig.rescan().duplicates shouldBe listOf(DuplicateReport(hash, "old.pdf"))
 
-            rig.db
-                .documentDao()
-                .requireByDocId(hash)
-                .relPath shouldBe "new.pdf"
+            rig.rowOf(hash).relPath shouldBe "new.pdf"
             rig.db.duplicateDao().forDoc(hash) shouldBe listOf(DuplicateEntity(hash, "old.pdf"))
             rig.rescan().duplicates shouldBe listOf(DuplicateReport(hash, "old.pdf"))
         }
@@ -344,10 +317,7 @@ class DocumentPathReplicationTest {
             for (path in listOf("../escape.pdf", ".npn/journal/overwrite.pdf", "hidden/.file.pdf")) {
                 coordinator.commitAndApply(listOf(PendingOp.propSet(hash, SystemProperty.STORAGE_PATH, path)))
                 rig.exists("old.pdf") shouldBe true
-                rig.db
-                    .documentDao()
-                    .requireByDocId(hash)
-                    .relPath shouldBe "old.pdf"
+                rig.rowOf(hash).relPath shouldBe "old.pdf"
             }
         }
 }

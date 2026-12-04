@@ -19,10 +19,7 @@ class ExternalDocumentMovesTest {
             restarted.rescan()
             val intended = rig.accumulator.loadState().effectiveProp(hash, SystemProperty.STORAGE_PATH)
             intended shouldBe "archive/manual.pdf"
-            rig.db
-                .documentDao()
-                .requireByDocId(hash)
-                .relPath shouldBe "archive/manual.pdf"
+            rig.rowOf(hash).relPath shouldBe "archive/manual.pdf"
             rig.exists("original.pdf") shouldBe false
             val version = rig.accumulator.loadState().propVersion(hash, SystemProperty.STORAGE_PATH)
             restarted.rescan()
@@ -69,10 +66,7 @@ class ExternalDocumentMovesTest {
                     a.moveFile("app.pdf", "manual.pdf")
                     coordinator.commitAndApply(listOf(PendingOp.propSet(hash, SystemProperty.REVIEWED, "true")))
                     coordinator.rescan()
-                    a.db
-                        .documentDao()
-                        .requireByDocId(hash)
-                        .relPath shouldBe "manual.pdf"
+                    a.rowOf(hash).relPath shouldBe "manual.pdf"
                     a.accumulator.loadState().effectiveProp(hash, SystemProperty.STORAGE_PATH) shouldBe "manual.pdf"
                     a.exists("app.pdf") shouldBe false
                     for (entry in a.fs.listAllUnder("")) {
@@ -82,14 +76,8 @@ class ExternalDocumentMovesTest {
                     }
                     b.writePdf("original.pdf", "document")
                     b.coordinator(b.writer("replica")).rescan()
-                    b.db
-                        .documentDao()
-                        .requireByDocId(hash)
-                        .relPath shouldBe "manual.pdf"
-                    b.db
-                        .documentDao()
-                        .requireByDocId(hash)
-                        .reviewed shouldBe true
+                    b.rowOf(hash).relPath shouldBe "manual.pdf"
+                    b.rowOf(hash).reviewed shouldBe true
                 }
             }
         }
@@ -108,10 +96,7 @@ class ExternalDocumentMovesTest {
             coordinator.reconcileMetadata()
             val remoteVersion = rig.accumulator.loadState().propVersion(hash, SystemProperty.STORAGE_PATH)
             coordinator.rescan()
-            rig.db
-                .documentDao()
-                .requireByDocId(hash)
-                .relPath shouldBe "remote.pdf"
+            rig.rowOf(hash).relPath shouldBe "remote.pdf"
             rig.accumulator.loadState().propVersion(hash, SystemProperty.STORAGE_PATH) shouldBe remoteVersion
         }
 
@@ -163,10 +148,7 @@ class ExternalDocumentMovesTest {
             coordinator.reconcileMetadata()
             val version = rig.accumulator.loadState().propVersion(hash, SystemProperty.STORAGE_PATH)
             coordinator.rescan()
-            rig.db
-                .documentDao()
-                .requireByDocId(hash)
-                .relPath shouldBe "applied.pdf"
+            rig.rowOf(hash).relPath shouldBe "applied.pdf"
             rig.accumulator.loadState().propVersion(hash, SystemProperty.STORAGE_PATH) shouldBe version
         }
 

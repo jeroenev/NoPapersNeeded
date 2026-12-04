@@ -21,6 +21,8 @@ import kotlin.test.Test
  */
 class DuplicatesTest {
     private val rig = IndexRig.create()
+    private val dao = rig.db.documentDao()
+    private val copies = rig.db.duplicateDao()
 
     @AfterTest
     fun teardown() = rig.close()
@@ -38,14 +40,10 @@ class DuplicatesTest {
             rig.duplicates.resolveDuplicate(doc, "inbox/a.pdf")
 
             rig.exists("inbox/a.pdf").shouldBeTrue()
-            rig.db
-                .duplicateDao()
-                .forDoc(doc)
-                .shouldBeEmpty()
+            copies.forDoc(doc).shouldBeEmpty()
             rig.rescan()
             val other = rig.fs.sha256("inbox/a.pdf")
-            rig.db
-                .documentDao()
+            dao
                 .getByDocId(other)
                 .shouldNotBeNull()
                 .missing
@@ -61,15 +59,8 @@ class DuplicatesTest {
 
             rig.rescan().duplicates.shouldBeEmpty()
 
-            rig.db
-                .duplicateDao()
-                .forDoc(doc)
-                .shouldBeEmpty()
-            rig.db
-                .documentDao()
-                .rowAtPath("inbox/a.pdf")
-                .shouldNotBeNull()
-                .docId shouldBe rig.fs.sha256("inbox/a.pdf")
+            copies.forDoc(doc).shouldBeEmpty()
+            dao.rowAtPath("inbox/a.pdf").shouldNotBeNull().docId shouldBe rig.fs.sha256("inbox/a.pdf")
         }
 
     @Test
@@ -80,10 +71,7 @@ class DuplicatesTest {
 
             rig.rescan()
 
-            rig.db
-                .duplicateDao()
-                .forDoc(doc)
-                .shouldBeEmpty()
+            copies.forDoc(doc).shouldBeEmpty()
         }
 
     /**
@@ -100,15 +88,8 @@ class DuplicatesTest {
 
             rig.exists("inbox/a.pdf").shouldBeTrue()
             rig.rescan()
-            rig.db
-                .documentDao()
-                .getByDocId(doc)
-                .shouldNotBeNull()
-                .relPath shouldBe "inbox/a.pdf"
-            rig.db
-                .duplicateDao()
-                .forDoc(doc)
-                .shouldBeEmpty()
+            dao.getByDocId(doc).shouldNotBeNull().relPath shouldBe "inbox/a.pdf"
+            copies.forDoc(doc).shouldBeEmpty()
         }
 
     @Test
@@ -120,10 +101,7 @@ class DuplicatesTest {
 
             rig.exists("inbox/a.pdf").shouldBeFalse()
             rig.exists("a.pdf").shouldBeTrue()
-            rig.db
-                .duplicateDao()
-                .forDoc(doc)
-                .shouldBeEmpty()
+            copies.forDoc(doc).shouldBeEmpty()
         }
 
     /**
@@ -137,7 +115,7 @@ class DuplicatesTest {
             val watched = WatchedFileSystem(rig.fs).also { it.db = rig.db }
             val hashedUnderLock = ArrayList<String>()
             val resolver =
-                DuplicateResolver(watched, rig.db.documentDao(), rig.db.duplicateDao()) { step ->
+                DuplicateResolver(watched, dao, copies) { step ->
                     val before = watched.calls("sha256").size
                     step()
                     hashedUnderLock += watched.calls("sha256").drop(before)
@@ -158,7 +136,7 @@ class DuplicatesTest {
             val doc = recordDuplicate("a.pdf", "inbox/a.pdf")
             val edited = "alpha, edited since".encodeToByteArray()
             val resolver =
-                DuplicateResolver(rig.fs, rig.db.documentDao(), rig.db.duplicateDao()) { step ->
+                DuplicateResolver(rig.fs, dao, copies) { step ->
                     rig.writePdf("inbox/a.pdf", edited.decodeToString())
                     step()
                 }
@@ -179,7 +157,7 @@ class DuplicatesTest {
             val landing = BeforeRemovalAt("inbox/a.pdf")
             val newcomer = "another device's new document".encodeToByteArray()
             landing.next = { replaceByRename(rig.libRoot, "inbox/a.pdf", newcomer) }
-            val resolver = DuplicateResolver(landing.over(rig.fs), rig.db.documentDao(), rig.db.duplicateDao()) { it() }
+            val resolver = DuplicateResolver(landing.over(rig.fs), dao, copies) { it() }
 
             resolver.resolveDuplicate(doc, "inbox/a.pdf")
 
@@ -202,10 +180,7 @@ class DuplicatesTest {
         rig.copyFile(original, copy)
         rig.rescan()
         val doc = rig.fs.sha256(original)
-        rig.db
-            .duplicateDao()
-            .forDoc(doc)
-            .map { it.relPath } shouldContainExactly listOf(copy)
+        copies.forDoc(doc).map { it.relPath } shouldContainExactly listOf(copy)
         return doc
     }
 }
