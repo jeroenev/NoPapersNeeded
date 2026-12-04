@@ -456,9 +456,9 @@ cosmetic cuts section 10 rules out, or without dropping features or coverage.
 
 ## 13. Tracking (the checkpoint: keep it current)
 
-**Next step:** read the rest of the `npn-gates` run and the `npn-followup` checks (see "Running
-long jobs"); rerun the `core.app` PIT on both trees to tell the timed-out mutants from a real
-drop; then Phase 6 step 3 (removing subsumed `core` tests) where the mutation runs allow it.
+**Next step:** the gates are done (simulation passed; no package's mutation score dropped beyond
+PIT's timeout noise, see the `core.app` rows). Phase 6 step 3 (removing subsumed `core` tests) is
+open; the branch is ready for review as it stands.
 
 | Phase | Status | Main `.kt` | Test `.kt` | Total | Cut | Sim | Mutation |
 |---|---|---:|---:|---:|---:|---|---|
@@ -467,7 +467,7 @@ drop; then Phase 6 step 3 (removing subsumed `core` tests) where the mutation ru
 | 1 | Items 5, 6 done; 2–4 running | | | | −1,951 | | |
 | 2 | Dropped (spike +116) | | | | | | |
 | 3 | Done: 3.1, 3.3–3.6 merged; 3.2 dropped | | | | −399 | | |
-| 4 | Done: 4.1 merged, 4.2–4.4 skipped | | | | −55 | pending | pending |
+| 4 | 4.1 reverted after review, 4.2–4.4 skipped | | | | 0 | passed | noise only |
 | 5 | Pending | | | | | | |
 | 6 | Steps 1–2 done for every module; step 3 after mutation | | | | −3,272 | | |
 
@@ -510,6 +510,9 @@ after, gates run and their results, and for a dropped step the spike's numbers a
 | 2026-12-04 | Long simulation on `cbb193a8` | `feature/major-refactor` | | seeds 7000500–7000999, 400 steps, 8 forks: passed | |
 | 2026-12-04 | Mutation `core.journal` | `feature/major-refactor` | | 72.8% (511/702) → 73.4% (515/702): no drop | |
 | 2026-12-04 | Mutation `core.app` | `feature/major-refactor` | | 58.2% (1583/2718) → 58.0% (1572/2712): **dropped**; `aiedit` 76.8% → 77.0% | `LibrarySessionImpl`+`SessionGraph` together 171 → 169 killed, 184 → 180 survived (the fold is about neutral). Every other lost kill is a mutant that timed out on develop and survived here, in classes whose source did not change (`DocLifecycleImpl`, `MetadataWriterImpl`, `FieldRegistryImplKt`, `BakeRelink`, `SessionDeps`); one of them, `renderParallelism` → 0, is equivalent (`RenderGate` coerces it to 1). TIMED_OUT 71 → 55 overall. To rerun alone on both trees before calling it noise |
+| 2026-12-04 | Mutation `core.index`, `sync`, `mail`, `ai`, `pdf`, `settings` | `feature/major-refactor` | | index 68.4% → 69.2%, sync 59.4% → 59.4%, mail 54.3% → 54.6%, ai 66.6% → 66.7%, pdf and settings unchanged: no drop | |
+| 2026-12-04 | Review fixes | 3 commits | | `5366e583` reverts 4.1 (the `SessionGraph` fold: a 1,100-line class under `LargeClass`, a `lateinit` mail service, impl types on the facets, for −55 lines); `28043378` restores two checks the test rewrite weakened (MIME envelope read failure, the U+FEFF escape) and closes four test traps; `0ff32218` regenerates the baseline and startup profiles on a OnePlus CPH2653. Full core suite, the changed classes, detektTyped: green | The profile generator's startup journey cannot grant all-files access on OxygenOS (injected taps on that switch are ignored); it was flipped by hand |
+| 2026-12-04 | Mutation `core.app` again, after the revert | `feature/major-refactor` | | develop twice: 1,583 and 1,622 of 2,718 (TIMED_OUT 71 and 148); branch: 1,571. Targeted on `MetadataWriterImpl`, `DocLifecycleImpl`, `BakeRelink`: develop 273, branch 274, branch with develop's five rewritten test files 273 of 431 | No test lost a kill: the six mutants that timed out in both develop runs and survived on the branch do not time out on develop when run alone. The package score moves by ±40 with PIT timeouts, so a single-run comparison cannot gate `core.app` |
 
 ### Running long jobs
 
