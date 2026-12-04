@@ -98,7 +98,7 @@ fun TagManagementScreen(
         loadedRows = rows,
         snackbar = snackbar,
         selected = selected,
-        selection = vm,
+        vm = vm,
         onOpen = vm::openDialog,
         onOpenAutomation = onOpenAutomation,
     )
@@ -124,7 +124,7 @@ private fun TagListScaffold(
     snackbar: SnackbarHostState,
     /** The selected tags still in the library, in card order. */
     selected: List<String>,
-    selection: TagSelectionActions,
+    vm: TagManagementViewModel,
     onOpen: (TagDialog) -> Unit,
     onOpenAutomation: () -> Unit,
 ) {
@@ -135,8 +135,8 @@ private fun TagListScaffold(
             if (selectionActive) {
                 TagSelectionTopBar(
                     selected = selected,
-                    onClose = selection::clearSelection,
-                    onSelectAll = selection::selectAll,
+                    onClose = vm::clearSelection,
+                    onSelectAll = vm::selectAll,
                     onOpen = onOpen,
                 )
             } else {
@@ -193,12 +193,12 @@ private fun TagListScaffold(
                         // With several tags selected, this card among them, its menu acts on the
                         // whole selection; otherwise on this tag alone.
                         targets = if (isSelected && selected.size > 1) selected else listOf(node.path),
-                        onToggleSelect = { selection.toggleSelected(node.path) },
+                        onToggleSelect = { vm.toggleSelected(node.path) },
                         // Opening a menu on an unselected card replaces the selection with that
                         // card, so the menu never silently acts on off-screen tags.
                         onPrepareMenu = {
                             if (selectionActive && !isSelected) {
-                                selection.selectOnly(node.path)
+                                vm.selectOnly(node.path)
                             }
                         },
                         onOpen = onOpen,

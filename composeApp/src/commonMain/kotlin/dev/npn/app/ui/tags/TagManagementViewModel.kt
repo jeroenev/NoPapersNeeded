@@ -65,22 +65,6 @@ internal fun tagRows(tags: List<TagInfo>): List<TagRow> {
 }
 
 /**
- * The tags screen's multi-select. Only real tags (rows with a [TagInfo]) are selectable;
- * namespace-only rows carry no journal state of their own.
- */
-interface TagSelectionActions {
-    fun toggleSelected(name: String)
-
-    /** Select every tag in the library. */
-    fun selectAll()
-
-    /** Select [name] alone, dropping the rest of the selection. */
-    fun selectOnly(name: String)
-
-    fun clearSelection()
-}
-
-/**
  * The one dialog the tags screen has open, or none. Every action but rename names a list of tags: a
  * card's own menu one, the selection all of it. [TagManagementViewModel.dialog] keeps it, so it is
  * open again after the screen is recreated.
@@ -117,8 +101,7 @@ class TagManagementViewModel(
     session: LibrarySession,
     /** What the screen's back-stack entry saves for a restored process; a new one opens it afresh. */
     saved: SavedStateHandle = SavedStateHandle(),
-) : MessagesViewModel(),
-    TagSelectionActions {
+) : MessagesViewModel() {
     private val tagAdmin = session.tagAdmin
     override val log = session.log
 
@@ -151,18 +134,23 @@ class TagManagementViewModel(
 
     internal fun openDialog(dialog: TagDialog?) = dialogState.set(dialog)
 
-    override fun toggleSelected(name: String) =
+    // The multi-select. Only real tags (rows with a [TagInfo]) are selectable; namespace-only rows
+    // carry no journal state of their own.
+
+    fun toggleSelected(name: String) =
         selected.update { current -> ordered(if (name in current) current - name else current + name) }
 
-    override fun selectAll() {
+    /** Select every tag in the library. */
+    fun selectAll() {
         selected.set(rows.value.orEmpty().selectable())
     }
 
-    override fun selectOnly(name: String) {
+    /** Select [name] alone, dropping the rest of the selection. */
+    fun selectOnly(name: String) {
         selected.set(listOf(name))
     }
 
-    override fun clearSelection() {
+    fun clearSelection() {
         selected.set(emptyList())
     }
 
