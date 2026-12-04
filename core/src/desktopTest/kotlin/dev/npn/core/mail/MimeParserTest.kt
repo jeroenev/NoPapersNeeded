@@ -11,6 +11,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /** What downloading [message] comes to, after its envelope was read as a fetch reads it. */
@@ -20,12 +21,16 @@ internal fun MimeParser.downloadResult(
     withBody: Boolean,
 ): MailDownloadResult = downloadOrFailed(envelopeOrFailed(uid, message), message, withBody)
 
-/** [message] downloaded after its envelope; the test fails when it cannot be read. */
+/** [message] downloaded after its envelope; the test fails when either cannot be read. */
 internal fun MimeParser.downloaded(
     uid: Long,
     message: jakarta.mail.Message,
     withBody: Boolean,
-): MailMessage = assertIs<MailDownloadResult.Success>(downloadResult(uid, message, withBody)).message
+): MailMessage =
+    assertIs<MailDownloadResult.Success>(downloadResult(uid, message, withBody)).message.also {
+        // A download succeeds over an unreadable envelope, which a check passes over whole.
+        assertNull(it.envelope.readFailure, it.envelope.readFailureCause)
+    }
 
 /** Everything of [message] at once, its text included, as a download for the email PDF reads it. */
 internal fun MimeParser.read(

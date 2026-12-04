@@ -366,8 +366,9 @@ class HeadlessTest {
             }
         }
 
+    // Unit, not what the block returns: JUnit never runs a test that returns a value.
     @Test
-    fun aLaunchedProcessIsOnItsOwn() =
+    fun aLaunchedProcessIsOnItsOwn(): Unit =
         withTempDir("npn-launch") { dir ->
             val launcher =
                 ProcessLauncher(
@@ -384,8 +385,9 @@ class HeadlessTest {
             }
         }
 
+    // Unit, not what the block returns: JUnit never runs a test that returns a value.
     @Test
-    fun aLaunchedProcessGetsNoneOfWhatTheLauncherSetForItself() =
+    fun aLaunchedProcessGetsNoneOfWhatTheLauncherSetForItself(): Unit =
         withTempDir("npn-launch") { dir ->
             // What jpackage's launcher sets in the command's process: a launcher started with it
             // passes `--headless` to the JVM, which quits at once ("Unrecognized option").

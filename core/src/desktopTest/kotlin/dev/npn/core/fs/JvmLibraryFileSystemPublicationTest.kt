@@ -21,7 +21,8 @@ import kotlin.test.assertFailsWith
 class JvmLibraryFileSystemPublicationTest : TempDirTest("npn-publication-test") {
     private val noLinks = NoReplaceLinker { _, _ -> false }
 
-    private fun fs() = JvmLibraryFileSystem(root, PathExternalIo, noLinks)
+    // Every test here is about the missing links, so even the inherited one has none.
+    override val fs: JvmLibraryFileSystem by lazy { JvmLibraryFileSystem(root, PathExternalIo, noLinks) }
 
     private fun stage(
         name: String,
@@ -34,7 +35,6 @@ class JvmLibraryFileSystemPublicationTest : TempDirTest("npn-publication-test") 
 
     @Test
     fun renameFallbackPublishesVerifiedBytesAndAcceptsALaterDuplicate() {
-        val fs = fs()
         val bytes = "tx".encodeToByteArray()
         val hash = sha256Bytes(bytes)
 
@@ -49,7 +49,6 @@ class JvmLibraryFileSystemPublicationTest : TempDirTest("npn-publication-test") 
 
     @Test
     fun renameFallbackNeverReplacesACanonicalObjectWithOtherBytes() {
-        val fs = fs()
         Files.createDirectories(root.resolve("bucket"))
         Files.write(root.resolve("bucket/obj"), "other".encodeToByteArray())
         val bytes = "tx".encodeToByteArray()
@@ -138,7 +137,6 @@ class JvmLibraryFileSystemPublicationTest : TempDirTest("npn-publication-test") 
 
     @Test
     fun ordinaryWritesAndMovesKeepWriteOnceWithoutLinks() {
-        val fs = fs()
         runBlocking {
             fs.writeBytesOnce("a/one.txt", "1".encodeToByteArray())
             assertFailsWith<IllegalStateException> { fs.writeBytesOnce("a/one.txt", "2".encodeToByteArray()) }
@@ -155,7 +153,6 @@ class JvmLibraryFileSystemPublicationTest : TempDirTest("npn-publication-test") 
 
     @Test
     fun importExternalStreamsBytesRefusesAnExistingTargetAndLeavesNoTempFiles() {
-        val fs = fs()
         val external = Files.createTempFile("npn-external", ".pdf")
         try {
             val bytes = ByteArray(200_000) { (it % 251).toByte() }

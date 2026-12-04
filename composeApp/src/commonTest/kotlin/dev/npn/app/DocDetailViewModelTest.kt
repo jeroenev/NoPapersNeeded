@@ -166,10 +166,12 @@ class DocDetailViewModelTest : FakeSessionTest() {
                         "Metadata writes are disabled: .npn/journal/objects-v2-0001 disappeared",
                     )
                 val logged = mutableListOf<Throwable?>()
-                session.apply {
-                    meta.failBatchOps = { throw refusal }
-                    log = NpnLog { _, _, error -> logged += error }
-                }
+                // A fake per row: the first row's model still runs on its session.
+                val session =
+                    FakeLibrarySession().apply {
+                        meta.failBatchOps = { throw refusal }
+                        log = NpnLog { _, _, error -> logged += error }
+                    }
                 val model = liveDocDetailVm(session = session)
                 val messages = collecting(model.messages.map { it.text })
                 advanceUntilIdle()
