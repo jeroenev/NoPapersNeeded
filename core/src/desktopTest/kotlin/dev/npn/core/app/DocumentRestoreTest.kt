@@ -31,6 +31,9 @@ import kotlin.test.Test
 class DocumentRestoreTest {
     private lateinit var rig: AppSessionRig
 
+    /** The bytes of the document most tests import at `a.pdf`. */
+    private val bytes = PdfFixtures.embeddedTextPdf("alpha")
+
     /**
      * Run [block] over a fresh session, closed before the test's scope ends, which records a deleted
      * document's return when [writeUndelete].
@@ -47,13 +50,9 @@ class DocumentRestoreTest {
     @Test
     fun aReImportedDeletedDocumentStaysVisibleAfterAnEdit() =
         withRig(writeUndelete = true) {
-            val bytes = PdfFixtures.embeddedTextPdf("alpha")
-            val id = rig.importPdf("a.pdf", bytes)
-            deleteForGood(id)
+            val id = deletedForGood()
 
-            rig.session
-                .importPdfBytes(bytes, "a.pdf")
-                .shouldBeInstanceOf<ImportOutcome.Imported>()
+            reimport()
             rig.session.meta.setField(id, FieldKeys.TITLE, "Back again")
 
             assertVisible(id)
@@ -69,12 +68,8 @@ class DocumentRestoreTest {
     @Test
     fun aDeleteNewerThanTheRestoreWins() =
         withRig(writeUndelete = true) {
-            val bytes = PdfFixtures.embeddedTextPdf("alpha")
-            val id = rig.importPdf("a.pdf", bytes)
-            deleteForGood(id)
-            rig.session
-                .importPdfBytes(bytes, "a.pdf")
-                .shouldBeInstanceOf<ImportOutcome.Imported>()
+            val id = deletedForGood()
+            reimport()
 
             deleteForGood(id)
             rig.session.rescan()
@@ -90,9 +85,7 @@ class DocumentRestoreTest {
     @Test
     fun aFileBroughtBackLongAfterItsDeleteIsRestoredForGood() =
         withRig(writeUndelete = true) {
-            val bytes = PdfFixtures.embeddedTextPdf("alpha")
-            val id = rig.importPdf("a.pdf", bytes)
-            deleteForGood(id)
+            val id = deletedForGood()
 
             rig.clock.advance(2 * DAY)
             rig.writePdf("a.pdf", bytes)
@@ -111,7 +104,6 @@ class DocumentRestoreTest {
     @Test
     fun aTrashedFileBroughtBackWithANewMtimeIsRestoredForGoodAtOnce() =
         withRig {
-            val bytes = PdfFixtures.embeddedTextPdf("alpha")
             val id = rig.importPdf("a.pdf", bytes)
             val stat = rig.fs.stat("a.pdf").shouldNotBeNull()
             rig.session.docLifecycle.trashDoc(id)
@@ -131,9 +123,7 @@ class DocumentRestoreTest {
     @Test
     fun aFileStillThereRightAfterItsDeleteIsNotRestoredForGood() =
         withRig {
-            val bytes = PdfFixtures.embeddedTextPdf("alpha")
-            val id = rig.importPdf("a.pdf", bytes)
-            deleteForGood(id)
+            val id = deletedForGood()
             val objects = rig.journalObjectCount()
 
             rig.writePdf("a.pdf", bytes)
@@ -150,7 +140,6 @@ class DocumentRestoreTest {
     @Test
     fun aTrashedFileBackWithItsTrashsStatStaysInTheTrash() =
         withRig {
-            val bytes = PdfFixtures.embeddedTextPdf("alpha")
             val id = rig.importPdf("a.pdf", bytes)
             val stat = rig.fs.stat("a.pdf").shouldNotBeNull()
             rig.session.docLifecycle.trashDoc(id)
@@ -174,15 +163,10 @@ class DocumentRestoreTest {
     @Test
     fun aReImportedDeletedDocumentWritesNoUndeleteByDefault() =
         withRig {
-            val bytes = PdfFixtures.embeddedTextPdf("alpha")
-            val id = rig.importPdf("a.pdf", bytes)
-            deleteForGood(id)
+            val id = deletedForGood()
             val objects = rig.journalObjectCount()
 
-            val imported =
-                rig.session
-                    .importPdfBytes(bytes, "a.pdf")
-                    .shouldBeInstanceOf<ImportOutcome.Imported>()
+            val imported = reimport()
 
             rig.journalObjectCount() shouldBe objects
             rig.exists(imported.relPath).shouldBeTrue()
@@ -199,9 +183,7 @@ class DocumentRestoreTest {
     @Test
     fun aFileBroughtBackLongAfterItsDeleteWritesNoUndeleteByDefault() =
         withRig {
-            val bytes = PdfFixtures.embeddedTextPdf("alpha")
-            val id = rig.importPdf("a.pdf", bytes)
-            deleteForGood(id)
+            val id = deletedForGood()
             val objects = rig.journalObjectCount()
 
             rig.clock.advance(2 * DAY)
@@ -220,9 +202,7 @@ class DocumentRestoreTest {
     @Test
     fun anUndeleteFromAnotherDeviceIsFoldedByDefault() =
         withRig {
-            val bytes = PdfFixtures.embeddedTextPdf("alpha")
-            val id = rig.importPdf("a.pdf", bytes)
-            deleteForGood(id)
+            val id = deletedForGood()
 
             rig.clock.advance(2 * DAY)
             rig.writePdf("a.pdf", bytes)
@@ -286,7 +266,6 @@ class DocumentRestoreTest {
     @Test
     fun aRestoreNeverFollowsATrashedPathIntoTheLibrarysOwnFolder() =
         withRig {
-            val bytes = PdfFixtures.embeddedTextPdf("alpha")
             val id = rig.importPdf("a.pdf", bytes)
             val bucketPath = JournalPaths.objectPath("ab" + "0".repeat(62))
             // That device moved the file into the trash, and the move synced with its event.
@@ -337,16 +316,12 @@ class DocumentRestoreTest {
     @Test
     fun aReImportedDeletedDocumentIsUndeletedOnceEveryDeviceReadsTheOp() =
         withRig {
-            val bytes = PdfFixtures.embeddedTextPdf("alpha")
-            val id = rig.importPdf("a.pdf", bytes)
-            deleteForGood(id)
+            val id = deletedForGood()
             rig.session.keepGate
                 .refresh()
                 .shouldBeTrue()
 
-            rig.session
-                .importPdfBytes(bytes, "a.pdf")
-                .shouldBeInstanceOf<ImportOutcome.Imported>()
+            reimport()
             rig.session.meta.setField(id, FieldKeys.TITLE, "Back again")
 
             assertVisible(id)
@@ -355,6 +330,13 @@ class DocumentRestoreTest {
                 .any { JournalOp.DocUndelete.WIRE in it }
                 .shouldBeTrue()
         }
+
+    /** The document [bytes] make, imported at `a.pdf` and deleted for good; returns its id. */
+    private suspend fun deletedForGood(): String = rig.importPdf("a.pdf", bytes).also { deleteForGood(it) }
+
+    /** Import [bytes] again under their old name. */
+    private suspend fun reimport() =
+        rig.session.importPdfBytes(bytes, "a.pdf").shouldBeInstanceOf<ImportOutcome.Imported>()
 
     /** Trash [id], then delete it for good from the trash, as the user does. */
     private suspend fun deleteForGood(id: String) {
