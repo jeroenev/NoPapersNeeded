@@ -123,8 +123,7 @@ fun TrashScreen(
         loading = loaded == null,
         content = session.content,
         snackbar = snackbar,
-        writes = vm,
-        onSelectTab = vm::selectTab,
+        vm = vm,
         onConfirm = { confirm = it },
     )
     // A document that left the trash meanwhile (restored here or on another device) is not there to
@@ -140,7 +139,7 @@ fun TrashScreen(
         TrashConfirmDialog(
             confirm = it,
             trashedCount = state.trashed.size,
-            writes = vm,
+            vm = vm,
             onClose = { confirm = null },
         )
     }
@@ -150,7 +149,7 @@ fun TrashScreen(
 private fun TrashConfirmDialog(
     confirm: TrashConfirm,
     trashedCount: Int,
-    writes: TrashWrites,
+    vm: TrashViewModel,
     onClose: () -> Unit,
 ) {
     when (confirm) {
@@ -161,7 +160,7 @@ private fun TrashConfirmDialog(
                 confirmLabel = stringResource(Res.string.common_trash_delete_forever),
                 destructive = true,
                 onConfirm = {
-                    writes.deleteForever(confirm.docId)
+                    vm.deleteForever(confirm.docId)
                     onClose()
                 },
                 onDismiss = onClose,
@@ -174,7 +173,7 @@ private fun TrashConfirmDialog(
                 message = pluralStringResource(Res.plurals.common_restore_all_question, trashedCount, trashedCount),
                 confirmLabel = stringResource(Res.string.common_restore_all),
                 onConfirm = {
-                    writes.restoreAll()
+                    vm.restoreAll()
                     onClose()
                 },
                 onDismiss = onClose,
@@ -188,7 +187,7 @@ private fun TrashConfirmDialog(
                 confirmLabel = stringResource(Res.string.common_empty_trash),
                 destructive = true,
                 onConfirm = {
-                    writes.emptyTrash()
+                    vm.emptyTrash()
                     onClose()
                 },
                 onDismiss = onClose,
@@ -205,8 +204,7 @@ private fun TrashScaffold(
     loading: Boolean,
     content: DocContentFacade,
     snackbar: SnackbarHostState,
-    writes: TrashWrites,
-    onSelectTab: (TrashTab) -> Unit,
+    vm: TrashViewModel,
     onConfirm: (TrashConfirm) -> Unit,
 ) {
     Scaffold(
@@ -242,8 +240,8 @@ private fun TrashScaffold(
             if (loading) {
                 LoadingIndicator()
             } else {
-                TrashTabs(tab, state, onSelectTab)
-                TrashTabContent(tab, state, content, writes, onConfirm)
+                TrashTabs(tab, state, vm::selectTab)
+                TrashTabContent(tab, state, content, vm, onConfirm)
             }
         }
     }
@@ -255,7 +253,7 @@ private fun TrashTabContent(
     tab: TrashTab,
     state: TrashUiState,
     content: DocContentFacade,
-    writes: TrashWrites,
+    vm: TrashViewModel,
     onConfirm: (TrashConfirm) -> Unit,
 ) {
     when (tab) {
@@ -278,7 +276,7 @@ private fun TrashTabContent(
                         items = state.trashed,
                         filesBack = state.filesBack,
                         content = content,
-                        onRestore = writes::restore,
+                        onRestore = vm::restore,
                         onDeleteForever = { onConfirm(TrashConfirm.DeleteForever(it)) },
                     )
                 }
@@ -286,11 +284,11 @@ private fun TrashTabContent(
         }
 
         TrashTab.DUPLICATES -> {
-            DuplicatesList(state.duplicates, writes::resolveDuplicate)
+            DuplicatesList(state.duplicates, vm::resolveDuplicate)
         }
 
         TrashTab.MISSING -> {
-            MissingList(state.missing, state.relinks, writes::applyRelink)
+            MissingList(state.missing, state.relinks, vm::applyRelink)
         }
     }
 }

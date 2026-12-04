@@ -35,50 +35,20 @@ data class TrashUiState(
     val filesBack: Set<String> = emptySet(),
 )
 
-/** What the trash screen writes: restore and purge, alone or all at once, and the repairs. */
-interface TrashWrites {
-    fun restore(docId: String)
-
-    fun deleteForever(docId: String)
-
-    /**
-     * Restore every currently trashed document. Runs each doc independently so one failure does
-     * not abort the rest; a partial failure is reported with the count that could not be restored.
-     */
-    fun restoreAll()
-
-    /**
-     * Permanently delete every currently trashed document. Runs each doc independently so one
-     * failure does not abort the rest; a partial failure is reported with the count that could
-     * not be deleted, and deleted documents whose files could not be removed with theirs.
-     */
-    fun emptyTrash()
-
-    fun resolveDuplicate(
-        docId: String,
-        extraRelPath: String,
-    )
-
-    fun applyRelink(
-        oldDocId: String,
-        newDocId: String,
-    )
-}
-
 /** The trash screen's tabs. */
 @Serializable
 internal enum class TrashTab { TRASH, DUPLICATES, MISSING }
 
 /**
  * Trash + maintenance. Trashed docs come from the repository; duplicates (extra copies sharing a
- * hash) and missing files (relink candidates) come from the repository / last scan report.
+ * hash) and missing files (relink candidates) come from the repository / last scan report. Its
+ * writes restore and purge, alone or all at once, and make the repairs.
  */
 class TrashViewModel(
     session: LibrarySession,
     /** What the screen's back-stack entry saves for a restored process; a new one opens it afresh. */
     saved: SavedStateHandle = SavedStateHandle(),
-) : MessagesViewModel(),
-    TrashWrites {
+) : MessagesViewModel() {
     private val docLifecycle = session.docLifecycle
     private val maintenance = session.maintenance
     override val log = session.log
@@ -114,21 +84,30 @@ class TrashViewModel(
 
     internal fun selectTab(tab: TrashTab) = tabState.set(tab)
 
-    override fun restore(docId: String) =
+    fun restore(docId: String) =
         launchReporting(Res.string.common_trash_restore_failed) { docLifecycle.restoreDoc(docId) }
 
     // A file that could not be removed leaves the document deleted, so it is said apart from a
     // delete that failed.
-    override fun deleteForever(docId: String) =
+    fun deleteForever(docId: String) =
         launchReporting(Res.string.common_trash_delete_failed) {
             if (docLifecycle.deleteDocPermanently(docId) == PermanentDeleteOutcome.FILE_LEFT) {
                 message(uiText(Res.string.common_trash_delete_file_left))
             }
         }
 
-    override fun restoreAll() = runBulk(Res.plurals.common_restore_documents_failed, docLifecycle::restoreDocs)
+    /**
+     * Restore every currently trashed document. Runs each doc independently so one failure does
+     * not abort the rest; a partial failure is reported with the count that could not be restored.
+     */
+    fun restoreAll() = runBulk(Res.plurals.common_restore_documents_failed, docLifecycle::restoreDocs)
 
-    override fun emptyTrash() =
+    /**
+     * Permanently delete every currently trashed document. Runs each doc independently so one
+     * failure does not abort the rest; a partial failure is reported with the count that could
+     * not be deleted, and deleted documents whose files could not be removed with theirs.
+     */
+    fun emptyTrash() =
         runBulk(Res.plurals.common_trash_delete_all_failed) { ids ->
             val tally = docLifecycle.deleteDocsPermanently(ids)
             if (tally.filesLeft > 0) {
@@ -154,14 +133,14 @@ class TrashViewModel(
         viewModelScope.launch { countReporting(ids.size, partlyFailed) { op(ids) } }
     }
 
-    override fun resolveDuplicate(
+    fun resolveDuplicate(
         docId: String,
         extraRelPath: String,
     ) = launchReporting(Res.string.common_trash_remove_duplicate_failed) {
         maintenance.resolveDuplicate(docId, extraRelPath)
     }
 
-    override fun applyRelink(
+    fun applyRelink(
         oldDocId: String,
         newDocId: String,
     ) = launchReporting(Res.string.common_trash_relink_failed) { maintenance.applyRelink(oldDocId, newDocId) }
