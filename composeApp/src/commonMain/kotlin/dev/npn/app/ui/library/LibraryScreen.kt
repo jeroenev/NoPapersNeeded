@@ -153,7 +153,7 @@ internal fun LibraryScreen(
             settings = settings,
             viewModels = triageViewModels.of(activeTriage.currentId),
             snackbar = snackbar,
-            actions = vm,
+            library = vm,
             modifier = modifier,
         )
         return

@@ -195,8 +195,7 @@ class LibraryViewModel(
     private val settings: SettingsRepository,
     /** What the screen's back-stack entry saves for a restored process; a new one opens it afresh. */
     private val saved: SavedStateHandle = SavedStateHandle(),
-) : MessagesViewModel(),
-    TriageActions {
+) : MessagesViewModel() {
     private val documentRepository = session.documents
     private val savedViewRepository = session.savedViews
     private val meta = session.meta
@@ -291,13 +290,15 @@ class LibraryViewModel(
             )
     }
 
-    override fun exitTriage() {
+    fun exitTriage() {
         _triage.value = null
     }
 
-    override fun triageNext() = moveTriage(1)
+    /** Move on without marking anything: a skip. At the last document this stays put. */
+    fun triageNext() = moveTriage(1)
 
-    override fun triagePrevious() = moveTriage(-1)
+    /** Move back without marking anything: a skip backwards. At the first document this stays put. */
+    fun triagePrevious() = moveTriage(-1)
 
     private fun moveTriage(delta: Int) {
         val state = _triage.value ?: return
@@ -307,12 +308,12 @@ class LibraryViewModel(
     }
 
     /**
-     * The document's draft and reviewed marker landed: count it reviewed and move on to the next
-     * unreviewed document, or leave the mode when none is left. A save from an earlier session is
-     * ignored. A save that lands after a move counts its document but cannot advance the document now
-     * on screen.
+     * [docId]'s draft and reviewed marker landed: count it reviewed and move on to the next
+     * unreviewed document ([TriageState.nextUnreviewed]), wrapping around to ones skipped earlier,
+     * or leave the mode when none is left. A save from an earlier session is ignored. A save that
+     * lands after a move counts its document but cannot advance the document now on screen.
      */
-    override fun triageReviewedAndAdvance(
+    fun triageReviewedAndAdvance(
         sessionId: Any,
         docId: String,
     ) {
@@ -329,7 +330,12 @@ class LibraryViewModel(
         _triage.value = counted.nextUnreviewed?.let { counted.copy(currentId = it) }
     }
 
-    override fun triageReviewUndone(docId: String) {
+    /**
+     * An Undo put [docId]'s reviewed marker back: when the session's result set holds it, it counts
+     * unreviewed again, so "Mark reviewed & next" offers it once more and the mode does not finish
+     * before it is reviewed.
+     */
+    fun triageReviewUndone(docId: String) {
         val state = _triage.value ?: return
         if (docId !in state.order) return
         _triage.value = state.copy(unreviewed = state.unreviewed + docId, reviewed = state.reviewed - docId)

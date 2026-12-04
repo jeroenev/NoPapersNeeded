@@ -92,20 +92,20 @@ internal fun TriageScreen(
     settings: SettingsRepository,
     viewModels: ViewModelStoreOwner,
     snackbar: SnackbarHostState,
-    actions: TriageActions,
+    library: LibraryViewModel,
     modifier: Modifier = Modifier,
 ) {
-    TriageBackHandler(actions::exitTriage)
+    TriageBackHandler(library::exitTriage)
     val item = state.current
     if (item == null) {
         // The movers only pick ids the mode knows, so this is only reachable from a hand-built
         // state; leave rather than stranding the user on a surface with no way out.
-        SideEffect { actions.exitTriage() }
+        SideEffect { library.exitTriage() }
         return
     }
     val drafts = LocalDocumentDrafts.current
     // An Undo of "Mark reviewed & next" puts its document back among those left to review.
-    LaunchedEffect(drafts, actions) { drafts.reviewUndone.collect(actions::triageReviewUndone) }
+    LaunchedEffect(drafts, library) { drafts.reviewUndone.collect(library::triageReviewUndone) }
 
     // Built here so it starts from the row the library already has.
     val vm =
@@ -137,15 +137,15 @@ internal fun TriageScreen(
                 .focusRequester(modeFocus)
                 .focusable()
                 .triageKeys(
-                    onNext = actions::triageNext,
-                    onPrevious = actions::triagePrevious,
+                    onNext = library::triageNext,
+                    onPrevious = library::triagePrevious,
                     onReview = { review?.invoke() },
-                    onExit = actions::exitTriage,
+                    onExit = library::exitTriage,
                 ),
         topBar = {
             BackTopBar(
                 title = stringResource(Res.string.triage_title),
-                onBack = actions::exitTriage,
+                onBack = library::exitTriage,
                 subtitle = progress,
                 // Next/previous swap the whole document under the user; say the new progress.
                 subtitleModifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
@@ -154,8 +154,8 @@ internal fun TriageScreen(
                     position = null,
                     previousLabel = stringResource(Res.string.triage_previous_document),
                     nextLabel = stringResource(Res.string.triage_next_document),
-                    onPrevious = actions::triagePrevious.takeIf { state.hasPrevious },
-                    onNext = actions::triageNext.takeIf { state.hasNext },
+                    onPrevious = library::triagePrevious.takeIf { state.hasPrevious },
+                    onNext = library::triageNext.takeIf { state.hasNext },
                 )
             }
         },
@@ -186,7 +186,7 @@ internal fun TriageScreen(
                         render = vm::renderPage,
                         onPageChange = vm::goToPage,
                         onRetryPageCount = vm::retryPageCount,
-                        modifier = previewModifier.triagePreviewKeys(actions::triageNext, actions::triagePrevious),
+                        modifier = previewModifier.triagePreviewKeys(library::triageNext, library::triagePrevious),
                     )
                 }
             }
@@ -204,9 +204,9 @@ internal fun TriageScreen(
                         if (metadata.document.reviewed) {
                             // Already reviewed: a redundant marker write is a journal event for no
                             // change, so this only moves on (or finishes when nothing is left).
-                            actions.triageReviewedAndAdvance(state.sessionId, docId)
+                            library.triageReviewedAndAdvance(state.sessionId, docId)
                         } else {
-                            editing.markReviewed { actions.triageReviewedAndAdvance(state.sessionId, docId) }
+                            editing.markReviewed { library.triageReviewedAndAdvance(state.sessionId, docId) }
                         }
                     }
                 } else {
