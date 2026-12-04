@@ -38,6 +38,25 @@ class BakeServiceTest : TempDirTest("npn-bake-test") {
         }
     }
 
+    /** Writes [bytes] at `doc.pdf`, the document every test bakes, and returns their hash. */
+    private suspend fun stage(bytes: ByteArray = fixturePdf()): String {
+        fs.writeBytesOnce("doc.pdf", bytes)
+        return fs.sha256("doc.pdf")
+    }
+
+    /** Bakes a tag into `doc.pdf`, read as [oldSha], through [service]; fails if it emits a relink, however it ends. */
+    private suspend fun bakeWithoutRelink(
+        service: BakeService,
+        oldSha: String,
+    ): String? {
+        var relinked = false
+        try {
+            return service.bakeInPlace("doc.pdf", oldSha, xmp(tags = listOf("t"))) { _, _ -> relinked = true }
+        } finally {
+            withClue("relink emitted") { relinked.shouldBeFalse() }
+        }
+    }
+
     @Test
     fun bakeToBytesDoesNotTouchLibraryFile() =
         runTest {
@@ -69,8 +88,7 @@ class BakeServiceTest : TempDirTest("npn-bake-test") {
     @Test
     fun bakeInPlaceRewritesFileAndEmitsRelink() =
         runTest {
-            fs.writeBytesOnce("doc.pdf", fixturePdf())
-            val oldSha = fs.sha256("doc.pdf")
+            val oldSha = stage()
 
             var relinkOld: String? = null
             var relinkNew: String? = null
@@ -104,8 +122,7 @@ class BakeServiceTest : TempDirTest("npn-bake-test") {
     @Test
     fun aBakeReadsTheDocumentsFileOnceAndHashesNoFile() =
         runTest {
-            fs.writeBytesOnce("doc.pdf", fixturePdf())
-            val oldSha = fs.sha256("doc.pdf")
+            val oldSha = stage()
             val counting = Counting(fs)
 
             val result =
@@ -121,13 +138,8 @@ class BakeServiceTest : TempDirTest("npn-bake-test") {
         runTest {
             val other = fixturePdf()
             fs.writeBytesOnce("doc.pdf", other)
-            var relinkCalled = false
+            bakeWithoutRelink(BakeService(fs, io), "0".repeat(64)) shouldBe null
 
-            BakeService(fs, io).bakeInPlace("doc.pdf", "0".repeat(64), xmp(tags = listOf("t"))) { _, _ ->
-                relinkCalled = true
-            } shouldBe null
-
-            relinkCalled.shouldBeFalse()
             fs.readBytes("doc.pdf") shouldBe other
             noTempLitter().shouldBeTrue()
         }
@@ -139,8 +151,7 @@ class BakeServiceTest : TempDirTest("npn-bake-test") {
     @Test
     fun aFileWrittenOverWhileItIsBakedIsLeftAlone() =
         runTest {
-            fs.writeBytesOnce("doc.pdf", fixturePdf())
-            val oldSha = fs.sha256("doc.pdf")
+            val oldSha = stage()
             val other = "another app's file, written over the document".encodeToByteArray()
             val overwriting =
                 object : LibraryFileSystem by fs {
@@ -155,13 +166,8 @@ class BakeServiceTest : TempDirTest("npn-bake-test") {
                         }
                     }
                 }
-            var relinkCalled = false
+            bakeWithoutRelink(BakeService(overwriting, io), oldSha) shouldBe null
 
-            BakeService(overwriting, io).bakeInPlace("doc.pdf", oldSha, xmp(tags = listOf("t"))) { _, _ ->
-                relinkCalled = true
-            } shouldBe null
-
-            relinkCalled.shouldBeFalse()
             fs.readBytes("doc.pdf") shouldBe other
             noTempLitter().shouldBeTrue()
         }
@@ -174,8 +180,7 @@ class BakeServiceTest : TempDirTest("npn-bake-test") {
     @Test
     fun aFileReplacedRightBeforeTheSwapIsPutBack() =
         runTest {
-            fs.writeBytesOnce("doc.pdf", fixturePdf())
-            val oldSha = fs.sha256("doc.pdf")
+            val oldSha = stage()
             val other = "a sync tool's newer version, delivered just now".encodeToByteArray()
             val racing =
                 object : LibraryFileSystem by fs {
@@ -202,13 +207,8 @@ class BakeServiceTest : TempDirTest("npn-bake-test") {
                         fs.delete(relPath)
                     }
                 }
-            var relinkCalled = false
+            bakeWithoutRelink(BakeService(racing, io), oldSha) shouldBe null
 
-            BakeService(racing, io).bakeInPlace("doc.pdf", oldSha, xmp(tags = listOf("t"))) { _, _ ->
-                relinkCalled = true
-            } shouldBe null
-
-            relinkCalled.shouldBeFalse()
             fs.readBytes("doc.pdf") shouldBe other
             fs.listAllUnder("").none { it.name.startsWith(NpnPaths.Temp.RECOVERY_PREFIX) }.shouldBeTrue()
             noTempLitter().shouldBeTrue()
@@ -218,8 +218,7 @@ class BakeServiceTest : TempDirTest("npn-bake-test") {
     fun bakeInPlaceVerifyFailureLeavesOriginalUntouched() =
         runTest {
             val original = fixturePdf()
-            fs.writeBytesOnce("doc.pdf", original)
-            val oldSha = fs.sha256("doc.pdf")
+            val oldSha = stage(original)
 
             // io that produces bytes that will not verify (strip metadata by returning a plain pdf).
             val brokenIo =
@@ -234,14 +233,8 @@ class BakeServiceTest : TempDirTest("npn-bake-test") {
                     ): ByteArray = fixturePdf() // valid pdf but no npn metadata: does not verify
                 }
 
-            var relinkCalled = false
-            assertFailsWith<BakeRefusedException> {
-                BakeService(fs, brokenIo).bakeInPlace("doc.pdf", oldSha, xmp(tags = listOf("t"))) { _, _ ->
-                    relinkCalled = true
-                }
-            }
+            assertFailsWith<BakeRefusedException> { bakeWithoutRelink(BakeService(fs, brokenIo), oldSha) }
 
-            relinkCalled.shouldBeFalse()
             // Original untouched.
             fs.readBytes("doc.pdf") shouldBe original
             fs.sha256("doc.pdf") shouldBe oldSha
@@ -253,8 +246,7 @@ class BakeServiceTest : TempDirTest("npn-bake-test") {
     fun aFailedFinalMovePutsTheOriginalBytesBackAndEmitsNoRelink() =
         runTest {
             val original = fixturePdf()
-            fs.writeBytesOnce("doc.pdf", original)
-            val oldSha = fs.sha256("doc.pdf")
+            val oldSha = stage(original)
             val failingMove =
                 object : LibraryFileSystem by fs {
                     override suspend fun move(
@@ -263,14 +255,8 @@ class BakeServiceTest : TempDirTest("npn-bake-test") {
                     ) = throw IOException("disk full")
                 }
 
-            var relinkCalled = false
-            assertFailsWith<IOException> {
-                BakeService(failingMove, io).bakeInPlace("doc.pdf", oldSha, xmp(tags = listOf("t"))) { _, _ ->
-                    relinkCalled = true
-                }
-            }
+            assertFailsWith<IOException> { bakeWithoutRelink(BakeService(failingMove, io), oldSha) }
 
-            relinkCalled.shouldBeFalse()
             fs.sha256("doc.pdf") shouldBe oldSha
             noTempLitter().shouldBeTrue()
         }
@@ -279,8 +265,7 @@ class BakeServiceTest : TempDirTest("npn-bake-test") {
     fun aRelinkThatCannotBePublishedRestoresTheOriginalBytes() =
         runTest {
             val original = fixturePdf()
-            fs.writeBytesOnce("doc.pdf", original)
-            val oldSha = fs.sha256("doc.pdf")
+            val oldSha = stage(original)
 
             assertFailsWith<IOException> {
                 BakeService(fs, io).bakeInPlace("doc.pdf", oldSha, xmp(tags = listOf("t"))) { _, _ ->
@@ -302,8 +287,7 @@ class BakeServiceTest : TempDirTest("npn-bake-test") {
     fun aFileMovedAwayRightBeforeTheSwapIsARefusedBakeNotAnError() =
         runTest {
             val original = fixturePdf()
-            fs.writeBytesOnce("doc.pdf", original)
-            val oldSha = fs.sha256("doc.pdf")
+            val oldSha = stage(original)
             val log = RecordingLog()
             val racing =
                 object : LibraryFileSystem by fs {
@@ -319,15 +303,8 @@ class BakeServiceTest : TempDirTest("npn-bake-test") {
                         fs.move(fromRelPath, toRelPath)
                     }
                 }
-            var relinkCalled = false
+            assertFailsWith<Exception> { bakeWithoutRelink(BakeService(racing, io, log), oldSha) }
 
-            assertFailsWith<Exception> {
-                BakeService(racing, io, log).bakeInPlace("doc.pdf", oldSha, xmp(tags = listOf("t"))) { _, _ ->
-                    relinkCalled = true
-                }
-            }
-
-            relinkCalled.shouldBeFalse()
             fs.readBytes("elsewhere/doc.pdf") shouldBe original
             fs.exists("doc.pdf").shouldBeFalse()
             noRecoveryLitter().shouldBeTrue()
@@ -343,8 +320,7 @@ class BakeServiceTest : TempDirTest("npn-bake-test") {
         runTest {
             val original = fixturePdf()
             val other = "a sync writer's unrelated replacement".encodeToByteArray()
-            fs.writeBytesOnce("doc.pdf", original)
-            val oldSha = fs.sha256("doc.pdf")
+            val oldSha = stage(original)
             val log = RecordingLog()
 
             assertFailsWith<IOException> {
@@ -378,8 +354,7 @@ class BakeServiceTest : TempDirTest("npn-bake-test") {
     @Test
     fun aFileReplacedAfterTheOriginalWentBackIsNoError() =
         runTest {
-            fs.writeBytesOnce("doc.pdf", fixturePdf())
-            val oldSha = fs.sha256("doc.pdf")
+            val oldSha = stage()
             val other = "another device's bake of the document".encodeToByteArray()
             val log = RecordingLog()
             val racing =
@@ -411,17 +386,10 @@ class BakeServiceTest : TempDirTest("npn-bake-test") {
     @Test
     fun aMoveThatLandsAndThenFailsEndsWithTheOriginalBytesAndNoRelink() =
         runTest {
-            fs.writeBytesOnce("doc.pdf", fixturePdf())
-            val oldSha = fs.sha256("doc.pdf")
+            val oldSha = stage()
 
-            var relinkCalled = false
-            assertFailsWith<IOException> {
-                BakeService(LandingMoveFails(fs), io).bakeInPlace("doc.pdf", oldSha, xmp(tags = listOf("t"))) { _, _ ->
-                    relinkCalled = true
-                }
-            }
+            assertFailsWith<IOException> { bakeWithoutRelink(BakeService(LandingMoveFails(fs), io), oldSha) }
 
-            relinkCalled.shouldBeFalse()
             fs.sha256("doc.pdf") shouldBe oldSha
             noTempLitter().shouldBeTrue()
         }
@@ -434,19 +402,12 @@ class BakeServiceTest : TempDirTest("npn-bake-test") {
     @Test
     fun aFailedUndoOfAFailedMoveLeavesAVersionOfTheDocumentOnDisk() =
         runTest {
-            fs.writeBytesOnce("doc.pdf", fixturePdf())
-            val oldSha = fs.sha256("doc.pdf")
+            val oldSha = stage()
             val failing = LandingMoveFails(fs, failWriteTo = "doc.pdf")
             val log = RecordingLog()
 
-            var relinkCalled = false
-            assertFailsWith<IOException> {
-                BakeService(failing, io, log).bakeInPlace("doc.pdf", oldSha, xmp(tags = listOf("t"))) { _, _ ->
-                    relinkCalled = true
-                }
-            }
+            assertFailsWith<IOException> { bakeWithoutRelink(BakeService(failing, io, log), oldSha) }
 
-            relinkCalled.shouldBeFalse()
             val kept = listOf("doc.pdf", NpnPaths.Temp.bakePath("doc.pdf")).filter { holdsAVersion(it, oldSha) }
             kept.shouldNotBeEmpty()
             // A warning, as the original is saved under a recovery name the next rescan indexes; it
@@ -470,8 +431,7 @@ class BakeServiceTest : TempDirTest("npn-bake-test") {
     fun aFailedParkOfTheBakedBytesSavesTheOriginalForRecovery() =
         runTest {
             val original = fixturePdf()
-            fs.writeBytesOnce("doc.pdf", original)
-            val oldSha = fs.sha256("doc.pdf")
+            val oldSha = stage(original)
             val failing = MoveRefused(fs, from = "doc.pdf", to = NpnPaths.Temp.bakePath("doc.pdf"))
 
             assertFailsWith<IOException> {
