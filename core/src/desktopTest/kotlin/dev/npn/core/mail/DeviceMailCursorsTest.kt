@@ -1,24 +1,19 @@
 package dev.npn.core.mail
 
 import dev.npn.core.db.DeviceDatabase
-import dev.npn.core.db.deviceDatabase
+import dev.npn.core.db.TempIndexDb
 import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.test.runTest
-import java.io.File
-import java.nio.file.Files
 import kotlin.test.AfterTest
 import kotlin.test.Test
 
 class DeviceMailCursorsTest {
-    private val dir: File = Files.createTempDirectory("npn-mail-cursors").toFile()
-    private val db: DeviceDatabase = deviceDatabase(File(dir, "device.db"))
+    private val temp = TempIndexDb("npn-mail-cursors")
+    private val db: DeviceDatabase = temp.deviceDb
     private val cursors = DeviceMailCursors(db.mailCursorDao(), db.keyValueDao())
 
     @AfterTest
-    fun teardown() {
-        db.close()
-        dir.deleteRecursively()
-    }
+    fun teardown() = temp.close()
 
     @Test
     fun theCatchUpStateRoundTripsBesideTheCursorRow() =

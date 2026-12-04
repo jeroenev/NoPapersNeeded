@@ -1,28 +1,23 @@
 package dev.npn.core.ai
 
 import dev.npn.core.db.DeviceDatabase
-import dev.npn.core.db.deviceDatabase
+import dev.npn.core.db.TempIndexDb
 import dev.npn.core.index.MutableClock
 import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
-import java.io.File
-import java.nio.file.Files
 import kotlin.test.AfterTest
 import kotlin.test.Test
 
 /** When the price book fetches a catalog, what it keeps, and what it answers meanwhile. */
 class AiPriceBookTest {
-    private val dir: File = Files.createTempDirectory("npn-price-book").toFile()
-    private val db: DeviceDatabase = deviceDatabase(File(dir, "device.db"))
+    private val temp = TempIndexDb("npn-price-book")
+    private val db: DeviceDatabase = temp.deviceDb
     private val clock = MutableClock(start = 1_000_000L)
 
     @AfterTest
-    fun teardown() {
-        db.close()
-        dir.deleteRecursively()
-    }
+    fun teardown() = temp.close()
 
     private class FakeSource : AiPriceSource {
         var modelsDev: () -> String = { MODELS_DEV }

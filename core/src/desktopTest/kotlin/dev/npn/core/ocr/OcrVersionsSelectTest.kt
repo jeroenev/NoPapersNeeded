@@ -1,26 +1,16 @@
 package dev.npn.core.ocr
 
-import dev.npn.core.fs.JvmLibraryFileSystem
-import dev.npn.core.fs.PathExternalIo
+import dev.npn.core.fs.TempDirTest
 import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.shouldBe
-import java.nio.file.Files
-import java.nio.file.Path
-import kotlin.test.AfterTest
 import kotlin.test.Test
 
 /**
  * Which stored version every device indexes, and the key a new one is published under. Both are
  * pure, so every device that sees the same sidecars must agree.
  */
-class OcrVersionsSelectTest {
-    private val root: Path = Files.createTempDirectory("npn-ocr-versions")
-    private val versions = OcrVersions(OcrSidecarFiles(JvmLibraryFileSystem(root, PathExternalIo)), 1)
-
-    @AfterTest
-    fun teardown() {
-        root.toFile().deleteRecursively()
-    }
+class OcrVersionsSelectTest : TempDirTest("npn-ocr-versions") {
+    private val versions = OcrVersions(OcrSidecarFiles(fs), 1)
 
     private fun first(
         device: String,

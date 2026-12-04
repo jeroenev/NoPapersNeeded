@@ -1,21 +1,15 @@
 package dev.npn.core.watch
 
+import dev.npn.core.fs.TempDirTest
 import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.test.runTest
 import java.nio.file.Files
 import java.nio.file.Path
-import kotlin.test.AfterTest
 import kotlin.test.Test
 
 /** Where a folder lies relative to the library, as the desktop compares two paths. */
-class LibraryPlacementTest {
-    private val root: Path = Files.createTempDirectory("npn-placement")
+class LibraryPlacementTest : TempDirTest("npn-placement") {
     private val library: Path = Files.createDirectories(root.resolve("Sync/Papers"))
-
-    @AfterTest
-    fun cleanup() {
-        root.toFile().deleteRecursively()
-    }
 
     private suspend fun inLibrary(folder: Path) = liesInLibrary(folder.toString(), library.toString())
 
