@@ -1,7 +1,6 @@
 package dev.npn.cli
 
 import dev.npn.core.settings.CliAccess
-import dev.npn.core.settings.SettingsRepositoryImpl
 import dev.npn.core.util.NpnLog
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -45,7 +44,7 @@ class HeadlessTest {
 
         override fun launch(): () -> Boolean {
             launches++
-            val settings = SettingsRepositoryImpl(NpnLog.None, rig.paths.settingsFile.toFile())
+            val settings = rig.settings()
             val job =
                 scope.launch {
                     HeadlessHost(rig.paths, settings, rig.install, NpnLog.None, idle, beforeClose = beforeClose).run()
@@ -86,331 +85,290 @@ class HeadlessTest {
 
     @Test
     fun aCommandStartsTheAppInTheBackgroundAndTheNextOnesUseIt() =
-        runBlocking {
-            CliRig().use { rig ->
-                rig.withBackground(CliAccess.READ_WRITE) { background ->
-                    val bytes = CliRig.pdf("Imported in the background")
-                    val imported = rig.run("import", "--name", "bg.pdf", "-", stdin = bytes, launcher = background)
-                    assertEquals(0, imported.code, imported.toString())
+        rigTest { rig ->
+            rig.withBackground(CliAccess.READ_WRITE) { background ->
+                val bytes = CliRig.pdf("Imported in the background")
+                rig.run("import", "--name", "bg.pdf", "-", stdin = bytes, launcher = background).exits()
 
-                    val status = rig.run("status", "--json", launcher = background)
-                    assertTrue("\"host\":\"HEADLESS\"" in status.out.replace(" ", ""), status.toString())
-                    assertTrue("\"documents\":1" in status.out.replace(" ", ""), status.toString())
-                    val listed = rig.run("list", "--ids", launcher = background)
-                    assertEquals(CliRig.sha256(bytes), listed.out.trim())
+                val status = rig.run("status", "--json", launcher = background).status()
+                assertEquals("HEADLESS", status.host)
+                assertEquals(1, status.documents)
+                val listed = rig.run("list", "--ids", launcher = background)
+                assertEquals(CliRig.sha256(bytes), listed.out.trim())
 
-                    assertEquals(1, background.launches)
-                    assertFalse(rig.libraryFree())
+                assertEquals(1, background.launches)
+                assertFalse(rig.libraryFree())
+            }
+            assertTrue(rig.libraryFree())
+            assertFalse(Files.exists(rig.paths.socket))
+        }
+
+    @Test
+    fun itReadsTheLibraryFolderBeforeItAnswers() =
+        rigTest { rig ->
+            // A file the app has never seen, in a library whose index nobody has filled.
+            val bytes = CliRig.pdf("Put there by hand")
+            val file = Files.write(rig.library.resolve("by-hand.pdf"), bytes)
+            // Long settled: a file written a moment ago may still be being written, and waits.
+            Files.setLastModifiedTime(
+                file,
+                FileTime.fromMillis(Files.getLastModifiedTime(file).toMillis() - HOUR_MILLIS),
+            )
+            rig.withBackground(CliAccess.READ_ONLY) { background ->
+                val listed = rig.run("list", "--ids", launcher = background).exits()
+                assertEquals(CliRig.sha256(bytes), listed.out.trim())
+            }
+        }
+
+    @Test
+    fun commandsThatNeedNoLibraryStartNothing() =
+        rigTest { rig ->
+            rig.withBackground(CliAccess.READ_WRITE) { background ->
+                for (args in listOf(
+                    listOf("version"),
+                    listOf("skill"),
+                    listOf("--help"),
+                    listOf("list", "--help"),
+                    // A group alone runs nothing: it prints its usage.
+                    listOf("tag"),
+                )) {
+                    val ran = rig.run(*args.toTypedArray(), launcher = background)
+                    assertTrue(ran.code == 0 || args == listOf("tag"), ran.toString())
                 }
+                assertEquals(0, background.launches)
+            }
+        }
+
+    @Test
+    fun itQuitsWhenIdle() =
+        rigTest { rig ->
+            rig.withBackground(CliAccess.READ_ONLY, idle = 300.milliseconds) { background ->
+                rig.run("list", launcher = background).exits()
+                val host = assertNotNull(background.host)
+                withTimeout(30.seconds) { host.join() }
+                assertTrue(rig.libraryFree())
+                assertFalse(Files.exists(rig.paths.socket))
+
+                // The next command starts it again.
+                rig.run("list", launcher = background).exits()
+                assertEquals(2, background.launches)
+            }
+        }
+
+    @Test
+    fun theAppTakesTheLibraryOverOnceTheCommandsRunningAreDone() =
+        rigTest { rig ->
+            rig.withBackground(CliAccess.READ_WRITE) { background ->
+                rig.run("list", launcher = background).exits()
+                val host = assertNotNull(background.host)
+                rig.importWaitingForStdin("late.pdf").use { client ->
+                    assertEquals(Holder.HEADLESS, askForLibrary(rig.paths))
+                    // It takes no more commands, and finishes the one it runs, answering meanwhile.
+                    assertEquals(
+                        Answer.Later,
+                        CliClient.ask(rig.paths.socket, listOf("list"), Captured(rig.dir).io, NpnLog.None),
+                    )
+                    delay(300)
+                    assertTrue(host.isActive)
+                    assertEquals(Holder.HEADLESS, askForLibrary(rig.paths))
+
+                    client.stdin(CliRig.pdf("Finished during the handover"))
+                    client.stdin(ByteArray(0))
+                    assertEquals(0, client.exitCode())
+                }
+                withTimeout(30.seconds) { host.join() }
                 assertTrue(rig.libraryFree())
                 assertFalse(Files.exists(rig.paths.socket))
             }
         }
 
     @Test
-    fun itReadsTheLibraryFolderBeforeItAnswers() =
-        runBlocking {
-            CliRig().use { rig ->
-                // A file the app has never seen, in a library whose index nobody has filled.
-                val bytes = CliRig.pdf("Put there by hand")
-                val file = Files.write(rig.library.resolve("by-hand.pdf"), bytes)
-                // Long settled: a file written a moment ago may still be being written, and waits.
-                Files.setLastModifiedTime(
-                    file,
-                    FileTime.fromMillis(Files.getLastModifiedTime(file).toMillis() - HOUR_MILLIS),
-                )
-                rig.withBackground(CliAccess.READ_ONLY) { background ->
-                    val listed = rig.run("list", "--ids", launcher = background)
-                    assertEquals(0, listed.code, listed.toString())
-                    assertEquals(CliRig.sha256(bytes), listed.out.trim())
-                }
-            }
-        }
-
-    @Test
-    fun commandsThatNeedNoLibraryStartNothing() =
-        runBlocking {
-            CliRig().use { rig ->
-                rig.withBackground(CliAccess.READ_WRITE) { background ->
-                    for (args in listOf(
-                        listOf("version"),
-                        listOf("skill"),
-                        listOf("--help"),
-                        listOf("list", "--help"),
-                        // A group alone runs nothing: it prints its usage.
-                        listOf("tag"),
-                    )) {
-                        val ran = rig.run(*args.toTypedArray(), launcher = background)
-                        assertTrue(ran.code == 0 || args == listOf("tag"), ran.toString())
-                    }
-                    assertEquals(0, background.launches)
-                }
-            }
-        }
-
-    @Test
-    fun itQuitsWhenIdle() =
-        runBlocking {
-            CliRig().use { rig ->
-                rig.withBackground(CliAccess.READ_ONLY, idle = 300.milliseconds) { background ->
-                    assertEquals(0, rig.run("list", launcher = background).code)
-                    val host = assertNotNull(background.host)
-                    withTimeout(30.seconds) { host.join() }
-                    assertTrue(rig.libraryFree())
-                    assertFalse(Files.exists(rig.paths.socket))
-
-                    // The next command starts it again.
-                    assertEquals(0, rig.run("list", launcher = background).code)
-                    assertEquals(2, background.launches)
-                }
-            }
-        }
-
-    @Test
-    fun theAppTakesTheLibraryOverOnceTheCommandsRunningAreDone() =
-        runBlocking {
-            CliRig().use { rig ->
-                rig.withBackground(CliAccess.READ_WRITE) { background ->
-                    assertEquals(0, rig.run("list", launcher = background).code)
-                    val host = assertNotNull(background.host)
-                    rig.importWaitingForStdin("late.pdf").use { client ->
-                        assertEquals(Holder.HEADLESS, askForLibrary(rig.paths))
-                        // It takes no more commands, and finishes the one it runs, answering meanwhile.
-                        assertEquals(
-                            Answer.Later,
-                            CliClient.ask(rig.paths.socket, listOf("list"), Captured(rig.dir).io, NpnLog.None),
-                        )
-                        delay(300)
-                        assertTrue(host.isActive)
-                        assertEquals(Holder.HEADLESS, askForLibrary(rig.paths))
-
-                        client.stdin(CliRig.pdf("Finished during the handover"))
-                        client.stdin(ByteArray(0))
-                        assertEquals(0, client.exitCode())
-                    }
-                    withTimeout(30.seconds) { host.join() }
-                    assertTrue(rig.libraryFree())
-                    assertFalse(Files.exists(rig.paths.socket))
-                }
-            }
-        }
-
-    @Test
     fun aClientThatNeverSendsItsStdinDoesNotKeepTheAppWaiting() =
-        runBlocking {
-            CliRig().use { rig ->
-                rig.withBackground(CliAccess.READ_WRITE) { background ->
-                    assertEquals(0, rig.run("list", launcher = background).code)
-                    val host = assertNotNull(background.host)
-                    rig.importWaitingForStdin("never.pdf").use { client ->
-                        // Stdin left at a terminal: the handover waits for it only so long.
-                        assertEquals(Holder.HEADLESS, askForLibrary(rig.paths))
-                        withTimeout(60.seconds) { host.join() }
-                        assertEquals(Exit.FAILED.code, client.exitCode())
-                    }
-                    assertTrue(rig.libraryFree())
+        rigTest { rig ->
+            rig.withBackground(CliAccess.READ_WRITE) { background ->
+                rig.run("list", launcher = background).exits()
+                val host = assertNotNull(background.host)
+                rig.importWaitingForStdin("never.pdf").use { client ->
+                    // Stdin left at a terminal: the handover waits for it only so long.
+                    assertEquals(Holder.HEADLESS, askForLibrary(rig.paths))
+                    withTimeout(60.seconds) { host.join() }
+                    assertEquals(Exit.FAILED.code, client.exitCode())
                 }
+                assertTrue(rig.libraryFree())
             }
         }
 
     @Test
     fun withoutASocketItDoesNotHoldTheLibrary() =
-        runBlocking {
-            CliRig().use { rig ->
-                rig.allow(CliAccess.READ_ONLY)
-                // Where the socket's folder should be, a file: nothing could reach it.
-                Files.createDirectories(rig.paths.socket.parent.parent)
-                Files.write(rig.paths.socket.parent, ByteArray(0))
-                val settings = SettingsRepositoryImpl(NpnLog.None, rig.paths.settingsFile.toFile())
-                withTimeout(30.seconds) { HeadlessHost(rig.paths, settings, rig.install, NpnLog.None).run() }
-                assertTrue(rig.libraryFree())
-            }
+        rigTest { rig ->
+            rig.allow(CliAccess.READ_ONLY)
+            // Where the socket's folder should be, a file: nothing could reach it.
+            Files.createDirectories(rig.paths.socket.parent.parent)
+            Files.write(rig.paths.socket.parent, ByteArray(0))
+            withTimeout(30.seconds) { HeadlessHost(rig.paths, rig.settings(), rig.install, NpnLog.None).run() }
+            assertTrue(rig.libraryFree())
         }
 
     @Test
     fun aCommandStartsNoneWhileTheAppTakesTheLibrary() =
-        runBlocking {
-            CliRig().use { rig ->
-                rig.withBackground(CliAccess.READ_ONLY) { background ->
-                    // The app waiting for the library holds the start lock: a handover frees the
-                    // library for a moment, which no command may take for a background process.
-                    val app = ProcessLock(rig.paths.startLock)
-                    assertEquals(ProcessLock.Claim.TAKEN, app.claim())
-                    val listed = async(Dispatchers.IO) { rig.run("list", launcher = background) }
-                    delay(1_000)
-                    assertEquals(0, background.launches)
-                    assertTrue(listed.isActive)
+        rigTest { rig ->
+            rig.withBackground(CliAccess.READ_ONLY) { background ->
+                // The app waiting for the library holds the start lock: a handover frees the
+                // library for a moment, which no command may take for a background process.
+                val app = ProcessLock(rig.paths.startLock)
+                assertEquals(ProcessLock.Claim.TAKEN, app.claim())
+                val listed = async(Dispatchers.IO) { rig.run("list", launcher = background) }
+                delay(1_000)
+                assertEquals(0, background.launches)
+                assertTrue(listed.isActive)
 
-                    app.release()
-                    assertEquals(0, withTimeout(60.seconds) { listed.await() }.code)
-                    assertEquals(1, background.launches)
-                }
+                app.release()
+                withTimeout(60.seconds) { listed.await() }.exits()
+                assertEquals(1, background.launches)
             }
         }
 
     @Test
     fun aCommandThatCannotHaveTheAppInTheBackgroundSaysWhyAndOpensNothing() =
-        runBlocking {
-            CliRig().use { rig ->
-                rig.allow(CliAccess.READ_ONLY)
-                // A build run some other way, which knows no launcher.
-                val none = rig.run("list", launcher = null, direct = false)
-                assertEquals(Exit.FAILED.code, none.code, none.toString())
-                assertTrue(ReachRule.NO_LAUNCHER_MESSAGE in none.err, none.toString())
+        rigTest { rig ->
+            rig.allow(CliAccess.READ_ONLY)
+            // A build run some other way, which knows no launcher.
+            val none = rig.run("list", launcher = null, direct = false).exits(Exit.FAILED)
+            assertTrue(ReachRule.NO_LAUNCHER_MESSAGE in none.err, none.toString())
 
-                val cannot = rig.run("list", "--json", launcher = { throw IOException("no such file") })
-                assertEquals(Exit.FAILED.code, cannot.code, cannot.toString())
-                assertTrue("could not be started in the background: no such file" in cannot.err, cannot.toString())
+            val cannot = rig.run("list", "--json", launcher = { throw IOException("no such file") }).exits(Exit.FAILED)
+            assertTrue("could not be started in the background: no such file" in cannot.err, cannot.toString())
 
-                // One that ends at once, before it answers.
-                val ended = rig.run("list", launcher = { { false } })
-                assertEquals(Exit.FAILED.code, ended.code, ended.toString())
-                assertTrue(ReachRule.ENDED_MESSAGE in ended.err, ended.toString())
+            // One that ends at once, before it answers.
+            val ended = rig.run("list", launcher = { { false } }).exits(Exit.FAILED)
+            assertTrue(ReachRule.ENDED_MESSAGE in ended.err, ended.toString())
+            assertTrue(rig.libraryFree())
+        }
+
+    @Test
+    fun statusWithoutALibraryNeedsNoHost() =
+        rigTest { rig ->
+            rig.allow(CliAccess.READ_ONLY)
+            Files.delete(rig.library)
+            val started = HeadlessLauncher { error("Nothing to start: the library folder is gone") }
+            val status = rig.run("status", "--json", launcher = started).exits(Exit.NO_LIBRARY)
+            assertTrue("is not there" in status.out, status.toString())
+        }
+
+    @Test
+    fun aLibraryThatDoesNotOpenIsSaidToTheCommandThatStartedIt() =
+        rigTest { rig ->
+            // Where the library keeps its own folder, a file: the library does not open.
+            Files.write(rig.library.resolve(".npn"), ByteArray(0))
+            rig.withBackground(CliAccess.READ_ONLY) { background ->
+                val listed = rig.run("list", launcher = background).exits(Exit.NO_LIBRARY)
+                assertTrue("The library does not open" in listed.err, listed.toString())
+                val status = rig.run("status", "--json", launcher = background).exits(Exit.NO_LIBRARY)
+                assertTrue("libraryError" in status.out, status.toString())
+                // It quits by itself, and lets go of the library.
+                withTimeout(30.seconds) { assertNotNull(background.host).join() }
                 assertTrue(rig.libraryFree())
             }
         }
 
     @Test
-    fun statusWithoutALibraryNeedsNoHost() =
-        runBlocking {
-            CliRig().use { rig ->
-                rig.allow(CliAccess.READ_ONLY)
-                Files.delete(rig.library)
-                val started = HeadlessLauncher { error("Nothing to start: the library folder is gone") }
-                val status = rig.run("status", "--json", launcher = started)
-                assertEquals(Exit.NO_LIBRARY.code, status.code, status.toString())
-                assertTrue("is not there" in status.out, status.toString())
-            }
-        }
-
-    @Test
-    fun aLibraryThatDoesNotOpenIsSaidToTheCommandThatStartedIt() =
-        runBlocking {
-            CliRig().use { rig ->
-                // Where the library keeps its own folder, a file: the library does not open.
-                Files.write(rig.library.resolve(".npn"), ByteArray(0))
-                rig.withBackground(CliAccess.READ_ONLY) { background ->
-                    val listed = rig.run("list", launcher = background)
-                    assertEquals(Exit.NO_LIBRARY.code, listed.code, listed.toString())
-                    assertTrue("The library does not open" in listed.err, listed.toString())
-                    val status = rig.run("status", "--json", launcher = background)
-                    assertEquals(Exit.NO_LIBRARY.code, status.code, status.toString())
-                    assertTrue("libraryError" in status.out, status.toString())
-                    // It quits by itself, and lets go of the library.
-                    withTimeout(30.seconds) { assertNotNull(background.host).join() }
-                    assertTrue(rig.libraryFree())
-                }
-            }
-        }
-
-    @Test
     fun theCommandThatStartedItLetsTheStartLockGoOnceItAnswers() =
-        runBlocking {
-            CliRig().use { rig ->
-                rig.withBackground(CliAccess.READ_WRITE) { background ->
-                    // A command that runs a while: an import whose stdin has not come yet.
-                    val stdin = PipedOutputStream()
-                    val input = PipedInputStream(stdin)
-                    val importing =
-                        async(Dispatchers.IO) {
-                            val io = Captured(rig.dir, input).io
-                            runCli(
-                                listOf("import", "--name", "slow.pdf", "-"),
-                                rig.install,
-                                rig.paths,
-                                io,
-                                NpnLog.None,
-                                background,
-                            )
-                        }
-                    // Listening: it has the library, and the command reaches it in a moment.
-                    rig.awaitSocket(timeout = 30.seconds)
-                    // The app that starts now may take the start lock, and ask for the library at once.
-                    val app = ProcessLock(rig.paths.startLock)
-                    try {
-                        withTimeout(5.seconds) { while (app.claim() != ProcessLock.Claim.TAKEN) delay(20) }
-                    } finally {
-                        app.release()
+        rigTest { rig ->
+            rig.withBackground(CliAccess.READ_WRITE) { background ->
+                // A command that runs a while: an import whose stdin has not come yet.
+                val stdin = PipedOutputStream()
+                val input = PipedInputStream(stdin)
+                val importing =
+                    async(Dispatchers.IO) {
+                        val io = Captured(rig.dir, input).io
+                        runCli(
+                            listOf("import", "--name", "slow.pdf", "-"),
+                            rig.install,
+                            rig.paths,
+                            io,
+                            NpnLog.None,
+                            background,
+                        )
                     }
-                    stdin.write(CliRig.pdf("Sent late"))
-                    stdin.close()
-                    assertEquals(0, withTimeout(60.seconds) { importing.await() })
+                // Listening: it has the library, and the command reaches it in a moment.
+                rig.awaitSocket(timeout = 30.seconds)
+                // The app that starts now may take the start lock, and ask for the library at once.
+                val app = ProcessLock(rig.paths.startLock)
+                try {
+                    withTimeout(5.seconds) { while (app.claim() != ProcessLock.Claim.TAKEN) delay(20) }
+                } finally {
+                    app.release()
                 }
+                stdin.write(CliRig.pdf("Sent late"))
+                stdin.close()
+                assertEquals(0, withTimeout(60.seconds) { importing.await() })
             }
         }
 
     @Test
     fun aCommandOfAnotherVersionMakesItQuitForItsOwn() =
-        runBlocking {
-            CliRig().use { rig ->
-                rig.withBackground(CliAccess.READ_ONLY) { background ->
-                    assertEquals(0, rig.run("list", launcher = background).code)
-                    val host = assertNotNull(background.host)
-                    // A command of a build installed since: told nothing ran, it asks again.
-                    rig.connect().use { client ->
-                        client.request(listOf("list"), protocol = PROTOCOL + 1)
-                        client.closedByTheHost()
-                    }
-                    // This one quits, for the command to start its own build's.
-                    withTimeout(30.seconds) { host.join() }
-                    assertTrue(rig.libraryFree())
-                    assertEquals(0, rig.run("list", launcher = background).code)
-                    assertEquals(2, background.launches)
+        rigTest { rig ->
+            rig.withBackground(CliAccess.READ_ONLY) { background ->
+                rig.run("list", launcher = background).exits()
+                val host = assertNotNull(background.host)
+                // A command of a build installed since: told nothing ran, it asks again.
+                rig.connect().use { client ->
+                    client.request(listOf("list"), protocol = PROTOCOL + 1)
+                    client.closedByTheHost()
                 }
+                // This one quits, for the command to start its own build's.
+                withTimeout(30.seconds) { host.join() }
+                assertTrue(rig.libraryFree())
+                rig.run("list", launcher = background).exits()
+                assertEquals(2, background.launches)
             }
         }
 
     @Test
     fun whileItClosesTheLibraryItStillSaysItHasIt() =
-        runBlocking {
-            CliRig().use { rig ->
-                val closing = CompletableDeferred<Unit>()
-                val closed = CompletableDeferred<Unit>()
-                rig.withBackground(CliAccess.READ_ONLY, beforeClose = {
-                    closing.complete(Unit)
-                    closed.await()
-                }) { background ->
-                    assertEquals(0, rig.run("list", launcher = background).code)
-                    val host = assertNotNull(background.host)
-                    // Stopped as a signal stops it: its library closes while the lock is still held.
-                    host.cancel()
-                    withTimeout(30.seconds) { closing.await() }
-                    AppStart(rig.paths, log = {}).use { app ->
-                        repeat(AppStart.UNANSWERED_LOOKS * 2) {
-                            assertEquals(AppStart.Outcome.WAIT, app.look())
-                            delay(ProcessLock.LOOK)
-                        }
-                        closed.complete(Unit)
-                        withTimeout(30.seconds) { host.join() }
-                        assertEquals(AppStart.Outcome.TAKEN, app.look())
-                        app.lock.release()
+        rigTest { rig ->
+            val closing = CompletableDeferred<Unit>()
+            val closed = CompletableDeferred<Unit>()
+            rig.withBackground(CliAccess.READ_ONLY, beforeClose = {
+                closing.complete(Unit)
+                closed.await()
+            }) { background ->
+                rig.run("list", launcher = background).exits()
+                val host = assertNotNull(background.host)
+                // Stopped as a signal stops it: its library closes while the lock is still held.
+                host.cancel()
+                withTimeout(30.seconds) { closing.await() }
+                AppStart(rig.paths, log = {}).use { app ->
+                    repeat(AppStart.UNANSWERED_LOOKS * 2) {
+                        assertEquals(AppStart.Outcome.WAIT, app.look())
+                        delay(ProcessLock.LOOK)
                     }
+                    closed.complete(Unit)
+                    withTimeout(30.seconds) { host.join() }
+                    assertEquals(AppStart.Outcome.TAKEN, app.look())
+                    app.lock.release()
                 }
             }
         }
 
     @Test
     fun itIsNotStartedWhileAnotherProcessHasTheLibrary() =
-        runBlocking {
-            CliRig().use { rig ->
-                rig.allow(CliAccess.READ_ONLY)
-                val app = ProcessLock(rig.paths.lockFile)
-                assertEquals(ProcessLock.Claim.TAKEN, app.claim())
-                try {
-                    val settings = SettingsRepositoryImpl(NpnLog.None, rig.paths.settingsFile.toFile())
-                    withTimeout(10.seconds) { HeadlessHost(rig.paths, settings, rig.install, NpnLog.None).run() }
-                    assertTrue(app.held)
-                    assertFalse(Files.exists(rig.paths.socket))
-                } finally {
-                    app.release()
-                }
+        rigTest { rig ->
+            rig.allow(CliAccess.READ_ONLY)
+            val app = ProcessLock(rig.paths.lockFile)
+            assertEquals(ProcessLock.Claim.TAKEN, app.claim())
+            try {
+                withTimeout(10.seconds) { HeadlessHost(rig.paths, rig.settings(), rig.install, NpnLog.None).run() }
+                assertTrue(app.held)
+                assertFalse(Files.exists(rig.paths.socket))
+            } finally {
+                app.release()
             }
         }
 
     @Test
-    fun aLaunchedProcessIsOnItsOwn() {
-        val dir = Files.createTempDirectory("npn-launch")
-        try {
+    fun aLaunchedProcessIsOnItsOwn() =
+        withTempDir("npn-launch") { dir ->
             val launcher =
                 ProcessLauncher(
                     listOf("/bin/sh", "-c", "echo $$ > pid; ps -o sid= -p $$ > sid; pwd > pwd; sleep 0.3"),
@@ -424,15 +382,11 @@ class HeadlessTest {
                 // The leader of a session of its own: the terminal's Ctrl-C never reaches it.
                 assertEquals(read(dir, "pid"), read(dir, "sid"))
             }
-        } finally {
-            dir.toFile().deleteRecursively()
         }
-    }
 
     @Test
-    fun aLaunchedProcessGetsNoneOfWhatTheLauncherSetForItself() {
-        val dir = Files.createTempDirectory("npn-launch")
-        try {
+    fun aLaunchedProcessGetsNoneOfWhatTheLauncherSetForItself() =
+        withTempDir("npn-launch") { dir ->
             // What jpackage's launcher sets in the command's process: a launcher started with it
             // passes `--headless` to the JVM, which quits at once ("Unrecognized option").
             val inherited = System.getenv() + ("_JPACKAGE_LAUNCHER" to "set") + ("NPN_KEPT" to "kept")
@@ -445,10 +399,7 @@ class HeadlessTest {
             val alive = launcher.launch()
             runBlocking { withTimeout(10.seconds) { while (alive()) delay(20) } }
             assertEquals("none kept", read(dir, "env"))
-        } finally {
-            dir.toFile().deleteRecursively()
         }
-    }
 
     private companion object {
         const val HOUR_MILLIS = 3_600_000L
