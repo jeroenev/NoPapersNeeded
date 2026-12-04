@@ -456,8 +456,8 @@ cosmetic cuts section 10 rules out, or without dropping features or coverage.
 
 ## 13. Tracking (the checkpoint: keep it current)
 
-**Next step:** merge the four delegated steps (Phase 2, 3.2, 5 read path, 5 `core.mail`) as they
-report; then Phase 4, Phase 3.1/3.3/3.4/3.5, Phase 5 `core.ai`/`core.sync`, 3.6, Phase 6.
+**Next step:** read the results of the `npn-gates` run (see "Running long jobs"); then Phase 6
+step 3 (removing subsumed `core` tests) where the mutation runs allow it.
 
 | Phase | Status | Main `.kt` | Test `.kt` | Total | Cut | Sim | Mutation |
 |---|---|---:|---:|---:|---:|---|---|
@@ -522,3 +522,8 @@ session checks it before starting another.
   timing mutants out under the load, which would skew its score. Both are to be rerun alone, once
   the delegates are done: the PIT baselines on `baseline-worktree`, then the branch simulation and
   the branch PIT runs, each with nothing else building.
+- 2026-12-04 15:10: the final gates, one at a time, as the systemd user unit `npn-gates`
+  (`~/.cache/npn-refactor/run-gates.sh`): every suite on the branch, the stills on branch and
+  base, the eight PIT baselines on `baseline-worktree`, the long simulation on the branch (first
+  seed 7000500), then the eight PIT runs on the branch, each followed by `compareMutationScore`.
+  Progress: `~/.cache/npn-refactor/logs/gates-status.txt`; one log per step beside it.
