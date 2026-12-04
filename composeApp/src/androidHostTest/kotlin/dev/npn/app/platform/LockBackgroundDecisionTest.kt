@@ -6,6 +6,7 @@ import dev.npn.core.security.LockCrypto
 import dev.npn.core.security.LockTimeout
 import dev.npn.core.security.UnlockResult
 import dev.npn.core.util.MonotonicClock
+import io.kotest.assertions.withClue
 import io.kotest.matchers.shouldBe
 import kotlin.test.Test
 import kotlin.test.assertFalse
@@ -35,38 +36,46 @@ class LockBackgroundDecisionTest {
         now += minutes * 60_000L
     }
 
+    /** Whether a return locks, by how the activity was left and how long it was away. */
     @Test
-    fun backWithoutLeaveHintLocksOnReturn() {
-        val (lock, lifecycle) = unlocked(LockTimeout.IMMEDIATELY)
-
-        lifecycle.leave(finishing = true)
-        lifecycle.onStart()
-
-        lock.state.value.locked shouldBe true
+    fun aReturnLocksAsTheWayOfLeavingSays() {
+        val cases =
+            listOf(
+                Case("back without a leave hint locks on return", locked = true) { leave(finishing = true) },
+                Case("a quick handoff does not lock", locked = false) {
+                    leave(handoff = true)
+                    advanceMinutes(1)
+                },
+                // The share sheet stops the activity; the user goes Home from it and comes back hours later.
+                Case("a handoff, then Home, then a return hours later locks", locked = true) {
+                    leave(handoff = true)
+                    advanceMinutes(4 * 60)
+                },
+                Case("the screen going off from the picker locks on return", locked = true) {
+                    leave(handoff = true)
+                    onScreenOff()
+                    advanceMinutes(1)
+                },
+                Case("finishing overrides a handoff", locked = true) { leave(handoff = true, finishing = true) },
+                Case("the screen off overrides a handoff", locked = true) { leave(handoff = true, screenOn = false) },
+                Case("a recreated activity is not leaving", locked = false) {
+                    onStop(changingConfigurations = true, finishing = true, screenOn = false, handoff = false)
+                    advanceMinutes(1)
+                },
+            )
+        for (case in cases) {
+            val (lock, lifecycle) = unlocked(LockTimeout.IMMEDIATELY)
+            lifecycle.(case.away)()
+            lifecycle.onStart()
+            withClue(case.name) { lock.state.value.locked shouldBe case.locked }
+        }
     }
 
-    @Test
-    fun aQuickHandoffDoesNotLock() {
-        val (lock, lifecycle) = unlocked(LockTimeout.IMMEDIATELY)
-
-        lifecycle.leave(handoff = true)
-        advanceMinutes(1)
-        lifecycle.onStart()
-
-        lock.state.value.locked shouldBe false
-    }
-
-    @Test
-    fun handoffThenHomeThenReturnLocks() {
-        val (lock, lifecycle) = unlocked(LockTimeout.IMMEDIATELY)
-
-        // The share sheet stops the activity; the user goes Home from it and comes back hours later.
-        lifecycle.leave(handoff = true)
-        advanceMinutes(4 * 60)
-        lifecycle.onStart()
-
-        lock.state.value.locked shouldBe true
-    }
+    private class Case(
+        val name: String,
+        val locked: Boolean,
+        val away: LockLifecycle.() -> Unit,
+    )
 
     @Test
     fun aHandoffNeverShortensALongerTimeout() {
@@ -81,42 +90,6 @@ class LockBackgroundDecisionTest {
         advanceMinutes(15)
         lifecycle.onStart()
         lock.state.value.locked shouldBe true
-    }
-
-    @Test
-    fun theScreenGoingOffFromThePickerLocksOnReturn() {
-        val (lock, lifecycle) = unlocked(LockTimeout.IMMEDIATELY)
-
-        lifecycle.leave(handoff = true)
-        lifecycle.onScreenOff()
-        advanceMinutes(1)
-        lifecycle.onStart()
-
-        lock.state.value.locked shouldBe true
-    }
-
-    @Test
-    fun finishingAndScreenOffOverrideHandoff() {
-        val (finished, finishing) = unlocked(LockTimeout.IMMEDIATELY)
-        finishing.leave(handoff = true, finishing = true)
-        finishing.onStart()
-        finished.state.value.locked shouldBe true
-
-        val (dark, screenOff) = unlocked(LockTimeout.IMMEDIATELY)
-        screenOff.leave(handoff = true, screenOn = false)
-        screenOff.onStart()
-        dark.state.value.locked shouldBe true
-    }
-
-    @Test
-    fun aRecreatedActivityIsNotLeaving() {
-        val (lock, lifecycle) = unlocked(LockTimeout.IMMEDIATELY)
-
-        lifecycle.onStop(changingConfigurations = true, finishing = true, screenOn = false, handoff = false)
-        advanceMinutes(1)
-        lifecycle.onStart()
-
-        lock.state.value.locked shouldBe false
     }
 
     @Test
