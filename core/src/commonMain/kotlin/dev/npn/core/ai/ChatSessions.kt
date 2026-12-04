@@ -119,8 +119,8 @@ internal class ChatSessions(
         if (!conversations.has(id)) return null
         val firstQuestion =
             runCatchingCancellable {
-                KoogChatHistoryMapper
-                    .map(conversations.load(id))
+                conversations
+                    .transcript(id)
                     .filterIsInstance<AiChatHistoryItem.UserTurn>()
                     .firstOrNull()
             }.getOrNull()
