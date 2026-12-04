@@ -1,6 +1,7 @@
 package dev.npn.core.security
 
 import dev.npn.core.util.MonotonicClock
+import io.kotest.assertions.withClue
 import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
@@ -49,56 +50,37 @@ class AppLockTest {
         lock.state.value.failedAttempts shouldBe 0
     }
 
+    /** The timeout is measured from when the app left the foreground, and each choice is its own interval. */
     @Test
     fun theTimeoutIsMeasuredFromWhenTheAppLeftTheForeground() {
-        val clock = FakeClock()
-        val lock =
-            AppLock(
-                AppLockSettings(enabled = true, timeout = LockTimeout.FIVE_MINUTES, credential = credential),
-                clock,
+        val cases =
+            listOf(
+                LockTimeout.ONE_MINUTE to 60_000L,
+                LockTimeout.FIVE_MINUTES to 5 * 60_000L,
+                LockTimeout.FIFTEEN_MINUTES to 15 * 60_000L,
             )
-        lock.unlockWithSecret(secret)
+        for ((timeout, away) in cases) {
+            withClue(timeout) {
+                val clock = FakeClock()
+                val lock = unlocked(timeout, clock)
 
-        lock.onBackground()
-        clock.advance(5 * 60_000L - 1)
-        lock.onForeground()
-        lock.state.value.locked shouldBe false
+                lock.onBackground()
+                clock.advance(away - 1)
+                lock.onForeground()
+                lock.state.value.locked shouldBe false
 
-        lock.onBackground()
-        clock.advance(5 * 60_000L)
-        lock.onForeground()
-        lock.state.value.locked shouldBe true
-    }
-
-    @Test
-    fun oneAndFifteenMinutesAreTheirOwnIntervals() {
-        for ((timeout, away) in listOf(
-            LockTimeout.ONE_MINUTE to 60_000L,
-            LockTimeout.FIFTEEN_MINUTES to 15 * 60_000L,
-        )) {
-            val clock = FakeClock()
-            val lock = AppLock(AppLockSettings(enabled = true, timeout = timeout, credential = credential), clock)
-            lock.unlockWithSecret(secret)
-            lock.onBackground()
-            clock.advance(away - 1)
-            lock.onForeground()
-            lock.state.value.locked shouldBe false
-            lock.onBackground()
-            clock.advance(away)
-            lock.onForeground()
-            lock.state.value.locked shouldBe true
+                lock.onBackground()
+                clock.advance(away)
+                lock.onForeground()
+                lock.state.value.locked shouldBe true
+            }
         }
     }
 
     @Test
     fun idleLocksAfterTheTimeout() {
         val clock = FakeClock()
-        val timed =
-            AppLock(
-                AppLockSettings(enabled = true, timeout = LockTimeout.ONE_MINUTE, credential = credential),
-                clock,
-            )
-        timed.unlockWithSecret(secret)
+        val timed = unlocked(LockTimeout.ONE_MINUTE, clock)
         clock.advance(59_999L)
         timed.checkIdle()
         timed.state.value.locked shouldBe false
@@ -110,12 +92,7 @@ class AppLockTest {
     @Test
     fun interactionRestartsTheIdleTimer() {
         val clock = FakeClock()
-        val lock =
-            AppLock(
-                AppLockSettings(enabled = true, timeout = LockTimeout.ONE_MINUTE, credential = credential),
-                clock,
-            )
-        lock.unlockWithSecret(secret)
+        val lock = unlocked(LockTimeout.ONE_MINUTE, clock)
         clock.advance(50_000L)
         lock.onInteraction()
         clock.advance(50_000L)
