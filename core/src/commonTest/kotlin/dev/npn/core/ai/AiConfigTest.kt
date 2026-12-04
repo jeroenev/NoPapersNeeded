@@ -2,43 +2,26 @@ package dev.npn.core.ai
 
 import dev.npn.core.settings.SettingsSnapshot
 import dev.npn.core.settings.toAiConfig
+import io.kotest.assertions.withClue
 import io.kotest.matchers.shouldBe
 import kotlin.test.Test
 
 class AiConfigTest {
     @Test
-    fun configuredFalseWhenDisabled() {
-        custom(enabled = false).configured shouldBe false
-    }
+    fun configuredOnlyWithEverythingItsProviderNeeds() {
+        fun configured(
+            name: String,
+            config: AiConfig,
+            expected: Boolean,
+        ) = withClue(name) { config.configured shouldBe expected }
 
-    @Test
-    fun configuredFalseWhenCustomLacksBaseUrl() {
-        custom(baseUrl = "").configured shouldBe false
-    }
-
-    @Test
-    fun configuredFalseWhenBlankModel() {
-        custom(model = "").configured shouldBe false
-    }
-
-    @Test
-    fun configuredTrueForCustomWithBlankApiKey() {
-        custom(apiKey = "").configured shouldBe true
-    }
-
-    @Test
-    fun configuredFalseForHostedProviderWithoutApiKey() {
-        AiConfig(enabled = true, provider = AiProvider.OPENAI, model = "m").configured shouldBe false
-    }
-
-    @Test
-    fun configuredTrueForHostedProviderWithApiKey() {
-        AiConfig(enabled = true, provider = AiProvider.ANTHROPIC, model = "m", apiKey = "k").configured shouldBe true
-    }
-
-    @Test
-    fun configuredTrueForOllamaWithoutKeyOrBaseUrl() {
-        AiConfig(enabled = true, provider = AiProvider.OLLAMA, model = "qwen3:8b").configured shouldBe true
+        configured("disabled", custom(enabled = false), false)
+        configured("custom lacks a base URL", custom(baseUrl = ""), false)
+        configured("blank model", custom(model = ""), false)
+        configured("custom with a blank API key", custom(apiKey = ""), true)
+        configured("hosted provider without an API key", hosted(AiProvider.OPENAI), false)
+        configured("hosted provider with an API key", hosted(AiProvider.ANTHROPIC, apiKey = "k"), true)
+        configured("Ollama without a key or base URL", hosted(AiProvider.OLLAMA, model = "qwen3:8b"), true)
     }
 
     @Test
@@ -80,6 +63,12 @@ class AiConfigTest {
             aiBaseUrl = "https://x",
             aiModel = "m",
         )
+
+    private fun hosted(
+        provider: AiProvider,
+        model: String = "m",
+        apiKey: String = "",
+    ) = AiConfig(enabled = true, provider = provider, model = model, apiKey = apiKey)
 
     private fun custom(
         enabled: Boolean = true,

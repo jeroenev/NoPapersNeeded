@@ -37,6 +37,19 @@ internal class FakeSseGateway(
             checkNotNull(
                 FakeSseGateway::class.java.getResource("/zen-go-responses-stream.sse"),
             ) { "captured gateway stream fixture is missing" }.readText()
+
+        /** Runs [block] against a started gateway replaying [body], and stops it afterwards. */
+        inline fun <T> serving(
+            body: String = zenGoResponsesStream(),
+            block: (FakeSseGateway) -> T,
+        ): T {
+            val gateway = FakeSseGateway(body).start()
+            try {
+                return block(gateway)
+            } finally {
+                gateway.stop()
+            }
+        }
     }
 
     private val server: HttpServer = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)

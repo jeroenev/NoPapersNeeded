@@ -20,22 +20,9 @@ class AiSpendTest {
 
     @Test
     fun aLongerDocumentAndMoreFieldsEstimateMoreTokens() {
-        val short =
-            AiEstimator.suggest(
-                listOf(AiEstimateDoc(textChars = 1_000)),
-                fields = 0,
-                tags = true,
-                tagRemovals = false,
-                customPrompt = false,
-            )
+        val short = suggest(listOf(AiEstimateDoc(textChars = 1_000)), fields = 0)
         val long =
-            AiEstimator.suggest(
-                listOf(AiEstimateDoc(textChars = 100_000)),
-                fields = 3,
-                tags = true,
-                tagRemovals = true,
-                customPrompt = true,
-            )
+            suggest(listOf(AiEstimateDoc(textChars = 100_000)), fields = 3, tagRemovals = true, customPrompt = true)
 
         (long.inputTokens > short.inputTokens) shouldBe true
         (long.outputTokens > short.outputTokens) shouldBe true
@@ -43,26 +30,20 @@ class AiSpendTest {
 
     @Test
     fun moreDocumentsMeanMoreRequestsAndOutputTokens() {
-        val one =
-            AiEstimator.suggest(
-                listOf(AiEstimateDoc(textChars = 4_000)),
-                fields = 1,
-                tags = true,
-                tagRemovals = false,
-                customPrompt = false,
-            )
-        val five =
-            AiEstimator.suggest(
-                List(5) { AiEstimateDoc(textChars = 4_000) },
-                fields = 1,
-                tags = true,
-                tagRemovals = false,
-                customPrompt = false,
-            )
+        val one = suggest(listOf(AiEstimateDoc(textChars = 4_000)), fields = 1)
+        val five = suggest(List(5) { AiEstimateDoc(textChars = 4_000) }, fields = 1)
 
         (five.inputTokens > one.inputTokens) shouldBe true
         (five.outputTokens > one.outputTokens) shouldBe true
     }
+
+    /** An edit run's estimate that asks for tags. */
+    private fun suggest(
+        docs: List<AiEstimateDoc>,
+        fields: Int,
+        tagRemovals: Boolean = false,
+        customPrompt: Boolean = false,
+    ) = AiEstimator.suggest(docs, fields = fields, tags = true, tagRemovals = tagRemovals, customPrompt = customPrompt)
 
     @Test
     fun ocrIsPricedPerPage() {

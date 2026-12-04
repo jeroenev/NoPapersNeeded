@@ -58,41 +58,28 @@ class OcrEngineFieldToolsTest {
     fun searchFindsDocumentsByTheEngineThatReadThem() =
         runTest {
             seed()
-            val out = searchTool().execute(LibraryAiTools.SearchFieldsTool.Args(field = "ocrEngine", value = "ai"))
-            out shouldContain "[doc:$aiDoc]"
-            out shouldContain "field=\"ocrEngine=ai\""
-            out shouldNotContain tesseractDoc
-        }
-
-    @Test
-    fun searchAcceptsTheEngineAlias() =
-        runTest {
-            seed()
-            val out = searchTool().execute(LibraryAiTools.SearchFieldsTool.Args(field = "engine", value = "tesseract"))
-            out shouldContain "[doc:$tesseractDoc]"
-            out shouldContain "field=\"ocrEngine=tesseract\""
-        }
-
-    @Test
-    fun searchWithoutValueFindsOnlyDocumentsThatHaveIndexedText() =
-        runTest {
-            seed()
-            val out = searchTool().execute(LibraryAiTools.SearchFieldsTool.Args(field = "ocrEngine"))
-            out shouldContain "[doc:$aiDoc]"
-            out shouldContain "[doc:$tesseractDoc]"
-            // A document awaiting OCR has no engine, so it must not read as one that has been read.
-            out shouldNotContain unreadDoc
-        }
-
-    @Test
-    fun anyFieldSearchIgnoresTheEngine() =
-        runTest {
-            seed()
-            // A bare "tesseract" is a content-shaped query; answering it with every locally OCRed
-            // document would be noise, so the app's own fields stay out of "any".
-            val out = searchTool().execute(LibraryAiTools.SearchFieldsTool.Args(field = "any", value = "tesseract"))
-            out shouldContain "No documents"
-            out shouldNotContain "ocrEngine"
+            searchTool().answers(
+                listOf(
+                    "by the engine's name" to
+                        FieldSearch(
+                            SearchArgs("ocrEngine", "ai"),
+                            listOf("[doc:$aiDoc]", "field=\"ocrEngine=ai\""),
+                            tesseractDoc,
+                        ),
+                    "by the engine alias" to
+                        FieldSearch(
+                            SearchArgs("engine", "tesseract"),
+                            listOf("[doc:$tesseractDoc]", "field=\"ocrEngine=tesseract\""),
+                        ),
+                    // A document awaiting OCR has no engine, so it must not read as one that has been read.
+                    "without a value, only documents that have indexed text" to
+                        FieldSearch(SearchArgs("ocrEngine"), listOf("[doc:$aiDoc]", "[doc:$tesseractDoc]"), unreadDoc),
+                    // A bare "tesseract" is a content-shaped query; answering it with every locally OCRed
+                    // document would be noise, so the app's own fields stay out of "any".
+                    "an any-field search ignores the engine" to
+                        FieldSearch(SearchArgs("any", "tesseract"), listOf("No documents"), "ocrEngine"),
+                ),
+            )
         }
 
     @Test

@@ -97,35 +97,47 @@ class SearchFieldsToolsTest {
         }
 
     @Test
-    fun searchDefaultFieldMatchesCaseInsensitiveSubstring() =
+    fun searchFieldsFindsDocumentsByFieldAndValue() =
         runTest {
             seed()
-            val tool = searchTool
-            val out = tool.execute(LibraryAiTools.SearchFieldsTool.Args(field = "correspondent", value = "acme"))
-            out shouldContain "[doc:${"a".repeat(64)}]"
-            out shouldContain "field=\"correspondent=ACME Corp\""
-            out shouldNotContain "b".repeat(64)
-        }
-
-    @Test
-    fun searchDefaultFieldMatchesPartialDate() =
-        runTest {
-            seed()
-            val tool = searchTool
-            val out = tool.execute(LibraryAiTools.SearchFieldsTool.Args(field = "docDate", value = "2026-07"))
-            out shouldContain "[doc:${"a".repeat(64)}]"
-            out shouldContain "field=\"docDate=2026-07-15\""
-        }
-
-    @Test
-    fun searchCustomFieldByKeyAndValue() =
-        runTest {
-            seed()
-            val tool = searchTool
-            val out = tool.execute(LibraryAiTools.SearchFieldsTool.Args(field = "amount", value = "42"))
-            out shouldContain "[doc:${"a".repeat(64)}]"
-            out shouldContain "field=\"amount=EUR 42.50\""
-            out shouldNotContain "b".repeat(64)
+            val a = "a".repeat(64)
+            val b = "b".repeat(64)
+            val c = "c".repeat(64)
+            val cases =
+                listOf(
+                    "a default field matches a case-insensitive substring" to
+                        FieldSearch(
+                            SearchArgs("correspondent", "acme"),
+                            listOf("[doc:$a]", "field=\"correspondent=ACME Corp\""),
+                            b,
+                        ),
+                    "a default field matches a partial date" to
+                        FieldSearch(
+                            SearchArgs("docDate", "2026-07"),
+                            listOf("[doc:$a]", "field=\"docDate=2026-07-15\""),
+                        ),
+                    "a custom field by key and value" to
+                        FieldSearch(SearchArgs("amount", "42"), listOf("[doc:$a]", "field=\"amount=EUR 42.50\""), b),
+                    "any field finds flexible field values" to
+                        FieldSearch(SearchArgs("any", "INV-2026"), listOf("[doc:$a]", "field=\"ref=INV-2026-001\"")),
+                    "any field is the default when the field is omitted" to
+                        FieldSearch(SearchArgs(value = "17.00"), listOf("[doc:$b]", "field=\"amount=17.00\"")),
+                    // Doc "c" is trashed; nothing matches across default fields.
+                    "trashed and deleted documents are excluded" to
+                        FieldSearch(SearchArgs("any", c), listOf("No documents"), "[doc:$c]"),
+                    // An unknown key finds nothing and steers the model to list_fields to learn the keys.
+                    "an unknown field points at list_fields" to
+                        FieldSearch(
+                            SearchArgs("nonexistent", "x"),
+                            listOf(
+                                "No documents have a \"nonexistent\" value containing \"x\".",
+                                "Call list_fields to see the field keys in use.",
+                            ),
+                        ),
+                    "presence of a default field" to
+                        FieldSearch(SearchArgs("correspondent"), listOf("[doc:$a]", "[doc:$b]")),
+                )
+            searchTool.answers(cases)
         }
 
     @Test
@@ -133,7 +145,7 @@ class SearchFieldsToolsTest {
         runTest {
             seed()
             val tool = searchTool
-            val out = tool.execute(LibraryAiTools.SearchFieldsTool.Args(field = "AMOUNT", value = "eur"))
+            val out = tool.execute(SearchArgs(field = "AMOUNT", value = "eur"))
             out shouldContain "[doc:${"a".repeat(64)}]"
             out shouldContain "field=\"amount=EUR 42.50\""
             // The other direction too: an undefined key keeps whatever casing its row was written
@@ -141,51 +153,9 @@ class SearchFieldsToolsTest {
             db.documentFieldDao().upsertAll(
                 listOf(DocumentFieldEntity("a".repeat(64), "Vendor", "ACME Corp")),
             )
-            val stored = tool.execute(LibraryAiTools.SearchFieldsTool.Args(field = "vendor"))
+            val stored = tool.execute(SearchArgs(field = "vendor"))
             stored shouldContain "[doc:${"a".repeat(64)}]"
             stored shouldContain "field=\"Vendor=ACME Corp\""
-        }
-
-    @Test
-    fun searchAnyFieldFindsFlexibleFieldValues() =
-        runTest {
-            seed()
-            val tool = searchTool
-            val out = tool.execute(LibraryAiTools.SearchFieldsTool.Args(field = "any", value = "INV-2026"))
-            out shouldContain "[doc:${"a".repeat(64)}]"
-            out shouldContain "field=\"ref=INV-2026-001\""
-        }
-
-    @Test
-    fun searchAnyFieldDefaultsWhenFieldOmitted() =
-        runTest {
-            seed()
-            val tool = searchTool
-            val out = tool.execute(LibraryAiTools.SearchFieldsTool.Args(value = "17.00"))
-            out shouldContain "[doc:${"b".repeat(64)}]"
-            out shouldContain "field=\"amount=17.00\""
-        }
-
-    @Test
-    fun searchFieldsExcludesTrashedAndDeletedDocs() =
-        runTest {
-            seed()
-            val tool = searchTool
-            // Doc "c" is trashed; nothing matches across default fields.
-            val out = tool.execute(LibraryAiTools.SearchFieldsTool.Args(field = "any", value = "c".repeat(64)))
-            out shouldContain "No documents"
-            out shouldNotContain "[doc:${"c".repeat(64)}]"
-        }
-
-    @Test
-    fun searchUnknownFieldPointsAtListFields() =
-        runTest {
-            seed()
-            val tool = searchTool
-            val out = tool.execute(LibraryAiTools.SearchFieldsTool.Args(field = "nonexistent", value = "x"))
-            // An unknown key finds nothing and steers the model to list_fields to learn the keys.
-            out shouldContain "No documents have a \"nonexistent\" value containing \"x\"."
-            out shouldContain "Call list_fields to see the field keys in use."
         }
 
     @Test
@@ -193,25 +163,15 @@ class SearchFieldsToolsTest {
         runTest {
             seed()
             val tool = searchTool
-            val out = tool.execute(LibraryAiTools.SearchFieldsTool.Args(field = "test2"))
+            val out = tool.execute(SearchArgs(field = "test2"))
             out shouldContain "No documents have a \"test2\" field."
 
             db.documentFieldDao().upsertAll(
                 listOf(DocumentFieldEntity("a".repeat(64), "test2", "whatever")),
             )
-            val found = tool.execute(LibraryAiTools.SearchFieldsTool.Args(field = "test2"))
+            val found = tool.execute(SearchArgs(field = "test2"))
             found shouldContain "[doc:${"a".repeat(64)}]"
             found shouldContain "field=\"test2=whatever\""
-        }
-
-    @Test
-    fun searchFieldPresenceMatchesDefaultField() =
-        runTest {
-            seed()
-            val tool = searchTool
-            val out = tool.execute(LibraryAiTools.SearchFieldsTool.Args(field = "correspondent"))
-            out shouldContain "[doc:${"a".repeat(64)}]"
-            out shouldContain "[doc:${"b".repeat(64)}]"
         }
 
     @Test
@@ -219,7 +179,7 @@ class SearchFieldsToolsTest {
         runTest {
             val tool = searchTool
             tool
-                .execute(LibraryAiTools.SearchFieldsTool.Args(field = "any"))
+                .execute(SearchArgs(field = "any"))
                 .shouldContain("specify a field")
         }
 
@@ -260,7 +220,7 @@ class SearchFieldsToolsTest {
                         position = 5,
                     )
             val tool = LibraryAiTools.SearchFieldsTool(db.documentDao(), db.documentFieldDao(), amountRegistry)
-            val out = tool.execute(LibraryAiTools.SearchFieldsTool.Args(field = "amount", from = "10"))
+            val out = tool.execute(SearchArgs(field = "amount", from = "10"))
             out shouldContain "[doc:$tenDoc]"
             out shouldNotContain nineDoc
         }

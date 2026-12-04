@@ -110,8 +110,7 @@ class AiClientLifetimeTest {
     @Test
     fun aFacadeCallAfterCloseReachesNoEndpoint() =
         runTest {
-            val gateway = FakeSseGateway(FakeSseGateway.zenGoResponsesStream()).start()
-            try {
+            FakeSseGateway.serving { gateway ->
                 val facade = AiFacadeImpl(db, db.keyValueDao()) { custom(gateway.baseUrl) }
                 // Any call that reaches the endpoint builds the runtime; how this one ends does not matter.
                 runCatchingCancellable { facade.ocrEngine.recognizePng(ByteArray(1), "eng") }
@@ -122,8 +121,6 @@ class AiClientLifetimeTest {
                 runCatchingCancellable { facade.ocrEngine.recognizePng(ByteArray(1), "eng") }
 
                 gateway.requestedPaths.size shouldBe before
-            } finally {
-                gateway.stop()
             }
         }
 }

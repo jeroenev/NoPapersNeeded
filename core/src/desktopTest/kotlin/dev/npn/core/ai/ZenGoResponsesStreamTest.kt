@@ -6,6 +6,7 @@ import ai.koog.prompt.executor.clients.openai.base.models.ReasoningEffort
 import ai.koog.prompt.llm.LLMCapability
 import ai.koog.prompt.streaming.StreamFrame
 import dev.npn.core.util.runCatchingCancellable
+import io.kotest.assertions.withClue
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
@@ -113,43 +114,25 @@ class ZenGoResponsesStreamTest {
     }
 
     @Test
-    fun openAiFamilyModelIsCalledOnTheResponsesApi() =
+    fun eachModelIsCalledOnTheApiTheGatewayServesItOn() =
         runTest {
-            val gateway = FakeSseGateway(FakeSseGateway.zenGoResponsesStream()).start()
-            try {
-                streamOneTurn("gpt-5.6-luna", gateway)
-                gateway.requestedPaths shouldContainExactly listOf("/zen/go/v1/responses")
-            } finally {
-                gateway.stop()
-            }
-        }
-
-    @Test
-    fun nonOpenAiModelStaysOnChatCompletions() =
-        runTest {
-            val gateway = FakeSseGateway(FakeSseGateway.zenGoResponsesStream()).start()
-            try {
-                streamOneTurn("kimi-k2.6", gateway)
-                gateway.requestedPaths shouldContainExactly listOf("/zen/go/v1/chat/completions")
-            } finally {
-                gateway.stop()
+            val cases = listOf("gpt-5.6-luna" to "/zen/go/v1/responses", "kimi-k2.6" to "/zen/go/v1/chat/completions")
+            for ((model, path) in cases) {
+                FakeSseGateway.serving { gateway ->
+                    streamOneTurn(model, gateway)
+                    withClue(model) { gateway.requestedPaths shouldContainExactly listOf(path) }
+                }
             }
         }
 
     @Test
     fun trailingPingFrameDoesNotDiscardTheCompletedTurn() =
         runTest {
-            val gateway = FakeSseGateway(FakeSseGateway.zenGoResponsesStream()).start()
-            try {
-                val frames = streamOneTurn("gpt-5.6-luna", gateway).getOrThrow()
+            val frames = FakeSseGateway.serving { streamOneTurn("gpt-5.6-luna", it).getOrThrow() }
 
-                frames.filterIsInstance<StreamFrame.TextDelta>().joinToString("") { it.text } shouldBe
-                    "Hi there friend!"
-                // The terminal frame survives: without it Koog's toMessageResponse() drops the turn.
-                (frames.last() is StreamFrame.End) shouldBe true
-            } finally {
-                gateway.stop()
-            }
+            frames.filterIsInstance<StreamFrame.TextDelta>().joinToString("") { it.text } shouldBe "Hi there friend!"
+            // The terminal frame survives: without it Koog's toMessageResponse() drops the turn.
+            (frames.last() is StreamFrame.End) shouldBe true
         }
 
     @Test
@@ -160,11 +143,6 @@ class ZenGoResponsesStreamTest {
             val truncated =
                 FakeSseGateway.zenGoResponsesStream().substringBefore("event: response.completed") +
                     "event: ping\ndata: {\"type\":\"ping\"}\n"
-            val gateway = FakeSseGateway(truncated).start()
-            try {
-                streamOneTurn("gpt-5.6-luna", gateway).isFailure shouldBe true
-            } finally {
-                gateway.stop()
-            }
+            FakeSseGateway.serving(truncated) { streamOneTurn("gpt-5.6-luna", it) }.isFailure shouldBe true
         }
 }
