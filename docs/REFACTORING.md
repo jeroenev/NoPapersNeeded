@@ -17,18 +17,16 @@ simulations, device checks).
 This file is written to be picked up by an agent with no other context. Read it whole, then
 AGENTS.md and ARCHITECTURE.md, before touching code.
 
-- **Where things stand:** nothing has been refactored yet. Section 0 (worktree) is done; **the next
-  step is Phase 1, item 1.** Section 13 is the checkpoint: update it after every sub-phase.
-- **This file is untracked** in the worktree `t3/3f73b352`, which sits on `origin/develop` at
-  `dd8a4e90`. Nothing has been committed or pushed. AGENTS.md wants a checkpoint for work spanning
-  sessions under `docs/`: the first commit of Phase 1 moves this file to `docs/REFACTORING.md`
-  (ask the owner before committing; they have not yet asked for a commit).
+- **Where things stand:** section 13 is the checkpoint, with the next step at its top; update it
+  after every sub-phase.
+- **One branch.** The owner asked for the whole plan on one branch, `feature/major-refactor`, cut
+  from `develop` at `dd8a4e90`. Sub-phases are separate commits on it (worked in delegate worktrees
+  and brought in with `git cherry-pick`), so a regression still bisects to one step. Nothing is
+  pushed.
 - **Order:** Phase 1 first, always. Phases 2 to 5 are independent of each other and may run in any
   order or in parallel on separate branches; the suggested order is 1, 2, 3, 4, 5. Phase 6 runs
   last for a module, after that module's main code has settled, since refactors move tests.
-- **Branches:** one per sub-phase, from `develop`, named `refactor/<what>` (for example
-  `refactor/settings-registry`); commit messages `[refactor/<what>] Imperative summary`; pull
-  requests target `develop`.
+- **Commits:** `[feature/major-refactor] Imperative summary`, one concern per commit.
 - **How every step runs:** measure, spike on the smallest real case, compare the spike with the
   estimate, then do the rest or drop the step and record why in section 13. A step that does not
   make the code simpler is dropped, whatever lines it saves.
@@ -458,13 +456,14 @@ cosmetic cuts section 10 rules out, or without dropping features or coverage.
 
 ## 13. Tracking (the checkpoint: keep it current)
 
-**Next step:** Phase 1, item 1.
+**Next step:** merge the four delegated steps (Phase 2, 3.2, 5 read path, 5 `core.mail`) as they
+report; then Phase 4, Phase 3.1/3.3/3.4/3.5, Phase 5 `core.ai`/`core.sync`, 3.6, Phase 6.
 
 | Phase | Status | Main `.kt` | Test `.kt` | Total | Cut | Sim | Mutation |
 |---|---|---:|---:|---:|---:|---|---|
 | Baseline (`dd8a4e90`) | Recorded | 102,553 | 98,986 | 201,539 | 0% | pending | pending |
 | 0 (worktree) | Done | | | | | | |
-| 1 | Pending | | | | | | |
+| 1 | Items 5, 6 done; 2–4 running | | | | −1,951 | | |
 | 2 | Pending | | | | | | |
 | 3 | Pending | | | | | | |
 | 4 | Pending | | | | | | |
@@ -475,9 +474,9 @@ cosmetic cuts section 10 rules out, or without dropping features or coverage.
 
 | What | Path or value |
 |---|---|
-| Mutation baselines directory | |
+| Mutation baselines directory | `~/.cache/npn-refactor/baselines/core.<package>.xml` |
 | Scores: index / app / journal / sync / mail / ai / pdf / settings | |
-| Baseline simulation: first seed, seeds, steps, result | |
+| Baseline simulation: first seed, seeds, steps, result | 7000000, 500, 400, running |
 | Reference stills directory | |
 
 ### Log
@@ -488,8 +487,13 @@ after, gates run and their results, and for a dropped step the spike's numbers a
 | Date | Step | Branch / PR | Lines | Gates | Note |
 |---|---|---|---|---|---|
 | 2026-12-04 | 0 worktree | none | | | Files brought up to `dd8a4e90`; plan checked against it |
+| 2026-12-04 | 1.5, 1.6 | `feature/major-refactor` | −1,951 | pre-commit, composeApp/desktopApp tests, Android compile, detektTyped: green | ViewModel rules off; resource imports one wildcard per file (ktlint `ij_kotlin_packages_to_use_import_on_demand`, detekt `WildcardImport.excludeImports`) |
 
 ### Running long jobs
 
 Command, log path and start time of any simulation or mutation run in progress, so the next
 session checks it before starting another.
+
+- 2026-12-04 11:05: `~/.cache/npn-refactor/run-baselines.sh` (detached) in the worktree
+  `~/.cache/npn-refactor/baseline-worktree` at `dd8a4e90`: the long simulation, then one PIT run
+  per package. Progress: `~/.cache/npn-refactor/logs/status.txt`; logs beside it.
