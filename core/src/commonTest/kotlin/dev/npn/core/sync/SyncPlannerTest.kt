@@ -44,7 +44,7 @@ class SyncPlannerTest {
     private fun local(
         vararg docs: LocalDocument,
         metadataFiles: Set<String> = emptySet(),
-        trashFiles: Map<String, TrashFile> = emptyMap(),
+        trashFiles: Map<String, Long> = emptyMap(),
         retention: Long? = 30 * day,
         journal: Map<String, JournalDocView> = emptyMap(),
         trashTimes: Map<String, Long?> = emptyMap(),
@@ -551,12 +551,12 @@ class SyncPlannerTest {
     @Test
     fun localTrashOlderThanRetentionIsNotUploaded() {
         val stale = ".npn/trash/d__dddddddd-${now - 60 * day}.pdf"
-        val result = plan(local(trashFiles = mapOf(stale to TrashFile(now - 60 * day, 10))), remote())
+        val result = plan(local(trashFiles = mapOf(stale to 10L)), remote())
         result.remote.shouldBeEmpty()
 
         // With retention off, age is no reason to withhold it.
         val noRetention =
-            plan(local(trashFiles = mapOf(stale to TrashFile(now - 60 * day, 10)), retention = null), remote())
+            plan(local(trashFiles = mapOf(stale to 10L), retention = null), remote())
         noRetention.remote shouldContainExactly listOf(SyncAction.UploadTrash(stale, null))
     }
 
@@ -577,7 +577,7 @@ class SyncPlannerTest {
             local(
                 doc(docA, "a.pdf", trashed = true, fileAtRelPath = false, size = 42),
                 doc(docA2, "a2.pdf", trashed = true, fileAtRelPath = false, size = 42),
-                trashFiles = mapOf(trashA to TrashFile(now, 42)),
+                trashFiles = mapOf(trashA to 42L),
             )
         plan(snapshot, remote()).remote shouldContainExactly listOf(SyncAction.UploadTrash(trashA, null))
     }
@@ -593,8 +593,8 @@ class SyncPlannerTest {
                 doc(docB, "b.pdf", deleted = true, fileAtRelPath = false),
                 trashFiles =
                     mapOf(
-                        ".npn/trash/c__cccccccc.pdf" to TrashFile(now - day, 10),
-                        ".npn/trash/d__dddddddd.pdf" to TrashFile(now - 60 * day, 10),
+                        ".npn/trash/c__cccccccc.pdf" to 10L,
+                        ".npn/trash/d__dddddddd.pdf" to 10L,
                     ),
             )
         val result = plan(snapshot, remote)
@@ -616,7 +616,7 @@ class SyncPlannerTest {
         val snapshot =
             local(
                 doc(docA, "a.pdf", trashed = true, fileAtRelPath = false, size = 42),
-                trashFiles = mapOf(trashA to TrashFile(now, 42)),
+                trashFiles = mapOf(trashA to 42L),
             )
         plan(snapshot, remote()).remote shouldContainExactly listOf(SyncAction.UploadTrash(trashA, docA))
     }
