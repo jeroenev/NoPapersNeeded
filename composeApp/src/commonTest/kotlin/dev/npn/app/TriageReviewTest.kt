@@ -19,11 +19,11 @@ import kotlin.test.Test
  */
 class TriageReviewTest : MainDispatcherTest() {
     private val stored = mapOf(FieldKeys.TITLE to "Old")
+    private val writer = FakeMetadataWriter()
 
     @Test
     fun markingReviewedWritesTheDraftAndTheMarkerThenMovesOn() =
         runTest(dispatcher) {
-            val writer = FakeMetadataWriter()
             val drafts = DocumentDrafts(writer, this)
             drafts.registerEditing("one")
             drafts.field("one", FieldKeys.TITLE, "New", persisted = "Old")
@@ -40,7 +40,6 @@ class TriageReviewTest : MainDispatcherTest() {
     @Test
     fun movingOnSavesTheDraftOfTheDocumentLeft() =
         runTest(dispatcher) {
-            val writer = FakeMetadataWriter()
             val drafts = DocumentDrafts(writer, this)
             drafts.registerEditing("one")
             drafts.field("one", FieldKeys.TITLE, "New", persisted = "Old")
@@ -57,7 +56,7 @@ class TriageReviewTest : MainDispatcherTest() {
     @Test
     fun aFailedReviewWriteDoesNotMoveOn() =
         runTest(dispatcher) {
-            val writer = FakeMetadataWriter().apply { failBatchOps = { error("write failed") } }
+            writer.failBatchOps = { error("write failed") }
             val drafts = DocumentDrafts(writer, this)
             drafts.registerEditing("one")
             drafts.field("one", FieldKeys.TITLE, "New", persisted = "Old")
@@ -74,7 +73,6 @@ class TriageReviewTest : MainDispatcherTest() {
     @Test
     fun undoAfterMarkingReviewedWithNoEditsUnmarksIt() =
         runTest(dispatcher) {
-            val writer = FakeMetadataWriter()
             val drafts = DocumentDrafts(writer, this)
             drafts.registerEditing("one")
 
@@ -94,7 +92,6 @@ class TriageReviewTest : MainDispatcherTest() {
     @Test
     fun undoAfterMarkingReviewedAndMovingOnRestoresTheFieldsAndUnmarksIt() =
         runTest(dispatcher) {
-            val writer = FakeMetadataWriter()
             val drafts = DocumentDrafts(writer, this)
             val notices = collecting(drafts.notices.messages)
             drafts.registerEditing("one")
@@ -121,7 +118,6 @@ class TriageReviewTest : MainDispatcherTest() {
     @Test
     fun undoingAReviewAnnouncesTheDocumentUnreviewed() =
         runTest(dispatcher) {
-            val writer = FakeMetadataWriter()
             val drafts = DocumentDrafts(writer, this)
             val undone = collecting(drafts.reviewUndone)
             drafts.registerEditing("one")
@@ -139,7 +135,6 @@ class TriageReviewTest : MainDispatcherTest() {
     @Test
     fun aFailedUndoOfAReviewAnnouncesNothing() =
         runTest(dispatcher) {
-            val writer = FakeMetadataWriter()
             val drafts = DocumentDrafts(writer, this)
             val undone = collecting(drafts.reviewUndone)
             drafts.registerEditing("one")
@@ -157,7 +152,6 @@ class TriageReviewTest : MainDispatcherTest() {
     @Test
     fun undoLeavesAMarkerThatWasAlreadySetAlone() =
         runTest(dispatcher) {
-            val writer = FakeMetadataWriter()
             val drafts = DocumentDrafts(writer, this)
             val undone = collecting(drafts.reviewUndone)
             drafts.registerEditing("one")
@@ -177,7 +171,6 @@ class TriageReviewTest : MainDispatcherTest() {
     @Test
     fun undoTakesBackTheTagsChangedOnTheDocument() =
         runTest(dispatcher) {
-            val writer = FakeMetadataWriter()
             val drafts = DocumentDrafts(writer, this)
             drafts.registerEditing("one")
 
@@ -197,7 +190,6 @@ class TriageReviewTest : MainDispatcherTest() {
     @Test
     fun aTagAddedAndRemovedAgainLeavesNoTagToUndo() =
         runTest(dispatcher) {
-            val writer = FakeMetadataWriter()
             val drafts = DocumentDrafts(writer, this)
             drafts.registerEditing("one")
 
@@ -214,7 +206,6 @@ class TriageReviewTest : MainDispatcherTest() {
     @Test
     fun aTagChangeOffScreenOffersUndoAsANotice() =
         runTest(dispatcher) {
-            val writer = FakeMetadataWriter()
             val drafts = DocumentDrafts(writer, this)
             val notices = collecting(drafts.notices.messages)
 

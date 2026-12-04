@@ -3,7 +3,6 @@ package dev.npn.app
 import dev.npn.app.ui.common.uiText
 import dev.npn.app.ui.detail.DocumentDrafts
 import dev.npn.app.ui.detail.SavedChanges
-import dev.npn.core.app.MetadataWriter
 import dev.npn.core.model.FieldKeys
 import dev.npn.core.model.FieldType
 import dev.npn.core.testing.FakeMetadataWriter
@@ -11,7 +10,6 @@ import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -158,34 +156,19 @@ class DocumentDraftsCommitTest : MainDispatcherTest() {
     @Test
     fun aCommitAskedForDuringASaveFollowsIt() =
         runTest(dispatcher) {
-            val fake = FakeMetadataWriter()
-            val started = CompletableDeferred<Unit>()
-            val finish = CompletableDeferred<Unit>()
-            val writer =
-                object : MetadataWriter by fake {
-                    override suspend fun applyEdits(
-                        docIds: List<String>,
-                        addTags: List<String>,
-                        fields: Map<String, String?>,
-                        fillOnly: Boolean,
-                    ) {
-                        started.complete(Unit)
-                        finish.await()
-                        fake.applyEdits(docIds, addTags, fields, fillOnly)
-                    }
-                }
+            val writer = GatedWriter()
             val store = DocumentDrafts(writer, this)
             store.registerEditing("one")
             store.field("one", FieldKeys.TITLE, "New", persisted = "Old")
             store.commit("one", stored, "New")
-            started.await()
+            writer.started.await()
 
             store.field("one", FieldKeys.NOTES, "Call back", persisted = null)
             store.commit("one", stored, "New")
-            finish.complete(Unit)
+            writer.finish.complete(Unit)
             runCurrent()
 
-            fake.batchedEdits.map { it.fields } shouldContainExactly
+            writer.fake.batchedEdits.map { it.fields } shouldContainExactly
                 listOf(mapOf(FieldKeys.TITLE to "New"), mapOf(FieldKeys.NOTES to "Call back"))
             // One inline Undo for both, back to before either.
             store.state
@@ -201,20 +184,7 @@ class DocumentDraftsCommitTest : MainDispatcherTest() {
     @Test
     fun markingReviewedDuringASaveFollowsIt() =
         runTest(dispatcher) {
-            val fake = FakeMetadataWriter()
-            val finish = CompletableDeferred<Unit>()
-            val writer =
-                object : MetadataWriter by fake {
-                    override suspend fun applyEdits(
-                        docIds: List<String>,
-                        addTags: List<String>,
-                        fields: Map<String, String?>,
-                        fillOnly: Boolean,
-                    ) {
-                        finish.await()
-                        fake.applyEdits(docIds, addTags, fields, fillOnly)
-                    }
-                }
+            val writer = GatedWriter()
             val store = DocumentDrafts(writer, this)
             store.registerEditing("one")
             store.field("one", FieldKeys.TITLE, "New", persisted = "Old")
@@ -223,11 +193,11 @@ class DocumentDraftsCommitTest : MainDispatcherTest() {
 
             var movedOn = 0
             store.commit("one", stored, "New", reviewed = true, onSaved = { movedOn++ })
-            finish.complete(Unit)
+            writer.finish.complete(Unit)
             runCurrent()
 
-            fake.batchedEdits.map { it.fields } shouldContainExactly listOf(mapOf(FieldKeys.TITLE to "New"))
-            fake.reviewedSets shouldContainExactly listOf(listOf("one") to true)
+            writer.fake.batchedEdits.map { it.fields } shouldContainExactly listOf(mapOf(FieldKeys.TITLE to "New"))
+            writer.fake.reviewedSets shouldContainExactly listOf(listOf("one") to true)
             movedOn shouldBe 1
         }
 
@@ -239,32 +209,19 @@ class DocumentDraftsCommitTest : MainDispatcherTest() {
     @Test
     fun anActionWaitsForTheDraftToBeSaved() =
         runTest(dispatcher) {
-            val fake = FakeMetadataWriter()
-            val finish = CompletableDeferred<Unit>()
-            val writer =
-                object : MetadataWriter by fake {
-                    override suspend fun applyEdits(
-                        docIds: List<String>,
-                        addTags: List<String>,
-                        fields: Map<String, String?>,
-                        fillOnly: Boolean,
-                    ) {
-                        finish.await()
-                        fake.applyEdits(docIds, addTags, fields, fillOnly)
-                    }
-                }
+            val writer = GatedWriter()
             val store = DocumentDrafts(writer, this)
             store.registerEditing("one")
             val ran = mutableListOf<List<Map<String, String?>>>()
 
-            store.whenSaved("one", stored, "Old") { ran += fake.batchedEdits.map { it.fields } } shouldBe true
+            store.whenSaved("one", stored, "Old") { ran += writer.fake.batchedEdits.map { it.fields } } shouldBe true
             ran shouldContainExactly listOf(emptyList())
 
             store.field("one", FieldKeys.TITLE, "New", persisted = "Old")
-            store.whenSaved("one", stored, "New") { ran += fake.batchedEdits.map { it.fields } } shouldBe true
+            store.whenSaved("one", stored, "New") { ran += writer.fake.batchedEdits.map { it.fields } } shouldBe true
             runCurrent()
             ran.size shouldBe 1
-            finish.complete(Unit)
+            writer.finish.complete(Unit)
             runCurrent()
             ran.last() shouldContainExactly listOf(mapOf(FieldKeys.TITLE to "New"))
 
@@ -278,20 +235,7 @@ class DocumentDraftsCommitTest : MainDispatcherTest() {
     @Test
     fun anActionAskedForDuringASaveFollowsIt() =
         runTest(dispatcher) {
-            val fake = FakeMetadataWriter()
-            val finish = CompletableDeferred<Unit>()
-            val writer =
-                object : MetadataWriter by fake {
-                    override suspend fun applyEdits(
-                        docIds: List<String>,
-                        addTags: List<String>,
-                        fields: Map<String, String?>,
-                        fillOnly: Boolean,
-                    ) {
-                        finish.await()
-                        fake.applyEdits(docIds, addTags, fields, fillOnly)
-                    }
-                }
+            val writer = GatedWriter()
             val store = DocumentDrafts(writer, this)
             store.registerEditing("one")
             store.field("one", FieldKeys.TITLE, "New", persisted = "Old")
@@ -302,11 +246,11 @@ class DocumentDraftsCommitTest : MainDispatcherTest() {
             store.whenSaved("one", stored, "New") { ran++ }
             runCurrent()
             ran shouldBe 0
-            finish.complete(Unit)
+            writer.finish.complete(Unit)
             runCurrent()
 
             ran shouldBe 1
-            fake.batchedEdits.map { it.fields } shouldContainExactly listOf(mapOf(FieldKeys.TITLE to "New"))
+            writer.fake.batchedEdits.map { it.fields } shouldContainExactly listOf(mapOf(FieldKeys.TITLE to "New"))
         }
 
     /** A suggestion that fails to land does not take a save asked for meanwhile with it. */
