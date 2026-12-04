@@ -11,25 +11,30 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 
-class TriageViewModelTest : MainDispatcherTest() {
+class TriageViewModelTest : FakeSessionTest() {
     private fun TestScope.vm(
         items: List<DocListItem> = listOf(listItem("d1"), listItem("d2"), listItem("d3")),
         mode: ReviewMode = ReviewMode.INBOX_WORKFLOW,
     ): LibraryViewModel {
-        val session =
-            FakeLibrarySession().apply {
-                documents.documents.value = items
-                reviewConfig.reviewModeFlow.value = mode
-            }
-        return LibraryViewModel(session, FakeSettingsRepository()).also { collecting(it.content) }
+        session.documents.documents.value = items
+        session.reviewConfig.reviewModeFlow.value = mode
+        return LibraryViewModel(session, settings).also { collecting(it.content) }
     }
+
+    /** A [vm] in triage mode, started once its list has loaded. */
+    private fun TestScope.triaging(
+        items: List<DocListItem> = listOf(listItem("d1"), listItem("d2"), listItem("d3")),
+        mode: ReviewMode = ReviewMode.INBOX_WORKFLOW,
+    ): LibraryViewModel =
+        vm(items, mode).also {
+            advanceUntilIdle()
+            it.startTriage()
+        }
 
     @Test
     fun startsOnTheFirstDocumentAndReportsTheProgress() =
         runTest(dispatcher) {
-            val model = vm(items = listOf(listItem("d1"), listItem("d2"), listItem("d3")))
-            advanceUntilIdle()
-            model.startTriage()
+            val model = triaging(items = listOf(listItem("d1"), listItem("d2"), listItem("d3")))
 
             val triage = model.triage.value
             triage?.currentId shouldBe "d1"
@@ -43,7 +48,7 @@ class TriageViewModelTest : MainDispatcherTest() {
     fun aDocumentAlreadyReviewedDoesNotCountAsUnreviewed() =
         runTest(dispatcher) {
             val model =
-                vm(
+                triaging(
                     items =
                         listOf(
                             listItem("d1"),
@@ -51,8 +56,6 @@ class TriageViewModelTest : MainDispatcherTest() {
                             listItem("d3"),
                         ),
                 )
-            advanceUntilIdle()
-            model.startTriage()
 
             model.triage.value?.unreviewedRemaining shouldBe 2
             model.triage.value?.reviewed shouldBe emptySet()
@@ -61,9 +64,7 @@ class TriageViewModelTest : MainDispatcherTest() {
     @Test
     fun nextAndPreviousStayInsideTheResultSet() =
         runTest(dispatcher) {
-            val model = vm()
-            advanceUntilIdle()
-            model.startTriage()
+            val model = triaging()
 
             model.triagePrevious()
             model.triage.value?.currentId shouldBe "d1"
@@ -81,14 +82,7 @@ class TriageViewModelTest : MainDispatcherTest() {
     @Test
     fun skippingMarksNothingReviewed() =
         runTest(dispatcher) {
-            val session =
-                FakeLibrarySession().apply {
-                    documents.documents.value = listOf(listItem("d1"), listItem("d2"))
-                    reviewConfig.reviewModeFlow.value = ReviewMode.INBOX_WORKFLOW
-                }
-            val model = LibraryViewModel(session, FakeSettingsRepository()).also { collecting(it.content) }
-            advanceUntilIdle()
-            model.startTriage()
+            val model = triaging(items = listOf(listItem("d1"), listItem("d2")))
 
             model.triageNext()
             model.triagePrevious()
@@ -103,9 +97,7 @@ class TriageViewModelTest : MainDispatcherTest() {
     @Test
     fun markingReviewedCountsItAndMovesOn() =
         runTest(dispatcher) {
-            val model = vm()
-            advanceUntilIdle()
-            model.startTriage()
+            val model = triaging()
 
             model.triageReviewedAndAdvance(model.triage.value!!.sessionId, "d1")
 
@@ -121,9 +113,7 @@ class TriageViewModelTest : MainDispatcherTest() {
     @Test
     fun undoingAReviewCountsTheDocumentUnreviewedAgain() =
         runTest(dispatcher) {
-            val model = vm()
-            advanceUntilIdle()
-            model.startTriage()
+            val model = triaging()
             model.triageReviewedAndAdvance(model.triage.value!!.sessionId, "d1")
 
             model.triageReviewUndone("d1")
@@ -143,9 +133,7 @@ class TriageViewModelTest : MainDispatcherTest() {
     @Test
     fun undoingAReviewMadeBeforeTheModeOpenedAddsTheDocument() =
         runTest(dispatcher) {
-            val model = vm(items = listOf(listItem("d1"), listItem(doc("d2", reviewed = true))))
-            advanceUntilIdle()
-            model.startTriage()
+            val model = triaging(items = listOf(listItem("d1"), listItem(doc("d2", reviewed = true))))
 
             model.triageReviewUndone("d2")
 
@@ -157,9 +145,7 @@ class TriageViewModelTest : MainDispatcherTest() {
     @Test
     fun undoingAReviewOutsideTheResultSetChangesNothing() =
         runTest(dispatcher) {
-            val model = vm()
-            advanceUntilIdle()
-            model.startTriage()
+            val model = triaging()
             val before = model.triage.value
 
             model.triageReviewUndone("elsewhere")
@@ -171,9 +157,7 @@ class TriageViewModelTest : MainDispatcherTest() {
     @Test
     fun aReviewSaveLandingAfterAMoveDoesNotAdvanceTheNextDocument() =
         runTest(dispatcher) {
-            val model = vm()
-            advanceUntilIdle()
-            model.startTriage()
+            val model = triaging()
             model.triageNext()
 
             model.triageReviewedAndAdvance(model.triage.value!!.sessionId, "d1")
@@ -186,9 +170,7 @@ class TriageViewModelTest : MainDispatcherTest() {
     @Test
     fun markingTheLastUnreviewedDocumentFinishesTheMode() =
         runTest(dispatcher) {
-            val model = vm(items = listOf(listItem("d1"), listItem("d2")))
-            advanceUntilIdle()
-            model.startTriage()
+            val model = triaging(items = listOf(listItem("d1"), listItem("d2")))
             model.triageReviewedAndAdvance(model.triage.value!!.sessionId, "d1")
 
             model.triage.value?.currentId shouldBe "d2"
@@ -205,9 +187,7 @@ class TriageViewModelTest : MainDispatcherTest() {
     @Test
     fun markingReviewedWrapsAroundToDocumentsSkippedEarlier() =
         runTest(dispatcher) {
-            val model = vm()
-            advanceUntilIdle()
-            model.startTriage()
+            val model = triaging()
             model.triageNext()
             model.triageNext()
 
@@ -229,7 +209,7 @@ class TriageViewModelTest : MainDispatcherTest() {
     fun markingReviewedGoesOnToTheNextUnreviewedDocument() =
         runTest(dispatcher) {
             val model =
-                vm(
+                triaging(
                     items =
                         listOf(
                             listItem("d1"),
@@ -237,8 +217,6 @@ class TriageViewModelTest : MainDispatcherTest() {
                             listItem("d3"),
                         ),
                 )
-            advanceUntilIdle()
-            model.startTriage()
 
             model.triage.value?.nextUnreviewed shouldBe "d3"
             model.triageReviewedAndAdvance(model.triage.value!!.sessionId, "d1")
@@ -250,9 +228,7 @@ class TriageViewModelTest : MainDispatcherTest() {
     @Test
     fun markingReviewedWithOnlyReviewedDocumentsLeftFinishes() =
         runTest(dispatcher) {
-            val model = vm(items = listOf(listItem("d1"), listItem(doc("d2", reviewed = true))))
-            advanceUntilIdle()
-            model.startTriage()
+            val model = triaging(items = listOf(listItem("d1"), listItem(doc("d2", reviewed = true))))
 
             model.triage.value?.nextUnreviewed shouldBe null
             model.triageReviewedAndAdvance(model.triage.value!!.sessionId, "d1")
@@ -264,9 +240,7 @@ class TriageViewModelTest : MainDispatcherTest() {
     @Test
     fun aDocumentMarkedReviewedInTheSessionIsNotNextAgain() =
         runTest(dispatcher) {
-            val model = vm()
-            advanceUntilIdle()
-            model.startTriage()
+            val model = triaging()
             model.triageNext()
             model.triageReviewedAndAdvance(model.triage.value!!.sessionId, "d2")
             model.triagePrevious()
@@ -279,9 +253,7 @@ class TriageViewModelTest : MainDispatcherTest() {
     @Test
     fun aSaveFromAnEarlierSessionCannotChangeAReopenedSession() =
         runTest(dispatcher) {
-            val model = vm()
-            advanceUntilIdle()
-            model.startTriage()
+            val model = triaging()
             val oldSession = model.triage.value!!.sessionId
             model.exitTriage()
             model.startTriage()
@@ -295,9 +267,7 @@ class TriageViewModelTest : MainDispatcherTest() {
     @Test
     fun exitingClearsTheMode() =
         runTest(dispatcher) {
-            val model = vm()
-            advanceUntilIdle()
-            model.startTriage()
+            val model = triaging()
             model.exitTriage()
 
             model.triage.value shouldBe null
@@ -306,9 +276,7 @@ class TriageViewModelTest : MainDispatcherTest() {
     @Test
     fun anEmptyResultSetDoesNotStartATriageSession() =
         runTest(dispatcher) {
-            val model = vm(items = emptyList())
-            advanceUntilIdle()
-            model.startTriage()
+            val model = triaging(items = emptyList())
 
             model.triage.value shouldBe null
         }
@@ -329,9 +297,7 @@ class TriageViewModelTest : MainDispatcherTest() {
     @Test
     fun doesNotStartWithoutTheAuthoritativeReviewMarker() =
         runTest(dispatcher) {
-            val model = vm(mode = ReviewMode.UNTAGGED_ONLY)
-            advanceUntilIdle()
-            model.startTriage()
+            val model = triaging(mode = ReviewMode.UNTAGGED_ONLY)
 
             model.triage.value shouldBe null
         }
