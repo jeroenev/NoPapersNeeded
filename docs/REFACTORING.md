@@ -466,7 +466,7 @@ report; then Phase 4, Phase 3.1/3.3/3.4/3.5, Phase 5 `core.ai`/`core.sync`, 3.6,
 | 1 | Items 5, 6 done; 2–4 running | | | | −1,951 | | |
 | 2 | Dropped (spike +116) | | | | | | |
 | 3 | Pending | | | | | | |
-| 4 | Pending | | | | | | |
+| 4 | Done: 4.1 merged, 4.2–4.4 skipped | | | | −55 | pending | pending |
 | 5 | Pending | | | | | | |
 | 6 | Pending | | | | | | |
 
@@ -493,6 +493,8 @@ after, gates run and their results, and for a dropped step the spike's numbers a
 | 2026-12-04 | 5 `core.ai`/`aiedit` | `46d2bdd4`, `0ca886dd` | −17 main | pre-commit, core/composeApp/cli tests, core host tests, detektTyped: green; long sim and `core.app` mutation pending | Folded `KoogChatHistoryMapper`, `AiModelCatalog`, `RoomAiLedger` into the files they serve; one `insertRun`; ids from `IdSource.Random`. The "duplicated apply/drain" hypothesis was wrong: run and queue already share `SuggestionRunner`, `ReviewProjector`, `ReviewApply`; the auto-enricher's write is a deliberate different policy |
 | 2026-12-04 | 5 `core.mail` | `651b8298`, `de00d15f`, `1ae1adb3` | main −27, test +23 | pre-commit, core (incl. GreenMail)/composeApp tests, host tests, detektTyped: green; `core.mail` mutation pending | `MailMessage` now holds the `MailEnvelope` (headers read once); `MailTransport.testConnection` dropped; one tally, one guarded post-action path. "Repeated MIME handling" refuted: one walk already; the text/HTML filters differ on purpose. Persisted layers (cursor, account JSON) kept |
 | 2026-12-04 | 5 `core.sync` | 2 commits | main −10 | pre-commit, core/composeApp tests, host tests, device-test compile, detektTyped, 40×300 simulation: green; long sim and `core.sync` mutation pending | Dropped `SyncAction.UploadObject`/`DownloadObject` (metadata transfers planned as paths and listing entries) and `TrashFile` (mtime never read). Hypothesis mostly refuted: each stage reads the previous one's types directly; `LocalSnapshot` stays as the planner's pure input. Note: `npn.sim.bisync` takes a percentage, and bisync never calls `core.sync` |
+| 2026-12-04 | 4.1 wiring once | 1 commit | main −55 | pre-commit, core/composeApp/cli/desktopApp tests, host tests, device-test and Android compile, detektTyped: green; long sim and `core.app` mutation pending | `SessionGraph` folded into `LibrarySessionImpl`, built in the same order; `MailService` still built after `prepare()` (lateinit). `LibrarySessionImpl` carries `@Suppress("LargeClass")` (~690 lines, the one wiring place) |
+| 2026-12-04 | 4.2–4.4 | skipped | 0 | | No merge passes the call-site rule: every candidate pair (`meta`/`tagAdmin`, `aiChat`/`aiSuggest`, `reviewConfig`/`storagePath`/`trashRetention`, `documents`/`tags`/`savedViews`, `ocr`/`work`) has a viewmodel or the cli using one alone; every interface has a test substitute |
 
 ### Running long jobs
 
