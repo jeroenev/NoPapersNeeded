@@ -174,8 +174,7 @@ class SocketTest {
         val file = Io(failure = IOException("Relais brisé (pipe)"))
         assertEquals(Exit.FAILED.code, withOutputChecked(0, file.io.also { it.out.print("x") }))
 
-        val links = Files.createTempDirectory("npn-fd")
-        try {
+        withTempDir("npn-fd") { links ->
             Files.createSymbolicLink(links.resolve("1"), Path.of("pipe:[4026]"))
             Files.createSymbolicLink(links.resolve("2"), Path.of("socket:[4027]"))
             Files.createSymbolicLink(links.resolve("3"), Path.of("/dev/pts/0"))
@@ -183,8 +182,6 @@ class SocketTest {
             assertTrue(CliIo.isPipe(links.resolve("2")))
             assertEquals(false, CliIo.isPipe(links.resolve("3")))
             assertEquals(false, CliIo.isPipe(links.resolve("missing")))
-        } finally {
-            links.toFile().deleteRecursively()
         }
     }
 
@@ -219,30 +216,25 @@ class SocketTest {
     private fun withServer(
         answer: (DataInputStream, DataOutputStream) -> Unit,
         block: (Path) -> Unit,
-    ) {
-        val dir = Files.createTempDirectory("npn-sock")
+    ) = withTempDir("npn-sock") { dir ->
         val socket = dir.resolve("cli.sock")
-        try {
-            ServerSocketChannel.open(StandardProtocolFamily.UNIX).use { server ->
-                server.bind(UnixDomainSocketAddress.of(socket))
-                val serving =
-                    thread {
-                        server.accept().use { channel ->
-                            val input = DataInputStream(Channels.newInputStream(channel))
-                            val out = DataOutputStream(Channels.newOutputStream(channel))
-                            assertEquals(Frame.REQUEST, Frame.read(input).first)
-                            try {
-                                answer(input, out)
-                            } catch (_: IOException) {
-                                // The client went first.
-                            }
+        ServerSocketChannel.open(StandardProtocolFamily.UNIX).use { server ->
+            server.bind(UnixDomainSocketAddress.of(socket))
+            val serving =
+                thread {
+                    server.accept().use { channel ->
+                        val input = DataInputStream(Channels.newInputStream(channel))
+                        val out = DataOutputStream(Channels.newOutputStream(channel))
+                        assertEquals(Frame.REQUEST, Frame.read(input).first)
+                        try {
+                            answer(input, out)
+                        } catch (_: IOException) {
+                            // The client went first.
                         }
                     }
-                block(socket)
-                serving.join()
-            }
-        } finally {
-            dir.toFile().deleteRecursively()
+                }
+            block(socket)
+            serving.join()
         }
     }
 

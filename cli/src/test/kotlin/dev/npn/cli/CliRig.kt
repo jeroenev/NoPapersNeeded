@@ -5,8 +5,10 @@ import dev.npn.core.settings.CliInstall
 import dev.npn.core.settings.SettingsRepositoryImpl
 import dev.npn.core.util.NpnJson
 import dev.npn.core.util.NpnLog
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.DeserializationStrategy
@@ -59,18 +61,24 @@ class Ran(
     /** The lines stdout holds, blank ones left out. */
     val lines: List<String> get() = out.lines().filter { it.isNotBlank() }
 
+    /** This, once the command ended with [exit]; a failure names [case] where one is given. */
+    internal fun exits(
+        exit: Exit = Exit.OK,
+        case: Any? = null,
+    ): Ran = apply { assertEquals(exit.code, code, listOfNotNull(case, this).joinToString("\n")) }
+
+    /** What `status --json` printed, once it succeeded. */
+    internal fun status(): StatusJson = json(StatusJson.serializer())
+
     /** The documents a `--json` read printed, once it succeeded. */
     internal fun documents(): DocumentsJson = json(DocumentsJson.serializer())
 
     /** What a `--json` command printed of each item, once it ended with [exit]. */
-    internal fun results(exit: Exit = Exit.OK): ResultsJson {
-        assertEquals(exit.code, code, toString())
-        return parsed(ResultsJson.serializer())
-    }
+    internal fun results(exit: Exit = Exit.OK): ResultsJson = exits(exit).parsed(ResultsJson.serializer())
 
     /** The error a `--json` command printed on stderr, once it ended with [exit], which the error names. */
     internal fun error(exit: Exit): ErrorJson {
-        assertEquals(exit.code, code, toString())
+        exits(exit)
         val error = NpnJson.Lenient.decodeFromString(ErrorJson.serializer(), err)
         assertEquals(exit.wire, error.error.code, toString())
         return error
@@ -144,6 +152,22 @@ internal class RawClient private constructor(
     }
 }
 
+/** A test of its own [CliRig], deleted after [block]. */
+fun rigTest(block: suspend CoroutineScope.(CliRig) -> Unit) = runBlocking { CliRig().use { block(it) } }
+
+/** [block] with a temp folder named from [prefix], deleted after it. */
+inline fun <T> withTempDir(
+    prefix: String,
+    block: (Path) -> T,
+): T {
+    val dir = Files.createTempDirectory(prefix)
+    return try {
+        block(dir)
+    } finally {
+        dir.toFile().deleteRecursively()
+    }
+}
+
 /** The command line that runs [main]'s `main` in a JVM of its own, on this one's class path, with [args]. */
 internal fun javaCommand(
     main: Class<*>,
@@ -168,10 +192,13 @@ class CliRig : AutoCloseable {
         CliPaths(dataDir = dir.resolve("data"), settingsFile = dir.resolve("config").resolve("settings.properties"))
     val install = CliInstall(version = "1.2.3", invocation = PROGRAM)
 
+    /** The device settings, as a process of the app reads them. */
+    fun settings() = SettingsRepositoryImpl(NpnLog.None, paths.settingsFile.toFile())
+
     /** Save the device settings: this library, with [access] as the command line's mode. */
     suspend fun allow(access: CliAccess) {
         Files.createDirectories(paths.settingsFile.parent)
-        SettingsRepositoryImpl(NpnLog.None, paths.settingsFile.toFile()).edit {
+        settings().edit {
             it.copy(libraryLocation = library.toString(), cliAccess = access)
         }
     }
@@ -216,7 +243,7 @@ class CliRig : AutoCloseable {
         reads: (LibraryReads) -> LibraryReads = { it },
         writes: (LibraryWrites) -> LibraryWrites = { it },
     ): Int {
-        val settings = SettingsRepositoryImpl(NpnLog.None, paths.settingsFile.toFile())
+        val settings = settings()
         val host = DirectHost(paths, settings)
         val gate =
             object : LibraryGate {
@@ -251,7 +278,7 @@ class CliRig : AutoCloseable {
 
     /** [block] on the library as a write command gets it, for a test to set up what no command makes. */
     internal suspend fun <T> withLibrary(block: suspend (LibraryWrites) -> T): T {
-        val host = DirectHost(paths, SettingsRepositoryImpl(NpnLog.None, paths.settingsFile.toFile()))
+        val host = DirectHost(paths, settings())
         return try {
             host.gate.writing(block)
         } finally {
