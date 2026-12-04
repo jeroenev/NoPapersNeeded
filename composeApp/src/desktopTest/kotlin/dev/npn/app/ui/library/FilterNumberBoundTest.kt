@@ -47,120 +47,92 @@ import kotlin.test.Test
  */
 class FilterNumberBoundTest : EnglishLocaleTest() {
     @Test
-    fun aDecimalBoundIsKeptAsTypedAndApplied() {
-        val words = Words.of(Locale.ENGLISH)
-        onUiThread {
-            panel(words) {
-                type("1.5")
-                shown() shouldBe "1.5"
-                apply()
-                applied.single().fieldRanges[KEY] shouldBe FieldRange(from = "1.5")
-            }
+    fun aDecimalBoundIsKeptAsTypedAndApplied() =
+        panel {
+            type("1.5")
+            shown() shouldBe "1.5"
+            apply()
+            applied.single().fieldRanges[KEY] shouldBe FieldRange(from = "1.5")
         }
-    }
 
     @Test
-    fun aCommaLocaleDecimalBoundIsKeptAsTypedAndApplied() {
-        val words = Words.of(Locale.forLanguageTag("nl"))
-        onUiThread {
-            panel(words, language = "nl") {
-                type("1,5")
-                shown() shouldBe "1,5"
-                apply()
-                applied.single().fieldRanges[KEY] shouldBe FieldRange(from = "1.5")
-            }
+    fun aCommaLocaleDecimalBoundIsKeptAsTypedAndApplied() =
+        panel(language = "nl") {
+            type("1,5")
+            shown() shouldBe "1,5"
+            apply()
+            applied.single().fieldRanges[KEY] shouldBe FieldRange(from = "1.5")
         }
-    }
 
     @Test
-    fun anInvalidBoundKeepsItsErrorAndBlocksApply() {
-        val words = Words.of(Locale.ENGLISH)
-        onUiThread {
-            panel(words) {
-                type("1.")
+    fun anInvalidBoundKeepsItsErrorAndBlocksApply() =
+        panel {
+            type("1.")
+            shown() shouldBe "1."
+            field().config.getOrNull(SemanticsProperties.Error).shouldNotBeNull()
+            scene.nodes().any { "Enter a number" in it.texts() } shouldBe true
+            applyButton().config.contains(SemanticsProperties.Disabled) shouldBe true
+        }
+
+    @Test
+    fun resizingTheBoundsKeepsInvalidTextAndBlocksApply() =
+        panel {
+            type("1.")
+            for (width in listOf(300, WIDTH)) {
+                panelWidth = width
+                repeat(3) { scene.render() }
                 shown() shouldBe "1."
                 field().config.getOrNull(SemanticsProperties.Error).shouldNotBeNull()
-                scene.nodes().any { "Enter a number" in it.texts() } shouldBe true
                 applyButton().config.contains(SemanticsProperties.Disabled) shouldBe true
             }
         }
-    }
 
     @Test
-    fun resizingTheBoundsKeepsInvalidTextAndBlocksApply() {
-        val words = Words.of(Locale.ENGLISH)
-        onUiThread {
-            panel(words) {
-                type("1.")
-                for (width in listOf(300, WIDTH)) {
-                    panelWidth = width
-                    repeat(3) { scene.render() }
-                    shown() shouldBe "1."
-                    field().config.getOrNull(SemanticsProperties.Error).shouldNotBeNull()
-                    applyButton().config.contains(SemanticsProperties.Disabled) shouldBe true
-                }
-            }
+    fun clearAllEmptiesTheBound() =
+        panel {
+            type("1.")
+            scene.click { words.clearAll in it.texts() }
+            scene.render()
+            shown() shouldBe ""
+            applyButton().config.contains(SemanticsProperties.Disabled) shouldBe false
         }
-    }
 
     @Test
-    fun clearAllEmptiesTheBound() {
-        val words = Words.of(Locale.ENGLISH)
-        onUiThread {
-            panel(words) {
-                type("1.")
-                scene.click { words.clearAll in it.texts() }
-                scene.render()
-                shown() shouldBe ""
-                applyButton().config.contains(SemanticsProperties.Disabled) shouldBe false
-            }
-        }
-    }
+    fun aFilterChangedElsewhereReplacesTheBound() =
+        panel {
+            type("1.")
+            filter = LibraryFilter(fieldRanges = mapOf(KEY to FieldRange(from = "3")))
+            // The editor takes the new filter in an effect, so the draft follows a frame later.
+            repeat(2) { scene.render() }
+            shown() shouldBe "3"
+            // The invalid entry is gone with its replacement; Apply is back on, so the change
+            // is not stuck behind an entry that is no longer there.
+            repeat(2) { scene.render() }
+            applyButton().config.contains(SemanticsProperties.Disabled) shouldBe false
 
-    @Test
-    fun aFilterChangedElsewhereReplacesTheBound() {
-        val words = Words.of(Locale.ENGLISH)
-        onUiThread {
-            panel(words) {
-                type("1.")
-                filter = LibraryFilter(fieldRanges = mapOf(KEY to FieldRange(from = "3")))
-                // The editor takes the new filter in an effect, so the draft follows a frame later.
-                repeat(2) { scene.render() }
-                shown() shouldBe "3"
-                // The invalid entry is gone with its replacement; Apply is back on, so the change
-                // is not stuck behind an entry that is no longer there.
-                repeat(2) { scene.render() }
-                applyButton().config.contains(SemanticsProperties.Disabled) shouldBe false
-
-                filter = LibraryFilter()
-                repeat(2) { scene.render() }
-                shown() shouldBe ""
-                repeat(2) { scene.render() }
-                applyButton().config.contains(SemanticsProperties.Disabled) shouldBe false
-            }
+            filter = LibraryFilter()
+            repeat(2) { scene.render() }
+            shown() shouldBe ""
+            repeat(2) { scene.render() }
+            applyButton().config.contains(SemanticsProperties.Disabled) shouldBe false
         }
-    }
 
     /**
      * Beside the list on a wide window, the search changes the filter while the panel is open: only
      * the search changes in the panel's draft, and a bound typed and not applied stays.
      */
     @Test
-    fun aLiveSearchKeepsAnUnappliedBound() {
-        val words = Words.of(Locale.ENGLISH)
-        onUiThread {
-            panel(words) {
-                type("3")
-                filter = filter.copy(query = "electricity")
-                scene.render()
-                shown() shouldBe "3"
+    fun aLiveSearchKeepsAnUnappliedBound() =
+        panel {
+            type("3")
+            filter = filter.copy(query = "electricity")
+            scene.render()
+            shown() shouldBe "3"
 
-                apply()
-                applied.single() shouldBe
-                    LibraryFilter(query = "electricity", fieldRanges = mapOf(KEY to FieldRange(from = "3")))
-            }
+            apply()
+            applied.single() shouldBe
+                LibraryFilter(query = "electricity", fieldRanges = mapOf(KEY to FieldRange(from = "3")))
         }
-    }
 
     /** The panel's words in one locale, read before the scene sets that locale. */
     private class Words(
@@ -222,9 +194,18 @@ class FilterNumberBoundTest : EnglishLocaleTest() {
         }
     }
 
+    /** Show the filter panel, in [language] when one is given, and run [block] on it on the UI thread. */
     private fun panel(
-        words: Words,
         language: String? = null,
+        block: Panel.() -> Unit,
+    ) {
+        val words = Words.of(language?.let(Locale::forLanguageTag) ?: Locale.ENGLISH)
+        onUiThread { showPanel(words, language, block) }
+    }
+
+    private fun showPanel(
+        words: Words,
+        language: String?,
         block: Panel.() -> Unit,
     ) {
         val panel = Panel(words)

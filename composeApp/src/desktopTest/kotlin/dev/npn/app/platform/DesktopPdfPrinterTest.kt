@@ -19,9 +19,12 @@ import kotlin.test.AfterTest
 import kotlin.test.Test
 
 class DesktopPdfPrinterTest {
-    /** Stands in for AWT's print dialog: records what it was asked to print, touches no printer. */
+    /**
+     * Stands in for AWT's print dialog: records what it was asked to print, touches no printer, and
+     * answers as [answer] does with the pages.
+     */
     private class RecordingSurface(
-        private val outcome: PrintOutcome = PrintOutcome.Started,
+        private val answer: suspend (Pageable) -> PrintOutcome = { PrintOutcome.Started },
     ) : PrinterSurface {
         var fileName: String? = null
         var pages: Pageable? = null
@@ -33,7 +36,7 @@ class DesktopPdfPrinterTest {
         ): PrintOutcome {
             this.fileName = fileName
             this.pages = pages
-            return outcome
+            return answer(pages)
         }
     }
 
@@ -92,16 +95,10 @@ class DesktopPdfPrinterTest {
         runTest {
             var printedFrom: List<Path> = emptyList()
             val surface =
-                object : PrinterSurface {
-                    override suspend fun print(
-                        fileName: String,
-                        pages: Pageable,
-                        io: CoroutineDispatcher,
-                    ): PrintOutcome {
-                        printedFrom = npnPrintFiles()
-                        pages.numberOfPages shouldBe 2
-                        return PrintOutcome.Started
-                    }
+                RecordingSurface { pages ->
+                    printedFrom = npnPrintFiles()
+                    pages.numberOfPages shouldBe 2
+                    PrintOutcome.Started
                 }
             val before = npnPrintFiles()
 
@@ -142,7 +139,7 @@ class DesktopPdfPrinterTest {
     @Test
     fun aDismissedPrintDialogCancels() =
         runTest {
-            val surface = RecordingSurface(outcome = PrintOutcome.Cancelled)
+            val surface = RecordingSurface { PrintOutcome.Cancelled }
 
             printer(surface).print("invoice.pdf", twoPagePdf()) shouldBe PrintOutcome.Cancelled
         }
@@ -150,14 +147,7 @@ class DesktopPdfPrinterTest {
     @Test
     fun anAbortedJobIsCancelled() =
         runTest {
-            val surface =
-                object : PrinterSurface {
-                    override suspend fun print(
-                        fileName: String,
-                        pages: Pageable,
-                        io: CoroutineDispatcher,
-                    ): PrintOutcome = throw PrinterAbortException()
-                }
+            val surface = RecordingSurface { throw PrinterAbortException() }
 
             printer(surface).print("invoice.pdf", twoPagePdf()) shouldBe PrintOutcome.Cancelled
         }
@@ -169,14 +159,7 @@ class DesktopPdfPrinterTest {
     @Test
     fun aCancelledCallerIsNotAPrinterFailure() =
         runTest {
-            val surface =
-                object : PrinterSurface {
-                    override suspend fun print(
-                        fileName: String,
-                        pages: Pageable,
-                        io: CoroutineDispatcher,
-                    ): PrintOutcome = throw CancellationException("screen closed")
-                }
+            val surface = RecordingSurface { throw CancellationException("screen closed") }
 
             shouldThrow<CancellationException> {
                 printer(surface).print("invoice.pdf", twoPagePdf())
@@ -186,7 +169,7 @@ class DesktopPdfPrinterTest {
     @Test
     fun aPrinterFailureIsTyped() =
         runTest {
-            val surface = RecordingSurface(outcome = PrintOutcome.Failed(PrintFailure.PRINT_FAILED))
+            val surface = RecordingSurface { PrintOutcome.Failed(PrintFailure.PRINT_FAILED) }
 
             val outcome = printer(surface).print("invoice.pdf", twoPagePdf())
 
