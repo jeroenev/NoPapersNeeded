@@ -476,7 +476,7 @@ report; then Phase 4, Phase 3.1/3.3/3.4/3.5, Phase 5 `core.ai`/`core.sync`, 3.6,
 |---|---|
 | Mutation baselines directory | `~/.cache/npn-refactor/baselines/core.<package>.xml` |
 | Scores: index / app / journal / sync / mail / ai / pdf / settings | |
-| Baseline simulation: first seed, seeds, steps, result | 7000000, 500, 400, running |
+| Baseline simulation: first seed, seeds, steps, result | 7000000, 500, 400: passed (18 min, 8 forks) |
 | Reference stills directory | |
 
 ### Log
@@ -500,4 +500,6 @@ session checks it before starting another.
 
 - 2026-12-04 11:05: `~/.cache/npn-refactor/run-baselines.sh` (detached) in the worktree
   `~/.cache/npn-refactor/baseline-worktree` at `dd8a4e90`: the long simulation, then one PIT run
-  per package. Progress: `~/.cache/npn-refactor/logs/status.txt`; logs beside it.
+  per package. Progress: `~/.cache/npn-refactor/logs/status.txt`; logs beside it. The script died
+  after the simulation passed (memory pressure); the PIT runs were restarted at 12:10 as the
+  systemd user unit `npn-mutation-baseline` (`~/.cache/npn-refactor/run-mutation.sh`).
