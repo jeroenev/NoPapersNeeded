@@ -21,8 +21,8 @@ AGENTS.md and ARCHITECTURE.md, before touching code.
   after every sub-phase.
 - **One branch.** The owner asked for the whole plan on one branch, `feature/major-refactor`, cut
   from `develop` at `dd8a4e90`. Sub-phases are separate commits on it (worked in delegate worktrees
-  and brought in with `git cherry-pick`), so a regression still bisects to one step. Nothing is
-  pushed.
+  and brought in with `git cherry-pick`), so a regression still bisects to one step. Pushed to `origin` for
+  review; rebased onto `origin/develop` before the merge.
 - **Order:** Phase 1 first, always. Phases 2 to 5 are independent of each other and may run in any
   order or in parallel on separate branches; the suggested order is 1, 2, 3, 4, 5. Phase 6 runs
   last for a module, after that module's main code has settled, since refactors move tests.
@@ -462,21 +462,21 @@ open; the branch is ready for review as it stands.
 
 | Phase | Status | Main `.kt` | Test `.kt` | Total | Cut | Sim | Mutation |
 |---|---|---:|---:|---:|---:|---|---|
-| Baseline (`dd8a4e90`) | Recorded | 102,553 | 98,986 | 201,539 | 0% | pending | pending |
+| Baseline (`dd8a4e90`) | Recorded | 102,553 | 98,986 | 201,539 | 0% | passed | recorded |
 | 0 (worktree) | Done | | | | | | |
-| 1 | Items 5, 6 done; 2–4 running | | | | −1,951 | | |
+| 1 | Done | | | | −1,951 | | |
 | 2 | Dropped (spike +116) | | | | | | |
 | 3 | Done: 3.1, 3.3–3.6 merged; 3.2 dropped | | | | −399 | | |
 | 4 | 4.1 reverted after review, 4.2–4.4 skipped | | | | 0 | passed | noise only |
-| 5 | Pending | | | | | | |
-| 6 | Steps 1–2 done for every module; step 3 after mutation | | | | −3,272 | | |
+| 5 | Done: `core.ai`/`aiedit`, `core.mail`, `core.sync`; the shared read path dropped (spike +23) | | | | −54 main | passed | no drop |
+| 6 | Steps 1–2 done for every module; step 3 open | | | | −3,272 | passed | timeout noise only |
 
 ### Stored references (fill in during Phase 1)
 
 | What | Path or value |
 |---|---|
 | Mutation baselines directory | `~/.cache/npn-refactor/baselines/core.<package>.xml` |
-| Scores: index / app / journal / sync / mail / ai / pdf / settings | |
+| Scores on develop: index / app / journal / sync / mail / ai / pdf / settings | 68.4% / 58.2% (59.7% on a rerun) / 72.8% / 59.4% / 54.3% / 66.6% / 56.6% / 48.3% |
 | Baseline simulation: first seed, seeds, steps, result | 7000000, 500, 400: passed (18 min, 8 forks) |
 | Reference stills directory | `~/.cache/npn-refactor/stills` (develop), `stills-branch` (branch) |
 
