@@ -150,4 +150,30 @@ class MetadataWriterBatchTest {
             rig.journalObjectCount() shouldBe objectsBefore
             rig.rowOf(id).title shouldBe "Mine"
         }
+
+    /**
+     * Nor does it run the follow-ups of a write: a document a storage rule enabled since it was
+     * filed would place elsewhere stays where it is.
+     */
+    @Test
+    fun aFillOnlyEditThatAddsNothingLeavesTheDocumentWhereItIs() =
+        appSessionTest { rig ->
+            val id = rig.addPdf("a.pdf", "alpha")
+            rig.session.meta.applyEdits(
+                listOf(id),
+                addTags = listOf("invoice"),
+                fields = mapOf(FieldKeys.TITLE to "Mine"),
+            )
+            rig.session.storagePath.setStoragePathTemplate("by-title/{title}.pdf")
+            rig.session.storagePath.setStoragePathEnabled(true)
+
+            rig.session.meta.applyEdits(
+                listOf(id),
+                addTags = listOf("invoice"),
+                fields = mapOf(FieldKeys.TITLE to "Model title"),
+                fillOnly = true,
+            )
+
+            rig.rowOf(id).relPath shouldBe "a.pdf"
+        }
 }
