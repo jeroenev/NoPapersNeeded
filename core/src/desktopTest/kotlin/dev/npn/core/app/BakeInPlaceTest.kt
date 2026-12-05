@@ -1,9 +1,12 @@
 package dev.npn.core.app
 
+import dev.npn.core.db.isLive
 import dev.npn.core.db.searchDocIds
+import dev.npn.core.fs.BeforeRemovalAt
 import dev.npn.core.fs.LibraryFileSystem
 import dev.npn.core.fs.NpnPaths
 import dev.npn.core.fs.libraryPdfs
+import dev.npn.core.fs.replaceByRename
 import dev.npn.core.journal.JournalEvent
 import dev.npn.core.journal.JournalOp
 import dev.npn.core.journal.JournalSourceRead
@@ -203,6 +206,29 @@ class BakeInPlaceTest {
         }
 
     /**
+     * A bake keeps its original in the keep store before it deletes it: the relink's own rescan
+     * leaves the original under its recovery name to the bake, rather than delete it first (#126).
+     * The test clock is far from the files' mtimes, so that rescan finds the baked file settled at
+     * once, as it does after a bake that took longer than the settle window. The issue's reproducer,
+     * kept beside the simulation's stalled bake as a fast, deterministic guard.
+     */
+    @Test
+    fun aBakeKeepsItsOriginalInTheStore() =
+        appSessionTest { rig ->
+            rig.writePdf("a.pdf", PdfFixtures.embeddedTextPdf("alpha"))
+            rig.session.rescan()
+            val original = rig.docId("a.pdf")
+            rig.session.meta.applyEdits(listOf(original), fields = mapOf(FieldKeys.TITLE to "Water bill"))
+            rig.session.keepGate.refresh() shouldBe true
+
+            rig.session.content.bakeInPlace(original) shouldBe BakeOutcome.Baked
+
+            val kept = rig.fs.listAllUnder(NpnPaths.KEEP_DIR).mapNotNull { NpnPaths.Keep.parse(it.relPath) }
+            kept.map { it.first } shouldContainExactly listOf(original)
+            rig.fs.libraryPdfs() shouldContainExactly listOf("a.pdf")
+        }
+
+    /**
      * A baked document's original bytes are an earlier version of it, which no journal event makes
      * live again: importing them adds no file and journals nothing, and finds the baked document.
      */
@@ -268,6 +294,29 @@ class BakeInPlaceTest {
             rig.db.documentDao().getByDocId(before) shouldBe superseded
         }
 
+    /**
+     * A bake's original left under a recovery name (its delete failed) goes at the next rescan.
+     * Between the rescan's check of that file and the delete, a sync tool renames another file into
+     * place at that name. That file is not the original, and stays.
+     */
+    @Test
+    fun aFileASyncToolPutAtALeftoverOriginalAfterTheCheckStays() {
+        val leftover = NpnPaths.Temp.recoveryPath(beside = "a.pdf", nonce = "left-behind")
+        val landing = BeforeRemovalAt(leftover)
+        return appSessionTest(files = landing::over) { rig ->
+            val original = PdfFixtures.embeddedTextPdf("alpha")
+            baked(rig, original)
+            rig.writePdf(leftover, original)
+            val newcomer = PdfFixtures.embeddedTextPdf("another device's file under that name")
+            landing.next = { replaceByRename(rig.libRoot, leftover, newcomer) }
+
+            rig.session.rescan()
+
+            landing.next shouldBe null
+            rig.fs.readBytes(leftover) shouldBe newcomer
+        }
+    }
+
     @Test
     fun aDocumentThatIsGoneIsNotBaked() =
         appSessionTest { rig ->
@@ -277,6 +326,99 @@ class BakeInPlaceTest {
             rig.session.docLifecycle.trashDoc(id)
 
             rig.session.content.bakeInPlace(id) shouldBe BakeOutcome.Failed(BakeFailure.DOCUMENT_UNAVAILABLE)
+        }
+
+    /**
+     * A bake's temporary file left at a path (an earlier failed bake there, or another device's that
+     * the sync tool carried here) can hold the only copy of a document the library shows: a bake
+     * undone after its relink landed parks the baked bytes there. The next bake at that path, of any
+     * document, sets it aside under a recovery name, which the rescan indexes as that document's
+     * file, rather than delete it (seeds 4230199 and 4240158, "the app removed the last copy").
+     */
+    @Test
+    fun aLeftoverTempHoldingAShownDocumentsOnlyCopyIsSetAsideNotDeleted() =
+        appSessionTest { rig ->
+            val only = PdfFixtures.embeddedTextPdf("only copy in a leftover temp")
+            rig.writePdf("only.pdf", only)
+            rig.writePdf("a.pdf", PdfFixtures.embeddedTextPdf("alpha"))
+            rig.session.rescan()
+            val onlyId = rig.docId("only.pdf")
+            val id = rig.docId("a.pdf")
+            rig.writePdf(NpnPaths.Temp.bakePath("a.pdf"), only)
+            rig.fs.delete("only.pdf")
+            rig.session.rescan()
+
+            rig.session.content.bakeInPlace(id) shouldBe BakeOutcome.Baked
+
+            rig.fs.exists(NpnPaths.Temp.bakePath("a.pdf")) shouldBe false
+            val aside = rig.fs.libraryPdfs().filter { NpnPaths.Temp.isRecovery(it) }
+            aside.map { rig.fs.sha256(it) } shouldContainExactly listOf(onlyId)
+            rig.session.rescan()
+            rig.db
+                .documentDao()
+                .getByDocId(onlyId)
+                ?.let { it.isLive && it.relPath == aside.single() } shouldBe true
+        }
+
+    /**
+     * The same leftover whose hash cannot be read just now says nothing of what it holds: it may be
+     * that document's only copy, so the bake keeps it and fails, as the sweep keeps a bake's temporary
+     * file it cannot read. The next bake, which can read it, sets it aside.
+     */
+    @Test
+    fun aLeftoverTempThatCannotBeReadIsKept() {
+        val tmp = NpnPaths.Temp.bakePath("a.pdf")
+        val unreadable = AtomicInteger(0)
+        return appSessionTest(
+            files = { fs ->
+                object : LibraryFileSystem by fs {
+                    override suspend fun sha256(relPath: String): String {
+                        if (relPath == tmp && unreadable.getAndUpdate { (it - 1).coerceAtLeast(0) } > 0) {
+                            throw java.io.IOException("Injected read failure at $relPath")
+                        }
+                        return fs.sha256(relPath)
+                    }
+                }
+            },
+        ) { rig ->
+            val only = PdfFixtures.embeddedTextPdf("only copy in an unreadable leftover temp")
+            rig.writePdf("only.pdf", only)
+            rig.writePdf("a.pdf", PdfFixtures.embeddedTextPdf("alpha"))
+            rig.session.rescan()
+            val onlyId = rig.docId("only.pdf")
+            val id = rig.docId("a.pdf")
+            rig.writePdf(tmp, only)
+            rig.fs.delete("only.pdf")
+            rig.session.rescan()
+            unreadable.set(1)
+
+            rig.session.content.bakeInPlace(id) shouldBe BakeOutcome.Failed(BakeFailure.NOT_SAVED)
+
+            rig.fs.readBytes(tmp) shouldBe only
+            rig.session.content.bakeInPlace(id) shouldBe BakeOutcome.Baked
+            rig.fs
+                .libraryPdfs()
+                .filter { NpnPaths.Temp.isRecovery(it) }
+                .map { rig.fs.sha256(it) } shouldContainExactly listOf(onlyId)
+        }
+    }
+
+    /** A leftover temp holding no document the library shows is a spare, and goes as before. */
+    @Test
+    fun aLeftoverTempOfAFailedBakeIsDeleted() =
+        appSessionTest { rig ->
+            rig.writePdf("a.pdf", PdfFixtures.embeddedTextPdf("alpha"))
+            rig.session.rescan()
+            val id = rig.docId("a.pdf")
+            rig.writePdf(NpnPaths.Temp.bakePath("a.pdf"), PdfFixtures.embeddedTextPdf("a failed bake's output"))
+
+            rig.session.content.bakeInPlace(id) shouldBe BakeOutcome.Baked
+
+            rig.fs.exists(NpnPaths.Temp.bakePath("a.pdf")) shouldBe false
+            rig.fs
+                .libraryPdfs()
+                .filter { NpnPaths.Temp.isRecovery(it) }
+                .shouldBeEmpty()
         }
 
     /** The file at a document's path was replaced and the index has not looked yet: that file is not baked. */

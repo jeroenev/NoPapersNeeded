@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="detail_peek_show_details">Mostrar detalles</string>
+    <string name="detail_peek_hide_details">Ocultar detalles</string>
+    <string name="detail_peek_expanded">Expandido</string>
+    <string name="detail_peek_collapsed">Contraído</string>
+</resources>

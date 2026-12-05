@@ -90,6 +90,12 @@ data class AiConfig(
      */
     val maxNewTagsPerDoc: Int = AiTagging.DEFAULT_NEW_TAGS_PER_DOC,
     /**
+     * The most model calls one bulk run may make. Enforced by the run itself (see [AiRunBudget]),
+     * so a scope picked by filter cannot spend without bound. A run that reaches it stops and tells
+     * the user; it is a ceiling, not a target.
+     */
+    val maxRunRequests: Int = AiRunCap.DEFAULT,
+    /**
      * Whether a document is enriched automatically (existing-vocabulary tags + empty single-value
      * fields) when *this device* OCRs it. Device-local: it spends the user's own endpoint quota, so
      * it must not sync to other replicas. Off by default — it writes without a review step.
@@ -110,6 +116,11 @@ data class AiConfig(
      * with AI" request still runs (`OcrFacade.ocrWithAi`); it means nothing starts one unattended.
      */
     val ocrAuto: Boolean = false,
+    /**
+     * Whole US dollars of this library's AI spend over the last 30 days at which [autoOnOcr] and
+     * [ocrAuto] pause ([AiSpendLimit]); 0 is no limit. Device-local like the switches it governs.
+     */
+    val unattendedLimitUsd: Int = AiSpendLimit.DEFAULT_USD,
     /**
      * The language the app UI is running in, as a language tag (`nl`), or null when it could not be
      * determined. Not an endpoint knob: it is here because prompts need it (see [AiPromptContext])

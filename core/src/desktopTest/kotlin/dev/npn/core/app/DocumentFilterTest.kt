@@ -2,6 +2,8 @@ package dev.npn.core.app
 
 import dev.npn.core.db.BIND_CHUNK
 import dev.npn.core.db.StatementLog
+import dev.npn.core.db.TempIndexDb
+import dev.npn.core.db.documentEntity
 import dev.npn.core.db.queryPlan
 import dev.npn.core.index.IndexRig
 import dev.npn.core.index.rowAtPath
@@ -226,6 +228,55 @@ class DocumentFilterTest {
         }
 
     @Test
+    fun theTrashShowsItsDocumentsFieldsAndTags() =
+        appSessionTest { rig ->
+            rig.writePdf("a.pdf", PdfFixtures.embeddedTextPdf("alpha"))
+            rig.session.rescan()
+            val a = rig.fs.sha256("a.pdf")
+            rig.session.meta.setField(a, "vendor", "Acme")
+            rig.session.meta.addTag(listOf(a), "x")
+            rig.session.docLifecycle.trashDoc(a)
+
+            val trashed = DocumentRepositoryImpl(rig.db).observeTrashed().first().single()
+
+            trashed.doc.fields["vendor"] shouldBe "Acme"
+            trashed.tags shouldContainExactly listOf("x")
+        }
+
+    @Test
+    fun idsByPrefixTakeThePrefixAsTextNotAsAPattern() =
+        appSessionTest { rig ->
+            rig.writePdf("a.pdf", PdfFixtures.embeddedTextPdf("alpha"))
+            rig.session.rescan()
+            val a = rig.fs.sha256("a.pdf")
+            val repo = DocumentRepositoryImpl(rig.db)
+
+            repo.docIdsWithPrefix(a.take(8), 5) shouldContainExactly listOf(a)
+            repo.docIdsWithPrefix(a, 5) shouldContainExactly listOf(a)
+            repo.docIdsWithPrefix("%", 5) shouldContainExactly emptyList()
+            repo.docIdsWithPrefix("_" + a.drop(1), 5) shouldContainExactly emptyList()
+            repo.docIdsWithPrefix(a, 0) shouldContainExactly emptyList()
+            // A negative limit asks for nothing, not for SQLite's "no limit".
+            repo.docIdsWithPrefix(a, -1) shouldContainExactly emptyList()
+            repo.docIdsWithPrefix("", 5) shouldContainExactly listOf(a)
+        }
+
+    @Test
+    fun aPrefixEndingInTheHighestDigitTakesInItsIdsAndNoOthers() =
+        runTest {
+            TempIndexDb("npn-prefix").use { temp ->
+                val ids = listOf("abe", "abf", "abff", "ac0", "b").map { it + "0".repeat(64 - it.length) }
+                temp.db.documentDao().upsertAll(ids.map { documentEntity(it) })
+                val repo = DocumentRepositoryImpl(temp.db)
+
+                repo.docIdsWithPrefix("abf", 10) shouldContainExactly listOf(ids[1], ids[2])
+                repo.docIdsWithPrefix("abff", 10) shouldContainExactly listOf(ids[2])
+                repo.docIdsWithPrefix("ab", 10) shouldContainExactly ids.take(3)
+                repo.docIdsWithPrefix("f", 10) shouldContainExactly emptyList()
+            }
+        }
+
+    @Test
     fun fieldRangeOnANumberFieldComparesNumericallyNotLexicographically() =
         appSessionTest { rig ->
             rig.writePdf("a.pdf", PdfFixtures.embeddedTextPdf("alpha"))
@@ -405,6 +456,69 @@ class DocumentFilterTest {
                     ).first()
             ids(results) shouldContainExactly listOf(inv)
             results.first().snippet.shouldNotBeNull()
+        }
+
+    /**
+     * The palette's search: the best live matches, at most as many as asked for, with the snippet a
+     * full-text hit shows; a trashed match is left out.
+     */
+    @Test
+    fun searchDocumentsReturnsAtMostTheLimitOfLiveMatches() =
+        appSessionTest { rig ->
+            listOf("alpha", "bravo", "charlie", "delta").forEach {
+                rig.writePdf("$it.pdf", PdfFixtures.embeddedTextPdf("invoice $it"))
+            }
+            rig.session.rescan()
+            drainOcr(rig)
+            rig.session.docLifecycle.trashDoc(rig.fs.sha256("alpha.pdf"))
+
+            val found = rig.session.documents.searchDocuments("invoice", limit = 2)
+
+            found.size shouldBe 2
+            found.none { it.doc.fileName == "alpha.pdf" } shouldBe true
+            found.all { it.snippet != null } shouldBe true
+            rig.session.documents
+                .searchDocuments("invoice", limit = 10)
+                .size shouldBe 3
+            // A limit as large as there is means every match, as the command line's `--limit` may ask.
+            rig.session.documents
+                .searchDocuments("invoice", limit = Int.MAX_VALUE)
+                .size shouldBe 3
+            rig.session.documents
+                .searchDocuments("zebra", limit = 10)
+                .size shouldBe 0
+        }
+
+    /** A sorted search: the query's live matches alone, in the sort's order rather than best match first. */
+    @Test
+    fun sortedDocumentsListsTheMatchesInTheSortOrder() =
+        appSessionTest { rig ->
+            listOf("charlie", "alpha", "delta", "bravo").forEach {
+                rig.writePdf("$it.pdf", PdfFixtures.embeddedTextPdf("invoice $it"))
+            }
+            rig.writePdf("letter.pdf", PdfFixtures.embeddedTextPdf("a letter"))
+            rig.session.rescan()
+            drainOcr(rig)
+            rig.session.docLifecycle.trashDoc(rig.fs.sha256("delta.pdf"))
+
+            val sorted =
+                rig.session.documents.sortedDocuments(
+                    LibraryFilter(query = "invoice"),
+                    LibrarySort(SortField.Name, ascending = false),
+                )
+
+            sorted.map { it.doc.fileName } shouldContainExactly listOf("charlie.pdf", "bravo.pdf", "alpha.pdf")
+            sorted.all { it.snippet == null } shouldBe true
+
+            // Without a query, or with a blank one, every live document; a query nothing matches, none.
+            suspend fun names(query: String?) =
+                rig.session.documents
+                    .sortedDocuments(LibraryFilter(query = query), LibrarySort(SortField.Name, ascending = true))
+                    .map { it.doc.fileName }
+            val everyLive = listOf("alpha.pdf", "bravo.pdf", "charlie.pdf", "letter.pdf")
+            names(null) shouldContainExactly everyLive
+            names("  ") shouldContainExactly everyLive
+            names("zebra") shouldContainExactly emptyList()
         }
 
     /** An id list too long to bind in one statement narrows the result like a short one does. */

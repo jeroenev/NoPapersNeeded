@@ -6,7 +6,7 @@ import dev.npn.core.db.fieldTypes
 import dev.npn.core.db.isLive
 import dev.npn.core.fs.LibraryFileSystem
 import dev.npn.core.fs.NpnPaths
-import dev.npn.core.fs.uniquifyPath
+import dev.npn.core.fs.uniquifyByHash
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -17,8 +17,7 @@ import kotlinx.coroutines.sync.withLock
  * one. Trashed, deleted, or missing documents are never moved. Collisions are resolved by suffixing
  * the filename with `-1`, `-2`, etc. The intended path is journaled before physical reconciliation,
  * once: [setPath] writes nothing when the journal already holds that location for the document, as
- * it does for one its storage cannot move (a library opened through Android's folder picker), where
- * the intent waits for a replica that can carry it out.
+ * it does while the document's file has not reached it yet (a move that failed, to be tried again).
  *
  * Applications run one at a time, each from its read to its path commit: each reads after the
  * write that asked for it committed, so the last to run sees the latest metadata, and no two pick
@@ -53,35 +52,54 @@ internal class StoragePathRuleApplicator(
                 fieldTypes = db.fieldDefDao().fieldTypes(),
             )
         val expanded = StoragePathTemplate.expand(rule.template, context).pathOrNull ?: return
-        val target = resolveUniqueTarget(fs, documentDao, docId, expanded)
-        if (NpnPaths.normalize(target) != NpnPaths.normalize(doc.relPath)) setPath(docId, target)
+        val target = resolveUniqueTarget(fs, documentDao, docId, expanded, hash = docId)
+        val current = NpnPaths.normalize(doc.relPath)
+        if (NpnPaths.normalize(target) == current) return
+        // Beside its taken target under the name an older build gave it there: filed already.
+        val wanted = withPdfExtension(expanded)
+        if (target != wanted && isOlderNameBeside(current, wanted)) return
+        setPath(docId, target)
     }
 }
 
 /**
- * Build a unique library-relative path starting from [target], a `.pdf` added when it has none,
- * suffixing `-1`, `-2`, ... until [pathTaken] says it is free for [currentDocId].
+ * Whether [current] is a name an older build gave a document beside [wanted] when that was taken
+ * (`name-1.pdf`, `name-2.pdf`, ...): the document is where the rule wants it, and a move to today's
+ * name for that ([uniquifyByHash], `name (7f3a).pdf`) would be a rename nobody asked for, which every
+ * device then syncs.
+ */
+internal fun isOlderNameBeside(
+    current: String,
+    wanted: String,
+): Boolean {
+    val dot = wanted.lastIndexOf('.')
+    if (dot <= wanted.lastIndexOf('/')) return false
+    val base = wanted.substring(0, dot)
+    val extension = wanted.substring(dot)
+    if (!current.startsWith("$base-") || !current.endsWith(extension)) return false
+    val index = current.substring(base.length + 1, current.length - extension.length)
+    return index.isNotEmpty() && index.all(Char::isDigit)
+}
+
+/** [target], normalized, with `.pdf` added when it names no PDF. */
+private fun withPdfExtension(target: String): String {
+    val normalized = NpnPaths.normalize(target)
+    return if (NpnPaths.isPdf(NpnPaths.fileName(normalized))) normalized else "$normalized.pdf"
+}
+
+/**
+ * Build a unique library-relative path starting from [target], a `.pdf` added when it has none:
+ * [target] while [pathTaken] says it is free for [currentDocId], else `name (7f3a).pdf`, named for
+ * the bytes [hash] the document holds ([uniquifyByHash]), so two documents a template maps to one
+ * name on two devices that have not synced yet never both take the same other name.
  */
 internal suspend fun resolveUniqueTarget(
     fs: LibraryFileSystem,
     documentDao: DocumentDao,
     currentDocId: String?,
     target: String,
-): String {
-    val normalized = NpnPaths.normalize(target)
-    val withExtension =
-        if (NpnPaths.isPdf(NpnPaths.fileName(normalized))) {
-            normalized
-        } else {
-            "$normalized.pdf"
-        }
-    return uniquifyPath(
-        path = withExtension,
-        startIndex = 1,
-        suffix = { "-$it" },
-        exists = { pathTaken(fs, documentDao, currentDocId, it) },
-    )
-}
+    hash: String,
+): String = uniquifyByHash(withPdfExtension(target), hash) { pathTaken(fs, documentDao, currentDocId, it) }
 
 /**
  * Whether [candidate] is taken for [currentDocId], the document about to occupy it (null for a file

@@ -2,7 +2,8 @@
 
 Kotlin/Compose Multiplatform paperless document manager (Android + Linux desktop).
 README is the end-user promo page; keep technical detail out of it. DEVELOPMENT.md covers the
-design, build/packaging/release details, and the library folder layout.
+design, build/packaging/release details, CI and the library folder layout; ARCHITECTURE.md the
+module/package map and data flow; CONTEXT.md the domain glossary.
 
 ## Modules
 
@@ -14,301 +15,233 @@ design, build/packaging/release details, and the library folder layout.
   goes here rather than into either module's tests.
 - `composeApp` — shared Compose UI + viewmodels (`dev.npn.app.ui.*`, `di`, and `platform` for the
   `expect` hooks each platform answers).
-- `androidApp` — Android entrypoint (Kotlin package and namespace `dev.npn`, launcher
-  `io.github.jeroenev.NoPapersNeeded/dev.npn.MainActivity`). Its applicationId is
-  `io.github.jeroenev.NoPapersNeeded`, Play's package name, as `dev.npn` was taken there. The debug
-  build is a separate package, `<applicationId>.debug`, so it installs next to the release build.
-- `desktopApp` — desktop entrypoint + packaging (deb/rpm/AppImage/uber-jar; Flatpak manifest
-  in `desktopApp/flatpak/`, built by `mise package-flatpak`; `mise flathub-manifest` derives the
-  Flathub one). The Flatpak app ID is `io.github.jeroenev.NoPapersNeeded`, which Flathub ties
-  to the GitHub repo `jeroenev/NoPapersNeeded`; the Android applicationId is the same.
-- Java: one JDK, 25 (`jdk` in `libs.versions.toml`), runs Gradle, compiles everything and is the
-  desktop runtime. `.java-version` (what the workflows install) and the daemon criteria in
-  `gradle/gradle-daemon-jvm.properties` repeat it; `:buildSrc:test` fails when they disagree.
-  Bytecode stays at `jvm-target` 17, with `-Xjdk-release` on desktop compilations, because
-  Android shares it and minSdk 30 lacks newer library APIs. Raising `jdk` never raises the
-  target; raising the target is a separate, Android-driven decision. Compiler warnings are
-  errors in every compilation (`npn.toolchain`, and buildSrc's own build); fix the warning, or pass
-  `-Pnpn.werror=false` locally while experimenting.
-- `buildSrc` — build logic: every task class the build scripts register (packaging, `BuildInfo`,
-  `checkLocalization`), and convention plugins that read the catalog: `npn.toolchain` (the JDK and
-  bytecode target, applied by every module, plus the SDK levels of `androidApp` and
-  `baselineprofile` and every Android module's device-test runner), `npn.kmp-module` (the
-  `desktop` and Android library targets and their SDK levels, and the test libraries every
-  `commonTest` shares, `core-testing` included, for `core`, `core-testing` and `composeApp`) and
-  `npn.detekt` (both detekt runs; the root build applies it to every project,
-  and its map of typed compilations is where a new module gets its typed run). Kotlin, the
-  Android Gradle plugin and detekt are on buildSrc's classpath, so modules apply them by id, never
-  with `alias(...)`: Gradle refuses a version for a plugin that is already there.
-- `baselineprofile` — generates androidApp's baseline profile on a device (`mise baseline-profile`);
-  never runs in CI. The release build is R8-minified: reflective code or new native/reflection-heavy
-  dependencies may need rules in `androidApp/proguard-rules.pro`, and need a check on a device
-  with `installBenchmarkRelease` (see DEVELOPMENT.md).
-- KMP JVM target is named `desktop` (not `jvm`); source sets are
-  `desktopMain`/`desktopTest`, tasks are `:core:desktopTest`, `:composeApp:compileKotlinDesktop`, etc.
-- `core` and `composeApp` also run tests against the Android target on a host JVM
-  (`withHostTest {}`): `commonTest` compiles for both targets, and `androidHostTest` is where
-  tests for `androidMain`-only code go. Anything touching real framework classes needs a device
-  test instead — the host JVM has `android.jar` stubs, not an implementation.
+- `androidApp` — Android entrypoint (package `dev.npn`, applicationId
+  `io.github.jeroenev.NoPapersNeeded`; the debug build is `<applicationId>.debug` and installs
+  beside the release build). The release build is R8-minified: reflective code or
+  native/reflection-heavy dependencies may need rules in `androidApp/proguard-rules.pro` and a
+  device check with `installBenchmarkRelease` (DEVELOPMENT.md).
+- `cli` — the desktop command line (`dev.npn.cli`, over `core` alone; docs/CLI_MODE.md, why in
+  docs/adr/0001-command-line.md). A command never opens the library itself: it runs in the open app
+  or the app in the background (`--headless`), over the socket. Read commands get `LibraryReads`;
+  only the gate hands out `LibraryWrites`, in read-write mode; only `SessionLibrary.kt`,
+  `AppCommandLine.kt` and `Headless.kt` see a `LibrarySession` (`CommandBoundaryTest`). A change to
+  a command changes the committed `cli/src/test/resources/skill/SKILL.md`
+  (`NPN_SKILL_GOLDEN=1 ./gradlew :cli:test --tests '*SkillTest'`).
+- `desktopApp` — desktop entrypoint + packaging (deb/rpm/AppImage/uber-jar, Flatpak
+  `io.github.jeroenev.NoPapersNeeded` in `desktopApp/flatpak/`).
+- `baselineprofile` — generates androidApp's baseline profile on a device
+  (`mise baseline-profile`); never runs in CI.
+- `buildSrc` — every task class the build scripts register, and the convention plugins that read
+  the catalog: `npn.toolchain` (JDK, bytecode target, Android SDK levels and device-test runner;
+  every module), `npn.kmp-module` (the `desktop` and Android library targets and shared
+  `commonTest` libraries, for `core`, `core-testing`, `composeApp`) and `npn.detekt` (both detekt
+  runs; its map of typed compilations is where a new module gets its typed run). Kotlin, AGP and
+  detekt are on buildSrc's classpath: modules apply them by id, never with `alias(...)`.
+- KMP JVM target is named `desktop` (not `jvm`): `desktopMain`/`desktopTest`,
+  `:core:desktopTest`, `:composeApp:compileKotlinDesktop`. `core` and `composeApp` also run their
+  tests on the Android target on a host JVM (`withHostTest {}`): `commonTest` compiles for both,
+  `androidHostTest` holds tests for `androidMain`-only code, and anything touching real framework
+  classes needs a device test (the host JVM has `android.jar` stubs only).
+- Java: one JDK, 25 (`jdk` in `libs.versions.toml`); `.java-version` and
+  `gradle/gradle-daemon-jvm.properties` repeat it and `:buildSrc:test` fails when they disagree.
+  Bytecode stays at `jvm-target` 17 (Android's minSdk 30 decides it; raising `jdk` never raises
+  it). Compiler warnings are errors everywhere; fix the warning, or pass `-Pnpn.werror=false`
+  locally while experimenting.
 
 ## Commands
 
-mise wraps Gradle (`mise tasks` lists all; see `mise.toml` + `.mise/tasks/`). Key ones:
+mise wraps Gradle (`mise tasks` lists all).
 
-- Tests: `./gradlew :core:desktopTest` and `./gradlew :composeApp:desktopTest`
-  (viewmodel tests). `mise test-fast` runs both; `mise test` runs only core. Tests already opt
-  in to `ExperimentalCoroutinesApi`.
-- Memory: run one Gradle build at a time across local worktrees. Every `:core:desktopTest` run
-  forks up to half the cores' worth of test JVMs (at most eight, capped by `--max-workers`), each
-  with its own heap. Exit 137 is a SIGKILL: check memory pressure and the daemons
-  (`./gradlew --status`), then pass a lower `--max-workers`.
-- For long builds, simulations and mutation runs, report the command and log path. Check the
-  running process and log for progress before restarting. For work spanning sessions, keep
-  a checkpoint under `docs/` with completed stages and the next step.
-- Same suites on the Android target: `./gradlew :core:testAndroidHostTest
-  :composeApp:testAndroidHostTest`. Both are in `check`/`allTests`, so `mise test-all` and
-  `mise check` cover them; `mise test-fast` deliberately does not.
-- Single test class: `./gradlew :core:desktopTest --tests 'dev.npn.core.journal.OrSetTest'`.
-- Library simulation (docs/SIMULATION.md): CI runs a few seeds as part of `:core:desktopTest`.
-  Run a long one with `./gradlew --max-workers=8 :core:desktopTest --tests
-  'dev.npn.core.sim.LibrarySimulationTest*' -Dnpn.sim.seeds=500 -Dnpn.sim.steps=400` (the seeds are
-  dealt over eight test classes, which run in up to that many test JVMs at once). Replay a failure
-  with `-Dnpn.sim.seed=<seed> -Dnpn.sim.steps=<steps>`, as its message prints.
-- Build logic tests (`buildSrc`, e.g. the `checkLocalization` and `checkFieldTypeBranches`
-  guards): `./gradlew :buildSrc:test`, and its source-only detekt run, `./gradlew :buildSrc:detekt`
-  (the root `detekt` does not reach the included build). Neither is part of `check`; CI runs both
-  with the other tests.
-- Desktop shell tests (`desktopApp`, e.g. the single-instance lock): `./gradlew :desktopApp:test`.
-  CI runs them with the other tests too.
-- Live AI endpoint checks are opt-in and skipped by default (they cost money):
+- Tests: `./gradlew :core:desktopTest` and `./gradlew :composeApp:desktopTest` (`mise test-fast`
+  runs both; `mise test` only core). Single class:
+  `./gradlew :core:desktopTest --tests 'dev.npn.core.journal.OrSetTest'`. Android-target host
+  tests: `./gradlew :core:testAndroidHostTest :composeApp:testAndroidHostTest` (in
+  `check`/`mise test-all`, not in `test-fast`). Tests already opt in to `ExperimentalCoroutinesApi`.
+- Other suites, all run by CI but not by `check`: `./gradlew :buildSrc:test :buildSrc:detekt`
+  (build logic; the root `detekt` does not reach the included build),
+  `./gradlew :desktopApp:test` (desktop shell) and `./gradlew :cli:test` (the command line).
+- Formatting and lint: `./gradlew spotlessCheck detekt checkLocalization checkFieldTypeBranches`
+  (the pre-commit set; run it yourself when the hook is not installed), then, as a separate
+  invocation, `./gradlew detektTyped`. Android lint: `./gradlew :androidApp:lintDebug` (no
+  baseline; `config/lint/lint.xml`). A later "apply spotless" or "fix detekt" commit means the
+  earlier commit was not ready.
+- Library simulation (docs/SIMULATION.md), long run: `./gradlew --max-workers=8
+  :core:desktopTest -Pnpn.test.forks=8 --tests 'dev.npn.core.sim.LibrarySimulationTest*'
+  -Dnpn.sim.seeds=500 -Dnpn.sim.steps=400`. Replay a failure with `-Dnpn.sim.seed=<seed>
+  -Dnpn.sim.steps=<steps>`, as its message prints.
+- Mutation testing (PIT, slow): `./gradlew :core:mutationTest` (`mise mutation`);
+  `-Pnpn.mutation.since=origin/develop` for a branch's classes, `-Pnpn.mutation.packages=…` or
+  `-Pnpn.mutation.classes=…` to pick others; `:core:compareMutationScore
+  -Pnpn.mutation.baseline=<mutations.xml>` fails on a drop. Reading a report:
+  docs/MUTATION_TESTING.md.
+- Live AI endpoint checks cost money and are opt-in:
   `NPN_LIVE_AI=1 ./gradlew :core:desktopTest --tests 'dev.npn.core.ai.LiveEndpointProbeTest'`.
-  Never add a live-endpoint call to a normal test — CI has no credentials.
-- Mutation testing (PIT, slow): `./gradlew :core:mutationTest` (`mise mutation`) mutates
-  `dev.npn.core.index` and `dev.npn.core.app` against core's desktop tests;
-  `-Pnpn.mutation.packages=dev.npn.core.journal` picks others. Report in
-  `core/build/reports/pitest/`; how to read a report in `docs/MUTATION_TESTING.md`. Never in
-  `check` or `ci.yml`: `mutation.yml` runs it on demand.
-- Formatting and lint: `./gradlew spotlessCheck detekt`, then `./gradlew detektTyped` (see
-  Detekt below; it compiles first, so keep it a separate invocation from spotless). The pre-commit
-  hook runs `spotlessCheck detekt checkLocalization checkFieldTypeBranches`; run that set yourself
-  when the hook is not installed. A later "apply spotless" or "fix detekt" commit means the earlier
-  commit was not ready.
-- Android lint: `./gradlew :androidApp:lintDebug` lints the app and, through `checkDependencies`,
-  core's and composeApp's Android code. Errors fail it; there is no baseline, and
-  `config/lint/lint.xml` is the one configuration.
-- Fast UI iteration: `mise hot` (Compose Hot Reload on desktop) opens the real library, so use it
-  for development only; for any UI check use `driving-the-desktop-app` instead, and for a still
-  the offscreen `ScreenshotCaptureTest` (`refreshing-screenshots`).
-  Android-only paths (scanner, share intents, WorkManager) need a device: `mise deploy`. Without a
-  phone, `mise emulator --headless [avd]` boots an Android emulator and waits for it; then
-  `mise deploy`, `adb exec-out screencap -p > shot.png` to see it, `adb emu kill` to stop it.
-  The ML Kit scanner needs a real phone. The APK carries the cloud sync engine (rclone) for
-  `arm64-v8a` only: `mise deploy` adds `-Pnpn.rclone.abis=<device abi>` for an x86_64 emulator,
-  a bare `installDebug` does not, and cloud sync then fails there. Setup: DEVELOPMENT.md,
-  "Android emulator".
-- Android builds cross-compile the bundled rclone (cloud sync) into `jniLibs`, so they need
-  Go 1.26+ on `PATH` and Android NDK 29 (`sdkmanager --install "ndk;29.0.14206865"`).
-  `mise rclone-android` builds just the engine; `-Pnpn.rclone.skip=true` skips it while
-  iterating (never for a release). Desktop packaging downloads the pinned rclone release
-  (`:desktopApp:downloadRclone`, hash-pinned) into the app image.
-- CI (`.github/workflows/ci.yml`) runs, with `+` joining one Gradle invocation's tasks:
-  shellcheck (hooks, mise tasks, `.github/scripts`) → actionlint → spotlessCheck + checkLocalization +
-  checkFieldTypeBranches + detekt → tests with coverage (kover drives both desktop test suites) +
-  Android-target host tests + buildSrc tests and detekt + desktopApp tests → `compileDeviceTests`
-  (the root task that builds every device test, and so all Android code, without a device; add a
-  new module's there) → `detektTyped` → `:androidApp:lintDebug` → committed Room schema exports →
-  assembleDebug + packageAppImage. Match that order when verifying larger changes. Keep `ci.yml`
-  free of a paths filter: its `build` job is the required check. Mutation testing (`mutation.yml`)
-  and the long simulation (`simulation.yml`) run on demand only: never schedule them or make a
-  push or release wait on them. Start `gh workflow run simulation.yml` after a change to the
-  session, index, journal, file system or sync code, and only then. The other workflows, the
-  ruleset and fork approvals: DEVELOPMENT.md, "Continuous integration"; release gating:
-  DEVELOPMENT.md, "Releases". A failing run: the `triaging-ci` skill.
-- Version: `npn.version` in `gradle.properties` is the only version; everything else derives
-  from it (`buildSrc` `NpnVersion`, generated `dev.npn.app.BuildInfo`). Never hardcode a version
-  or bump it by hand: `mise release <version>` bumps, commits and tags together, and
-  `release.yml` rejects a tag that does not match.
-- A push is not verified until the workflow run on that commit reports; local checks do not stand
-  in for the required `build` job. Say which run is still going rather than calling the work done.
+  Never add a live-endpoint call to a normal test: CI has no credentials.
+- UI: `driving-the-desktop-app` for any UI check, `refreshing-screenshots` for stills. `mise hot`
+  opens the real library: development only. Android-only paths need a device or emulator: the
+  `testing-on-android` skill (`mise deploy`, `mise emulator --headless`).
+- Android builds cross-compile the bundled rclone, so they need Go 1.26+ and NDK 29
+  (DEVELOPMENT.md); `-Pnpn.rclone.skip=true` skips it while iterating, never for a release.
+- Version: `npn.version` in `gradle.properties` is the only version. Never hardcode or bump it by
+  hand: `mise release <version>` bumps, commits and tags together.
+- Memory: `./gradlew` queues for a machine-wide build slot (`gradle/build-slot.sh`), so builds
+  across worktrees wait their turn. Let a waiting build wait or run it in the background; never
+  kill another worktree's build. Exit 137 is a SIGKILL: check `./gradlew --status` and pass a
+  lower `--max-workers`. Sizes and tuning: docs/DEV_MEMORY.md.
+- Long builds, simulations and mutation runs: report the command and log path, and check the
+  running process and log before restarting. Work spanning sessions keeps a checkpoint under
+  `docs/` with completed stages and the next step.
+
+## Verification and CI
+
+- Verify locally with what the change touches: the pre-commit set, and `--tests` for the classes
+  you changed and their neighbours (or one module's suite), one Gradle invocation at a time. Don't
+  run `check`, `allTests` or the whole CI task list locally as a matter of course; do run wider
+  sets CI cannot (a device test, the long simulation) or to reproduce a failed CI job
+  (`triaging-ci` skill).
+- A push is not verified until the CI run on that commit reports; local checks do not stand in
+  for the required `build` job. Say which run is still going rather than calling the work done.
+- `ci.yml`: keep it free of a paths filter and keep the `build` job's name (the ruleset requires
+  it). A new module's device tests go into the root `compileDeviceTests` task. Every Gradle
+  workflow sets up through `.github/actions/setup-build`. Job breakdown and caching: DEVELOPMENT.md,
+  "Continuous integration".
+- `mutation.yml` and `simulation.yml` run on demand only: never schedule them or make a push or
+  release wait on them. Start `gh workflow run simulation.yml` after a change to the session,
+  index, journal, file system or sync code, and only then.
 
 ## Detekt
 
 - One config, `config/detekt/detekt.yml`, two runs; `check` runs both:
-  - `./gradlew detekt`: source-only (no type resolution) over every source set. Fast, needs no
-    compile.
-  - `./gradlew detektTyped`: the type-resolved per-compilation tasks (`npn.detekt` maps them).
-    Only these run the rules that need the Analysis API (`LongParameterList`,
-    `UnusedPrivate*`, `UnusedVariable`, `SuspendFunSwallowedCancellation`, ...); the source-only
-    run skips them silently. They also load the Compose ruleset (`io.nlopez.compose.rules:detekt`,
-    its default config): viewmodels forwarded into child composables, composables without a
-    `modifier`, parameter order and naming.
-    Device tests, release variants and `baselineprofile` only get the source-only run.
-- A rule that exempts tests lists `*testSources` (this build's test source sets) as its
-  `excludes`; detekt's own defaults name other builds' source sets and miss `desktopTest` and
-  the Android ones.
+  - `./gradlew detekt`: source-only over every source set. Fast, needs no compile.
+  - `./gradlew detektTyped`: the type-resolved per-compilation tasks. Only these run the rules
+    that need the Analysis API (`LongParameterList`, `UnusedPrivate*`, `UnusedVariable`,
+    `SuspendFunSwallowedCancellation`, ...) and the Compose ruleset (viewmodels forwarded into
+    child composables, missing `modifier`, parameter order and naming). Device tests, release
+    variants and `baselineprofile` only get the source-only run.
+- A rule that exempts tests lists `*testSources` as its `excludes`; detekt's defaults miss
+  `desktopTest` and the Android source sets.
 - No baselines: fix a finding, or suppress a false positive with a one-line reason next to the
   `@Suppress`.
-- The typed analysis runs without compiler plugins (kotlinx.serialization, Compose), so it logs
-  "compiler errors found during analysis" and can misreport code next to `serializer()` calls or
-  `actual` declarations. Suppress a new false positive with a one-line reason that says so;
-  don't contort the code around it.
+- The typed analysis runs without compiler plugins (serialization, Compose), so it can misreport
+  code next to `serializer()` calls or `actual` declarations. Suppress such a false positive with
+  a reason that says so; don't contort the code around it.
 - A complexity `@Suppress` (`LongMethod`, `LongParameterList`, `TooManyFunctions`,
-  `CyclomaticComplexMethod`, ...) needs a one-line reason next to it and is called out in the
-  PR. Prefer the real fix.
-- `LongMethod` ignores `@Composable` functions: their length measures UI-tree depth, not
-  complexity.
-- `ForbiddenComment` rejects `TODO:`, `FIXME` and `STOPSHIP:`, and `NotImplementedDeclaration` a
+  `CyclomaticComplexMethod`, ...) needs a reason and is called out in the PR. Prefer the real
+  fix. `LongMethod` ignores `@Composable` functions.
+- `ForbiddenComment` rejects `TODO:`, `FIXME`, `STOPSHIP:`, and `NotImplementedDeclaration` a
   `TODO()` call: track unfinished work as an issue.
-- Typed `SuspendFunInFinallySection` (main sources): a `finally` that suspends does its cleanup in
-  `withContext(NonCancellable)`, or a cancelled coroutine skips it. Where the enclosing block or the
-  callee already is NonCancellable, suppress the hit with that reason.
-- The config enables potential-bug rules beyond detekt's defaults and lists the ones tried and
-  left off, with why: read it before enabling or disabling a rule.
+- Typed `SuspendFunInFinallySection`: a suspending `finally` does its cleanup in
+  `withContext(NonCancellable)`; where it already runs NonCancellable, suppress with that reason.
+- The config lists the potential-bug rules tried and left off, with why: read it before enabling
+  or disabling a rule.
 
 ## Architecture invariants (do not break)
 
-- Library folder is the source of truth; SQLite/Room index is a disposable, rebuildable
-  cache stored outside the library folder and never synced. Its builders fall back to a
-  destructive migration, and a dropped index rebuilds from the folder on the next open.
-- What only this device knows, which nothing could rebuild (journal device id, OCR and AI
-  enrichment queues, queued AI edit runs, enrichment marks, assistant chats, the library's cloud
-  remote and what the cloud sync knows of it), lives in
-  `device.db` (`DeviceDatabase`) beside the index: never synced, never dropped, real migrations
-  only. `DeviceDatabaseSchemaTest` pins each shipped version's identity hash (append only, never
-  edit an entry) and opens every shipped schema through the production builder, and CI fails when
-  the compiled schema export differs from `core/schemas`. Library data (settings, saved views,
-  rules) belongs in the journal, not in either database.
-- PDFs are immutable after import (rename/move only). Sole exception: explicit
-  bake-in-place, which replaces only the bytes it read and hashed as the document's (while the
-  file keeps the size and mtime it had then) and records a `relink` journal event for the new hash
-  and nothing else: the fold shows a relink target its predecessors' metadata as its own
-  (`FoldedState.inheritedFields`), so nothing is copied.
-- All app-written files in `.npn/` are write-once. Journal transactions are content-addressed
-  by their complete-file SHA-256 and require verified create-without-replacement publication;
-  OCR sidecars are keyed by hash and writer (device id + engine). Never append to or rewrite a
-  published object. New journal writes must go through `JournalCoordinator` (`core.index`) — this is enforced
-  at the type level, not just by convention: `ContentAddressedJournalWriter` is `internal` to
-  `core` and the coordinator's `writer` is private, so no outside caller can grab a raw writer.
-- The journal is written only as storage-v2 objects; compaction snapshots are read, never written;
-  a storage-v1 segment is no longer read; the app never deletes a journal object.
-  A filesystem that cannot publish without replacement (no hard link, no exclusive rename) refuses to open the library,
-  at every open (`DeviceIdentity` publishes before anything is written); never
-  add a fallback format. `device.id` belongs to one installation:
-  `DeviceIdentity` gives a restored or cloned installation a fresh one (ARCHITECTURE.md,
-  "Journal storage").
+Details and the code that enforces each: ARCHITECTURE.md.
+
+- Library folder is the source of truth; the SQLite/Room index is a disposable, rebuildable cache
+  outside the library folder, never synced. Its builders fall back to a destructive migration.
+- What only this device knows and nothing could rebuild (journal device id, OCR/AI enrichment
+  queues, queued edit runs, enrichment marks, assistant chats, the cloud remote and its sync
+  state, interrupted operations) lives in `device.db`: never synced, never dropped, real
+  migrations only. `DeviceDatabaseSchemaTest` pins each shipped version's identity hash (append
+  only); CI fails when the schema export differs from `core/schemas`. Library data (settings,
+  saved views, rules) belongs in the journal, not in either database.
+- PDFs are immutable after import (rename/move only). Sole exception: explicit bake-in-place,
+  which replaces only the bytes it read and hashed (while the file keeps that size and mtime) and
+  records a `relink` event for the new hash; the fold shows the relink target its predecessors'
+  metadata (`FoldedState.inheritedFields`).
+- All app-written files in `.npn/` are write-once. Journal transactions are content-addressed by
+  SHA-256 and published create-without-replacement; OCR sidecars are keyed by hash and writer.
+  New journal writes go through `JournalCoordinator` (`core.index`), enforced by visibility.
+- The journal is written only as storage-v2 objects; compaction snapshots are read, never
+  written; storage-v1 is no longer read; the app never deletes a journal object. A filesystem
+  that cannot publish without replacement refuses to open the library; never add a fallback
+  format. `device.id` belongs to one installation (`DeviceIdentity` re-keys a clone).
 - Older builds refuse a journal object holding an op they do not know (a new system property or
-  field type counts): they block writes and stop opening the library. Avoid new ops; an unavoidable
-  one ships in a build that reads it before any build writes it, and its commit says so.
-- Document identity = SHA-256 of bytes; duplicates are forbidden (one canonical path per hash).
-  A path holds one row: a trashed, deleted or missing row gives it up to a live document, flags
-  kept (`DocumentDao.upsertAll`; for a rename or move onto it, `DocumentPathReconciler`). A hidden
-  document is back only when the file at its path hashes to it; something else at its old name,
-  or a file still being written, is no evidence. An import is a duplicate only of a live document
-  whose file holds the bytes (the size and mtime its row stored prove that, as for a rescan; a
-  drifted stat means hashing the file); a hidden document's bytes bring it back (`ImportService`),
-  since a caller may delete a duplicate's source. Bytes a relink superseded (a bake's original)
-  bring nothing back, as no event makes a superseded document live: an import of them is a
-  duplicate of the document they became while the library shows it, else refused, and a rescan
-  gives a file of them no row. A file is moved, trashed or deleted as a document's only while it
-  holds the document's bytes by that same proof (`holdsDocument`) or a hash; another file at the
-  document's path is left for the next rescan.
-- Merge semantics: OR-set for tags, HLC last-writer-wins for single-value fields, system
-  properties, settings and field definitions, and for trash/restore and delete/undelete.
-- Document fields are registry data, not code. Title, correspondent, docType, docDate and notes
-  are ordinary `field-set` fields whose definitions the library seeds; there is no per-field
-  Kotlin. That includes what a model is told: a field's type, its `perDocument` flag (the title's
-  value is its own, so no vocabulary is shared and it is written in the app's language) and its
-  hint, which carries the seeded fields' guidance. A change to the seeds raises
-  `FieldKeys.SEED_VERSION`; `FieldKeys.upgradeSeeded` then brings libraries seeded earlier up to
-  it once, never overriding what their users changed. An exhaustive `when (FieldType)` belongs
-  only in `FieldValues` (canonical form) and in the UI, where the type picks a control:
-  `FieldEditor.kt` (the editor and its type label) and the filter sheet's per-type filter
-  control. Every other branch reads the `FieldDef`'s data (its flags and hint, and the
-  capabilities each `FieldType` constant must declare, such as `singleLine` or `hasVocabulary`),
-  never compares or switches on the type; `./gradlew checkFieldTypeBranches` (in `check`, CI and
-  the pre-commit hook) fails on a `FieldType.X ->` branch, an `==`/`!=` against a constant or an
-  `is FieldType` in main sources outside those files (`build.gradle.kts` lists them). Storage is always the canonical form; a blank value
-  clears the field and is never stored as `""`. Each number has exactly one canonical form (`7`,
-  `1.5`), so canonical strings compare as values; the fold reads what older builds stored (`007`,
-  `1.50`) through `FieldValues.normalized`. The five typed `documents` columns are a read cache
-  the fold writes from the field map, never a second source.
-
-## Agent skills
-
-Repo skills live in `.agents/skills/` (`.claude/skills` links to it). Reach for:
-
-- `driving-the-desktop-app` to click through the real desktop UI (never `mise hot` or
-  `:desktopApp:run` against the real home); `refreshing-screenshots` for the README/Play Store
-  stills, which its offscreen capture test renders (`NPN_SCREENSHOTS=…`); `testing-on-android`
-  for phone or emulator verification; `triaging-ci` for a failing workflow; `standards-review`
-  to review a diff against these rules and its issue.
-- Issues are GitHub issues (`docs/agents/issue-tracker.md`, triage labels in
-  `docs/agents/triage-labels.md`). Domain docs are single-context: `CONTEXT.md`, ADRs in
-  `docs/adr/` (`docs/agents/domain.md`).
+  field type counts). Avoid new ops; an unavoidable one ships in a build that reads it before any
+  build writes it, and its commit says so.
+- Document identity = SHA-256 of bytes; one canonical path per hash, and a path holds one row.
+  A file counts as a document's (to move, trash, delete, revive or dedupe against) only when it is
+  proven to hold its bytes: a stored size+mtime match or a hash (`holdsDocument`). Hidden,
+  superseded and path-collision cases: ARCHITECTURE.md (`ImportService`,
+  `DocumentPathReconciler`, `DocumentDao.upsertAll`).
+- Merge semantics: OR-set for tags; HLC last-writer-wins for single-value fields, system
+  properties, settings, field definitions, trash/restore and delete/undelete.
+- Document fields are registry data, not code: title, correspondent, docType, docDate and notes
+  are seeded `field-set` fields, and what a model is told comes from the `FieldDef` (type,
+  `perDocument`, hint). A seed change raises `FieldKeys.SEED_VERSION`. An exhaustive
+  `when (FieldType)` belongs only in `FieldValues` and the UI's type-picks-a-control files;
+  everywhere else reads `FieldDef`/`FieldType` capabilities, and `checkFieldTypeBranches`
+  enforces it. Storage is always the canonical form; a blank value clears the field. The typed
+  `documents` columns are a read cache the fold writes.
 
 ## Bugs, reviews and done
 
-- A bug found in the session, index, journal or lifecycle code first becomes a generator operation,
-  a fault or an invariant in the library simulation (docs/SIMULATION.md). Add an example test only
-  when the simulation cannot express the bug.
-- Stability over churn in `core.app`, `core.index` and `core.journal`: a change there is a bug fix,
-  a new operation, or a refactor the simulation is already green on (a long run,
-  `simulation.yml` or locally, over fresh seeds). A rename or restructuring with no behaviour behind
-  it waits until then; a review round in those packages reports what the simulation or an
-  invariant would have caught, not style.
+- A bug found in the session, index, journal or lifecycle code first becomes a generator
+  operation, a fault or an invariant in the library simulation. Add an example test only when the
+  simulation cannot express it.
+- Stability over churn in `core.app`, `core.index` and `core.journal`: bugs there show up in
+  interleavings and crashes that review and unit tests miss, so the library simulation is the
+  check. A refactor there is welcome when it makes the code easier to reason about, and lands under
+  these conditions:
+  - it sits on its own branch, with no behaviour change mixed in;
+  - a long simulation run on fresh seeds passes on the base before you start, and again on the
+    branch;
+  - the mutation score of those packages doesn't drop.
+
+  A review round there reports what the simulation or an invariant would have caught, not style.
 - A review finding becomes a commit only with a reproducer: a failing test, a simulation operation
-  or invariant, or a user-reachable path with steps. A theoretical interleaving without one is a
-  proposal or an issue, not a fix to land. Review the diff since a fixed point.
-- Before adding complexity for a speculative or vanishingly unlikely race or security edge case,
-  explain the concrete failure mode, likelihood, and complexity cost to the user and get their
-  buy-in.
-- Done is measured, not reviewed: the long simulation run passes with `KnownIssues` empty, and the
-  mutation score of `core.index`/`core.app`/`core.journal` (Commands, "Mutation testing") does not
-  drop, compared by hand against the last run's `mutations.xml`/report, as nothing compares runs
-  automatically. Another review round, of the diff or the whole codebase, is not a stopping
-  criterion.
+  or invariant, or a user-reachable path with steps; otherwise it is an issue. Review the diff
+  since a fixed point.
+- Before adding complexity for a speculative race or security edge case, explain the failure
+  mode, likelihood and cost to the user and get their buy-in.
+- Done is measured, not reviewed: the long simulation passes with `KnownIssues` empty, and the
+  mutation score of `core.index`/`core.app`/`core.journal` does not drop against the last run
+  (`compareMutationScore`; `mutation.yml` compares with the last full run on `develop`, else
+  `main`). Another review round is not a stopping criterion.
+
+## Agent skills and issues
+
+Repo skills live in `.agents/skills/` (`.claude/skills` links to it): `driving-the-desktop-app`,
+`refreshing-screenshots`, `testing-on-android`, `triaging-ci`, `standards-review`. Issues are
+GitHub issues (`docs/agents/issue-tracker.md`, labels in `docs/agents/triage-labels.md`). ADRs go
+in `docs/adr/` (`docs/agents/domain.md`).
 
 ## Conventions
 
-- Read ARCHITECTURE.md for the module/package map, data flow, and where to look
-  for common tasks before navigating the codebase.
-- CONTEXT.md is the domain glossary: what terms such as Field, Edit Run or Review mean here.
-- Commit messages: `[main] Imperative summary` (branch name in brackets).
+- Read ARCHITECTURE.md before navigating the codebase.
+- `develop` is the integration branch: branch from it, target pull requests at it. `main` is the
+  release branch (DEVELOPMENT.md, "Releases").
+- Commit messages: `[fix/foo] Imperative summary` (the branch name in brackets).
 - In a shared checkout, inspect the staged diff and stage only your hunks. Keep branches to one
-  concern, rebase your branch on main, and merge with `--ff-only`. Preserve other agents' work
-  and branches. Ask before changing Git configuration or hooks.
-- Shared Flow subscriptions use `WhileSubscribedTimeout` (`WhileSubscribed(5_000)`, in
-  `composeApp`'s `ui/common/StateFlowConfig.kt`) instead of inline timeouts; typed detekt forbids
-  `SharingStarted.WhileSubscribed` elsewhere.
-- Wall-clock time comes from an injected `EpochClock` (`SystemEpochClock` in production); outside
-  tests, typed detekt forbids `System.currentTimeMillis`, `Instant.now` and `Clock.System.now`.
-- Use `material-icons-extended` for semantically correct icons (already a dependency).
+  concern, rebase on `develop`, and merge with `--ff-only`. Preserve other agents' work and
+  branches. Ask before changing Git configuration or hooks.
+- Shared Flow subscriptions use `WhileSubscribedTimeout` (`ui/common/StateFlowConfig.kt`), never
+  an inline `SharingStarted.WhileSubscribed`.
+- Wall-clock time comes from an injected `EpochClock`; never `System.currentTimeMillis`,
+  `Instant.now` or `Clock.System.now` outside tests.
+- Use `material-icons-extended` for semantically correct icons.
 - Around suspend code use `runCatchingCancellable` (`core.util`), never `runCatching` or a bare
-  `catch (Throwable)`: cancellation must propagate, not be recorded as a failure. Typed detekt's
-  `SuspendFunSwallowedCancellation` enforces it. Error text is `Throwable.reason()`.
-- Background work nobody awaits reports failures through `NpnLog` (`SessionDeps.log`) with
-  `log.runLogged("what") { … }`, never `println` or a silent `runCatching`. Outside tests, typed
-  detekt forbids `print`/`println`, `runBlocking`, `Thread.sleep` (`ForbiddenMethodCall`) and
-  `GlobalScope` (`GlobalCoroutineUsage`).
+  `catch (Throwable)`. Error text is `Throwable.reason()`.
+- Background work nobody awaits reports failures through `NpnLog` with `log.runLogged("what")`.
+  User data in a log message goes in as `sensitive(value, DOCUMENT)`: logs reach the diagnostics
+  bundle (`LogMessageUserDataTest`). Never `print`/`println`, `runBlocking`, `Thread.sleep` or
+  `GlobalScope` outside tests.
 - A viewmodel reports to the user through `MessagesViewModel`: `message(text, action)`, and every
-  write through `launchReporting(failed)` (or `reporting` inside a coroutine it launched), where
-  `failed` is the whole failure sentence with the reason as `%1$s`. A write over many items goes
-  through `forEachReporting` with a `BulkFailure` (the reason when one failed, the count when
-  several did), or `countReporting` for a core call that counts its own failures. Never raise a
-  snackbar from a composable. New text is `UiText.Res`/`UiText.Plural` over a whole-sentence
-  resource in all six locales, never a sentence stitched from fragments; `UiText.Raw` is only for
-  untranslated text such as a file name or an exception's message. Viewmodel tests assert on the
-  `UiText` itself.
+  write through `launchReporting(failed)` (or `reporting`), where `failed` is the whole failure
+  sentence with the reason as `%1$s`. Writes over many items use `forEachReporting` with a
+  `BulkFailure`, or `countReporting`. Never raise a snackbar from a composable. New text is
+  `UiText.Res`/`UiText.Plural` over a whole-sentence resource in all six locales; `UiText.Raw`
+  only for untranslated text. Viewmodel tests assert on the `UiText`.
 - UI is built from the shared pieces in `ui/common` (`SettingsSection`, `SwitchRow`, `HelpText`,
-  `Dropdown`, `ExpanderRow`, `SuggestField`, `BackTopBar`, `TooltipIconButton`, ...) rather than a
-  screen's own copy, and a screen binds keys only through `keyShortcuts`/`previewKeyShortcuts`.
-  Leaf composables take state and an actions interface, never a viewmodel; wide-or-compact comes
-  from `LocalWindowWidthClass`, never a screen's own window-width check.
-- Facets follow the contract in ARCHITECTURE.md: main-safe, expected failures as a typed outcome
-  with an error enum (mapped to a string resource in `composeApp`, never English from `core`),
-  throws only for bugs and misuse. The one exception, by design: the AI endpoint's failures
-  (`AiChat.ask`, `AiSuggest.suggestEdits`, `AiModelCatalog`) throw, and the UI shows the server's
-  text. Don't wrap them in an outcome, and don't copy that elsewhere.
-- JSON goes through `NpnJson.Persisted` (what the app writes and reads back) or `NpnJson.Lenient`
-  (model output, third-party responses), never a new `Json {}`. Only `JournalCodec` keeps its own;
-  typed detekt forbids the `Json {}` builder everywhere else.
+  `Dropdown`, `ExpanderRow`, `SuggestField`, `BackTopBar`, `TooltipIconButton`, ...); keys bind
+  only through `keyShortcuts`/`previewKeyShortcuts`. Leaf composables take state and an actions
+  interface, never a viewmodel; wide-or-compact comes from `LocalWindowWidthClass`.
+- Facets follow ARCHITECTURE.md's contract: main-safe, expected failures as a typed outcome with an
+  error enum (mapped to a string resource in `composeApp`, never English from `core`), throws only
+  for bugs and misuse. Sole exception: the AI endpoint's failures (`AiChat.ask`,
+  `AiSuggest.suggestEdits`, `AiModelCatalog`) throw and the UI shows the server's text; don't
+  wrap them, and don't copy that elsewhere.
+- JSON goes through `NpnJson.Persisted` or `NpnJson.Lenient`, never a new `Json {}` (only
+  `JournalCodec` keeps its own).

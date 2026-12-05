@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
     inputs:
       seeds:
-        description: How many seeds to run
+        description: How many seeds to run (seeds * steps at most 48000, so a run fits in 30 minutes)
         required: false
         default: "60"
       steps:
@@ -37,16 +37,10 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Set up JDK
-        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+      - name: Set up the build
+        uses: ./.github/actions/setup-build
         with:
-          distribution: temurin
-          java-version-file: .java-version
-
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
-        with:
-          cache-provider: basic
+          cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
 
       - name: Choose the seeds
         id: seeds
@@ -56,7 +50,14 @@ jobs:
           FIRST_SEED: ${{ inputs.first_seed }}
         run: bash .github/scripts/simulation-seeds.sh
 
-      # Every failing seed is reported (up to all of them), each with the line that replays it.
+      # Compiled before the timed step: a run on a branch other than develop starts without a Gradle
+      # cache (.github/actions/setup-build), and compiling core from scratch takes minutes.
+      - name: Compile the simulation
+        run: ./gradlew :core:compileTestKotlinDesktop
+
+      # Every failing seed is reported (up to all of them), each with the line that replays it. Two
+      # test JVMs, the default on a 4-vCPU runner: one per vCPU took 9.5 minutes for 60 seeds of 400
+      # steps where two took 5.2.
       - name: Simulate
         timeout-minutes: 30
         run: >-

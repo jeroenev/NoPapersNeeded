@@ -7,6 +7,7 @@ import dev.npn.app.di.LibraryUnavailableException
 import dev.npn.app.di.OpenFailureReason
 import dev.npn.app.platform.cloudLibrariesDir
 import dev.npn.app.platform.createLibraryFolder
+import dev.npn.app.platform.recentLogTail
 import dev.npn.app.ui.common.ImportRequest
 import dev.npn.app.ui.common.MessagesViewModel
 import dev.npn.app.ui.common.UiMessage
@@ -16,9 +17,14 @@ import dev.npn.app.ui.common.clearThumbCache
 import dev.npn.app.ui.common.importBatch
 import dev.npn.app.ui.common.offerSearchTip
 import dev.npn.app.ui.common.uiText
+import dev.npn.app.ui.diagnostics.ProblemReportActions
+import dev.npn.app.ui.diagnostics.ProblemReportState
+import dev.npn.app.ui.diagnostics.ProblemReporter
+import dev.npn.app.ui.diagnostics.buildProblemReport
 import dev.npn.app.ui.nav.QueueStatus
 import dev.npn.app.ui.nav.queueStatus
 import dev.npn.app.ui.onboarding.FirstDocumentText
+import dev.npn.app.ui.settings.CloudOAuthApps
 import dev.npn.app.ui.settings.CloudSetupActions
 import dev.npn.app.ui.settings.CloudSetupController
 import dev.npn.app.ui.settings.CloudSetupState
@@ -42,6 +48,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -51,7 +58,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import no_papers_needed.composeapp.generated.resources.Res
 import no_papers_needed.composeapp.generated.resources.common_onboarding_cloud_connect_failed
-import no_papers_needed.composeapp.generated.resources.common_save_setting_failed
+import no_papers_needed.composeapp.generated.resources.email_imported_documents
 import no_papers_needed.composeapp.generated.resources.library_drop_needs_library
 import no_papers_needed.composeapp.generated.resources.library_import_failed
 import no_papers_needed.composeapp.generated.resources.library_rebuild_failed
@@ -112,7 +119,13 @@ class AppViewModel(
     private val createFolder: suspend (parent: String, name: String) -> String? = ::createLibraryFolder,
     private val cloudLibraries: () -> String = ::cloudLibrariesDir,
     newRemoteName: (type: String) -> String = ::newCloudRemoteName,
-) : MessagesViewModel() {
+    oauthApps: CloudOAuthApps = CloudOAuthApps.BUILT_IN,
+    /** Where a problem report's counts and log scrub run; a test passes its dispatcher. */
+    compute: CoroutineDispatcher = Dispatchers.Default,
+    /** The recent log tail; a test avoids touching the real log file. */
+    readLog: suspend (Long) -> String = ::recentLogTail,
+) : MessagesViewModel(),
+    ProblemReportActions {
     /** Where the shell stands, apart from what [env] says about the session. */
     private sealed interface Phase {
         data object Restoring : Phase
@@ -128,6 +141,23 @@ class AppViewModel(
 
     private val phase = MutableStateFlow<Phase>(Phase.Restoring)
 
+    private val problemReporter =
+        ProblemReporter(viewModelScope, compute, ::message) {
+            buildProblemReport(env.settings.settings.value, env.session.value, readLog, env.log)
+        }
+
+    /**
+     * "Report a problem" from where a library failed to open, which is where it is needed most and
+     * where Settings cannot be reached. The open library's counts come along when one is open.
+     */
+    val problemReport: StateFlow<ProblemReportState> = problemReporter.state
+
+    override fun reportProblem() = problemReporter.reportProblem()
+
+    override fun problemReportHandled() = problemReporter.problemReportHandled()
+
+    override fun problemReportFailed(failure: Throwable) = problemReporter.problemReportFailed(failure)
+
     val state: StateFlow<AppState> =
         combine(phase, env.session, env.opening) { phase, session, opening ->
             when {
@@ -139,13 +169,6 @@ class AppViewModel(
             }
         }.stateIn(viewModelScope, WhileSubscribedTimeout, AppState.Restoring)
 
-    /** Whether the next folder choice goes through the Storage Access Framework (Android). */
-    val useSafStorage: StateFlow<Boolean> =
-        env.settings.settings
-            .map { it.useSafStorage }
-            .distinctUntilChanged()
-            .stateIn(viewModelScope, WhileSubscribedTimeout, env.settings.settings.value.useSafStorage)
-
     /**
      * The app's language override (null follows the platform's), which the whole UI is composed in.
      * Its current value from the start, so a recreated window's first frame is already in it.
@@ -155,6 +178,17 @@ class AppViewModel(
             .map { it.appLanguage }
             .distinctUntilChanged()
             .stateIn(viewModelScope, WhileSubscribedTimeout, env.settings.settings.value.appLanguage)
+
+    /**
+     * Whether the user asked for less motion, from the device settings. The shell provides it to
+     * every screen ([dev.npn.app.ui.common.ProvideReducedMotion]), which also honours the platform's
+     * own animation setting.
+     */
+    val reducedMotion: StateFlow<Boolean> =
+        env.settings.settings
+            .map { it.reducedMotion }
+            .distinctUntilChanged()
+            .stateIn(viewModelScope, WhileSubscribedTimeout, env.settings.settings.value.reducedMotion)
 
     /** Whether AI is configured, for the shell's AI entries. */
     val aiConfigured: StateFlow<Boolean> =
@@ -169,8 +203,9 @@ class AppViewModel(
      */
     val queueStatus: StateFlow<QueueStatus> =
         env.session
-            .flatMapLatest { session -> session?.work?.queueStatus() ?: flowOf(QueueStatus.None) }
-            .stateIn(viewModelScope, WhileSubscribedTimeout, QueueStatus.None)
+            .flatMapLatest { session ->
+                session?.work?.queueStatus(env.settings.aiConfigured()) ?: flowOf(QueueStatus.None)
+            }.stateIn(viewModelScope, WhileSubscribedTimeout, QueueStatus.None)
 
     /**
      * Why the open library refuses writes now, for the shell's read-only banner: the session's
@@ -211,6 +246,7 @@ class AppViewModel(
             // Nothing is connected before the library opens, so there is nothing to disconnect.
             disconnectRemote = {},
             newRemoteName = newRemoteName,
+            oauthApps = oauthApps,
         )
 
     /** Whether this platform can set up a cloud library at all. */
@@ -384,13 +420,25 @@ class AppViewModel(
         super.onCleared()
     }
 
-    fun setUseSafStorage(enabled: Boolean) =
-        launchReporting(Res.string.common_save_setting_failed) {
-            env.settings.edit { it.copy(useSafStorage = enabled) }
-        }
-
     /** The user has read why a switch to another library failed. */
     fun dismissFailure() = phase.update { if (it is Phase.Ready) Phase.Ready() else it }
+
+    /**
+     * Say, whatever screen is showing, how many documents each email check of the open library
+     * imported, with a Show action handing them to [onShow]: a background check otherwise leaves
+     * them somewhere down the library, sorted by their own (often old) dates. Follows the library
+     * that is open, and runs until the caller's scope ends.
+     */
+    suspend fun announceMailImports(onShow: (docIds: List<String>) -> Unit) {
+        env.session
+            .flatMapLatest { session -> session?.mail?.importedDocuments ?: emptyFlow() }
+            .collect { ids ->
+                message(
+                    uiText(Res.plurals.email_imported_documents, ids.size, ids.size),
+                    UiMessage.Action(uiText(Res.string.library_show)) { onShow(ids) },
+                )
+            }
+    }
 
     /**
      * Import the files dropped on the window ([request]), whatever screen is showing, and say what

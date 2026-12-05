@@ -1,14 +1,18 @@
-@file:OptIn(ExperimentalMaterial3Api::class)
+@file:OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 
 package dev.npn.app.ui.library
 
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -20,9 +24,11 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.DocumentScanner
 import androidx.compose.material.icons.filled.UploadFile
+import androidx.compose.material.icons.outlined.Event
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
@@ -40,6 +46,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -64,6 +71,7 @@ import dev.npn.app.ui.settings.SettingsCategoryId
 import dev.npn.core.app.DocContentFacade
 import dev.npn.core.app.LibraryFilter
 import dev.npn.core.app.LibrarySession
+import dev.npn.core.app.SavedView
 import dev.npn.core.app.ViewType
 import dev.npn.core.model.reviewMarkerIsAuthoritative
 import dev.npn.core.settings.SettingsRepository
@@ -81,6 +89,9 @@ import no_papers_needed.composeapp.generated.resources.library_no_documents_titl
 import no_papers_needed.composeapp.generated.resources.library_no_matches_subtitle
 import no_papers_needed.composeapp.generated.resources.library_no_matches_title
 import no_papers_needed.composeapp.generated.resources.library_scan_document
+import no_papers_needed.composeapp.generated.resources.reminders_upcoming
+import no_papers_needed.composeapp.generated.resources.reminders_upcoming_count
+import no_papers_needed.composeapp.generated.resources.triage_title
 import no_papers_needed.composeapp.generated.resources.ux_review_count
 import org.jetbrains.compose.resources.stringResource
 
@@ -95,10 +106,18 @@ private const val SIDE_PANEL_FRACTION = 0.5f
 private val SidePanelMinWidth = 420.dp
 private val SidePanelMaxWidth = 800.dp
 
+/** Requests handed to the library by other screens. */
+internal class LibraryHandoffs(
+    val filter: Handoff<LibraryFilter>,
+    val savedView: Handoff<SavedView>,
+    val reviewQueue: Handoff<Unit>,
+)
+
 // The list gets the viewmodel only as its LibraryActions interface, the hand-down the conventions prescribe.
-@Suppress("ViewModelForwarding")
+// Screen wiring: every callback names one destination, so folding two more into an object only moves the list.
+@Suppress("ViewModelForwarding", "LongParameterList")
 @Composable
-fun LibraryScreen(
+internal fun LibraryScreen(
     session: LibrarySession,
     settings: SettingsRepository,
     onOpenDoc: (docId: String, order: List<String>, searchQuery: String?) -> Unit,
@@ -110,31 +129,61 @@ fun LibraryScreen(
      * null while no AI endpoint is configured.
      */
     onAiEdit: ((List<String>) -> Unit)?,
-    /** A filter another screen hands the library to apply when it shows, or while it shows. */
-    filterHandoff: Handoff<LibraryFilter>,
+    handoffs: LibraryHandoffs,
     /** Opens one settings pane, where the "Getting started" card's steps are set. */
     onOpenSettings: (SettingsCategoryId) -> Unit,
+    /** Opens the Upcoming reminders screen; the entry shows while reminders are on. */
+    onOpenUpcoming: () -> Unit,
     /** Each document's viewmodel store, shared with the detail screen; the side panel holds the previewed one's. */
     documents: KeyedViewModelStores<String>,
     modifier: Modifier = Modifier,
+    /** Unseen in-app reminder fallbacks (a desktop without a tray), shown as a badge on Upcoming. */
     vm: LibraryViewModel = viewModel { LibraryViewModel(session, settings, createSavedStateHandle()) },
     previewed: ViewModelStoreLease<String> = viewModel { ViewModelStoreLease(documents) },
+    triageViewModels: ViewModelStoreLease<String> = rememberTriageLease(documents),
 ) {
     val state by vm.content.collectAsStateWithLifecycle()
+    val triage by vm.triage.collectAsStateWithLifecycle()
     // The filter sheet's vocabulary, which the list itself does not show.
     val tags by vm.tags.collectAsStateWithLifecycle()
     val fieldFilters by vm.fieldFilters.collectAsStateWithLifecycle()
     val tagNames = remember(tags) { tags.map { it.name } }
     val ui = state.ui
     val docs = state.results?.items
+    val wide = LocalWindowWidthClass.current.isWide
+    val previewDocId by vm.preview.collectAsStateWithLifecycle()
+    val snackbar = rememberSnackbarMessages(vm.messages)
+    // A document's viewmodel is held only while a host on screen shows it: the side panel while it
+    // previews the document, the triage mode while it is on that document.
+    SideEffect {
+        previewed.keepOnly(previewDocId.takeIf { wide && triage == null })
+        triageViewModels.keepOnly(triage?.currentId)
+    }
+    val activeTriage = triage
+    if (activeTriage != null) {
+        TriageScreen(
+            state = activeTriage,
+            session = session,
+            settings = settings,
+            viewModels = triageViewModels.of(activeTriage.currentId),
+            snackbar = snackbar,
+            actions = vm,
+            modifier = modifier,
+        )
+        return
+    }
 
     // One handed over before the library showed applies at once; one handed over while it shows
     // (the "Show" of a drop's import message) as it arrives.
     DisposableEffect(Unit) {
-        filterHandoff.consume()?.let(vm::setFilter)
+        handoffs.filter.consume()?.let(vm::setFilter)
+        handoffs.savedView.consume()?.let(vm::applySavedView)
+        if (handoffs.reviewQueue.consume() != null) vm.applyReviewPreset()
         onDispose {}
     }
-    LaunchedEffect(filterHandoff) { filterHandoff.arrivals.collect(vm::setFilter) }
+    LaunchedEffect(handoffs.filter) { handoffs.filter.arrivals.collect(vm::setFilter) }
+    LaunchedEffect(handoffs.savedView) { handoffs.savedView.arrivals.collect(vm::applySavedView) }
+    LaunchedEffect(handoffs.reviewQueue) { handoffs.reviewQueue.arrivals.collect { vm.applyReviewPreset() } }
 
     // Opening a doc records the current sorted+filtered order so the detail screen can page between
     // documents; ids are stable so the order stays valid across navigation. The originating search
@@ -149,19 +198,11 @@ fun LibraryScreen(
             { docId -> currentOnOpenDoc(docId, currentDocs.orEmpty().map { it.doc.docId }, currentQuery) }
         }
 
-    val snackbar = rememberSnackbarMessages(vm.messages)
-
     val dialog by vm.dialog.collectAsStateWithLifecycle()
 
-    val wide = LocalWindowWidthClass.current.isWide
     // Measured for the side panel's width only; whether there is a side panel is the window's call.
     BoxWithConstraints(modifier.fillMaxSize()) {
         // Wide layouts preview a tapped document in the side panel; compact ones open it directly.
-        val previewDocId by vm.preview.collectAsStateWithLifecycle()
-        // The previewed document keeps its viewmodel while the panel is there to show it (and the
-        // detail screen, sharing it, for as long as that is open); another document, a closed panel
-        // or a compact window lets go of it once the composition has.
-        SideEffect { previewed.keepOnly(previewDocId.takeIf { wide }) }
         val onDocClick: (String) -> Unit =
             remember(wide) { { docId -> if (wide) vm.preview(docId) else openDoc(docId) } }
 
@@ -180,6 +221,7 @@ fun LibraryScreen(
                             LibraryExits(queue = onOpenQueue, trash = onTrash, settings = onOpenSettings)
                         },
                     onAiEdit = onAiEdit,
+                    onOpenUpcoming = onOpenUpcoming,
                     onDialog = vm::openDialog,
                 )
             }
@@ -273,6 +315,7 @@ private class LibraryExits(
  * shares with the preview panel, where navigation goes ([onOpenDoc], [exits]), and [onDialog] for
  * the dialogs the screen hosts. [onAiEdit] is null while no AI endpoint is configured.
  */
+@Suppress("LongParameterList") // The screen's own wiring: state, actions, and one callback per exit.
 @Composable
 private fun LibraryContent(
     state: LibraryContentState,
@@ -282,6 +325,7 @@ private fun LibraryContent(
     onOpenDoc: (String) -> Unit,
     exits: LibraryExits,
     onAiEdit: ((selection: List<String>) -> Unit)?,
+    onOpenUpcoming: () -> Unit,
     onDialog: (LibraryDialog) -> Unit,
 ) {
     val ui = state.ui
@@ -442,9 +486,29 @@ private fun LibraryContent(
                 focusRequester = searchFocus,
                 onFocusChange = { searchFocused = it },
             )
-            if (reviewMode.reviewMarkerIsAuthoritative && !ui.selectionMode && state.reviewCount > 0) {
-                ReviewChip(count = state.reviewCount, filter = ui.filter, actions = actions)
+            if (reviewMode.reviewMarkerIsAuthoritative && !ui.selectionMode) {
+                FlowRow(
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    itemVerticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (state.reviewCount > 0) {
+                        ReviewChip(count = state.reviewCount, filter = ui.filter, actions = actions)
+                    }
+                    FilledTonalButton(
+                        onClick = actions::startTriage,
+                        enabled = !results?.items.isNullOrEmpty(),
+                    ) {
+                        Text(stringResource(Res.string.triage_title))
+                    }
+                }
             }
+            UpcomingEntry(
+                state = state,
+                selectionMode = ui.selectionMode,
+                onClick = onOpenUpcoming,
+            )
             ActiveFilters(
                 filter = ui.filter,
                 fields = state.fields,
@@ -583,6 +647,45 @@ private fun ReviewChip(
                 modifier = Modifier.size(FilterChipDefaults.IconSize),
             )
         },
+    )
+}
+
+/** The Upcoming entry, shown only when reminders are on and the list is not in selection mode. */
+@Composable
+private fun UpcomingEntry(
+    state: LibraryContentState,
+    selectionMode: Boolean,
+    onClick: () -> Unit,
+) {
+    if (!state.remindersEnabled || selectionMode) return
+    UpcomingChip(count = state.upcomingCount, onClick = onClick)
+}
+
+/** The way into Upcoming, beside the Inbox chip: the count is what is due now and still open. */
+@Composable
+private fun UpcomingChip(
+    count: Int,
+    onClick: () -> Unit,
+) {
+    FilterChip(
+        selected = false,
+        onClick = onClick,
+        label = {
+            Text(
+                if (count > 0) {
+                    stringResource(Res.string.reminders_upcoming_count, count)
+                } else {
+                    stringResource(Res.string.reminders_upcoming)
+                },
+            )
+        },
+        leadingIcon = {
+            Icon(
+                Icons.Outlined.Event,
+                contentDescription = null,
+                modifier = Modifier.size(FilterChipDefaults.IconSize),
+            )
+        },
         modifier = Modifier.padding(horizontal = 16.dp),
     )
 }
@@ -624,3 +727,7 @@ private fun LibraryFab(
         }
     }
 }
+
+@Composable
+internal fun rememberTriageLease(documents: KeyedViewModelStores<String>): ViewModelStoreLease<String> =
+    viewModel(key = "triage") { ViewModelStoreLease(documents) }

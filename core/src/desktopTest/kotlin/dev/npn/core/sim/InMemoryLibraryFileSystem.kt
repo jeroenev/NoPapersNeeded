@@ -7,7 +7,6 @@ import dev.npn.core.fs.LibraryFileSystem
 import dev.npn.core.fs.NpnPaths
 import dev.npn.core.fs.VerifiedPublicationUnavailableException
 import dev.npn.core.fs.sha256Bytes
-import dev.npn.core.journal.EventDecoderRegistry
 import dev.npn.core.journal.JournalOp
 import dev.npn.core.journal.JournalPath
 import dev.npn.core.journal.JournalPaths
@@ -15,7 +14,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
-import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.yield
 import java.nio.file.FileAlreadyExistsException
 import java.nio.file.Files
@@ -29,33 +27,68 @@ import kotlin.random.Random
  *
  * - [DIRECT_LINKS]: a desktop filesystem (ext4): hard links, `renameat2(RENAME_NOREPLACE)`, inotify.
  * - [DIRECT_RENAME]: Android's shared storage, exFAT: no hard links, an exclusive rename only.
- * - [SAF]: a document provider: a rename it checks afterwards, no document relocation, no watcher,
- *   and listings that may report no mtime ([SimFsOptions.mtimes]).
  * - [NONE]: neither primitive; the library must refuse to open.
  */
 enum class StorageProfile(
     val hardLinks: Boolean,
     val exclusiveRename: Boolean,
-    val saf: Boolean,
 ) {
-    DIRECT_LINKS(hardLinks = true, exclusiveRename = true, saf = false),
-    DIRECT_RENAME(hardLinks = false, exclusiveRename = true, saf = false),
-    SAF(hardLinks = false, exclusiveRename = false, saf = true),
-    NONE(hardLinks = false, exclusiveRename = false, saf = false),
+    DIRECT_LINKS(hardLinks = true, exclusiveRename = true),
+    DIRECT_RENAME(hardLinks = false, exclusiveRename = true),
+    NONE(hardLinks = false, exclusiveRename = false),
+    ;
+
+    companion object {
+        /** A device's storage as a seed draws it: mostly a desktop filesystem, else Android's shared storage. */
+        fun draw(random: Random): StorageProfile =
+            if (random.nextInt(100) <
+                LINKS_PERCENT
+            ) {
+                DIRECT_LINKS
+            } else {
+                DIRECT_RENAME
+            }
+
+        private const val LINKS_PERCENT = 69
+    }
 }
 
 /** The knobs of an [InMemoryLibraryFileSystem], fixed for its life. */
 class SimFsOptions(
     val profile: StorageProfile = StorageProfile.DIRECT_LINKS,
-    /** False for a provider that reports no mtime (SAF can give 0): listings and stats carry 0. */
-    val mtimes: Boolean = true,
-    /** Whether [InMemoryLibraryFileSystem.watch] reports changes (never on [StorageProfile.SAF]). */
+    /** Whether [InMemoryLibraryFileSystem.watch] reports changes. */
     val watch: Boolean = true,
     /** The share of change events the watcher silently drops, as a real watch service may. */
     val watchDropRate: Double = 0.0,
     /** The share of change events that arrive as an overflow (`relPath == null`) instead. */
     val watchOverflowRate: Double = 0.0,
+    /** The mtimes its files are given: one for every folder of a world, which the sync tool joins. */
+    val stamps: SimMtimes = SimMtimes(),
 )
+
+/**
+ * The mtimes the files of one world's folders are given: the virtual clock's, but never one a file
+ * of the same size was given before. Two files with other bytes, one size and one mtime have one
+ * stat, which the app's proof by stat takes for the same file: an mtime-preserving overwrite of the
+ * same size, out of scope (docs/SIMULATION.md). Several steps run in one virtual millisecond, so
+ * without this two files of one size written in that millisecond, then carried by the sync tool,
+ * mtime and all, and the one renamed over the other, left the index holding the first document at a
+ * path whose file holds the second (seeds 4100509 and 4100575 at 9f76eae2). One for every folder of
+ * a world, as the sync tool carries files between them.
+ */
+class SimMtimes {
+    private val last = HashMap<Int, Long>()
+
+    /** The mtime of a file of [size] bytes written [now]: [now], or just past the last one given that size. */
+    fun stamp(
+        size: Int,
+        now: Long,
+    ): Long {
+        val mtime = last[size]?.let { maxOf(now, it + 1) } ?: now
+        last[size] = mtime
+        return mtime
+    }
+}
 
 /**
  * Seeded latency at the storage boundary: every call suspends at least once, and some wait a while
@@ -79,8 +112,8 @@ class SimLatency(
 }
 
 /**
- * A [LibraryFileSystem] held in memory, with the semantics of [dev.npn.core.fs.JvmLibraryFileSystem]
- * (and, by [StorageProfile.SAF], of `SafLibraryFileSystem`), plus the hooks a simulation needs:
+ * A [LibraryFileSystem] held in memory, with the semantics of [dev.npn.core.fs.JvmLibraryFileSystem],
+ * plus the hooks a simulation needs:
  * injected [faults], seeded [latency], a watcher it drives, and an "external world" (the `external*`
  * members) through which the test does what other processes do to a library folder.
  *
@@ -118,19 +151,22 @@ class InMemoryLibraryFileSystem(
 
     val writeOnceViolations = ArrayList<String>()
 
-    override val publicationMayBeLost: Boolean get() = !options.profile.saf
-
-    override val supportsDocumentRelocation: Boolean get() = !options.profile.saf
-
     // ---- the app's view -------------------------------------------------------------------------
 
+    /**
+     * One call at [path]; [removing] is the file the call takes away from its path (a delete's, a
+     * claim's source), where an armed [SimFaults.Landing] may land first ([deliverBefore]).
+     */
     private suspend fun <T> io(
         method: FsMethod,
         path: String,
+        removing: String? = null,
         effect: () -> T,
     ): T {
         latency.pause()
+        faults.stallOf(method, path).takeIf { it > 0 }?.let { delay(it) }
         faults.check(method, path, SimFaults.Point.BEFORE)
+        removing?.let { deliverBefore(method, it) }
         actor = method
         val result =
             try {
@@ -192,7 +228,7 @@ class InMemoryLibraryFileSystem(
         bytes: ByteArray,
     ) {
         val norm = NpnPaths.normalize(relPath)
-        io(FsMethod.WRITE_ONCE, norm) { create(norm, bytes.copyOf()) }
+        io(FsMethod.WRITE_ONCE, norm) { create(norm, bytes.copyOf()).also { publications.wrote(norm) } }
     }
 
     override suspend fun publishVerifiedObjectOnce(
@@ -204,7 +240,7 @@ class InMemoryLibraryFileSystem(
         val canonical = NpnPaths.normalize(canonicalPath)
         io(FsMethod.PUBLISH, canonical) {
             val profile = options.profile
-            if (!profile.hardLinks && !profile.exclusiveRename && !profile.saf) {
+            if (!profile.hardLinks && !profile.exclusiveRename) {
                 throw VerifiedPublicationUnavailableException("No hard links and no exclusive rename")
             }
             require(NpnPaths.parentDir(staging) == NpnPaths.parentDir(canonical)) {
@@ -222,6 +258,7 @@ class InMemoryLibraryFileSystem(
                 files[canonical] = node
                 touch(canonical)
                 recordWrite(canonical, node.bytes)
+                publications.published(staging, canonical, node.bytes)
             }
             check(sha256Bytes(files.getValue(canonical).bytes) == expectedHash) {
                 "Published object hash mismatch: $canonical"
@@ -246,12 +283,9 @@ class InMemoryLibraryFileSystem(
         fromRelPath: String,
         toRelPath: String,
     ) {
-        if (!supportsDocumentRelocation) {
-            throw VerifiedPublicationUnavailableException("Atomic document claiming is unsupported")
-        }
         val from = NpnPaths.normalize(fromRelPath)
         val to = NpnPaths.normalize(toRelPath)
-        io(FsMethod.CLAIM, to) {
+        io(FsMethod.CLAIM, to, removing = from) {
             // An exclusive rename replaces nothing and makes no folder: a claim stays within one.
             val refused =
                 when {
@@ -286,7 +320,6 @@ class InMemoryLibraryFileSystem(
         return io(FsMethod.SAME_FILE, a) {
             when {
                 a == b -> true
-                options.profile.saf -> false
                 else -> fileAt(a) === fileAt(b)
             }
         }
@@ -294,7 +327,16 @@ class InMemoryLibraryFileSystem(
 
     override suspend fun delete(relPath: String) {
         val norm = NpnPaths.normalize(relPath)
-        io(FsMethod.DELETE, norm) { remove(norm, byApp = true) }
+        io(FsMethod.DELETE, norm, removing = norm) { remove(norm, byApp = true) }
+    }
+
+    override suspend fun setModifiedTime(
+        relPath: String,
+        mtimeMillis: Long,
+    ) {
+        val norm = NpnPaths.normalize(relPath)
+        io(FsMethod.STAT, norm) { fileAt(norm).mtime = mtimeMillis }
+        touch(norm)
     }
 
     override suspend fun sha256(relPath: String): String {
@@ -322,7 +364,7 @@ class InMemoryLibraryFileSystem(
 
     private val delivered = HashSet<String>()
 
-    override fun watch(): Flow<FsEvent> = if (options.profile.saf) emptyFlow() else events.asSharedFlow()
+    override fun watch(): Flow<FsEvent> = events.asSharedFlow()
 
     // ---- the external world ---------------------------------------------------------------------
 
@@ -339,7 +381,7 @@ class InMemoryLibraryFileSystem(
     fun externalWriteAtomic(
         relPath: String,
         bytes: ByteArray,
-        mtime: Long = now(),
+        mtime: Long = options.stamps.stamp(bytes.size, now()),
     ) {
         val norm = NpnPaths.normalize(relPath)
         if (dirs.containsKey(norm)) remove(norm)
@@ -388,10 +430,10 @@ class InMemoryLibraryFileSystem(
             if (node == null) {
                 if (dirs.containsKey(norm)) remove(norm)
                 ensureParents(norm)
-                files[norm] = Node(bytes.copyOf(written), now())
+                files[norm] = Node(bytes.copyOf(written), options.stamps.stamp(written, now()))
             } else {
                 node.bytes = bytes.copyOf(written)
-                node.mtime = now()
+                node.mtime = options.stamps.stamp(written, now())
             }
             touch(norm)
             if (written < bytes.size) delay(intervalMillis)
@@ -407,7 +449,7 @@ class InMemoryLibraryFileSystem(
         val node = files[norm] ?: return externalWriteAtomic(norm, bytes)
         if (sha256Bytes(node.bytes) != sha256Bytes(bytes)) lost(norm, node, byApp = false, inPlace = true)
         node.bytes = bytes.copyOf()
-        node.mtime = now()
+        node.mtime = options.stamps.stamp(bytes.size, now())
         touch(norm)
     }
 
@@ -418,7 +460,7 @@ class InMemoryLibraryFileSystem(
     fun externalTouch(relPath: String) {
         val norm = NpnPaths.normalize(relPath)
         val node = files[norm] ?: return
-        node.mtime = now()
+        node.mtime = options.stamps.stamp(node.bytes.size, now())
         touch(norm)
     }
 
@@ -478,7 +520,7 @@ class InMemoryLibraryFileSystem(
         relPath: String,
         bytes: ByteArray,
         transferMillis: Long,
-        mtime: Long = now(),
+        mtime: Long = options.stamps.stamp(bytes.size, now()),
     ) {
         val norm = NpnPaths.normalize(relPath)
         val temp = SimNames.syncTemp(norm, SyncTool.SYNCTHING)
@@ -516,7 +558,7 @@ class InMemoryLibraryFileSystem(
         val copy =
             InMemoryLibraryFileSystem(
                 now = clock,
-                options = SimFsOptions(profile = options.profile, mtimes = options.mtimes, watch = false),
+                options = SimFsOptions(profile = options.profile, watch = false),
             )
         dirs.forEach { (path, mtime) -> copy.dirs[path] = mtime }
         // Hard links stay links in the copy, so sameFile answers alike.
@@ -527,21 +569,8 @@ class InMemoryLibraryFileSystem(
         return copy
     }
 
-    /** Journal objects and snapshots, under their canonical names, whose name is not the hash of their bytes. */
-    fun misnamedObjects(): List<String> =
-        files.keysWithPrefix("${NpnPaths.JOURNAL_DIR}/").mapNotNull { path ->
-            val node = files.getValue(path)
-            val expected =
-                when (val kind = JournalPaths.classify(path)) {
-                    is JournalPath.ObjectV2 -> kind.expectedHash
-                    is JournalPath.SnapshotV2 -> kind.expectedHash
-                    else -> null
-                }
-            path.takeIf {
-                expected != null && path !in writing && NpnPaths.fileName(path) == "$expected.jsonl" &&
-                    sha256Bytes(node.bytes) != expected
-            }
-        }
+    /** Whether the app is writing [path] now, so its bytes are not yet what they will be. */
+    fun isBeingWritten(path: String): Boolean = path in writing
 
     // ---- internals ------------------------------------------------------------------------------
 
@@ -555,12 +584,11 @@ class InMemoryLibraryFileSystem(
 
     private fun metaOf(norm: String): FileMeta {
         val node = files[norm]
-        val mtime = node?.mtime ?: dirs[norm] ?: 0L
         return FileMeta(
             relPath = norm,
             name = NpnPaths.fileName(norm),
             size = node?.bytes?.size?.toLong() ?: 0L,
-            mtimeMillis = if (options.mtimes) mtime else 0L,
+            mtimeMillis = node?.mtime ?: dirs[norm] ?: 0L,
             isDirectory = node == null,
         )
     }
@@ -594,7 +622,7 @@ class InMemoryLibraryFileSystem(
     ) {
         check(!existsNow(norm)) { "Target already exists: $norm" }
         ensureParents(norm)
-        files[norm] = Node(bytes, now())
+        files[norm] = Node(bytes, options.stamps.stamp(bytes.size, now()))
         touch(norm)
         recordWrite(norm, bytes)
     }
@@ -612,9 +640,11 @@ class InMemoryLibraryFileSystem(
                 files[to] = node
                 touch(from)
                 touch(to)
+                publications.left(from)
                 if (byApp) {
                     appRemovals += from
                     recordWrite(to, node.bytes)
+                    publications.moved(from, to, node.bytes, node.mtime)
                 }
             }
 
@@ -641,6 +671,7 @@ class InMemoryLibraryFileSystem(
         norm: String,
         byApp: Boolean = false,
     ) {
+        publications.left(norm)
         files.remove(norm)?.let { node ->
             if (byApp) appRemovals += norm
             lost(norm, node, byApp)
@@ -660,11 +691,14 @@ class InMemoryLibraryFileSystem(
     /** Report a change at [norm] to the watcher, as inotify would (possibly dropped or as an overflow). */
     private fun touch(norm: String) {
         val entries = history.getOrPut(norm) { ArrayDeque() }
-        val content =
-            files[norm]?.let { sha256Bytes(it.bytes).take(HISTORY_ID) } ?: if (dirs.containsKey(norm)) "dir" else "gone"
-        entries.addLast("t=${now()} ${actor?.name?.lowercase() ?: "external"} -> $content")
+        val node = files[norm]
+        val hash = node?.let { sha256Bytes(it.bytes) }
+        if (node != null && hash != null) publications.saw(norm, hash, node.bytes.size.toLong(), node.mtime)
+        val content = hash?.take(HISTORY_ID) ?: if (dirs.containsKey(norm)) "dir" else "gone"
+        val by = actor?.name?.lowercase() ?: if (syncCalls > 0) "sync" else "external"
+        entries.addLast("t=${now()} $by -> $content")
         if (entries.size > HISTORY_LENGTH) entries.removeFirst()
-        if (!options.watch || options.profile.saf) return
+        if (!options.watch) return
         val roll = watchRandom.nextDouble()
         val event =
             when {
@@ -695,6 +729,9 @@ class InMemoryLibraryFileSystem(
         if (expected != null && expected != hash) writeOnceViolations += "$norm holds bytes hashing to $hash"
     }
 
+    /** Whether each `doc-trash` the app publishes records the stat of the file its trash moved. */
+    val publications = SimPublications { path -> files[path]?.bytes }
+
     /** The app's call taking effect right now, or null for the outside world. */
     private var actor: FsMethod? = null
 
@@ -721,27 +758,19 @@ class InMemoryLibraryFileSystem(
 
     /** Every document a journal object in this folder relinks another onto. */
     private fun relinkTargets(): Set<String> =
+        journalObjects().values.flatMapTo(HashSet()) { bytes ->
+            journalEventsIn(bytes).mapNotNull { (it.op as? JournalOp.Relink)?.newDoc }
+        }
+
+    /** This folder's journal objects, by path, but for one a sync tool is still writing. */
+    private fun journalObjects(): Map<String, ByteArray> =
         files
             .keysWithPrefix("${NpnPaths.JOURNAL_DIR}/")
             .filter { JournalPaths.classify(it) is JournalPath.ObjectV2 && it !in writing }
-            .flatMapTo(HashSet()) { path ->
-                files
-                    .getValue(path)
-                    .bytes
-                    .decodeToString()
-                    .lineSequence()
-                    .filter { it.isNotBlank() }
-                    .mapNotNull { line ->
-                        runCatching {
-                            (
-                                EventDecoderRegistry
-                                    .decode(
-                                        line,
-                                    ).event.op as? JournalOp.Relink
-                            )?.newDoc
-                        }.getOrNull()
-                    }.toList()
-            }
+            .associateWith { files.getValue(it).bytes }
+
+    /** Whether the app holds a fact for each last copy here it deletes ([SimDeleteAuthority]). */
+    val deleteAuthority = SimDeleteAuthority(::journalObjects)
 
     private var syncCalls = 0
 
@@ -767,20 +796,28 @@ class InMemoryLibraryFileSystem(
     ) {
         val cause =
             when {
-                byApp && norm.startsWith("${NpnPaths.TRASH_DIR}/") -> Loss.APP_TRASH
-                byApp -> Loss.APP
-                syncCalls > 0 -> Loss.SYNC
-                else -> Loss.OUTSIDE
+                byApp && Losses.isKept(norm) -> {
+                    Loss.APP_TRASH
+                }
+
+                byApp -> {
+                    Loss.APP
+                }
+
+                syncCalls > 0 -> {
+                    Loss.SYNC
+                }
+
+                else -> {
+                    Loss.OUTSIDE
+                }
             }
         if (isNoCopy(norm, node.bytes)) return
         val hash = sha256Bytes(node.bytes)
-        val kept =
-            files.any { (path, other) ->
-                path != norm && !(inPlace && other === node) && !isNoCopy(path, other.bytes) &&
-                    sha256Bytes(other.bytes) == hash
-            }
+        val kept = holdsCopy(hash, except = norm, skip = node.takeIf { inPlace })
         val lastAnywhere = !kept && !heldElsewhere(hash, norm)
         losses.record(hash, LossAt(now(), cause, norm, lastHere = !kept, lastAnywhere = lastAnywhere))
+        if (byApp && !kept) deleteAuthority.tookLastCopy(norm, hash, now()) { historyOf(norm) }
     }
 
     /**
@@ -791,31 +828,67 @@ class InMemoryLibraryFileSystem(
      */
     var heldElsewhere: (hash: String, path: String) -> Boolean = { _, _ -> false }
 
-    /** Whether one of the library's copies here ([isNoCopy]), not at [except], holds [hash]'s bytes. */
+    /** What the sync tool is carrying to this folder; the [SyncSimulation] holding it sets it. */
+    var syncPending: SyncPending = SyncPending.None
+
+    /**
+     * Whether one of the library's copies here ([isNoCopy]), not at [except] nor the file [skip],
+     * holds [hash]'s bytes, or will once the sync tool has delivered what it is carrying here: a copy
+     * it is taking away does not count, and one it is bringing does ([syncPending]).
+     */
     fun holdsCopy(
         hash: String,
         except: String,
+        skip: Node? = null,
     ): Boolean =
         files.any { (path, node) ->
-            path != except && !isNoCopy(path, node.bytes) && sha256Bytes(node.bytes) == hash
-        }
-
-    /** Each path the bytes hashing to [hash] were taken from, with that path's history: what a failure shows. */
-    fun lossesAt(hash: String): List<String> =
-        losses.pathsOf(hash).map { path ->
-            "'$path': " + historyOf(path).joinToString("; ")
-        }
+            path != except && node !== skip && !isNoCopy(path, node.bytes) && sha256Bytes(node.bytes) == hash &&
+                !syncPending.removing(path)
+        } ||
+            syncPending.bringing(hash, except)
 
     /** The last changes at each path, and who made them: what a failure at a path shows. */
     private val history = HashMap<String, ArrayDeque<String>>()
 
     fun historyOf(relPath: String): List<String> = history[relPath].orEmpty().toList()
 
+    /**
+     * Whether another process made the last change at [relPath] here, neither the app nor the sync
+     * tool (a user saving over a document, or deleting it): no journal object tells another device of it.
+     */
+    fun lastChangedOutside(relPath: String): Boolean = history[relPath]?.lastOrNull()?.contains(" external -> ") == true
+
     private companion object {
         const val HISTORY_LENGTH = 12
         const val HISTORY_ID = 8
         const val WATCH_BUFFER = 100_000
         const val NPN_PREFIX = "${NpnPaths.NPN_DIR}/"
+    }
+}
+
+/** What a sync tool is carrying to one folder, as far as the copies of a document's bytes there go. */
+interface SyncPending {
+    /**
+     * Whether the tool is carrying a change another device's app made that takes the file at [path]
+     * away (its deletion of it, or other bytes): a copy it has yet to take away keeps nothing. Another
+     * process's change there is not one ([FolderSyncTool.removing]).
+     */
+    fun removing(path: String): Boolean
+
+    /** Whether the tool is carrying a file of the bytes hashing to [hash], at another path than [except]. */
+    fun bringing(
+        hash: String,
+        except: String,
+    ): Boolean
+
+    /** No sync tool: nothing on its way. */
+    object None : SyncPending {
+        override fun removing(path: String) = false
+
+        override fun bringing(
+            hash: String,
+            except: String,
+        ) = false
     }
 }
 

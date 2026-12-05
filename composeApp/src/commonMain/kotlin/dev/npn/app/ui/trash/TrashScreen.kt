@@ -38,6 +38,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -74,6 +76,7 @@ import no_papers_needed.composeapp.generated.resources.common_trash_delete_forev
 import no_papers_needed.composeapp.generated.resources.common_trash_duplicates_tab
 import no_papers_needed.composeapp.generated.resources.common_trash_empty
 import no_papers_needed.composeapp.generated.resources.common_trash_extra_copy
+import no_papers_needed.composeapp.generated.resources.common_trash_file_back
 import no_papers_needed.composeapp.generated.resources.common_trash_maintenance_title
 import no_papers_needed.composeapp.generated.resources.common_trash_missing_from
 import no_papers_needed.composeapp.generated.resources.common_trash_missing_tab
@@ -241,7 +244,12 @@ private fun TrashScaffold(
             // overflow menu so the bar stays uncrowded.
             val wide = LocalWindowWidthClass.current.isWide
             TopAppBar(
-                title = { Text(stringResource(Res.string.common_trash_maintenance_title)) },
+                title = {
+                    Text(
+                        stringResource(Res.string.common_trash_maintenance_title),
+                        modifier = Modifier.semantics { heading() },
+                    )
+                },
                 // No back arrow: Trash is a top-level rail destination reached from navigation, not a
                 // pushed screen, so a back arrow would misrepresent it and crowd the bar.
                 actions = {
@@ -297,6 +305,7 @@ private fun TrashTabContent(
                 Box(Modifier.weight(1f)) {
                     TrashList(
                         items = state.trashed,
+                        filesBack = state.filesBack,
                         content = content,
                         onRestore = writes::restore,
                         onDeleteForever = { onConfirm(TrashConfirm.DeleteForever(it)) },
@@ -376,6 +385,7 @@ private fun TrashTabs(
 @Composable
 private fun TrashList(
     items: List<DocListItem>,
+    filesBack: Set<String>,
     content: DocContentFacade,
     onRestore: (String) -> Unit,
     onDeleteForever: (String) -> Unit,
@@ -406,10 +416,9 @@ private fun TrashList(
                         item.doc.trashedOrigPath?.let {
                             HelpText(
                                 stringResource(Res.string.common_trash_was_path, it),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
                             )
                         }
+                        if (item.doc.docId in filesBack) HelpText(stringResource(Res.string.common_trash_file_back))
                     }
                     Column {
                         TextButton(onClick = { onRestore(item.doc.docId) }) {

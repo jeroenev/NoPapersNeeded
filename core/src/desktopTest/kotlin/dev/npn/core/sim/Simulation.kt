@@ -1,6 +1,8 @@
 package dev.npn.core.sim
 
 import dev.npn.core.app.LibrarySessionImpl
+import dev.npn.core.app.LibraryVerificationReport
+import dev.npn.core.app.VerificationProblemKind
 import dev.npn.core.db.QueueState
 import dev.npn.core.db.missingSentinel
 import dev.npn.core.fs.FileMeta
@@ -11,38 +13,57 @@ import dev.npn.core.ocr.OcrSidecarName
 import dev.npn.core.util.reason
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlin.random.Random
+
+/**
+ * After a full sync, a document Verify library reports missing on a replica is gone from every
+ * folder: one any replica's folder holds at a document path is one the sync tool has brought every
+ * replica, so a report of it missing is a false alarm. Returns the replica and why, or null.
+ */
+internal fun verifiedMissingButHeld(
+    replicas: List<Pair<String, Simulation>>,
+    folders: List<InMemoryLibraryFileSystem>,
+): Pair<String, String>? {
+    val held =
+        folders
+            .flatMap { fs -> fs.allFiles().filter { (path, _) -> NpnPaths.isDocumentPath(path) }.entries }
+            .associate { (path, bytes) -> sha256Bytes(bytes) to path }
+    return replicas.firstNotNullOfOrNull { (name, sim) ->
+        sim.lastVerification
+            ?.problems
+            ?.mapNotNull { it.docId }
+            ?.firstOrNull { it in held }
+            ?.let { docId ->
+                name to "verification on $name reports ${docId.take(VERIFY_ID)} missing after a full sync, " +
+                    "while a folder holds its bytes at '${held.getValue(docId)}'"
+            }
+    }
+}
+
+private const val VERIFY_ID = 10
 
 /** How one run is set up. Everything a seed decides is derived from it in [SimConfig.forSeed]. */
 data class SimConfig(
     val seed: Long,
     val steps: Int,
     val profile: StorageProfile,
-    /** False: the provider reports no mtimes (listings and stats carry 0), as SAF can. */
-    val mtimes: Boolean,
     val watchDropRate: Double,
     val watchOverflowRate: Double,
     /** Run the expensive invariants (rebuild oracle, files hold their hashes) every this many steps, and at the end. */
     val quiesceEvery: Int = 40,
 ) {
     companion object {
-        /** The storage, watcher and mtime knobs a seed picks, so a seed alone replays a run. */
+        /** The storage and watcher knobs a seed picks, so a seed alone replays a run. */
         fun forSeed(
             seed: Long,
             steps: Int,
         ): SimConfig {
             val random = Random(seed xor CONFIG_SALT)
-            val profile =
-                when (random.nextInt(100)) {
-                    in 0 until 55 -> StorageProfile.DIRECT_LINKS
-                    in 55 until 80 -> StorageProfile.DIRECT_RENAME
-                    else -> StorageProfile.SAF
-                }
             return SimConfig(
                 seed = seed,
                 steps = steps,
-                profile = profile,
-                mtimes = !(profile == StorageProfile.SAF && random.nextBoolean()),
+                profile = StorageProfile.draw(random),
                 watchDropRate = if (random.chance(30)) 0.2 else 0.0,
                 watchOverflowRate = if (random.chance(20)) 0.05 else 0.0,
             )
@@ -66,7 +87,8 @@ object KnownIssues {
      * deleted for good that come back (an import, or a file a sync tool delivers) bring it back on the
      * device that imported them, for that session, and in the scan that finds the file, and nowhere
      * else: devices disagree on whether the library shows it, and a device disagrees with a rebuild of
-     * its own index. Off once this build writes the op.
+     * its own index. This build writes the op once every replica's records list `keep-v1` (`KeepGate`),
+     * so the checks allow it only for what happens before that; off once every build writes it.
      */
     const val DELETED_RETURNS_UNRECORDED = !JournalOp.DocUndelete.WRITTEN
 
@@ -82,8 +104,7 @@ object KnownIssues {
     const val CLOUD_NAMES_MAY_DIFFER = true
 
     /** Each finding by the phrases its failure message holds, all of them. */
-    val knownFailures: Map<List<String>, String> =
-        emptyMap()
+    val knownFailures: Map<List<String>, String> = emptyMap()
 
     /** The finding [message] reports, or null for a new failure. */
     fun classify(message: String): String? = knownFailures.entries.firstOrNull { it.key.all(message::contains) }?.value
@@ -119,10 +140,12 @@ internal class Simulation(
     private val trace = setup.trace
     private val label = "[${setup.name}] "
 
-    private val generator = SimGenerator(setup.random, this, setup.labelBase, setup.watched, setup.deleteAfterImport)
+    private val generator =
+        SimGenerator(setup.random, this, setup.labelBase, setup.watched, setup.deleteAfterImport, setup.syncScan)
 
     init {
         replica.onOpen = generator::startImporter
+        fs.faults.onLanding = { trace += "   at t=${world.scheduler.currentTime}: $label$it" }
     }
 
     private val session: LibrarySessionImpl get() = replica.session ?: throw SimFailure(report("no session is open"))
@@ -177,6 +200,13 @@ internal class Simulation(
                 "started"
             }
         }
+
+    /**
+     * The originals that a bake relinked and the app deleted, with the keep gate open and no fault
+     * thrown, whose bytes are not in the keep store after it ([SimGenerator]'s bake); [checkCheap]
+     * reports the first.
+     */
+    val unkeptOriginals = ArrayList<String>()
 
     /** Operations [Planned.Background] started, until [harvest] finds them done. */
     private val inFlight = ArrayList<Pair<String, Deferred<String>>>()
@@ -308,6 +338,16 @@ internal class Simulation(
     fun checkCheap() {
         fs.writeOnceViolations.firstOrNull()?.let { fail("write-once broken: $it") }
         fs.misnamedObjects().firstOrNull()?.let { fail("journal object not named by its hash: $it") }
+        fs.publications.violations
+            .firstOrNull()
+            ?.let { fail("trash stat not recorded as moved: $it") }
+        fs.publications.ackViolations
+            .firstOrNull()
+            ?.let { fail("an acknowledgment record breaks its rules: $it") }
+        fs.deleteAuthority.violations
+            .firstOrNull()
+            ?.let { fail("a delete without authority: $it") }
+        checkKeptOriginals()
         checkLog()
         if (replica.session == null) return
         val problems =
@@ -350,6 +390,13 @@ internal class Simulation(
         }
     }
 
+    /** Every bake's original that [unkeptOriginals] lists is a finding: it never reached the keep store. */
+    private fun checkKeptOriginals() {
+        unkeptOriginals.firstOrNull()?.let {
+            fail("a bake relinked ${it.take(ID)} with the keep gate open, and its original is not in the keep store")
+        }
+    }
+
     /** Faults cleared, OCR let through and every background operation ended: where settling starts. */
     fun letThrough() {
         fs.faults.disarmAll()
@@ -368,15 +415,16 @@ internal class Simulation(
         world.advance(SETTLE_MILLIS)
         // A fault a concurrent step armed while it ran (Planned.Group.during) may have landed since.
         fs.faults.disarmAll()
-        val rescanned = world.run("quiescent rescan") { session.rescan() }
-        rescanned.exceptionOrNull()?.let {
-            fail(
-                "the quiescent rescan failed: ${it::class.simpleName}: ${it.reason()}",
-            )
-        }
+        rescanAtRest("quiescent rescan")
         // A rescan reads the journal whole, so once it succeeded nothing refuses writes.
         session.writeBlock.value?.let { fail("writes stay blocked ($it) after a rescan that succeeded") }
         world.advance(AFTER_RESCAN_MILLIS)
+    }
+
+    /** A rescan at rest, [what] the trace calls it: one that fails, faults cleared, is a finding. */
+    fun rescanAtRest(what: String) {
+        val rescanned = world.run(what) { session.rescan() }
+        rescanned.exceptionOrNull()?.let { fail("the $what failed: ${it::class.simpleName}: ${it.reason()}") }
     }
 
     /**
@@ -403,11 +451,87 @@ internal class Simulation(
         checkTrashEntries()
         world.read("the fold") { lingeringOriginals(fs, replica.indexDb.fold(), live) }?.let { fail(it) }
         checkRowStats()
+        world.read("the OCR queue") { pendingOcrNotQueued(replica.indexDb, replica.deviceDb) }?.let { fail(it) }
+        // Every operation ended, and the rescans settled what a crash or a failure cut short.
+        world.read("open intents") { session.intents.all() }.takeIf { it.isNotEmpty() }?.let { open ->
+            fail(
+                "operations still noted as under way at rest: ${open.joinToString {
+                    "${it.kind} of ${it.docId.take(
+                        ID,
+                    )}"
+                }}",
+            )
+        }
+        checkVerification(live)
         rebuildOracle(live)
         replica.ocr.closeGate()
         trace += "   -- ${label}quiescent: ${live.live.size} live, ${live.hidden.size} hidden"
         return live
     }
+
+    /**
+     * The last report [checkVerification] read at rest, for the checks across replicas after a full
+     * sync ([SyncSimulation]).
+     */
+    var lastVerification: LibraryVerificationReport? = null
+        private set
+
+    /**
+     * Verify library holds at rest: nothing but documents whose files are gone from this folder, and
+     * every one of those. The journal objects are whole and the folder's documents hold their bytes,
+     * so any other problem is a false alarm. A document it reports missing is one no file at a
+     * document path here holds (a rescan would have found it), never under an internal name, and one
+     * the library lists as missing is always reported. A document the index has no row of that it
+     * reports missing must not be one whose last copy here the app took itself: the journal would
+     * then show a document the app removed (a split's part it took back, say). The outside world and
+     * the sync tool, carrying another device's change, are the injected faults this allows.
+     */
+    private fun checkVerification(view: LibraryView) {
+        val report = world.read("verify library") { session.maintenance.verifyLibrary() }
+        lastVerification = report
+        val wrong =
+            report.problems.filter {
+                it.kind != VerificationProblemKind.DOCUMENT_MISSING &&
+                    it.kind != VerificationProblemKind.DOCUMENT_KNOWN_MISSING
+            }
+        if (wrong.isNotEmpty()) fail("verification found damage at rest:\n  " + wrong.joinToString("\n  "))
+        report.problems.firstOrNull { it.relPath.orEmpty().startsWith("${NpnPaths.NPN_DIR}/") }?.let {
+            fail("verification named a document by an internal path: $it")
+        }
+        val held =
+            fs
+                .allFiles()
+                .filter { (path, _) -> NpnPaths.isDocumentPath(path) }
+                .entries
+                .associate { (path, bytes) -> sha256Bytes(bytes) to path }
+        for (problem in report.problems) {
+            val docId = problem.docId ?: fail("verification reported a document with no id: $problem")
+            held[docId]?.let { fail("verification reports ${docId.take(ID)} missing while '$it' holds its bytes") }
+            if (problem.kind == VerificationProblemKind.DOCUMENT_MISSING && !problem.openable) {
+                fs.losses.recordsOf(docId).lastOrNull { it.lastHere }?.takeIf { it.loss == Loss.APP }?.let {
+                    fail(
+                        "verification reports ${docId.take(ID)} missing, which the journal shows but the " +
+                            "app took from '${it.path}' at t=${it.atMillis}",
+                    )
+                }
+            }
+        }
+        val reported = report.problems.mapNotNullTo(HashSet()) { it.docId }
+        view.hidden
+            .filterValues { it == Hidden.MISSING }
+            .keys
+            .firstOrNull { it !in reported && it !in supersededDocs() }
+            ?.let { fail("verification passed over ${it.take(ID)}, which the library lists as missing") }
+    }
+
+    /** Every document a relink superseded, as this replica's index recorded the events. */
+    private fun supersededDocs(): Set<String> =
+        world.read("superseded") {
+            replica.indexDb
+                .rows("SELECT DISTINCT documentId FROM metadata_events WHERE operation = 'relink'")
+                .mapNotNull { it[0] }
+                .toSet()
+        }
 
     private fun checkFilesHoldTheirHashes(view: LibraryView) {
         val wrong =
@@ -453,13 +577,15 @@ internal class Simulation(
                     .mapNotNull { it[0] }
                     .toSet()
             }
+        val back = filesBackWithTheirTrashStat()
         val unaccounted =
             fs.allFiles().filter { (path, bytes) ->
                 NpnPaths.indexable(FileMeta(path, NpnPaths.fileName(path), bytes.size.toLong(), 0, false)) &&
                     bytes.isNotEmpty() &&
                     path !in livePaths &&
                     path !in duplicatePaths &&
-                    sha256Bytes(bytes) !in superseded
+                    sha256Bytes(bytes) !in superseded &&
+                    path !in back
             }
         if (unaccounted.isNotEmpty()) {
             fail(
@@ -471,10 +597,25 @@ internal class Simulation(
         }
     }
 
+    /** [filesBackWithTheirTrashStat] over this replica's fold and last scan report. */
+    private fun filesBackWithTheirTrashStat(): Set<String> {
+        val (fold, reported) =
+            world.read("files back") {
+                replica.indexDb.fold() to
+                    session.ingest.lastScanReport
+                        .first()
+                        ?.filesBack
+                        .orEmpty()
+            }
+        return filesBackWithTheirTrashStat(fs, fold, reported).getOrElse { fail(it.message.orEmpty()) }
+    }
+
     /**
      * Every file in the trash holds the bytes of the document its name names ([NpnPaths.trashPath]
-     * carries the hash's first characters). One that holds other bytes is a file the trash took
-     * under a document's name, such as a file another process put at the document's path between
+     * carries the hash's first characters), and every keep store entry the bytes its name is the
+     * hash of ([NpnPaths.Keep.path]: written once, content-addressed). One that holds other bytes is
+     * a file the trash took under a document's name, such as a file another process put at the
+     * document's path between
      * the trash's check of it and the move: hidden from the library for good, as no rescan indexes
      * the trash and the purge and a restore both pass it by. A name that carries no hash (a sync
      * tool's conflict copy, say) is not judged.
@@ -483,14 +624,15 @@ internal class Simulation(
         val foreign =
             fs.allFiles().filter { (path, bytes) ->
                 val prefix =
-                    NpnPaths
-                        .trashHashPrefix(NpnPaths.fileName(path))
-                        ?.takeIf { path.startsWith("${NpnPaths.TRASH_DIR}/") && NpnPaths.Temp.kindOf(path) == null }
+                    NpnPaths.Keep.parse(path)?.first
+                        ?: NpnPaths
+                            .trashHashPrefix(NpnPaths.fileName(path))
+                            ?.takeIf { path.startsWith("${NpnPaths.TRASH_DIR}/") && NpnPaths.Temp.kindOf(path) == null }
                 prefix != null && !sha256Bytes(bytes).startsWith(prefix)
             }
         if (foreign.isNotEmpty()) {
             fail(
-                "files in the trash hold bytes no document of their name has:\n  " +
+                "files in the trash or the keep store hold bytes no document of their name has:\n  " +
                     foreign.keys.joinToString("\n  ") { path ->
                         "'$path' (${sha256Bytes(foreign.getValue(path)).take(ID)}): " +
                             fs.historyOf(path).joinToString("; ")
@@ -611,7 +753,13 @@ internal class Simulation(
             val name = OcrSidecarName.parse(NpnPaths.fileName(path)) ?: return false
             return OcrSidecarName.writer(name.writerKey).deviceId == deviceId && name.hash !in sidecarsHeld
         }
-        val unexpected = copy.appPublished.filterNot { it.startsWith(marker) || ownSidecarOfANewDocument(it) }
+        // Its own acknowledgment records vouch for nothing a live replica owed: they say what it applied.
+        val ownAcks = "${NpnPaths.ACKS_DIR}/$deviceId/"
+        val unexpected =
+            copy.appPublished.filterNot {
+                it.startsWith(marker) || it.startsWith(ownAcks) ||
+                    ownSidecarOfANewDocument(it)
+            }
         if (unexpected.isNotEmpty()) {
             fail(
                 "the rebuild published what the live replica owed the library:\n  " +
@@ -648,7 +796,7 @@ internal class Simulation(
                     "-Dnpn.sim.seed=${config.seed} -Dnpn.sim.steps=${config.steps}",
             )
             appendLine("Config: $config")
-            appendLine("Faults armed: ${fs.faults.pending}")
+            appendLine("Faults armed: ${fs.faults.armedText}")
             appendLine()
             appendLine("Trace (last $TRACE_LINES of ${trace.size}):")
             trace.takeLast(TRACE_LINES).forEach { appendLine("  $it") }
@@ -658,6 +806,12 @@ internal class Simulation(
                 .takeLast(LOG_LINES)
                 .forEach { appendLine("  $it") }
             appendLine()
+            append(folderAndRows())
+        }
+
+    /** This replica's library files (outside `.npn/`, and the trash) and its index rows, for a failure report. */
+    fun folderAndRows(): String =
+        buildString {
             appendLine("Library files (outside .npn/, and the trash):")
             fs
                 .allFiles()

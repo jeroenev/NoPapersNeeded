@@ -6,10 +6,39 @@ plugins {
     alias(libs.plugins.room3)
 }
 
+// Kover instruments the tests only when coverage is asked for, `-Pnpn.coverage=true` (CI's pushes,
+// for composeApp's report, which takes in core's): instrumented, every test run is slower, and only
+// the report reads what it records. Same switch in composeApp.
+kover {
+    currentProject {
+        instrumentation {
+            disabledForAll.set(providers.gradleProperty("npn.coverage").map { !it.toBoolean() }.orElse(true))
+        }
+    }
+}
+
+// The model prices AI spend estimates fall back on (ModelPrices in buildSrc): a committed snapshot
+// of models.dev's catalog, compiled into the app, so a build never fetches prices and every build of
+// a commit prices alike. `./gradlew :core:updateModelPrices` refreshes it; review its diff.
+val modelPriceSnapshot = layout.projectDirectory.file("pricing/models-dev.tsv")
+val generateModelPriceSnapshot =
+    tasks.register<GenerateModelPriceSnapshotTask>("generateModelPriceSnapshot") {
+        snapshot.set(modelPriceSnapshot)
+        outDir.set(layout.buildDirectory.dir("generated/modelPrices/commonMain/kotlin"))
+    }
+tasks.register<UpdateModelPricesTask>("updateModelPrices") {
+    group = "npn"
+    description = "Rewrites core/pricing/models-dev.tsv from models.dev's live catalog."
+    url.set("https://models.dev/api.json")
+    // models.dev's id of every provider the app prices (AiPriceTables.catalogId).
+    providers.set(listOf("anthropic", "deepseek", "google", "mistral", "openai", "opencode-go", "openrouter"))
+    snapshot.set(modelPriceSnapshot)
+}
+
 kotlin {
     // `jvmShared` is what Android and desktop have in common beyond commonMain: java.nio and
     // java.security. The direct-filesystem library implementation lives there so Android's
-    // non-SAF storage mode is the very same class the desktop app runs, not a port of it.
+    // library storage is the very same class the desktop app runs, not a port of it.
     applyDefaultHierarchyTemplate {
         common {
             group("jvmShared") {
@@ -23,7 +52,7 @@ kotlin {
         namespace = "dev.npn.core"
 
         // Runs commonTest against the Android target on a host JVM, and gives androidMain code
-        // (SAF, MLKit wrappers) a test source set it never had. Without it, everything in
+        // (tree uris, MLKit wrappers) a test source set it never had. Without it, everything in
         // commonTest is only ever verified through the `desktop` target.
         withHostTest {}
         withDeviceTest {}
@@ -38,6 +67,9 @@ kotlin {
         }
         androidMain.get().dependsOn(jvmSharedMain)
 
+        commonMain {
+            kotlin.srcDir(generateModelPriceSnapshot.flatMap { it.outDir })
+        }
         commonMain.dependencies {
             implementation(libs.kotlinx.coroutines.core)
             implementation(libs.kotlinx.serialization.json)
@@ -71,6 +103,10 @@ kotlin {
                 implementation(libs.pdfbox)
                 implementation(libs.pdfbox.xmpbox)
                 implementation(libs.ktor.client.cio)
+                // Email import is desktop-only: Android never sees Jakarta Mail on its classpath, nor
+                // the HTML parser that reads an HTML-only email's text for its PDF.
+                implementation(libs.angus.mail)
+                implementation(libs.jsoup)
             }
         }
     }
@@ -83,6 +119,14 @@ room3 {
 dependencies {
     add("kspAndroid", libs.room3.compiler)
     add("kspDesktop", libs.room3.compiler)
+    // The email transport's tests against a real IMAP server, in-process. GreenMail brings its own
+    // copy of the Angus implementation; the one the app ships is the one tested.
+    addProvider<MinimalExternalModuleDependency, ExternalModuleDependency>(
+        "desktopTestImplementation",
+        libs.greenmail,
+    ) {
+        exclude(group = "org.eclipse.angus", module = "jakarta.mail")
+    }
 }
 
 // Lint's model lists every component's source directories, KSP's output among them, but AGP does
@@ -116,16 +160,33 @@ tasks.withType<Test>().configureEach {
 }
 
 // The simulation's seeds are dealt over eight test classes (LibrarySimulationTest1..8) so a long
-// run spreads over this many test JVMs, each running its seeds one after the other: seeds sharing
-// a JVM slow each other down far more than they share the machine (docs/SIMULATION.md). Gradle
-// also caps the forks at --max-workers.
+// run spreads over up to eight test JVMs, each running its seeds one after the other: seeds sharing
+// a JVM slow each other down far more than they share the machine (docs/SIMULATION.md). An ordinary
+// run takes at most four, so a build stays within its build slot's memory (gradle/build-slot.sh);
+// `-Pnpn.test.forks=8` is the long simulation's. Gradle also caps the forks at --max-workers. Each
+// test JVM gets Gradle's default heap, written out so the slot's budget does not move with Gradle.
+val testForks =
+    providers
+        .gradleProperty("npn.test.forks")
+        .map { it.toInt() }
+        .orElse((Runtime.getRuntime().availableProcessors() / 2).coerceIn(1, 4))
+// -Pnpn.test.jfr=<directory> (from the repository's root) records a Flight Recorder profile of each
+// test JVM there, such as a simulation seed's (docs/SIMULATION.md, "Profiling a seed"); `jfr view
+// hot-methods <file>` reads one.
+val testRecordings = providers.gradleProperty("npn.test.jfr").map { rootDir.resolve(it) }
 tasks.withType<Test>().matching { it.name == "desktopTest" }.configureEach {
-    maxParallelForks = (Runtime.getRuntime().availableProcessors() / 2).coerceIn(1, 8)
+    maxParallelForks = testForks.get().coerceIn(1, 8)
+    maxHeapSize = "512m"
+    testRecordings.orNull?.let { dir ->
+        dir.mkdirs()
+        jvmArgs("-XX:StartFlightRecording=settings=profile,filename=${dir.absolutePath}/")
+    }
 }
 
 // Mutation testing over the desktop target (docs/MUTATION_TESTING.md): on demand only, locally or
 // through mutation.yml, never in `check`. -Pnpn.mutation.packages=a.b,c.d picks other packages (each with
 // its subpackages), -Pnpn.mutation.threads the number of test processes.
+val repoRoot: Directory = rootProject.layout.projectDirectory
 val pitest =
     configurations.create("pitest") {
         isCanBeConsumed = false
@@ -168,6 +229,40 @@ tasks.register<MutationTestTask>("mutationTest") {
     )
     minionJvmArgs.set(listOf("-Xmx768m", "-Djava.awt.headless=true"))
     reportDirectory.set(layout.buildDirectory.dir("reports/pitest"))
+    // -Pnpn.mutation.since=<git ref> mutates only the classes of core's main sources changed since
+    // that ref (from where the branch left it): a fraction of the hour the packages take. Not a
+    // measurement of the packages, so compareMutationScore is for full runs, or for two runs over the
+    // same classes: -Pnpn.mutation.classes=a.b.C*,a.b.D* names them, before and after a change.
+    val explicitClasses =
+        providers.gradleProperty("npn.mutation.classes").map { list ->
+            list.split(',').map { it.trim() }.filter { it.isNotEmpty() }
+        }
+    val changedClasses =
+        providers.gradleProperty("npn.mutation.since").flatMap { ref ->
+            providers
+                .exec {
+                    commandLine("git", "diff", "--name-only", "--diff-filter=AMR", "$ref...HEAD", "--", "core/src")
+                    workingDir = repoRoot.asFile
+                }.standardOutput.asText
+                .map { changed ->
+                    ChangedClassGlobs.of(changed.lines()).ifEmpty {
+                        throw GradleException("No main Kotlin source in core changed since $ref: nothing to mutate.")
+                    }
+                }
+        }
+    // Neither property: the whole packages. An absent provider would unset the property, not fall
+    // back to its convention, so the empty list is spelled out.
+    targetClassGlobs.set(explicitClasses.orElse(changedClasses).orElse(emptyList()))
+}
+
+// Compares the last mutationTest report with an earlier run's mutations.xml and fails when a
+// package's score dropped: ./gradlew :core:compareMutationScore -Pnpn.mutation.baseline=<file>,
+// the path relative to the repository's root. Compare runs over the same packages.
+tasks.register<MutationScoreComparisonTask>("compareMutationScore") {
+    group = "verification"
+    description = "Fails when the mutation score of a package dropped against an earlier run's report."
+    baseline.set(providers.gradleProperty("npn.mutation.baseline").map { repoRoot.file(it) })
+    current.set(layout.buildDirectory.file("reports/pitest/mutations.xml"))
 }
 
 // On a fresh Windows machine PDFBox's first font lookup scans every system font to build its

@@ -1,11 +1,12 @@
 package dev.npn.app.di
 
 import android.content.Context
+import dev.npn.app.platform.ReminderRuntime
 import dev.npn.app.platform.hasDirectStorageAccess
 import dev.npn.app.platform.isAppPrivateLocation
+import dev.npn.core.ai.HttpAiPriceSource
 import dev.npn.core.app.androidRclone
 import dev.npn.core.app.androidSessionDeps
-import dev.npn.core.settings.LibraryLocations
 import dev.npn.core.settings.SessionSettings
 import dev.npn.core.settings.SettingsRepositoryImpl
 import dev.npn.core.sync.RcloneTransport
@@ -22,21 +23,24 @@ import java.nio.file.Paths
  */
 fun createAppEnvironment(context: Context): AppEnvironment {
     val appContext = context.applicationContext
-    val settings = SettingsRepositoryImpl(appContext)
-    return DefaultAppEnvironment(
-        settings,
-        watchedFolder = { location -> androidWatchedFolder(appContext, location) },
-        log = AndroidLog,
-        cloudSetup = { RcloneTransport(androidRclone(appContext)).let { CloudSetupEngine(it.setup, it::close) } },
-    ) { location, scope ->
-        checkOpenable(location)
-        androidSessionDeps(
-            context = appContext,
-            location = location,
-            scope = scope,
-            settings = SessionSettings.from(settings),
-            installationId = settings.settings.first().installationId,
-        )
+    return ReminderRuntime.create {
+        val settings = SettingsRepositoryImpl(appContext)
+        DefaultAppEnvironment(
+            settings,
+            watchedFolder = { location -> androidWatchedFolder(appContext, location) },
+            log = AndroidLog,
+            cloudSetup = { RcloneTransport(androidRclone(appContext)).let { CloudSetupEngine(it.setup, it::close) } },
+        ) { location, scope ->
+            checkOpenable(location)
+            androidSessionDeps(
+                context = appContext,
+                location = location,
+                scope = scope,
+                settings = SessionSettings.from(settings),
+                installationId = settings.settings.first().installationId,
+                priceSource = HttpAiPriceSource(),
+            )
+        }
     }
 }
 
@@ -47,7 +51,6 @@ fun createAppEnvironment(context: Context): AppEnvironment {
  * cloud library's working copy is in the app's own storage, which needs no grant.
  */
 private fun checkOpenable(location: String) {
-    if (LibraryLocations.isContentUri(location)) return
     if (!Files.isDirectory(Paths.get(location))) {
         throw LibraryUnavailableException.folderMissing(location)
     }

@@ -3,6 +3,10 @@ package dev.npn.core.settings
 import dev.npn.core.ai.AiProvider
 import dev.npn.core.ai.AiReasoningLevel
 import dev.npn.core.ai.AiTagging
+import dev.npn.core.security.AppLockSettings
+import dev.npn.core.security.LockAttempts
+import dev.npn.core.security.LockCrypto
+import dev.npn.core.security.LockTimeout
 import dev.npn.core.util.NpnLog
 import dev.npn.core.util.RecordingLog
 import io.kotest.matchers.shouldBe
@@ -53,7 +57,7 @@ class SettingsRepositoryImplTest {
             SettingsRepositoryImpl(log, file).settings.first().appLanguage shouldBe null
 
             log.entries.map { it.message } shouldBe
-                listOf("Reading the settings in $file failed; starting from the defaults")
+                listOf("Reading the settings in <path> failed; starting from the defaults")
         }
 
     private fun supportsPosixView(file: java.io.File): Boolean =
@@ -127,6 +131,85 @@ class SettingsRepositoryImplTest {
     }
 
     @Test
+    fun commandLineAccessIsOffUntilSetAndSurvivesARestart() =
+        runTest {
+            val file = directory.resolve("settings.properties").toFile()
+            SettingsRepositoryImpl(NpnLog.None, file).settings.first().cliAccess shouldBe CliAccess.OFF
+
+            SettingsRepositoryImpl(NpnLog.None, file).edit { it.copy(cliAccess = CliAccess.READ_WRITE) }
+            SettingsRepositoryImpl(NpnLog.None, file).settings.first().cliAccess shouldBe CliAccess.READ_WRITE
+
+            // A value this build does not know (a later build's mode, a hand edit) reads as off.
+            file.writeText(file.readText().replace("cliAccess=READ_WRITE", "cliAccess=EVERYTHING"))
+            SettingsRepositoryImpl(NpnLog.None, file).settings.first().cliAccess shouldBe CliAccess.OFF
+        }
+
+    @Test
+    fun theAppLockPersistsOnlyASaltedHashAndOpensWithItsSecret() =
+        runTest {
+            val file = directory.resolve("settings.properties").toFile()
+            val credential =
+                LockCrypto.create(
+                    "swordfish",
+                    iterations = LockCrypto.MIN_ITERATIONS,
+                    salt = ByteArray(LockCrypto.SALT_BYTES),
+                )
+            SettingsRepositoryImpl(NpnLog.None, file).edit {
+                it.copy(
+                    appLock =
+                        AppLockSettings(
+                            enabled = true,
+                            timeout = LockTimeout.FIVE_MINUTES,
+                            credential = credential,
+                        ),
+                )
+            }
+
+            val settings = SettingsRepositoryImpl(NpnLog.None, file).settings.first()
+            val savedCredential = requireNotNull(settings.appLock.credential) { "the stored hash is missing" }
+
+            settings.appLock.enabled shouldBe true
+            settings.appLock.timeout shouldBe LockTimeout.FIVE_MINUTES
+            savedCredential shouldBe credential
+            LockCrypto.verify("swordfish", savedCredential) shouldBe true
+            LockCrypto.verify("swordfish2", savedCredential) shouldBe false
+            // The file holds the salt and hash, never the secret itself.
+            val stored = file.readText()
+            stored.contains("swordfish") shouldBe false
+            stored.contains(credential.saltHex) shouldBe true
+        }
+
+    @Test
+    fun theAppLocksWrongAttemptsAndNumericHintSurviveARestartAndGoWithTheLock() =
+        runTest {
+            val file = directory.resolve("settings.properties").toFile()
+            val credential =
+                LockCrypto.create(
+                    "1234",
+                    iterations = LockCrypto.MIN_ITERATIONS,
+                    salt = ByteArray(LockCrypto.SALT_BYTES),
+                )
+            val attempts = LockAttempts(failures = 5, retryAtMillis = 1_234_567_890_123L)
+            SettingsRepositoryImpl(NpnLog.None, file).edit {
+                it.copy(
+                    appLock = AppLockSettings(enabled = true, credential = credential, numeric = true),
+                    appLockAttempts = attempts,
+                )
+            }
+
+            val reopened = SettingsRepositoryImpl(NpnLog.None, file)
+            reopened.settings.first().appLockAttempts shouldBe attempts
+            reopened.settings
+                .first()
+                .appLock.numeric shouldBe true
+
+            reopened.edit { it.copy(appLock = it.appLock.copy(enabled = false)) }
+            val off = SettingsRepositoryImpl(NpnLog.None, file).settings.first()
+            off.appLockAttempts shouldBe LockAttempts()
+            off.appLock.numeric shouldBe false
+        }
+
+    @Test
     fun aiProviderAndReasoningPersist() =
         runTest {
             val file = directory.resolve("settings.properties").toFile()
@@ -167,6 +250,17 @@ class SettingsRepositoryImplTest {
             snapshot.aiProvider shouldBe AiProvider.CUSTOM
             snapshot.aiReasoningAssistant shouldBe AiReasoningLevel.DEFAULT
             snapshot.aiReasoningEdit shouldBe AiReasoningLevel.LOW
+        }
+
+    @Test
+    fun lastSeenVersionDefaultsUnsetAndPersists() =
+        runTest {
+            val file = directory.resolve("settings.properties").toFile()
+            SettingsRepositoryImpl(NpnLog.None, file).settings.first().lastSeenVersion shouldBe null
+
+            SettingsRepositoryImpl(NpnLog.None, file).edit { it.copy(lastSeenVersion = "1.2.3") }
+
+            SettingsRepositoryImpl(NpnLog.None, file).settings.first().lastSeenVersion shouldBe "1.2.3"
         }
 
     @Test
@@ -254,5 +348,17 @@ class SettingsRepositoryImplTest {
             SettingsRepositoryImpl(NpnLog.None, file).edit { it.copy(appLanguage = "fr") }
 
             SettingsRepositoryImpl(NpnLog.None, file).legacyLibrarySettings().trashRetentionDays shouldBe 7
+        }
+
+    /** Reduced motion is off on a fresh install, and a choice of it survives the next start. */
+    @Test
+    fun reducedMotionDefaultsOffAndPersists() =
+        runTest {
+            val file = directory.resolve("settings.properties").toFile()
+            SettingsRepositoryImpl(NpnLog.None, file).settings.first().reducedMotion shouldBe false
+
+            SettingsRepositoryImpl(NpnLog.None, file).edit { it.copy(reducedMotion = true) }
+
+            SettingsRepositoryImpl(NpnLog.None, file).settings.first().reducedMotion shouldBe true
         }
 }

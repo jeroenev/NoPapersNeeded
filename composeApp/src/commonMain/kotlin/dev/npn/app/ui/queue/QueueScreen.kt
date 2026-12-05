@@ -15,10 +15,12 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.DocumentScanner
 import androidx.compose.material.icons.filled.DoneAll
+import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -41,12 +43,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import dev.npn.app.platform.isAppPrivateLocation
 import dev.npn.app.ui.common.ConfirmDialog
 import dev.npn.app.ui.common.EmptyState
 import dev.npn.app.ui.common.HelpText
@@ -54,38 +59,61 @@ import dev.npn.app.ui.common.LoadingIndicator
 import dev.npn.app.ui.common.SectionHeading
 import dev.npn.app.ui.common.StatusBadge
 import dev.npn.app.ui.common.TechnicalDetails
+import dev.npn.app.ui.common.focusRing
 import dev.npn.app.ui.common.formatEpochDateTime
 import dev.npn.app.ui.common.rememberSnackbarMessages
+import dev.npn.app.ui.common.rememberStorageAccess
 import dev.npn.app.ui.common.resolve
 import dev.npn.app.ui.library.bannerText
+import dev.npn.app.ui.settings.MailLeftBehind
+import dev.npn.app.ui.settings.SettingsCategoryId
+import dev.npn.app.ui.settings.mailPositionText
+import dev.npn.app.ui.settings.text
+import dev.npn.core.ai.EditRunSource
 import dev.npn.core.app.LibrarySession
 import dev.npn.core.app.QueuedEditRun
 import dev.npn.core.app.QueuedWork
+import dev.npn.core.app.WorkBlock
 import dev.npn.core.app.WorkStage
 import dev.npn.core.app.WorkState
 import dev.npn.core.index.IndexProgress
+import dev.npn.core.settings.SettingsRepository
 import no_papers_needed.composeapp.generated.resources.Res
 import no_papers_needed.composeapp.generated.resources.ai_edit_cancel_confirm
 import no_papers_needed.composeapp.generated.resources.ai_edit_cancel_keep
 import no_papers_needed.composeapp.generated.resources.ai_edit_cancel_message
 import no_papers_needed.composeapp.generated.resources.ai_edit_cancel_title
 import no_papers_needed.composeapp.generated.resources.common_retry
+import no_papers_needed.composeapp.generated.resources.common_storage_access_grant
+import no_papers_needed.composeapp.generated.resources.einvoice_review_run
+import no_papers_needed.composeapp.generated.resources.email_cancel_check
+import no_papers_needed.composeapp.generated.resources.email_check_now
 import no_papers_needed.composeapp.generated.resources.queue_ai_failed_help
 import no_papers_needed.composeapp.generated.resources.queue_ai_temporary_failure
 import no_papers_needed.composeapp.generated.resources.queue_attempts
+import no_papers_needed.composeapp.generated.resources.queue_block_ai_fix
+import no_papers_needed.composeapp.generated.resources.queue_block_ai_unconfigured
 import no_papers_needed.composeapp.generated.resources.queue_edit_run_discard
 import no_papers_needed.composeapp.generated.resources.queue_edit_run_documents
 import no_papers_needed.composeapp.generated.resources.queue_edit_run_failures
 import no_papers_needed.composeapp.generated.resources.queue_edit_run_progress
 import no_papers_needed.composeapp.generated.resources.queue_edit_run_review
 import no_papers_needed.composeapp.generated.resources.queue_edit_runs
+import no_papers_needed.composeapp.generated.resources.queue_email_failed
+import no_papers_needed.composeapp.generated.resources.queue_email_last
+import no_papers_needed.composeapp.generated.resources.queue_email_last_time
+import no_papers_needed.composeapp.generated.resources.queue_email_never
+import no_papers_needed.composeapp.generated.resources.queue_email_running
+import no_papers_needed.composeapp.generated.resources.queue_email_settings
 import no_papers_needed.composeapp.generated.resources.queue_empty
 import no_papers_needed.composeapp.generated.resources.queue_empty_subtitle
 import no_papers_needed.composeapp.generated.resources.queue_help
 import no_papers_needed.composeapp.generated.resources.queue_ocr_failed_help
 import no_papers_needed.composeapp.generated.resources.queue_ocr_temporary_failure
 import no_papers_needed.composeapp.generated.resources.queue_open_document
+import no_papers_needed.composeapp.generated.resources.queue_problem_storage_access
 import no_papers_needed.composeapp.generated.resources.queue_retry_after
+import no_papers_needed.composeapp.generated.resources.queue_section_email
 import no_papers_needed.composeapp.generated.resources.queue_section_imports
 import no_papers_needed.composeapp.generated.resources.queue_section_problems
 import no_papers_needed.composeapp.generated.resources.queue_section_sync
@@ -103,6 +131,7 @@ import no_papers_needed.composeapp.generated.resources.queue_sync_now
 import no_papers_needed.composeapp.generated.resources.queue_sync_running
 import no_papers_needed.composeapp.generated.resources.queue_sync_settings
 import no_papers_needed.composeapp.generated.resources.queue_title
+import org.jetbrains.compose.resources.PluralStringResource
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
@@ -119,16 +148,24 @@ import org.jetbrains.compose.resources.stringResource
 @Composable
 fun QueueScreen(
     session: LibrarySession,
+    settings: SettingsRepository,
     onOpenDoc: (String) -> Unit,
     onOpenEditRun: (String) -> Unit,
-    onOpenCloudSettings: () -> Unit,
+    onOpenSettings: (SettingsCategoryId) -> Unit,
     modifier: Modifier = Modifier,
-    vm: QueueViewModel = viewModel { QueueViewModel(session) },
+    vm: QueueViewModel = viewModel { QueueViewModel(session, settings) },
 ) {
     val items by vm.items.collectAsStateWithLifecycle()
     val editRuns by vm.editRuns.collectAsStateWithLifecycle()
     val scan by vm.scan.collectAsStateWithLifecycle()
     val sync by vm.sync.collectAsStateWithLifecycle()
+    val mail by vm.mail.collectAsStateWithLifecycle()
+    val storage = rememberStorageAccess()
+    // Only a library on shared storage needs Android's all-files grant; an app-private (cloud working
+    // copy) library imports fine without it.
+    val settingsState by settings.settings.collectAsStateWithLifecycle()
+    val location = settingsState.libraryLocation
+    val storageProblem = needsStorageGrant(location, location?.let(::isAppPrivateLocation) == true, storage.usable)
     val snackbar = rememberSnackbarMessages(vm.messages)
 
     Scaffold(
@@ -136,7 +173,7 @@ fun QueueScreen(
         topBar = {
             // No back arrow: Activity is a top-level destination (rail / bar / banners), not a pushed
             // screen.
-            TopAppBar(title = { Text(stringResource(Res.string.queue_title)) })
+            TopAppBar(title = { Text(stringResource(Res.string.queue_title), Modifier.semantics { heading() }) })
         },
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
@@ -146,7 +183,8 @@ fun QueueScreen(
             LoadingIndicator(Modifier.padding(padding))
         } else {
             ActivityList(
-                activity = Activity(loadedItems, loadedRuns, scan, sync),
+                activity = Activity(loadedItems, loadedRuns, scan, sync, mail),
+                storageProblem = storageProblem,
                 actions =
                     ActivityActions(
                         onOpenDoc = onOpenDoc,
@@ -154,7 +192,10 @@ fun QueueScreen(
                         onDiscardEditRun = vm::discardEditRun,
                         onRetry = vm::retry,
                         onSyncNow = vm::syncNow,
-                        onOpenCloudSettings = onOpenCloudSettings,
+                        onOpenSettings = onOpenSettings,
+                        onGrantStorage = storage.request,
+                        onCheckMailNow = vm::checkMailNow,
+                        onCancelMailCheck = vm::cancelMailCheck,
                     ),
                 modifier = Modifier.fillMaxSize().padding(padding),
             )
@@ -162,21 +203,50 @@ fun QueueScreen(
     }
 }
 
+/** Whether this library needs shared-storage access it does not have. */
+internal fun needsStorageGrant(
+    location: String?,
+    appPrivate: Boolean,
+    usable: Boolean,
+): Boolean = location != null && !appPrivate && !usable
+
 /** Everything Activity shows, split the way the page orders it. */
 private class Activity(
-    items: List<QueuedWork>,
+    items: List<ActivityWork>,
     val editRuns: List<QueuedEditRun>,
     val scan: IndexProgress?,
     val sync: ActivitySync?,
+    val mail: ActivityMail?,
 ) {
-    /** Work that stopped and waits for a retry. */
-    val stopped = items.filter { it.state == WorkState.FAILED }
-    val ocr = items.filter { it.stage == WorkStage.OCR && it.state != WorkState.FAILED }
-    val autoOrganize = items.filter { it.stage == WorkStage.AI_ENRICHMENT && it.state != WorkState.FAILED }
+    /** Work that needs a fix before it can go on, by what it waits for: one row per problem. */
+    val blocked: Map<WorkBlock, Int> =
+        items.mapNotNull { it.block }.groupingBy { it }.eachCount()
 
-    val hasProblems: Boolean get() = stopped.isNotEmpty() || sync?.failed == true
+    /** Work whose queue can progress. */
+    private val active = items.filter { it.block == null }
+
+    /** Work that stopped and waits for a retry. */
+    val stopped = active.filter { it.entry.state == WorkState.FAILED }
+    val ocr =
+        active
+            .filter { it.entry.stage == WorkStage.OCR && it.entry.state != WorkState.FAILED }
+            .map { it.entry }
+    val autoOrganize =
+        active
+            .filter { it.entry.stage == WorkStage.AI_ENRICHMENT && it.entry.state != WorkState.FAILED }
+            .map { it.entry }
+
+    fun hasProblems(storageProblem: Boolean): Boolean =
+        storageProblem || blocked.isNotEmpty() || stopped.isNotEmpty() || sync?.failed == true ||
+            mail?.failed == true
+
+    /** Nothing queued, no problem, and neither the cloud sync nor email import set up: the empty page. */
+    fun nothingToShow(storageProblem: Boolean): Boolean = idle && sync == null && mail == null && !storageProblem
+
     val idle: Boolean
-        get() = stopped.isEmpty() && editRuns.isEmpty() && scan == null && ocr.isEmpty() && autoOrganize.isEmpty()
+        get() =
+            blocked.isEmpty() && stopped.isEmpty() && editRuns.isEmpty() && scan == null &&
+                ocr.isEmpty() && autoOrganize.isEmpty()
 }
 
 /** What the rows of Activity can do. */
@@ -186,16 +256,21 @@ private class ActivityActions(
     val onDiscardEditRun: (String) -> Unit,
     val onRetry: (String) -> Unit,
     val onSyncNow: () -> Unit,
-    val onOpenCloudSettings: () -> Unit,
+    val onOpenSettings: (SettingsCategoryId) -> Unit,
+    val onGrantStorage: () -> Unit,
+    val onCheckMailNow: () -> Unit,
+    val onCancelMailCheck: () -> Unit,
 )
 
 @Composable
 private fun ActivityList(
     activity: Activity,
+    /** True when Android's storage grant is missing and imports cannot see the device's folders. */
+    storageProblem: Boolean,
     actions: ActivityActions,
     modifier: Modifier = Modifier,
 ) {
-    if (activity.idle && activity.sync == null) {
+    if (activity.nothingToShow(storageProblem)) {
         EmptyState(
             icon = Icons.Filled.DoneAll,
             title = stringResource(Res.string.queue_empty),
@@ -204,15 +279,8 @@ private fun ActivityList(
         )
         return
     }
-    val sync = activity.sync
     LazyColumn(modifier) {
-        if (activity.hasProblems) {
-            heading(Res.string.queue_section_problems)
-            if (sync != null && sync.failed) {
-                item(key = "sync") { SyncRow(sync, actions) }
-            }
-            workRows(activity.stopped, actions)
-        }
+        if (activity.hasProblems(storageProblem)) problemRows(activity, storageProblem, actions)
         if (activity.editRuns.isNotEmpty()) {
             heading(Res.string.queue_edit_runs)
             items(activity.editRuns, key = { "run:${it.jobId}" }) { run ->
@@ -250,10 +318,49 @@ private fun ActivityList(
                 )
             }
         }
-        if (sync != null && !sync.failed) {
-            heading(Res.string.queue_section_sync)
-            item(key = "sync") { SyncRow(sync, actions) }
-        }
+        serviceRows(activity, actions)
+    }
+}
+
+/** What needs a fix before it can go on, led by what blocks the most. */
+private fun LazyListScope.problemRows(
+    activity: Activity,
+    storageProblem: Boolean,
+    actions: ActivityActions,
+) {
+    val sync = activity.sync
+    val mail = activity.mail
+    heading(Res.string.queue_section_problems)
+    if (storageProblem) {
+        item(key = "storage") { StorageAccessProblemRow(actions) }
+    }
+    if (sync != null && sync.failed) {
+        item(key = "sync") { SyncRow(sync, actions) }
+    }
+    if (mail != null && mail.failed) {
+        item(key = "mail") { MailRow(mail, actions) }
+    }
+    items(activity.blocked.entries.toList(), key = { "blocked:${it.key}" }) { (block, count) ->
+        BlockedRow(block, count, actions)
+        HorizontalDivider()
+    }
+    workRows(activity.stopped.map { it.entry }, actions)
+}
+
+/** The cloud sync and email import when they are well: last, as status rather than work. */
+private fun LazyListScope.serviceRows(
+    activity: Activity,
+    actions: ActivityActions,
+) {
+    val sync = activity.sync
+    val mail = activity.mail
+    if (sync != null && !sync.failed) {
+        heading(Res.string.queue_section_sync)
+        item(key = "sync") { SyncRow(sync, actions) }
+    }
+    if (mail != null && !mail.failed) {
+        heading(Res.string.queue_section_email)
+        item(key = "mail") { MailRow(mail, actions) }
     }
 }
 
@@ -277,6 +384,74 @@ private fun LazyListScope.workRows(
         HorizontalDivider()
     }
 }
+
+/**
+ * An import that cannot see the device's folders yet: Android's all-files grant is missing, so
+ * moving a picked file in fails until it is given. The fix is a button, not a sentence.
+ */
+@Composable
+private fun StorageAccessProblemRow(actions: ActivityActions) {
+    ActivityRow(Icons.Filled.FolderOpen) {
+        Text(
+            stringResource(Res.string.queue_problem_storage_access),
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.error,
+        )
+        TextButton(onClick = actions.onGrantStorage) {
+            Text(stringResource(Res.string.common_storage_access_grant))
+        }
+    }
+}
+
+/**
+ * Work this device cannot get past, one row per reason: what is missing and how many documents wait
+ * for it, said as a problem, and the one button that fixes it. Its queue is not in motion meanwhile,
+ * so it never shows as a spinner.
+ */
+@Composable
+private fun BlockedRow(
+    block: WorkBlock,
+    count: Int,
+    actions: ActivityActions,
+) {
+    ActivityRow(block.stage.icon) {
+        Text(
+            pluralStringResource(block.message, count, count),
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.error,
+        )
+        TextButton(onClick = { actions.onOpenSettings(block.settings) }) {
+            Text(stringResource(block.fixLabel))
+        }
+    }
+}
+
+/** What a blocked queue is waiting for, with how many documents wait (`%1$d`). */
+private val WorkBlock.message: PluralStringResource
+    get() =
+        when (this) {
+            WorkBlock.AI_ENDPOINT_UNCONFIGURED -> Res.plurals.queue_block_ai_unconfigured
+        }
+
+private val WorkBlock.fixLabel: StringResource
+    get() =
+        when (this) {
+            WorkBlock.AI_ENDPOINT_UNCONFIGURED -> Res.string.queue_block_ai_fix
+        }
+
+/** The settings pane where [this] is fixed. */
+private val WorkBlock.settings: SettingsCategoryId
+    get() =
+        when (this) {
+            WorkBlock.AI_ENDPOINT_UNCONFIGURED -> SettingsCategoryId.AI
+        }
+
+/** The queue whose work [this] holds up, for its row's icon. */
+private val WorkBlock.stage: WorkStage
+    get() =
+        when (this) {
+            WorkBlock.AI_ENDPOINT_UNCONFIGURED -> WorkStage.AI_ENRICHMENT
+        }
 
 /** A library scan or import in progress: what it is doing, and how far along. */
 @Composable
@@ -328,8 +503,75 @@ private fun SyncRow(
             OutlinedButton(onClick = actions.onSyncNow, enabled = !sync.running) {
                 Text(stringResource(Res.string.queue_sync_now))
             }
-            TextButton(onClick = actions.onOpenCloudSettings) {
+            TextButton(onClick = { actions.onOpenSettings(SettingsCategoryId.CLOUD_SYNC) }) {
                 Text(stringResource(Res.string.queue_sync_settings))
+            }
+        }
+    }
+}
+
+/**
+ * Email import as one row, as the cloud sync's: a check running (how far it has come, and Cancel),
+ * why checks are failing, or when the last one ran and what it imported; Check now, and the way to
+ * the email settings, where a failure is fixed.
+ */
+@Composable
+private fun MailRow(
+    mail: ActivityMail,
+    actions: ActivityActions,
+) {
+    ActivityRow(Icons.Filled.Email) {
+        val problem = mail.problem
+        val last = mail.lastCheckedAtMillis
+        val imported = mail.lastImported
+        when {
+            mail.checking -> {
+                Text(stringResource(Res.string.queue_email_running), style = MaterialTheme.typography.titleSmall)
+                LinearProgressIndicator(Modifier.fillMaxWidth())
+                mail.progress?.let { progress ->
+                    mailPositionText(progress.throughMillis, progress.remaining)?.let { HelpText(it) }
+                }
+            }
+
+            problem != null -> {
+                Text(
+                    stringResource(Res.string.queue_email_failed, problem.text()),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+
+            last == null -> {
+                Text(stringResource(Res.string.queue_email_never), style = MaterialTheme.typography.titleSmall)
+            }
+
+            imported != null -> {
+                Text(
+                    pluralStringResource(Res.plurals.queue_email_last, imported, formatEpochDateTime(last), imported),
+                    style = MaterialTheme.typography.titleSmall,
+                )
+            }
+
+            else -> {
+                Text(
+                    stringResource(Res.string.queue_email_last_time, formatEpochDateTime(last)),
+                    style = MaterialTheme.typography.titleSmall,
+                )
+            }
+        }
+        if (!mail.checking) MailLeftBehind(mail.passedOver)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (mail.checking) {
+                OutlinedButton(onClick = actions.onCancelMailCheck, enabled = !mail.cancelling) {
+                    Text(stringResource(Res.string.email_cancel_check))
+                }
+            } else {
+                OutlinedButton(onClick = actions.onCheckMailNow) {
+                    Text(stringResource(Res.string.email_check_now))
+                }
+            }
+            TextButton(onClick = { actions.onOpenSettings(SettingsCategoryId.EMAIL) }) {
+                Text(stringResource(Res.string.queue_email_settings))
             }
         }
     }
@@ -373,20 +615,32 @@ private fun EditRunRow(
     Row(
         Modifier
             .fillMaxWidth()
-            .then(if (ready) Modifier.clickable { onOpen(run.jobId) } else Modifier)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .focusRing()
+            .then(
+                if (ready) {
+                    Modifier.clickable(role = Role.Button) { onOpen(run.jobId) }
+                } else {
+                    Modifier
+                },
+            ).padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.Top,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        // Invoice data an email brought is held for review the same way, but nobody asked a model.
+        val heldInvoice = run.source == EditRunSource.EINVOICE
         Icon(
-            Icons.Filled.AutoAwesome,
+            if (heldInvoice) Icons.AutoMirrored.Filled.ReceiptLong else Icons.Filled.AutoAwesome,
             contentDescription = null,
             modifier = Modifier.size(20.dp),
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(
-                pluralStringResource(Res.plurals.queue_edit_run_documents, run.total, run.total),
+                if (heldInvoice) {
+                    stringResource(Res.string.einvoice_review_run)
+                } else {
+                    pluralStringResource(Res.plurals.queue_edit_run_documents, run.total, run.total)
+                },
                 style = MaterialTheme.typography.titleSmall,
             )
             Row(
@@ -461,7 +715,9 @@ private fun QueueRow(
     Row(
         Modifier
             .fillMaxWidth()
+            .focusRing()
             .clickable(
+                role = Role.Button,
                 onClickLabel = openLabel,
                 onClick = { onOpenDoc(entry.docId) },
             ).padding(horizontal = 16.dp, vertical = 10.dp),

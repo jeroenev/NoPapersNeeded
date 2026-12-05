@@ -1,17 +1,28 @@
 package dev.npn.core.xmp
 
+import dev.npn.core.fs.BakeAsides
+import dev.npn.core.fs.DeleteAuthority
+import dev.npn.core.fs.DeleteGate
+import dev.npn.core.fs.DocumentFacts
 import dev.npn.core.fs.FileMeta
+import dev.npn.core.fs.KeepStore
 import dev.npn.core.fs.LibraryFileSystem
 import dev.npn.core.fs.NpnPaths
+import dev.npn.core.fs.OperationLog
 import dev.npn.core.fs.hasStoredStat
 import dev.npn.core.fs.holds
 import dev.npn.core.fs.readDocument
 import dev.npn.core.fs.sha256Bytes
+import dev.npn.core.util.EpochClock
 import dev.npn.core.util.IdSource
 import dev.npn.core.util.NpnLog
+import dev.npn.core.util.Sensitive.Kind.DOCUMENT
+import dev.npn.core.util.Sensitive.Kind.FOLDER
+import dev.npn.core.util.SystemEpochClock
 import dev.npn.core.util.error
 import dev.npn.core.util.runCatchingCancellable
 import dev.npn.core.util.runLogged
+import dev.npn.core.util.sensitive
 import dev.npn.core.util.warn
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
@@ -48,7 +59,34 @@ internal class BakeService(
     private val io: PdfXmpIO,
     private val log: NpnLog = NpnLog.None,
     private val ids: IdSource = IdSource.Random,
+    /**
+     * Where a bake keeps its original during the swap, held there so that the session's rescans
+     * leave the file to the bake ([dev.npn.core.index.Indexer.bakeAsides]).
+     */
+    private val bakeAsides: BakeAsides = BakeAsides(),
+    /**
+     * Whether the library shows the document whose id is this hash while no file at its row's path
+     * holds its bytes: a leftover temporary file holding them may be its only copy
+     * ([setAsideLeftover]). Answered by the caller, as the relink is, so this package reads no journal.
+     */
+    private val shownWithoutItsFile: suspend (String) -> Boolean = { false },
+    /**
+     * What the journal says of a document, for the original's delete once the bake's relink
+     * stands ([DeleteGate]); answered by the caller, as the relink is. Without it the original stays
+     * under its recovery name, which a rescan removes once the relink stands.
+     */
+    facts: DocumentFacts = DocumentFacts.None,
+    /** The keep store, which holds a bake's original for the trash's retention while [keepOn]. */
+    private val keep: KeepStore? = null,
+    private val keepOn: () -> Boolean = { false },
+    /** Where a bake notes its move aside, so a crash before it ends is settled at the next open. */
+    private val operations: OperationLog = OperationLog.None,
+    /** The time of a bake's original's episode in the keep store. */
+    private val clock: EpochClock = SystemEpochClock,
 ) {
+    private val gate = DeleteGate(fs)
+    private val superseded = DeleteAuthority.Superseded(facts)
+
     /**
      * Bake [data] into a copy of the document [docId]'s file at [relPath] and return the new bytes,
      * or null when the file there is not the document's: another file would leave carrying this
@@ -88,10 +126,13 @@ internal class BakeService(
      * moved aside goes back, the temp is removed and nothing is swapped.
      *
      * Atomicity compromise: [LibraryFileSystem.move] refuses to overwrite an existing target
-     * (fail-if-exists, required for the write-once invariant elsewhere), and SAF offers no atomic
-     * replace. So the swap is move-aside-then-move, leaving a small window where the original path
+     * (fail-if-exists, required for the write-once invariant elsewhere), and that is all it offers:
+     * there is no atomic replace. So the swap is move-aside-then-move, leaving a small window where the original path
      * does not exist; the original is under its recovery name (an ordinary, indexable PDF) and the
-     * baked bytes in the temp file (`*.npnbake.tmp`) throughout, and a crash there leaves both. The
+     * baked bytes in the temp file (`*.npnbake.tmp`) throughout, and a crash there leaves both. Until
+     * the swap ends the recovery name is held in [bakeAsides]: a rescan of the session that lists
+     * the original there leaves it to the bake, rather than move it on to the document's path while
+     * the bake restores or deletes it. The
      * swap and the relink run to their end even when the bake is cancelled: cut short, the baked
      * bytes could be left in place without their relink. A failed swap is undone ([restoreOriginal])
      * and rethrown: the document keeps its hash, so no relink is owed.
@@ -124,8 +165,9 @@ internal class BakeService(
             }
 
         val tmpPath = NpnPaths.Temp.bakePath(norm)
-        // Clean any stale temp from a prior interrupted bake so writeBytesOnce does not fail.
-        if (fs.exists(tmpPath)) fs.delete(tmpPath)
+        // Clear any stale temp from a prior interrupted bake so writeBytesOnce does not fail; one
+        // that cannot be read stays, and this bake fails with that.
+        if (fs.exists(tmpPath)) setAsideLeftover(norm, tmpPath)
         fs.writeBytesOnce(tmpPath, bakedBytes)
 
         // Verify by re-reading the temp file (round-trips through the real filesystem).
@@ -136,7 +178,9 @@ internal class BakeService(
             }.getOrDefault(false)
         if (!verified) {
             // Left behind, the next bake of this document removes it first.
-            log.runLogged("Removing the unverified bake of $norm") { fs.delete(tmpPath) }
+            log.runLogged(
+                "Removing the unverified bake of ${sensitive(norm, DOCUMENT)}",
+            ) { setAsideLeftover(norm, tmpPath) }
             throw BakeRefusedException("Bake verification failed for $norm; original left untouched")
         }
         val newSha = sha256Bytes(bakedBytes)
@@ -144,7 +188,9 @@ internal class BakeService(
         return withContext(NonCancellable) {
             // Only the file that was read goes: same size and mtime as then.
             if (fs.stat(norm) != read) {
-                log.runLogged("Removing the bake of $norm, written over since it was read") { fs.delete(tmpPath) }
+                log.runLogged("Removing the bake of ${sensitive(norm, DOCUMENT)}, written over since it was read") {
+                    setAsideLeftover(norm, tmpPath)
+                }
                 return@withContext null
             }
             // Non-atomic replace: move the original aside, then the temp into place. Aside, not
@@ -152,28 +198,107 @@ internal class BakeService(
             // stat above, and only the document's own bytes may go. Kept under an ordinary recovery
             // name until the relink stands, so a crash in between loses nothing.
             val aside = NpnPaths.Temp.recoveryPath(beside = norm, nonce = ids.next())
-            var standing = false
-            var movedAside = false
-            try {
-                fs.move(norm, aside)
-                movedAside = true
-                if (!holdsWhatWasRead(aside, read, docId)) {
-                    standing = true
-                    putBack(norm, aside, tmpPath)
-                    return@withContext null
+            // Held from before the move aside until the original is back or deleted: a rescan
+            // meanwhile sees the document under its recovery name, and must not move it on.
+            bakeAsides.holding(aside) {
+                var standing = false
+                var movedAside = false
+                // Noted before the move aside, closed once the original is back or gone: a crash in
+                // between is settled at the next open by whether the relink stands.
+                val intent = operations.bakeAside(docId, norm, aside, newSha)
+                // Before the relink: the original's episode in the keep store is no later than it.
+                val episode = clock.nowMillis()
+                try {
+                    try {
+                        fs.move(norm, aside)
+                        movedAside = true
+                        if (!holdsWhatWasRead(aside, read, docId)) {
+                            standing = true
+                            putBack(norm, aside, tmpPath)
+                            operations.done(intent)
+                            return@holding null
+                        }
+                        fs.move(tmpPath, norm)
+                        if (newSha != docId) emitRelink(docId, newSha)
+                        standing = true
+                    } finally {
+                        @Suppress("SuspendFunInFinallySection") // The whole block runs in NonCancellable.
+                        if (!standing) {
+                            restoreOriginal(norm, docId, newSha, tmpPath, aside, movedAside, read)
+                            operations.done(intent)
+                        }
+                    }
+                    // Kept a while first: the purge takes it once the relink is past the retention. One
+                    // the store did not take stays under its recovery name with its intent open, which
+                    // the next rescan's recovery settles: it keeps the original, then deletes it.
+                    if (newSha != docId && !keptOriginal(norm, aside, docId, episode)) return@holding newSha
+                    log.runLogged("Removing the original of ${sensitive(norm, DOCUMENT)} after its bake") {
+                        // Superseded by the relink; or, a bake that changed no byte, the same bytes as in place.
+                        val authority = if (newSha != docId) superseded else DeleteAuthority.ExtraCopy(norm)
+                        gate.reap(aside, docId, authority, read)
+                    }
+                    // An original left aside by a failure here is the rescan's, as before intents.
+                    operations.done(intent)
+                    newSha
+                } finally {
+                    operations.release(intent)
                 }
-                fs.move(tmpPath, norm)
-                if (newSha != docId) emitRelink(docId, newSha)
-                standing = true
-            } finally {
-                @Suppress("SuspendFunInFinallySection") // The whole block runs in NonCancellable.
-                if (!standing) restoreOriginal(norm, docId, newSha, tmpPath, aside, movedAside)
             }
-            log.runLogged("Removing the original of $norm after its bake") {
-                if (holdsWhatWasRead(aside, read, docId)) fs.delete(aside)
-            }
-            newSha
         }
+    }
+
+    /**
+     * Whether the original at [aside], the document [docId]'s bytes a bake at [norm] superseded, may
+     * go: the keep store holds it now, or it is not written ([keepOn]). A copy that failed, or that
+     * the store did not take (its staging copy gone before it was published, as when a sync tool
+     * carries another device's sweep of it back), leaves the original to its intent's recovery.
+     */
+    private suspend fun keptOriginal(
+        norm: String,
+        aside: String,
+        docId: String,
+        episode: Long,
+    ): Boolean {
+        val store = keep?.takeIf { keepOn() } ?: return true
+        val kept =
+            log.runLogged("Keeping the original of ${sensitive(norm, DOCUMENT)} in the keep store") {
+                store.put(aside, docId, episode)
+            }
+        if (kept == null) {
+            log.warn("The original of ${sensitive(norm, DOCUMENT)} stays aside until a rescan keeps it")
+        }
+        return kept != null
+    }
+
+    /**
+     * Clear the temporary file [tmpPath] of a bake at [norm]: this bake's own, which it gives up, or
+     * one an earlier bake left (interrupted or undone here, or another device's that a sync tool
+     * carried here), of this document or of another one that had this path then. Its bytes may be the
+     * only copy of a document the library shows: a bake undone after its relink landed parks them
+     * there (seeds 4230199 and 4240158), and another device's bake of the same document can make the
+     * same bytes and relink them (seed 5200390). Such a file goes aside under a recovery name beside
+     * [norm], an ordinary one the next rescan indexes as that document's file. Any other is a spare (a
+     * failed bake's output that no relink names, or bytes the document's own file holds) and is
+     * deleted, so nothing the library does not show turns up as a document. One whose hash cannot be
+     * read is neither: it stays, and the failure to read it is this call's, so a bake that needs the
+     * path fails and a later one, or [dev.npn.core.fs.TempFileSweep], which keeps such a file too,
+     * decides once it can be read.
+     */
+    private suspend fun setAsideLeftover(
+        norm: String,
+        tmpPath: String,
+    ) {
+        val held = fs.sha256(tmpPath)
+        if (!shownWithoutItsFile(held)) {
+            fs.delete(tmpPath)
+            return
+        }
+        val aside = NpnPaths.Temp.recoveryPath(beside = norm, nonce = ids.next())
+        fs.move(tmpPath, aside)
+        log.warn(
+            "${sensitive(tmpPath, DOCUMENT)} held the only copy of $held, which the library shows; " +
+                "it is at ${sensitive(aside, DOCUMENT)} now",
+        )
     }
 
     /**
@@ -199,14 +324,39 @@ internal class BakeService(
         aside: String,
         tmpPath: String,
     ) {
-        log.runLogged("Putting back the file at $norm, written over before its bake") { fs.move(aside, norm) }
-        log.runLogged("Removing the bake of $norm, written over since it was read") { fs.delete(tmpPath) }
+        log.runLogged("Putting back the file at ${sensitive(norm, DOCUMENT)}, written over before its bake") {
+            fs.move(aside, norm)
+        }
+        log.runLogged("Removing the bake of ${sensitive(norm, DOCUMENT)}, written over since it was read") {
+            setAsideLeftover(norm, tmpPath)
+        }
     }
 
     /** Whether [pdfBytes] carry recognizable npn metadata: a `npn:documentId` or at least one `dc:subject` tag. */
     private suspend fun carriesNpnMetadata(pdfBytes: ByteArray): Boolean {
         val data = XmpParser.parse(io.readXmp(pdfBytes) ?: return false)
         return data.documentId != null || data.tags.isNotEmpty()
+    }
+
+    /**
+     * Move the original from [aside] back to [norm] when [asideHolds] it, and fail unless [norm] then
+     * holds [oldSha]: with the move's own failure where the storage refused it, an I/O failure like
+     * the swap's, rather than a failed check. A rename keeps the original's size and mtime, which its
+     * row still stores. One that reports a failure may still have landed: where the bytes are
+     * afterwards is what counts. One that succeeded put the original back: another hand that
+     * replaces the file there since (a sync tool carrying another device's bake of the document,
+     * seed 4230002) takes it from the document's path as it could at any later time, which leaves the
+     * bake nothing to restore.
+     */
+    private suspend fun moveOriginalBack(
+        norm: String,
+        aside: String,
+        oldSha: String,
+        asideHolds: Boolean,
+    ) {
+        val back = if (asideHolds) runCatchingCancellable { fs.move(aside, norm) } else null
+        if (back?.isSuccess == true || fs.holds(norm, oldSha)) return
+        throw back?.exceptionOrNull() ?: IllegalStateException("$norm does not read back as its original")
     }
 
     /**
@@ -217,7 +367,8 @@ internal class BakeService(
      * [tmpPath] goes only once [norm] holds the original again (until then
      * [dev.npn.core.fs.TempFileSweep] keeps it, as it keeps any bake's temporary file whose bytes
      * are not at its document's path). The caller still sees the swap's failure; a restore that
-     * fails too is logged with where the original is, which the next rescan indexes. One whose
+     * fails too is logged with where the original is, which the next rescan indexes; [read] is the
+     * original's stat when the bake read it, which proves it under [aside]. One whose
      * swap never got to move the original ([movedAside] false) and finds it at neither place lost
      * nothing: another hand (the app's own path move, a sync tool, the user) took the file between
      * the bake's last look and its move, and that hand's rescan indexes it where it went.
@@ -229,15 +380,20 @@ internal class BakeService(
         tmpPath: String,
         aside: String,
         movedAside: Boolean,
+        read: FileMeta,
     ) {
-        suspend fun asideHolds() = runCatchingCancellable { fs.holds(aside, oldSha) }.getOrDefault(false)
+        // By the stat the original had when the bake read it, which a move keeps, before its hash:
+        // a hash that cannot be read just now says nothing of a file only this bake names.
+        suspend fun asideHolds() = runCatchingCancellable { holdsWhatWasRead(aside, read, oldSha) }.getOrDefault(false)
 
         suspend fun normHolds() = runCatchingCancellable { fs.holds(norm, oldSha) }.getOrDefault(false)
         if (!movedAside && !normHolds() && !asideHolds()) {
             // The swap never moved the original: another hand took the file before it could, and
             // nothing of the document's is at the bake's path to restore. The baked bytes stay a
             // leftover the next bake of the document removes first.
-            log.warn("$norm was moved away before its bake could swap it; the baked bytes stay at $tmpPath")
+            val document = sensitive(norm, DOCUMENT)
+            val bakedAt = sensitive(tmpPath, DOCUMENT)
+            log.warn("$document was moved away before its bake could swap it; the baked bytes stay at $bakedAt")
             return
         }
         runCatchingCancellable {
@@ -255,20 +411,23 @@ internal class BakeService(
                         throw IllegalStateException("$norm still holds the baked bytes", parked.exceptionOrNull())
                     }
                 }
-                // A rename keeps the original's size and mtime, which its row still stores. One that
-                // reports a failure may still have landed: where the bytes are afterwards is what counts.
-                if (asideHolds()) runCatchingCancellable { fs.move(aside, norm) }
-                check(fs.holds(norm, oldSha)) { "$norm does not read back as its original" }
+                moveOriginalBack(norm, aside, oldSha, asideHolds())
             }
         }.onSuccess {
             // The original is back: the baked bytes are a leftover now, which the next bake of the
             // document removes first if this cannot, and so is a copy of the original left aside.
-            log.runLogged("Removing the baked bytes of $norm after its bake was undone") {
-                if (fs.exists(tmpPath)) fs.delete(tmpPath)
-                if (asideHolds()) fs.delete(aside)
+            // Only while it is still there: another hand that replaced it since may have made the
+            // baked bytes something else's last copy (a relink of them that landed before the failure).
+            log.runLogged("Removing the baked bytes of ${sensitive(norm, DOCUMENT)} after its bake was undone") {
+                if (fs.exists(tmpPath) && normHolds()) setAsideLeftover(norm, tmpPath)
+            }
+            // Apart: baked bytes that cannot be read just now stay, and leave this copy no less extra.
+            log.runLogged("Removing the original of ${sensitive(norm, DOCUMENT)} left aside by its undone bake") {
+                // The original is back at its name: the one left aside is an extra copy of it.
+                gate.reap(aside, oldSha, DeleteAuthority.ExtraCopy(norm))
             }
         }.onFailure { failure ->
-            val message = "Restoring $norm after a failed bake failed"
+            val message = "Restoring ${sensitive(norm, DOCUMENT)} after a failed bake failed"
             // The original under its recovery name, an ordinary one, is indexed by the next rescan:
             // put right, so a warning. Only an original on disk nowhere is an error.
             val kept =
@@ -279,7 +438,7 @@ internal class BakeService(
                 }
             val baked =
                 if (runCatchingCancellable { fs.exists(tmpPath) }.getOrDefault(false)) {
-                    ", the baked bytes at $tmpPath"
+                    ", the baked bytes at ${sensitive(tmpPath, DOCUMENT)}"
                 } else {
                     ""
                 }
@@ -290,12 +449,15 @@ internal class BakeService(
             val folderGone = folder.isNotEmpty() && runCatchingCancellable { !fs.exists(folder) }.getOrDefault(false)
             when {
                 kept != null -> {
-                    log.warn("$message; the original is at $kept, where the next rescan finds it$baked", failure)
+                    val keptAt = sensitive(kept, DOCUMENT)
+                    log.warn("$message; the original is at $keptAt, where the next rescan finds it$baked", failure)
                 }
 
                 // The failed read-back is no fault then, so it is not passed on as one.
                 folderGone -> {
-                    log.warn("$message: $folder was deleted meanwhile, and the original with it$baked")
+                    log.warn(
+                        "$message: ${sensitive(folder, FOLDER)} was deleted meanwhile, and the original with it$baked",
+                    )
                 }
 
                 else -> {

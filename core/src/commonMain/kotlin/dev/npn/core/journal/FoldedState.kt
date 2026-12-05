@@ -74,6 +74,8 @@ internal class FoldedState {
         val trashed: Boolean,
         val origPath: String?,
         override val hlc: Hlc,
+        /** The stat of the file the trash moved, when its event records one ([JournalOp.DocTrash.stat]). */
+        val stat: FileStat? = null,
     ) : HlcStamped
 
     // --- relinks: oldDoc -> all claims; winner is highest hlc ---
@@ -180,7 +182,7 @@ internal class FoldedState {
             }
 
             is JournalOp.DocTrash -> {
-                trash.putIfNewerHlc(doc, hlc) { TrashVal(trashed = true, op.origPath, hlc) }
+                trash.putIfNewerHlc(doc, hlc) { TrashVal(trashed = true, op.origPath, hlc, op.stat) }
             }
 
             JournalOp.DocRestore -> {
@@ -407,28 +409,62 @@ internal class FoldedState {
         return if (t.trashed) t.origPath else null
     }
 
+    /**
+     * The stat of the file the winning doc-trash moved into the trash, while [doc] is in the trash
+     * ([isTrashed]) and that event records one: null for a trash that moved nothing, and for one an
+     * older build wrote.
+     */
+    fun trashStat(doc: String): FileStat? = trash[doc]?.takeIf { isTrashed(doc) }?.stat
+
     /** Wall time of the winning doc-trash's HLC, if currently trashed. */
     fun trashedAtMillis(doc: String): Long? {
         val t = trash[doc] ?: return null
         return if (t.trashed) t.hlc.physicalMillis else null
     }
 
+    /**
+     * Wall time of the HLC of the restore (or undelete) that took [doc] out of the trash last, while
+     * the library shows it ([isCurrent]); null for a document never trashed, or not shown.
+     */
+    fun restoredAtMillis(doc: String): Long? {
+        val t = trash[doc]?.takeIf { !it.trashed } ?: return null
+        return if (isCurrent(doc)) t.hlc.physicalMillis else null
+    }
+
     /** Wall time of the winning doc-delete's HLC, while the document is deleted. */
     private fun deletedAtMillis(doc: String): Long? = if (isDeleted(doc)) deleted[doc]?.physicalMillis else null
+
+    /**
+     * When the keep store's copy of [doc] stops being needed, the time the purge counts its retention
+     * from: when it was deleted for good, superseded by a relink, or trashed; for a document the
+     * library shows, when it was last restored. Null for one never trashed, whose copy another
+     * device's trash may have put there ahead of its event, and for a document no event names.
+     */
+    fun keepTime(doc: String): Long? =
+        when {
+            isDeleted(doc) -> deletedAtMillis(doc)
+            resolveDocId(doc) != doc -> relinks[doc]?.maxByOrNull { it.hlc }?.hlc?.physicalMillis
+            isTrashed(doc) -> trashedAtMillis(doc)
+            else -> restoredAtMillis(doc)
+        }
 
     /**
      * For the trash purge, every document an event names that is deleted, or else not superseded by a
      * relink, mapped to when it was deleted for good ([deletedAtMillis]), else trashed
      * ([trashedAtMillis]), or to null while it is neither.
      */
-    fun trashTimes(): Map<String, Long?> {
-        val named =
-            docsWithMetadata() + trash.keys + deleted.keys + undeleted.keys +
-                relinks.values.flatMap { it.map(RelinkClaim::newDoc) }
-        return named
+    fun trashTimes(): Map<String, Long?> =
+        namedDocs()
             .filter { isDeleted(it) || resolveDocId(it) == it }
             .associateWith { deletedAtMillis(it) ?: trashedAtMillis(it) }
-    }
+
+    /**
+     * Every document a per-document event names, but for one only a relink names as its source (a
+     * superseded document): one with metadata or a lifecycle event, and every relink's target.
+     */
+    fun namedDocs(): Set<String> =
+        docsWithMetadata() + trash.keys + deleted.keys + undeleted.keys +
+            relinks.values.flatMap { it.map(RelinkClaim::newDoc) }
 
     /**
      * Resolve the effective (current) document id by following the relink chain from [doc].
@@ -464,6 +500,59 @@ internal class FoldedState {
 
     /** Effective style for a tag, or null if none set. */
     internal fun tagStyle(tag: String): StyleVal? = tagStyles[tag]
+
+    /**
+     * Explicitly created tags, which remain visible even when no document carries them: the name
+     * of every set marker ([TagRetention]), carried along by the renames at or after it as a tag
+     * add is ([applyRenames]), and dropped by a merge. A build since 0.1.0 moves the marker in the
+     * rename's own write, so this changes nothing for its renames; 0.1.0's left the marker under
+     * the old name, which would otherwise come back as an empty tag.
+     */
+    internal fun retainedTags(): Set<String> {
+        val sortedRenames = sortedRenames
+        return settings.keys.mapNotNullTo(HashSet()) { retainedName(it, sortedRenames) }
+    }
+
+    /**
+     * The markers that keep [tag] ([retainedTags]): its own, and any a 0.1.0 rename left under an
+     * older name. A delete clears every one, or the tag stays listed; a rename moves them all.
+     */
+    internal fun retentionKeysOf(tag: String): List<String> {
+        val sortedRenames = sortedRenames
+        return settings.keys.filter { retainedName(it, sortedRenames) == tag }
+    }
+
+    /**
+     * The tag the marker under [key] keeps, or null when [key] is no set marker or a merge dropped
+     * it: its own name, unless a 0.1.0 rename carried it to another ([retainedTags]).
+     */
+    internal fun retainedName(key: String): String? = retainedName(key, sortedRenames)
+
+    private fun retainedName(
+        key: String,
+        sortedRenames: List<RenameOp>,
+    ): String? {
+        val value = settings[key]?.takeIf { it.value == "1" } ?: return null
+        return TagRetention.tag(key)?.let { retainedName(it, value.hlc, sortedRenames) }
+    }
+
+    private fun retainedName(
+        marked: String,
+        markerHlc: Hlc,
+        sortedRenames: List<RenameOp>,
+    ): String? {
+        var name = marked
+        for (r in sortedRenames) {
+            if (r.hlc < markerHlc || r.from != name) continue
+            if (r.isMerge) return null
+            name = r.to
+        }
+        return name
+    }
+
+    /** Whether a document that is not deleted carries [tag] (after renames). */
+    internal fun isCarried(tag: String): Boolean =
+        tagAdds.keys.any { doc -> !isDeleted(resolveDocId(doc)) && tag in effectiveTags(doc) }
 
     /** Effective value of a library-wide synced setting, or null if never set/cleared. */
     fun effectiveSetting(key: String): String? = settings[key]?.value

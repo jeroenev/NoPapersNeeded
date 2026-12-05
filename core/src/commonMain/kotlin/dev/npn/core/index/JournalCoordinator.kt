@@ -1,6 +1,7 @@
 package dev.npn.core.index
 
 import dev.npn.core.db.DocumentEntity
+import dev.npn.core.fs.FileMeta
 import dev.npn.core.journal.ContentAddressedJournalWriter
 import dev.npn.core.journal.FoldedState
 import dev.npn.core.journal.Hlc
@@ -11,10 +12,13 @@ import dev.npn.core.journal.PublishedTransaction
 import dev.npn.core.sync.JournalDocView
 import dev.npn.core.util.EpochClock
 import dev.npn.core.util.NpnLog
+import dev.npn.core.util.Sensitive.Kind.DOCUMENT
 import dev.npn.core.util.SystemEpochClock
 import dev.npn.core.util.reason
 import dev.npn.core.util.runCatchingCancellable
 import dev.npn.core.util.runLogged
+import dev.npn.core.util.sensitive
+import dev.npn.core.util.warn
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -73,6 +77,15 @@ private class SyncedSettings {
     }
 }
 
+/**
+ * A hidden document's bytes found back by a rescan ([JournalCoordinator.recordRestores]): the time of
+ * the event that hides it, and when this session's rescans first found them back since it.
+ */
+private class ReturnSeen(
+    val hiddenAtMillis: Long,
+    val sinceMillis: Long,
+)
+
 /** A document's file moving from [from] to [to], as a lifecycle change moves it. */
 internal data class FileMove(
     val from: String,
@@ -87,18 +100,26 @@ internal data class FileMove(
  * and is projected, still under the lock, for a caller that needs what the fold made of it before
  * anything else can change it.
  *
- * [movedHolds], when given, says whether the file the move took is still the one it was planned
- * for, read at its new path: another process can replace or rewrite a file between the
- * check that chose it and the move, and the lock does not stop it. One that is not goes back, and
- * the change goes on as one that moves nothing (a trash whose document's file is gone), which
- * [ops] and [row] must then be as well.
+ * [movedStat], when given, says whether the file the move took is still the one it was planned
+ * for, read at its new path, by the stat that proved it (null: it is not): another process can
+ * replace or rewrite a file between the check that chose it and the move, and the lock does not stop
+ * it. One that is not goes back, and the change goes on as one that moves nothing (a trash whose
+ * document's file is gone), which [ops] and [row] must then be as well. One that is publishes
+ * [movedOps] of that stat instead of [ops], when given: what records the file the change took.
+ *
+ * [afterPublish] is the file work that follows the event rather than leading it (the keep store's:
+ * a trash's copy into it and the file's removal, a restore's copy out of it), run under the lock
+ * once the change stands. It may fail and leave the folder behind the journal, as a crash there
+ * would: the failure is logged, and what the journal says is the folder's to catch up to.
  */
 internal class LifecycleChange(
     val ops: List<PendingOp>,
     val row: DocumentEntity,
     val move: FileMove? = null,
     val readBack: Boolean = false,
-    val movedHolds: (suspend (path: String) -> Boolean)? = null,
+    val movedStat: (suspend (path: String) -> FileMeta?)? = null,
+    val movedOps: ((FileMeta) -> List<PendingOp>)? = null,
+    val afterPublish: (suspend () -> Unit)? = null,
 ) {
     init {
         require(ops.isNotEmpty()) { "A lifecycle change publishes at least one event" }
@@ -165,8 +186,24 @@ internal class JournalCoordinator(
      * finds the file shows the document, for that scan. Tests of the writing path turn it on.
      */
     private val writeUndelete: Boolean = JournalOp.DocUndelete.WRITTEN,
+    /**
+     * Record the authors of a transaction this session published, after its object is durable, for
+     * the history timeline to tell this device's changes from another's
+     * ([dev.npn.core.app.LocalJournalActors]). A failure is logged and never fails the write.
+     */
+    private val recordPublished: suspend (List<JournalEvent>) -> Unit = {},
 ) {
     private val mutex = Mutex()
+
+    /**
+     * Whether every device that may open the library reads `doc-undelete`, so this one may write it
+     * whatever [writeUndelete] says: the session points it at its capability gate
+     * ([dev.npn.core.app.KeepGate]: a build that lists `keep-v1` reads the op).
+     */
+    var undeleteRead: () -> Boolean = { false }
+
+    /** Whether a deleted document's return is recorded now: [writeUndelete], or [undeleteRead]. */
+    private val undeleteWritten: Boolean get() = writeUndelete || undeleteRead()
 
     private val blockFlow = MutableStateFlow<WriteBlock?>(null)
 
@@ -349,34 +386,7 @@ internal class JournalCoordinator(
     suspend fun rescan(): ScanReport = locked { latching { rescanFrom(foldedState()) } }
 
     /** Read the journal folder again and fold what changed in it. */
-    suspend fun reconcileMetadata() =
-        locked {
-            latching {
-                if (refoldPending) {
-                    recoverDurableProjection()
-                    return@locked
-                }
-                val reconciliation = accumulator.reconcile(folded)
-                val current = reconciliation.state
-                if (current == null) {
-                    // Nothing on disk changed and this session has never needed the fold. There is
-                    // nothing to project, and replaying the journal just to prove that is what made
-                    // the periodic tick as expensive as a boot.
-                    blocked = null
-                    return@locked
-                }
-                adopt(current) {
-                    // Bounded projection when reconcile only ADDED events onto the prior state;
-                    // otherwise full reproject (source removed/invalidated, mutation, full refold,
-                    // first load). Nothing read: nothing to project.
-                    if (reconciliation.incremental) {
-                        indexer.refreshEvents(current, reconciliation.newEvents)
-                    } else if (reconciliation.sourcesRead > 0) {
-                        indexer.refreshState(current)
-                    }
-                }
-            }
-        }
+    suspend fun reconcileMetadata() = serialized(current = true) { }
 
     /**
      * Read the current folded state under the lock, letting [block] build the ops it needs from
@@ -493,18 +503,67 @@ internal class JournalCoordinator(
      * only while the journal still has the document deleted, and the trash purge deletes an entry
      * only while its documents' trash times say it is due. It must not call another member here, as
      * the lock is not reentrant.
+     *
+     * With [current], the journal folder is read again first ([reconcileMetadata]), under the same
+     * lock: for a delete that must stand by every object the folder holds when it decides. The trash
+     * purge's does: a cloud sync publishes another device's objects outside the lock, and one it just
+     * put in the folder (a restore made after the retention's cutoff, which no acknowledgment covers
+     * yet) must keep the copy its document needs.
      */
-    suspend fun <T> serialized(block: suspend (LockedJournal) -> T): T = locked { block(lockedJournal) }
+    suspend fun <T> serialized(
+        current: Boolean = false,
+        block: suspend (LockedJournal) -> T,
+    ): T =
+        locked {
+            if (current) {
+                latching {
+                    val reconciliation = if (refoldPending) null else accumulator.reconcile(folded)
+                    val reconciled = reconciliation?.state
+                    when {
+                        reconciliation == null -> {
+                            recoverDurableProjection()
+                        }
+
+                        // Nothing on disk changed and this session has never needed the fold: there is
+                        // nothing to project, and replaying the journal just to prove that is what made
+                        // the periodic tick as expensive as a boot.
+                        reconciled == null -> {
+                            blocked = null
+                        }
+
+                        // Bounded projection when reconcile only ADDED events onto the prior state;
+                        // otherwise full reproject (source removed/invalidated, mutation, full refold,
+                        // first load). Nothing read: nothing to project.
+                        else -> {
+                            adopt(reconciled) {
+                                if (reconciliation.incremental) {
+                                    indexer.refreshEvents(reconciled, reconciliation.newEvents)
+                                } else if (reconciliation.sourcesRead > 0) {
+                                    indexer.refreshState(reconciled)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            block(lockedJournal)
+        }
 
     /**
      * What the live fold says of each of [docIds], read under the lock, for the cloud sync: where
      * its file is meant to be ([FoldedState.intendedPath]), its lifecycle, and what a relink made of
-     * it. The sync mirrors the journal's decisions, which the index rows only cache.
+     * it. The sync mirrors the journal's decisions, which the index rows only cache. With
+     * [everyNamed], every document the fold names ([FoldedState.namedDocs]) besides: for a library
+     * check, as the journal, not the index, says which documents the library should hold, and a row
+     * the index lost would otherwise hide a file lost with it.
      */
-    suspend fun syncView(docIds: Collection<String>): Map<String, JournalDocView> =
+    suspend fun syncView(
+        docIds: Collection<String>,
+        everyNamed: Boolean = false,
+    ): Map<String, JournalDocView> =
         locked {
             val state = foldedState()
-            docIds.associateWith { doc ->
+            (if (everyNamed) state.namedDocs() + docIds else docIds).associateWith { doc ->
                 JournalDocView(
                     intendedPath = state.intendedPath(doc),
                     deleted = state.isDeleted(doc),
@@ -522,6 +581,12 @@ internal class JournalCoordinator(
      */
     private val returnedUnrecorded = HashSet<String>()
 
+    /**
+     * The hidden documents whose own bytes the last rescan found back, each with when this session's
+     * rescans first found them so ([recordRestores]). Read and written under [mutex].
+     */
+    private val returnsSeen = HashMap<String, ReturnSeen>()
+
     /** The live fold, for a [serialized] block, which holds the lock it is read and written under. */
     private val lockedJournal =
         object : LockedJournal {
@@ -534,12 +599,14 @@ internal class JournalCoordinator(
 
             override suspend fun isCurrent(docId: String): Boolean = foldedState().isCurrent(docId)
 
+            override suspend fun isNamed(docId: String): Boolean = docId in foldedState().namedDocs()
+
             override suspend fun restoreReturned(
                 docId: String,
                 relPath: String,
             ): Boolean {
                 val current = foldedState()
-                val ops = current.restoreOps(docId, relPath, writeUndelete)
+                val ops = current.restoreOps(docId, relPath, undeleteWritten)
                 if (ops.isEmpty()) {
                     if (current.isDeleted(docId)) returnedUnrecorded += docId
                     return false
@@ -549,7 +616,20 @@ internal class JournalCoordinator(
                 return true
             }
 
+            override suspend fun recordTakenBack(docId: String) {
+                val current = foldedState()
+                ensureWritable()
+                withContext(NonCancellable) {
+                    projectStanding(current, writeTransaction(listOf(PendingOp.docDelete(docId))))
+                }
+            }
+
             override suspend fun trashTimes(): Map<String, Long?> = foldedState().trashTimes()
+
+            override suspend fun keepTimes(docs: Set<String>): Map<String, Long?> {
+                val state = foldedState()
+                return docs.associateWith(state::keepTime)
+            }
         }
 
     /**
@@ -598,22 +678,38 @@ internal class JournalCoordinator(
                 var moved = false
                 var fileMoved = false
                 var published: PublishedTransaction? = null
+                var ops = change.ops
                 try {
                     change.move?.let { move ->
-                        indexer.moveFile(move.from, move.to)
+                        runCatchingCancellable { indexer.moveFile(move.from, move.to) }.onFailure { failure ->
+                            // A move can land and still fail (a provider that times out after acting):
+                            // one that took the file is put back below, as for a refused commit. Left
+                            // in the trash with no event, it would leave the document missing with
+                            // its bytes where no restore looks for them.
+                            fileMoved =
+                                log.runLogged("Checking where the failed move of $id left its file") {
+                                    indexer.moveLanded(move.from, move.to)
+                                } == true
+                            throw failure
+                        }
                         fileMoved = true
-                        if (change.movedHolds?.invoke(move.to) == false) {
-                            fileMoved = false
-                            putBackForeign(id, move)
+                        change.movedStat?.let { proof ->
+                            val stat = proof(move.to)
+                            if (stat == null) {
+                                fileMoved = false
+                                putBackForeign(id, move)
+                            } else {
+                                change.movedOps?.let { ops = it(stat) }
+                            }
                         }
                     }
                     moved = true
                     indexer.writeRow(change.row)
-                    published = writeTransaction(change.ops)
+                    published = writeTransaction(ops)
                 } finally {
                     @Suppress("SuspendFunInFinallySection") // The whole block runs in NonCancellable.
-                    if (published == null && moved) {
-                        log.runLogged("Putting back the row of $id") { indexer.putBack(docs, before) }
+                    if (published == null) {
+                        if (moved) log.runLogged("Putting back the row of $id") { indexer.putBack(docs, before) }
                         change.move?.takeIf { fileMoved }?.let { move ->
                             log.runLogged("Moving the file of $id back") { indexer.moveFile(move.to, move.from) }
                         }
@@ -621,6 +717,9 @@ internal class JournalCoordinator(
                 }
                 returnedUnrecorded -= id
                 projectStanding(current, published, preserveLifecycleDocs = docs)
+                change.afterPublish?.let { work ->
+                    log.runLogged("Following the lifecycle change of $id on disk") { work() }
+                }
                 // The change stands: a failure to read what it left is no failure of the change.
                 val after =
                     if (change.readBack) {
@@ -636,15 +735,23 @@ internal class JournalCoordinator(
 
     /**
      * Put back a file a lifecycle change of [docId] moved that turned out not to be its document's.
-     * When another file took its old path meanwhile, it stays where the move left it, and the log
-     * says where.
+     * When another file took its old path meanwhile (a process writing it in place recreates it), it
+     * goes beside that path under a recovery name instead ([Indexer.putBackForeign]): left where the
+     * move put it, another file's bytes would sit in the trash under [docId]'s name, where no restore
+     * or purge ever takes them. A failure is logged, and says where the file stayed.
      */
     private suspend fun putBackForeign(
         docId: String,
         move: FileMove,
     ) {
-        log.runLogged("Putting back ${move.from}, which was not the file of $docId when moved") {
-            indexer.moveFile(move.to, move.from)
+        val foreign = sensitive(move.from, DOCUMENT)
+        log.runLogged(
+            "Putting back $foreign, which was not the file of $docId when moved, from ${sensitive(move.to, DOCUMENT)}",
+        ) {
+            val at = indexer.putBackForeign(move.from, move.to)
+            if (at != move.from) {
+                log.warn("$foreign was taken again before its file could go back; it is at ${sensitive(at, DOCUMENT)}")
+            }
         }
     }
 
@@ -714,11 +821,26 @@ internal class JournalCoordinator(
      * Record as a restore the rescan's preference for a file that is back in the library, so the next
      * fold that is not a rescan does not hide the document again (and every replica shows it).
      *
-     * Only for a document hidden at least [RESTORE_SETTLE_MS] ago. Sooner, a file still in place may
-     * be one a sync tool has not taken away yet: it delivers another device's trash or delete event
-     * before the file move that went with it, and writing a restore then would undo that device's
-     * decision and leave the document pointing at a file about to disappear. Such a file is shown
-     * for this scan only, as before, and restored for good by a rescan once the window has passed.
+     * At once for a return the trash's recorded stat tells from a copy a sync tool has yet to take
+     * away ([Resurrected.immediate]: its file has another mtime, which no such copy has). A file back
+     * with that very stat is never reported here: it stays in the trash for the user to restore
+     * ([FoldLifecycle.resolve]).
+     *
+     * Otherwise (a trash that recorded no stat, a delete for good), only for a document hidden at
+     * least [RESTORE_SETTLE_MS] ago, whose bytes this session's rescans have found back, scan after
+     * scan, for that long too. Sooner, a file still in place may be one a
+     * sync tool has not taken away yet: it delivers another device's trash or delete event before the
+     * file move that went with it, and writing a restore then would undo that device's decision and
+     * leave the document pointing at a file about to disappear. Such a file is shown for this scan
+     * only, as before, and restored for good by a rescan once the window has passed.
+     *
+     * The trash's own time alone is no such window: a device that trashes and syncs a day later
+     * delivers its event and its move a day after the trash, and a device that sees the event first
+     * would restore the document onto the file the move then takes away. Its bytes are then only in
+     * the trash, which a device that had not seen the restore yet purges by the retention. The window
+     * runs from when the return was first seen here as well, so it covers the move's delivery
+     * however late the trash reached this device. A session knows only what its own rescans saw, so a
+     * new one (a restart, a rebuilt index) waits the window again before it records a return.
      *
      * A failure to publish is logged, not thrown: the scan has projected what it found, and the next
      * rescan finds the same return and tries again. Thrown, it would fail the scan and block every
@@ -728,11 +850,24 @@ internal class JournalCoordinator(
         state: FoldedState,
         resurrected: List<Resurrected>,
     ) {
-        val settled = clock.nowMillis() - RESTORE_SETTLE_MS
-        val returned = resurrected.filter { it.hiddenAtMillis <= settled }
-        val ops = returned.flatMap { state.restoreOps(it.docId, it.relPath, writeUndelete) }
+        val now = clock.nowMillis()
+        val seen =
+            resurrected.associate { back ->
+                val earlier = returnsSeen[back.docId]?.takeIf { it.hiddenAtMillis == back.hiddenAtMillis }
+                back.docId to (earlier ?: ReturnSeen(back.hiddenAtMillis, sinceMillis = now))
+            }
+        // A document not found back by this scan starts again when it is: its file may have left since.
+        returnsSeen.clear()
+        returnsSeen.putAll(seen)
+        val settled = now - RESTORE_SETTLE_MS
+        val returned =
+            resurrected.filter {
+                it.immediate || (it.hiddenAtMillis <= settled && seen.getValue(it.docId).sinceMillis <= settled)
+            }
+        val written = undeleteWritten
+        val ops = returned.flatMap { state.restoreOps(it.docId, it.relPath, written) }
         if (ops.isEmpty()) return
-        log.runLogged("Recording the return of ${returned.joinToString { it.relPath }}") {
+        log.runLogged("Recording the return of ${returned.size} documents") {
             withContext(NonCancellable) { recordProjected(state, ops) }
         }
     }
@@ -742,11 +877,18 @@ internal class JournalCoordinator(
      * the next one to try again the same way: a [dev.npn.core.fs.VerifiedPublicationFailedException]
      * is transient, and a [dev.npn.core.fs.VerifiedPublicationUnavailableException] means the library
      * should never have opened (the open-time check publishes through the same primitive).
+     *
+     * Every transaction this session publishes passes here (a plain commit, a lifecycle change, a
+     * relink's commit-and-rescan, a rescan's recorded moves and restores), so its authors are
+     * recorded here once it is durable ([recordPublished]).
      */
     private suspend fun writeTransaction(
         ops: List<PendingOp>,
         beneathEveryEdit: Boolean = false,
-    ): PublishedTransaction = writer.commit(ops, beneathEveryEdit)
+    ): PublishedTransaction =
+        writer.commit(ops, beneathEveryEdit).also { published ->
+            log.runLogged("Recording this device's journal actors") { recordPublished(published.events) }
+        }
 
     /** Refuse a write, with why ([MetadataWriteBlocked.block]), while a failed pass blocks them. */
     private fun ensureWritable() {
@@ -889,7 +1031,10 @@ internal class JournalCoordinator(
     }
 
     companion object {
-        /** How long a document must have been hidden before a rescan records its file's return. */
+        /**
+         * How long a document must have been hidden, and its file seen back by this session's
+         * rescans, before a rescan records the file's return.
+         */
         const val RESTORE_SETTLE_MS = 24L * 60L * 60L * 1000L
     }
 }

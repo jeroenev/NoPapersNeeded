@@ -1,18 +1,17 @@
 package dev.npn.app.platform
 
+import android.animation.ValueAnimator
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Intent
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Environment
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.core.content.FileProvider
 import dev.npn.core.fs.ExternalSource
 import dev.npn.core.fs.ExternalStorageTreePaths
 import dev.npn.core.fs.LocalLibraryFolders
-import dev.npn.core.fs.NpnPaths
-import dev.npn.core.settings.LibraryLocations
-import dev.npn.core.util.SystemEpochClock
 import io.github.vinceglb.filekit.AndroidFile
 import io.github.vinceglb.filekit.FileKit
 import io.github.vinceglb.filekit.PlatformFile
@@ -20,8 +19,6 @@ import io.github.vinceglb.filekit.context
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.nio.file.Files
-import kotlin.time.Duration.Companion.days
 
 /** Folder name of the recommended library under shared storage's `Documents/`. */
 private const val DEFAULT_LIBRARY_DIR = "NoPapersNeeded"
@@ -58,8 +55,8 @@ actual fun platformFileToExternalSource(file: PlatformFile): ExternalSource = Ex
 /**
  * The system document picker is the only folder picker Android has, so both modes start from its
  * tree uri. [FolderAccess.DIRECT] maps the uri back to the device-storage path it names (none for
- * cloud providers); [FolderAccess.SAF] takes the persistable grant and, once the system keeps it
- * ([keepTreeAccess]), keeps the uri, as every library was opened before the direct mode existed.
+ * cloud providers); [FolderAccess.SAF], for a watched folder, takes the persistable grant and, once
+ * the system keeps it ([keepTreeAccess]), keeps the uri.
  */
 actual fun persistDirectoryAccess(
     dir: PlatformFile,
@@ -105,9 +102,16 @@ internal fun keepTreeAccess(
         FolderPick.AccessNotKept
     }
 
-actual fun supportsSafStorage(): Boolean = true
+/**
+ * Android's animator duration scale: "Remove animations" (Accessibility settings, and battery saver
+ * on some builds) zeroes it, which this asks about rather than guessing from a setting.
+ */
+actual fun systemAnimationsEnabled(): Boolean = ValueAnimator.areAnimatorsEnabled()
 
 actual fun ocrHasLanguageSetting(): Boolean = false
+
+/** Email import is desktop-only: there is no IMAP client or OS mail keyring on this build. */
+actual fun supportsEmailImport(): Boolean = false
 
 /**
  * Every build but the release one (debug, and the benchmark build that generates baseline profiles)
@@ -127,7 +131,6 @@ actual fun defaultLibraryLocation(): String? {
 actual fun cloudLibrariesDir(): String = File(FileKit.context.noBackupFilesDir, CLOUD_LIBRARIES_DIR).absolutePath
 
 actual fun isAppPrivateLocation(location: String): Boolean {
-    if (LibraryLocations.isContentUri(location)) return false
     val own =
         FileKit.context.noBackupFilesDir
             .toPath()
@@ -163,67 +166,17 @@ private val installedFromPlay: Boolean by lazy {
 actual suspend fun createLibraryFolder(
     parentLocation: String,
     name: String,
-): String? {
-    if (LibraryLocations.isContentUri(parentLocation)) return null
-    return LocalLibraryFolders.create(parentLocation, name)
-}
+): String? = LocalLibraryFolders.create(parentLocation, name)
 
-actual suspend fun sharePdfBytes(
-    fileName: String,
-    bytes: ByteArray,
-    io: CoroutineDispatcher,
-) {
+actual suspend fun copyToClipboard(text: String) {
     val context = FileKit.context.applicationContext
-    val file =
-        withContext(io) {
-            writeShareCopy(File(context.cacheDir, "share"), fileName, bytes, SystemEpochClock.nowMillis())
-        }
-    val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
-    val share =
-        Intent(Intent.ACTION_SEND).apply {
-            type = "application/pdf"
-            putExtra(Intent.EXTRA_STREAM, uri)
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        }
-    context.startActivity(Intent.createChooser(share, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    val clipboard = context.getSystemService(ClipboardManager::class.java)
+    clipboard.setPrimaryClip(ClipData.newPlainText("No Papers Needed", text))
 }
 
-/**
- * How long a shared copy is kept: the app it went to may read it any time after the share sheet
- * closes, and the system may clear the cache before then anyway.
- */
-private val SHARED_COPY_LIFETIME = 1.days
+/** Android's settings are shared preferences, not a file the user can reach; the device unlocks instead. */
+actual fun appLockRecoveryFile(): String? = null
 
-/**
- * Writes [bytes] as the copy shared as [fileName], in a new directory of its own under [shareDir]:
- * its URI is derived from its path, so a later share, even of a document with the same name, never
- * writes to a file an earlier one handed out. The file keeps the name the receiving app shows. Every
- * copy (or entry of the share directory) older than [SHARED_COPY_LIFETIME] at [nowMillis] is
- * deleted first.
- */
-internal fun writeShareCopy(
-    shareDir: File,
-    fileName: String,
-    bytes: ByteArray,
-    nowMillis: Long,
-): File {
-    shareDir.mkdirs()
-    val expired = nowMillis - SHARED_COPY_LIFETIME.inWholeMilliseconds
-    shareDir.listFiles()?.filter { it.lastModified() < expired }?.forEach { it.deleteRecursively() }
-    val dir = Files.createTempDirectory(shareDir.toPath(), null).toFile()
-    return shareFile(dir, fileName).apply { writeBytes(bytes) }
-}
+actual fun commandLineInvocation(): String? = null
 
-/**
- * The file in [dir] a copy shared as [fileName] is written to: [fileName] made one safe file name,
- * so a title never reaches a folder of its own or outside [dir]. A name that still would (a blank
- * one names [dir] itself) throws instead of writing anywhere else.
- */
-internal fun shareFile(
-    dir: File,
-    fileName: String,
-): File {
-    val file = File(dir, NpnPaths.sanitizeFileName(fileName))
-    require(file.canonicalFile.parentFile == dir.canonicalFile) { "Not a file name: $fileName" }
-    return file
-}
+actual fun usesOnScreenKeyboard(): Boolean = true

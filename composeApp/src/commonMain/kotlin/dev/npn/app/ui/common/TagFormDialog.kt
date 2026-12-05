@@ -25,11 +25,14 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -40,6 +43,7 @@ import no_papers_needed.composeapp.generated.resources.Res
 import no_papers_needed.composeapp.generated.resources.common_cancel
 import no_papers_needed.composeapp.generated.resources.common_color
 import no_papers_needed.composeapp.generated.resources.common_tags_color_value
+import no_papers_needed.composeapp.generated.resources.common_tags_create_exists
 import no_papers_needed.composeapp.generated.resources.common_tags_name_hierarchy
 import no_papers_needed.composeapp.generated.resources.common_tags_no_color
 import no_papers_needed.composeapp.generated.resources.common_tags_no_color_marker
@@ -75,9 +79,15 @@ fun TagFormDialog(
     nameEditable: Boolean = true,
     /** Hidden for bulk styling, where a single dialog applies one color to many tags. */
     showNameField: Boolean = true,
+    /** Names the dialog refuses, saying so: the tags that exist, for a new one. */
+    takenNames: Set<String> = emptySet(),
 ) {
     var name by rememberSaveable { mutableStateOf(initialName) }
+    val taken = showNameField && nameEditable && name.trim() in takenNames
     var color by rememberSaveable { mutableStateOf(initialColor) }
+    // Typing a name is the first thing this dialog is for; give its field the keyboard on entry.
+    val nameFocus = remember { FocusRequester() }
+    if (showNameField && nameEditable) FocusOnEntry(nameFocus)
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -92,7 +102,14 @@ fun TagFormDialog(
                         label = { Text(stringResource(Res.string.common_tags_name_hierarchy)) },
                         singleLine = true,
                         enabled = nameEditable,
-                        modifier = Modifier.fillMaxWidth(),
+                        isError = taken,
+                        supportingText =
+                            if (taken) {
+                                { Text(stringResource(Res.string.common_tags_create_exists, name.trim())) }
+                            } else {
+                                null
+                            },
+                        modifier = Modifier.fillMaxWidth().focusRequester(nameFocus),
                     )
                 }
                 Text(stringResource(Res.string.common_color), style = MaterialTheme.typography.labelLarge)
@@ -100,7 +117,7 @@ fun TagFormDialog(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.selectableGroup(),
                 ) {
-                    // "None" swatch.
+                    // "None" swatch: a color is optional, a created tag being kept by its marker.
                     ColorSwatch(
                         color = null,
                         selected = color == null,
@@ -118,7 +135,7 @@ fun TagFormDialog(
         },
         confirmButton = {
             TextButton(
-                enabled = !showNameField || name.isNotBlank(),
+                enabled = !showNameField || (name.isNotBlank() && !taken),
                 onClick = { onConfirm(name.trim(), color) },
             ) { Text(confirmLabel) }
         },

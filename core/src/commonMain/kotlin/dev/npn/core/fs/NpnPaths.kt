@@ -20,6 +20,43 @@ object NpnPaths {
     const val DEVICES_DIR = ".npn/devices"
 
     /**
+     * `<deviceId>/<n>.json`: each device's write-once acknowledgment records, a chain numbered from
+     * 1 (`dev.npn.core.index.AckRecords`). Not under [DEVICES_DIR], whose `*.json` files are
+     * installation markers.
+     */
+    const val ACKS_DIR = ".npn/acks"
+
+    /**
+     * `<first two hash chars>/<sha256>-<episode>.pdf`: the keep store ([KeepStore]), a write-once copy
+     * of the bytes of documents the app took from their path (a trash, a bake's original, an import
+     * taken back), named by their hash, so an entry never holds bytes other than its name's, and by
+     * the episode that kept them, so the purge never takes a later episode's for an earlier one's.
+     */
+    const val KEEP_DIR = ".npn/keep"
+
+    /** Where the keep store holds what ([KEEP_DIR]). */
+    object Keep {
+        private val namePattern = Regex("^([0-9a-f]{64})-([0-9]+)\\.pdf$")
+
+        /** The folder of the keep store's entries of [sha]. */
+        fun dir(sha: String): String = "$KEEP_DIR/${sha.take(2)}"
+
+        /** Where the keep store holds the bytes hashing to [sha], kept in the episode [episodeMillis]. */
+        fun path(
+            sha: String,
+            episodeMillis: Long,
+        ): String = "${dir(sha)}/$sha-$episodeMillis.pdf"
+
+        /** The hash and episode of a keep store entry at [relPath], or null for any other path. */
+        fun parse(relPath: String): Pair<String, Long>? {
+            val match = namePattern.matchEntire(fileName(relPath)) ?: return null
+            val sha = match.groupValues[1]
+            val episode = match.groupValues[2].toLongOrNull() ?: return null
+            return (sha to episode).takeIf { relPath == path(sha, episode) }
+        }
+    }
+
+    /**
      * Import staging: a file is copied here, hashed, dedup-checked, then moved into place or
      * deleted. Under `.npn/` so it is never indexed; `.part` so an interrupted import is
      * recognizable as incomplete rather than mistaken for a document.
@@ -102,7 +139,6 @@ object NpnPaths {
          */
         const val WRITE_PREFIX = ".npn-tmp-"
         const val PART = ".part"
-        private const val MOVE_PREFIX = ".npn-move-"
         private const val RELOCATION_INFIX = ".npn-"
         private const val RELOCATION_SUFFIX = ".tmp"
         private const val BAKE_SUFFIX = ".npnbake.tmp"
@@ -113,10 +149,7 @@ object NpnPaths {
         const val RECOVERY_PREFIX = "npn-recovery-"
 
         /** The kinds [kindOf] tells apart. */
-        enum class Kind { WRITE, MOVE, RELOCATION, BAKE, IMPORT, MARKER_STAGING, JOURNAL_STAGING }
-
-        /** A SAF move's verified copy in its target folder: `.npn-move-<nonce>.part`. */
-        fun moveName(nonce: String): String = "$MOVE_PREFIX$nonce$PART"
+        enum class Kind { WRITE, RELOCATION, BAKE, IMPORT, MARKER_STAGING, JOURNAL_STAGING, KEEP_STAGING }
 
         /** A relocation's verified copy across volumes, beside its [target]: `<target>.npn-<uuid>.tmp`. */
         fun relocationPath(
@@ -133,7 +166,7 @@ object NpnPaths {
         /** One import attempt's staging file, `.npn/tmp/<nonce>.part`; [nonce] keeps concurrent imports apart. */
         fun importPath(nonce: String): String = "$TMP_DIR/$nonce$PART"
 
-        /** A device marker's staging file beside it: `.<installationId>.<nonce>.part`. */
+        /** A device marker's or acknowledgment record's staging file beside it: `.<installationId>.<nonce>.part`. */
         fun markerStagingName(
             installationId: String,
             nonce: String,
@@ -180,10 +213,6 @@ object NpnPaths {
                     Kind.WRITE
                 }
 
-                name.startsWith(MOVE_PREFIX) && name.endsWith(PART) -> {
-                    Kind.MOVE
-                }
-
                 name.endsWith(BAKE_SUFFIX) -> {
                     Kind.BAKE
                 }
@@ -196,12 +225,18 @@ object NpnPaths {
                     Kind.IMPORT
                 }
 
-                relPath.startsWith("$DEVICES_DIR/") && name.startsWith('.') && name.endsWith(PART) -> {
+                (relPath.startsWith("$DEVICES_DIR/") || relPath.startsWith("$ACKS_DIR/")) &&
+                    name.startsWith('.') &&
+                    name.endsWith(PART) -> {
                     Kind.MARKER_STAGING
                 }
 
                 relPath.startsWith("$JOURNAL_DIR/") && isJournalStagingName(name) -> {
                     Kind.JOURNAL_STAGING
+                }
+
+                relPath.startsWith("$KEEP_DIR/") && isJournalStagingName(name) -> {
+                    Kind.KEEP_STAGING
                 }
 
                 else -> {
@@ -402,6 +437,49 @@ object NpnPaths {
     private val drivePrefix = Regex("^[A-Za-z]:.*")
 }
 
+/** How many hex digits of a file's SHA-256 a name the app invents for it carries ([withNameToken]). */
+const val NAME_TOKEN_LENGTH = 4
+
+/**
+ * [path] with ` (label, 7f3a)` (or ` (7f3a)` without a [label]) before its extension: the first
+ * [NAME_TOKEN_LENGTH] hex digits of [hash], the SHA-256 of the bytes it will hold. A name the app
+ * invents in a shared folder carries it, so two devices that place different bytes before they sync
+ * never pick one name (which a sync tool would resolve into a conflict copy no rescan indexes), and
+ * two that place the same bytes agree on it.
+ */
+fun withNameToken(
+    path: String,
+    hash: String,
+    label: String? = null,
+): String {
+    val (base, ext) = splitExtension(path)
+    val token = hash.take(NAME_TOKEN_LENGTH)
+    return "$base (${label?.let { "$it, " }.orEmpty()}$token)$ext"
+}
+
+/**
+ * [path] when free; else beside it, named for the bytes it will hold ([withNameToken]); else, as two
+ * documents' tokens can coincide, that name with " (2)", " (3)", ...: the first not taken by [exists].
+ */
+suspend fun uniquifyByHash(
+    path: String,
+    hash: String,
+    label: String? = null,
+    exists: suspend (String) -> Boolean,
+): String =
+    if (!exists(path)) {
+        path
+    } else {
+        uniquifyPath(withNameToken(path, hash, label), startIndex = 2, suffix = { " ($it)" }, exists = exists)
+    }
+
+/** [path] as its base and its extension (with the dot; empty for none), keeping dotfiles and directory dots. */
+private fun splitExtension(path: String): Pair<String, String> {
+    val slash = path.lastIndexOf('/')
+    val dot = path.lastIndexOf('.')
+    return if (dot > slash + 1) path.substring(0, dot) to path.substring(dot) else path to ""
+}
+
 /** Return [path] or a suffixed free candidate, preserving dotfiles and directory-name dots. */
 suspend fun uniquifyPath(
     path: String,
@@ -411,14 +489,7 @@ suspend fun uniquifyPath(
     exists: suspend (String) -> Boolean,
 ): String {
     if (!exists(path)) return path
-    val slash = path.lastIndexOf('/')
-    val dot = path.lastIndexOf('.')
-    val (base, ext) =
-        if (dot > slash + 1) {
-            path.substring(0, dot) to path.substring(dot)
-        } else {
-            path to ""
-        }
+    val (base, ext) = splitExtension(path)
     if (firstSuffix != null) {
         val first = "$base$firstSuffix$ext"
         if (!exists(first)) return first

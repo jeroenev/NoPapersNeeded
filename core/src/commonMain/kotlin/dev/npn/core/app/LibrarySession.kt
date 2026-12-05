@@ -29,10 +29,14 @@ interface LibrarySession {
     val reviewConfig: ReviewConfigFacade
     val storagePath: StoragePathFacade
     val trashRetention: TrashRetentionFacade
+    val devices: DevicesFacade
+    val reminders: RemindersFacade
     val maintenance: MaintenanceFacade
     val work: WorkFacade
     val aiEditQueue: AiEditQueueFacade
+    val aiSpend: AiSpendFacade
     val sync: SyncFacade
+    val mail: MailFacade
 
     /** Where the session's failures go, for a caller reporting one of its own that nobody awaits. */
     val log: NpnLog

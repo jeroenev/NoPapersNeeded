@@ -9,6 +9,7 @@ import dev.npn.core.journal.PendingOp
 import dev.npn.core.model.FieldDef
 import dev.npn.core.model.FieldKeys
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 
@@ -26,20 +27,57 @@ internal class FieldRegistryImpl(
     private val defDao get() = db.fieldDefDao()
     private val fieldDao get() = db.documentFieldDao()
 
+    // The app's own fields ([FieldKeys.HIDDEN]) are left out of every read: no list offers them.
     override val fields: Flow<List<FieldDef>> =
-        defDao.observeAll().map { rows -> rows.mapNotNull { it.toFieldDef() } }.distinctUntilChanged()
+        defDao
+            .observeAll()
+            .map { rows -> rows.mapNotNull { it.toFieldDef() }.filter { it.key !in FieldKeys.HIDDEN } }
+            .distinctUntilChanged()
 
-    override fun orphanKeys(): Flow<List<String>> = defDao.observeOrphanKeys()
+    override fun orphanKeys(): Flow<List<String>> =
+        defDao.observeOrphanKeys().map { keys -> keys.filter { it !in FieldKeys.HIDDEN } }
+
+    override val eInvoiceFields: Flow<Boolean> =
+        combine(coordinator.settingFlow(LibrarySettingKeys.EINVOICE_FIELDS), fields, ::eInvoiceFieldsOn)
+            .distinctUntilChanged()
+
+    /** The E-invoice fields setting as of now, for an import deciding whether to read the invoice. */
+    suspend fun eInvoiceFieldsOn(): Boolean =
+        eInvoiceFieldsOn(coordinator.setting(LibrarySettingKeys.EINVOICE_FIELDS), current())
+
+    override suspend fun setEInvoiceFields(enabled: Boolean) =
+        lifetime.owned<Unit> {
+            coordinator.commitBuilt { state ->
+                val value = enabled.toString()
+                val setting =
+                    if (state.effectiveSetting(LibrarySettingKeys.EINVOICE_FIELDS) == value) {
+                        emptyList()
+                    } else {
+                        listOf(PendingOp.settingSet(LibrarySettingKeys.EINVOICE_FIELDS, value))
+                    }
+                if (!enabled) return@commitBuilt setting
+                val existing = state.effectiveFieldDefs()
+                val present = existing.mapTo(HashSet()) { it.key.lowercase() }
+                var position = (existing.maxOfOrNull { it.position } ?: -1) + 1
+                setting +
+                    FieldKeys
+                        .eInvoiceDefinitions { FieldKeys.SEED_LABELS.getValue(it) }
+                        .filter { it.key.lowercase() !in present }
+                        .map { PendingOp.fieldDefSet(it.copy(position = position++)) }
+            }
+        }
 
     override fun usageCounts(): Flow<Map<String, Int>> =
-        fieldDao.observeKeysWithCounts().map { rows -> rows.associate { it.fieldKey to it.count } }
+        fieldDao.observeKeysWithCounts().map { rows ->
+            rows.filter { it.fieldKey !in FieldKeys.HIDDEN }.associate { it.fieldKey to it.count }
+        }
 
     override fun distinctValues(
         key: String,
         limit: Int,
     ): Flow<List<String>> = fieldDao.observeDistinctValues(key, limit)
 
-    override suspend fun current(): List<FieldDef> = defDao.defs()
+    override suspend fun current(): List<FieldDef> = defDao.defs().filter { it.key !in FieldKeys.HIDDEN }
 
     override suspend fun upsert(def: FieldDef) =
         lifetime.owned<Unit> {
@@ -97,10 +135,12 @@ internal class FieldRegistryImpl(
     override suspend fun move(
         key: String,
         delta: Int,
-    ) = commitOrder { defs ->
+    ) = commitOrder { all ->
+        // Among the fields the registry lists; the app's own stay after them, out of every move.
+        val (hidden, defs) = all.partition { it.key in FieldKeys.HIDDEN }
         val from = defs.indexOfFirst { it.key == key }
         val to = from + delta
-        if (from < 0 || to !in defs.indices) null else defs.toMutableList().apply { add(to, removeAt(from)) }
+        if (from < 0 || to !in defs.indices) null else defs.toMutableList().apply { add(to, removeAt(from)) } + hidden
     }
 
     /**
@@ -116,3 +156,12 @@ internal class FieldRegistryImpl(
             }
         }
 }
+
+/**
+ * The E-invoice fields setting from its stored [setting], or, while the library never decided, from
+ * whether its registry [defs] hold an e-invoice field an earlier build seeded.
+ */
+private fun eInvoiceFieldsOn(
+    setting: String?,
+    defs: List<FieldDef>,
+): Boolean = setting?.toBooleanStrictOrNull() ?: defs.any { it.key in FieldKeys.EINVOICE_FIELDS }

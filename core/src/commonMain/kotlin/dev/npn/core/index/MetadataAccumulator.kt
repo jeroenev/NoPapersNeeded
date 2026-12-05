@@ -20,6 +20,8 @@ import dev.npn.core.journal.Hlc
 import dev.npn.core.journal.JournalCodec
 import dev.npn.core.journal.JournalEvent
 import dev.npn.core.journal.JournalPath
+import dev.npn.core.journal.JournalPathInfo
+import dev.npn.core.journal.JournalPathMemo
 import dev.npn.core.journal.JournalPaths
 import dev.npn.core.journal.JournalSourceRead
 import dev.npn.core.journal.PublishedTransaction
@@ -116,6 +118,9 @@ internal class MetadataAccumulator(
 
     /** [sourceSetFingerprint] kept up to date per changed source rather than recomputed; see [AppliedSourceSet]. */
     private val appliedSet = AppliedSourceSet()
+
+    /** What each listed journal path is, worked out once per path rather than per question and pass. */
+    private val pathMemo = JournalPathMemo()
 
     /**
      * A journal source read and checked off disk, waiting for [ingestObject] (or a reconcile pass)
@@ -264,12 +269,13 @@ internal class MetadataAccumulator(
             forgetSources()
         }
         val entries = fs.listAllUnder(NpnPaths.JOURNAL_DIR)
-        validator.newerStore(entries)?.let { fail(WriteBlock.NEWER_FORMAT, it) }
-        validator.invalidObjectPath(entries)?.let { fail(WriteBlock.JOURNAL_DAMAGED, it) }
+        val info = pathMemo.forListing(entries.map { it.relPath })
+        validator.newerStore(entries, info::getValue)?.let { fail(WriteBlock.NEWER_FORMAT, it) }
+        validator.invalidObjectPath(entries, info::getValue)?.let { fail(WriteBlock.JOURNAL_DAMAGED, it) }
         val previous = dao.allSources()
         val files = entries.filter { !it.isDirectory }.associateBy { it.relPath }
         // Staging checks each file against its recorded row: these, not a query per journal object.
-        val ingest = ingestFiles(files.values, previous.associateBy { it.path })
+        val ingest = ingestFiles(files.values, previous.associateBy { it.path }, info)
         val gone = previous.filter { it.path !in files }
         if (gone.isNotEmpty()) {
             val listed =
@@ -409,23 +415,26 @@ internal class MetadataAccumulator(
     private suspend fun ingestFiles(
         files: Collection<FileMeta>,
         recorded: Map<String, MetadataSourceEntity>,
+        info: Map<String, JournalPathInfo>,
     ): IngestBatch {
         val batch = IngestBatch()
         val sources =
-            files.sortedBy { it.relPath }.filter { meta ->
-                val path = JournalPaths.classify(meta.relPath)
-                path !is JournalPath.Staging && path !is JournalPath.SyncTemp && path !is JournalPath.Unknown
-            }
-        for (meta in sources) ingestFile(meta, recorded[meta.relPath], batch)
+            files
+                .sortedBy { it.relPath }
+                .map { it to info.getValue(it.relPath).path }
+                .filter { (_, path) ->
+                    path !is JournalPath.Staging && path !is JournalPath.SyncTemp && path !is JournalPath.Unknown
+                }
+        for ((meta, path) in sources) ingestFile(meta, path, recorded[meta.relPath], batch)
         return batch
     }
 
     private suspend fun ingestFile(
         meta: FileMeta,
+        path: JournalPath,
         existing: MetadataSourceEntity?,
         batch: IngestBatch,
     ) {
-        val path = JournalPaths.classify(meta.relPath)
         if (path is JournalPath.UnsupportedObjectStore) {
             fail(WriteBlock.NEWER_FORMAT, "Unsupported metadata object store version ${path.version}")
         }
@@ -528,7 +537,7 @@ internal class MetadataAccumulator(
          * that already drop the affected tables. Bump it too when a [SourceKind]
          * goes, so the source rows of that kind are cleared before any is read.
          */
-        const val PROJECTION_VERSION = 14
+        const val PROJECTION_VERSION = 15
     }
 }
 

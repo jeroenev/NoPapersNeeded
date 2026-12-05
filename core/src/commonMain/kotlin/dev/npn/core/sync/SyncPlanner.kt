@@ -1,6 +1,7 @@
 package dev.npn.core.sync
 
 import dev.npn.core.fs.NpnPaths
+import dev.npn.core.fs.withNameToken
 
 /** What kind of remote file a [ManifestEntry] describes. */
 enum class ManifestKind {
@@ -77,12 +78,6 @@ data class LocalSnapshot(
      * stand for left long enough ago, as a local one does.
      */
     val trashTimes: Map<String, Long?> = emptyMap(),
-    /**
-     * Whether this library moves documents to their journaled paths itself
-     * ([dev.npn.core.fs.LibraryFileSystem.supportsDocumentRelocation]): the remote then follows the
-     * library's names; one that cannot takes the remote's.
-     */
-    val relocates: Boolean = true,
 )
 
 /** One step of a plan: a [Local] one changes the library folder, a [Remote] one the remote. */
@@ -109,12 +104,15 @@ sealed interface SyncAction {
 
     /**
      * The journal trashed this document and the remote no longer holds it live: park the local file
-     * in the trash, under a name for the trash episode [episodeMillis] ([NpnPaths.trashPath]).
+     * in the trash, under the name of the remote trash entry at [remoteTrashPath] already holding it
+     * while that name is free here, else under a name for the trash episode [episodeMillis]
+     * ([NpnPaths.trashPath]).
      */
     data class MoveLocalToTrash(
         val docId: String,
         val relPath: String,
         val episodeMillis: Long,
+        val remoteTrashPath: String?,
     ) : Local
 
     /**
@@ -207,6 +205,16 @@ data class SyncPlan(
 ) {
     val isEmpty: Boolean
         get() = local.isEmpty() && remote.isEmpty() && pushMetadata.isEmpty()
+
+    /** Documents, trash entries and metadata this plan would upload. */
+    val plannedUploads: Int
+        get() =
+            remote.count { it is SyncAction.UploadDocument || it is SyncAction.UploadTrash } +
+                pushMetadata.size
+
+    /** Documents and trash copies this plan would download and install. */
+    val plannedDownloads: Int
+        get() = local.count { it is SyncAction.PublishDocument || it is SyncAction.DownloadTrash }
 }
 
 /**
@@ -370,6 +378,7 @@ class SyncPlanner(
             recoverLive(doc, target, remotePaths)
             return
         }
+        if (remotePaths.isNotEmpty()) deleteRemoteTrashCopies(doc.docId)
         // The library file is where this library put it: its indexer follows the journaled intent,
         // and names a document whose intent another one holds as it does on every replica.
         val here = doc.relPath
@@ -425,9 +434,9 @@ class SyncPlanner(
      * - the library file moved since: renamed here (a user, or this library's indexer following the
      *   journaled path), so the remote follows;
      * - still where it was, or never agreed on: the remote's name is another device's newer choice,
-     *   and the library takes it, unless this library's indexer places the document by its
-     *   journaled path itself ([LocalSnapshot.relocates]): it would move the file back, so only
-     *   the remote's name is remembered as agreed, and each side keeps its own.
+     *   and the library takes it, unless the journal names a path for the document: this library's
+     *   indexer places it there itself and would move the file back, so only the remote's name is
+     *   remembered as agreed, and each side keeps its own.
      * Never agreed on and a device's own indexer naming the file differently is how two replicas end
      * with other names for one document; neither then moves it, so they never undo each other.
      */
@@ -442,7 +451,7 @@ class SyncPlanner(
                 relocateRemote(doc, doc.relPath, remotePaths)
             }
 
-            doc.intent == null || !local.relocates -> {
+            doc.intent == null -> {
                 takeRemoteName(doc, remotePath)
             }
 
@@ -502,7 +511,11 @@ class SyncPlanner(
             } else {
                 // The new name is the library's too (below), so it must be free on both sides, or the
                 // move here fails and the same upload is planned again every pass.
-                uniquifyRemote(target, alsoFree = { doc.intent != null || it.lowercase() !in localTaken }).also {
+                uniquifyRemote(
+                    target,
+                    doc.docId,
+                    alsoFree = { doc.intent != null || it.lowercase() !in localTaken },
+                ).also {
                     conflicts += SyncConflict(doc.docId, target, ConflictKind.UPLOADED_AS_COPY, otherPath = it)
                 }
             }
@@ -524,6 +537,19 @@ class SyncPlanner(
         extras: List<String>,
     ) {
         for (extra in extras) deleteRemote(docId, extra, remote.documents.getValue(extra))
+    }
+
+    /**
+     * The library shows [docId], with its file here, and the remote holds it live: an entry of it in
+     * the remote's trash is a copy an earlier trash left, as a restore moves one entry back and a
+     * trash can have several (one per replica that parked its file under its own name). The trash
+     * purge keeps an entry while its document is live, so it goes here, or it would stay for good,
+     * bytes the user can neither see nor purge from the app.
+     */
+    private fun deleteRemoteTrashCopies(docId: String) {
+        for (path in remoteTrashById[docId].orEmpty()) {
+            if (path !in claimedRemote) deleteRemote(docId, path, remote.trash.getValue(path))
+        }
     }
 
     private fun deleteRemote(
@@ -569,8 +595,17 @@ class SyncPlanner(
         }
         // The local file is parked only once the remote holds no live copy anywhere: the moves
         // above may still fail their guards, and a replica must not trash ahead of the remote.
+        // It takes the name of the entry the remote's trash already holds it under, so the two are
+        // one entry and none goes up beside it: this replica's own name for the episode differs
+        // when its row lacks the trash time, or the trashing device named its entry before its event.
         if (doc.fileAtRelPath && liveCopies.isEmpty()) {
-            localActions += SyncAction.MoveLocalToTrash(doc.docId, doc.relPath, episode)
+            // Only a name carrying the document's hash prefix: the local trash finds its entries by it.
+            val marker = doc.docId.take(NpnPaths.TRASH_HASH_PREFIX_LENGTH)
+            val remoteTrashPath =
+                remoteTrashById[doc.docId].orEmpty().firstOrNull {
+                    NpnPaths.trashHashPrefix(NpnPaths.fileName(it)) == marker
+                }
+            localActions += SyncAction.MoveLocalToTrash(doc.docId, doc.relPath, episode, remoteTrashPath)
         }
     }
 
@@ -644,12 +679,22 @@ class SyncPlanner(
             }
         }
         for ((path, file) in local.trashFiles) {
-            if (uploadable(path)) {
-                val owner = docsForMarker(path).singleOrNull { it.size == file.size }
+            val owner = docsForMarker(path).singleOrNull { it.size == file.size }
+            // An entry of a document live here (a restore that kept the trash's copy) is no trash
+            // to carry: the remote gets the live file, and would delete such an entry again
+            // ([deleteRemoteTrashCopies]).
+            if (uploadable(path) && owner?.let(::liveHere) != true) {
                 remoteActions += SyncAction.UploadTrash(path, owner?.docId)
             }
         }
         purgeRemoteTrash()
+    }
+
+    /** Whether the library shows [doc], with its file here, and the journal agrees. */
+    private fun liveHere(doc: LocalDocument): Boolean {
+        val journal = local.journal[doc.docId]
+        return !doc.trashed && !doc.deleted && doc.fileAtRelPath &&
+            journal?.trashed != true && journal?.deleted != true && journal?.supersededBy == null
     }
 
     /** A trash entry still worth carrying either way: within retention, and not one the purge would take. */
@@ -753,17 +798,26 @@ class SyncPlanner(
         claimedFolded += path.lowercase()
     }
 
+    /**
+     * A free remote name beside the taken [path] for the document [docId]: `name (7f3a).pdf`, named
+     * for its bytes ([withNameToken]), as another device uploading other bytes beside the same name
+     * must not pick it too; else, as two documents' tokens can coincide, that with " (2)", " (3)", ....
+     */
     private fun uniquifyRemote(
         path: String,
+        docId: String,
         alsoFree: (String) -> Boolean = { true },
     ): String {
-        val slash = path.lastIndexOf('/')
-        val dot = path.lastIndexOf('.')
-        val (base, ext) = if (dot > slash + 1) path.substring(0, dot) to path.substring(dot) else path to ""
+        fun free(candidate: String) = !isRemoteTaken(candidate) && alsoFree(candidate)
+        val named = withNameToken(path, docId)
+        if (free(named)) return named
+        val slash = named.lastIndexOf('/')
+        val dot = named.lastIndexOf('.')
+        val (base, ext) = if (dot > slash + 1) named.substring(0, dot) to named.substring(dot) else named to ""
         var index = 2
         while (true) {
             val candidate = "$base ($index)$ext"
-            if (!isRemoteTaken(candidate) && alsoFree(candidate)) return candidate
+            if (free(candidate)) return candidate
             index++
         }
     }

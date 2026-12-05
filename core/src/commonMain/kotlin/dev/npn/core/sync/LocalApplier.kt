@@ -1,8 +1,14 @@
 package dev.npn.core.sync
 
+import dev.npn.core.fs.DeleteAuthority
+import dev.npn.core.fs.DeleteGate
+import dev.npn.core.fs.DocumentFacts
 import dev.npn.core.fs.LibraryFileSystem
+import dev.npn.core.fs.NpnPaths
 import dev.npn.core.fs.TrashOps
-import dev.npn.core.fs.uniquifyPath
+import dev.npn.core.fs.hasStoredStat
+import dev.npn.core.fs.uniquifyByHash
+import dev.npn.core.util.IdSource
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 
@@ -23,8 +29,12 @@ class LocalApplier(
     private val hooks: SyncHooks,
     private val manifest: SyncManifest,
     private val nowMillis: Long,
+    private val ids: IdSource,
 ) {
     private val trashOps = TrashOps(fs)
+
+    /** The one way cloud sync takes a document's bytes from the library: a deleted or superseded document's. */
+    private val gate = DeleteGate(fs)
 
     /** Returns how many actions changed the library folder. */
     suspend fun apply(
@@ -40,6 +50,12 @@ class LocalApplier(
                 if (applyOne(action, report)) {
                     changed++
                     report.appliedLocally++
+                }
+                // Installed, or found in place already: either way nothing is owed for it.
+                if (action is SyncAction.PublishDocument ||
+                    action is SyncAction.DownloadTrash
+                ) {
+                    report.settledDownloads++
                 }
             }
         }
@@ -88,7 +104,9 @@ class LocalApplier(
             }
 
             is SyncAction.DownloadTrash -> {
-                downloadTrash(action)
+                val downloaded = downloadTrash(action)
+                if (downloaded) report.downloadedTrash++
+                downloaded
             }
         }
 
@@ -104,7 +122,7 @@ class LocalApplier(
                 throw RemoteRaceException("Remote document changed while syncing: ${action.remotePath}")
             }
             if (fs.exists(action.targetRelPath)) removeSupersededAt(action.targetRelPath, action.docId)
-            val target = uniquifyPath(action.targetRelPath, startIndex = 2, suffix = { " ($it)" }, exists = fs::exists)
+            val target = uniquifyByHash(action.targetRelPath, action.docId, exists = fs::exists)
             if (target != action.targetRelPath) {
                 report.conflicts +=
                     SyncConflict(action.docId, action.remotePath, ConflictKind.INSTALLED_AS_COPY, otherPath = target)
@@ -130,8 +148,11 @@ class LocalApplier(
         successor: String,
     ) {
         hooks.serialized { journal ->
+            val checked = fs.stat(relPath) ?: return@serialized
             val held = fs.sha256(relPath)
-            if (held != successor && journal.successorOf(held) == successor) fs.delete(relPath)
+            if (held != successor && journal.successorOf(held) == successor) {
+                gate.reapClaimed(relPath, asideOf(relPath), held, DeleteAuthority.Superseded(journal.facts()), checked)
+            }
         }
     }
 
@@ -143,7 +164,7 @@ class LocalApplier(
             if (!journal.isCurrent(action.docId) || !verified(action.trashEntry, action.docId, report)) {
                 return@serialized false
             }
-            fs.move(action.trashEntry, trashOps.restoreTarget(action.targetRelPath, fs::exists))
+            fs.move(action.trashEntry, trashOps.restoreTarget(action.targetRelPath, action.docId, fs::exists))
             true
         }
 
@@ -171,33 +192,69 @@ class LocalApplier(
         return moved
     }
 
+    /**
+     * Move the document's file into the trash, as the device that trashed it did. The check of the
+     * file and the move are two steps another process can come between (an overwrite by rename), so
+     * the file the move took is checked again where it went, by the stat the check saw, which a move
+     * keeps, or else by its hash. Another file goes back to the path, or beside it when that was
+     * taken again: left in the trash under the document's name, it would be hidden for good, as no
+     * rescan indexes the trash and no restore or purge takes it.
+     */
     private suspend fun moveToTrash(
         action: SyncAction.MoveLocalToTrash,
         report: SyncReportBuilder,
     ): Boolean =
         hooks.serialized { journal ->
-            if (!journal.isTrashed(action.docId) || !verified(action.relPath, action.docId, report)) {
+            val checked = fs.stat(action.relPath)
+            if (!journal.isTrashed(action.docId) || checked == null ||
+                !verified(action.relPath, action.docId, report)
+            ) {
                 return@serialized false
             }
-            fs.move(action.relPath, trashOps.trashTarget(action.relPath, action.docId, action.episodeMillis))
-            true
+            val target =
+                action.remoteTrashPath?.takeUnless { fs.exists(it) }
+                    ?: trashOps.trashTarget(action.relPath, action.docId, action.episodeMillis)
+            fs.move(action.relPath, target)
+            val moved = fs.stat(target)
+            if (moved != null && moved.hasStoredStat(checked.size, checked.mtimeMillis)) return@serialized true
+            val held = fs.sha256(target)
+            if (held == action.docId) return@serialized true
+            report.conflicts += SyncConflict(action.docId, action.relPath, ConflictKind.LOCAL_CHANGED)
+            val back = uniquifyByHash(action.relPath, held, exists = fs::exists)
+            fs.move(target, back)
+            back != action.relPath
         }
 
     /**
      * Delete a copy of a deleted document, only while the journal still has it deleted and the file
      * still holds its bytes: an import that brought the bytes back since the pass planned keeps them.
+     * One at the document's path is claimed first ([DeleteGate.reapClaimed]). A trash entry is
+     * deleted where it lies: under a recovery name in the trash it would be no document's entry, and
+     * nothing would take it if its delete or its way back were cut short.
      */
     private suspend fun deleteFile(
         action: SyncAction.DeleteLocalFile,
         report: SyncReportBuilder,
     ): Boolean =
         hooks.serialized { journal ->
+            val checked = fs.stat(action.relPath)
             if (!journal.isDeleted(action.docId) || !verified(action.relPath, action.docId, report)) {
                 return@serialized false
             }
-            fs.delete(action.relPath)
-            true
+            val authority = DeleteAuthority.Tombstone(journal.facts())
+            if (action.relPath.startsWith(NpnPaths.TRASH_DIR + "/")) {
+                gate.reap(action.relPath, action.docId, authority, checked)
+            } else {
+                gate.reapClaimed(action.relPath, asideOf(action.relPath), action.docId, authority, checked)
+            }
         }
+
+    /**
+     * A recovery name beside [relPath], to claim the file there under before it is deleted
+     * ([DeleteGate.reapClaimed]): another sync tool writing the folder too can rename another file
+     * over it between the check and the delete.
+     */
+    private fun asideOf(relPath: String): String = NpnPaths.Temp.recoveryPath(beside = relPath, nonce = ids.next())
 
     private suspend fun downloadTrash(action: SyncAction.DownloadTrash): Boolean {
         val path = action.entry.path
@@ -227,5 +284,17 @@ class LocalApplier(
         if (fs.sha256(relPath) == docId) return true
         report.conflicts += SyncConflict(docId, relPath, ConflictKind.LOCAL_CHANGED)
         return false
+    }
+}
+
+/** What [this] journal says of a document, for the [DeleteGate]. */
+private fun SyncJournal.facts(): DocumentFacts {
+    val journal = this
+    return object : DocumentFacts {
+        override suspend fun isDeleted(docId: String): Boolean = journal.isDeleted(docId)
+
+        override suspend fun isTrashed(docId: String): Boolean = journal.isTrashed(docId)
+
+        override suspend fun successorOf(docId: String): String = journal.successorOf(docId)
     }
 }

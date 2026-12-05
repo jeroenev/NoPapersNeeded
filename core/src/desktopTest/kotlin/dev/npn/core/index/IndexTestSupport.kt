@@ -11,6 +11,7 @@ import dev.npn.core.db.TempIndexDb
 import dev.npn.core.db.npnDatabase
 import dev.npn.core.db.recordingDatabase
 import dev.npn.core.fs.JvmLibraryFileSystem
+import dev.npn.core.fs.KeepStore
 import dev.npn.core.fs.LibraryFileSystem
 import dev.npn.core.fs.PathExternalIo
 import dev.npn.core.journal.ContentAddressedJournalWriter
@@ -43,7 +44,7 @@ internal class IndexRig private constructor(
     val db: NpnDatabase = dbs.db
     val deviceDb: DeviceDatabase = dbs.deviceDb
 
-    val indexer = Indexer(fs, db, clock)
+    val indexer = Indexer(fs, db, clock, keep = KeepStore(fs, "test-installation"))
 
     /** Real persisted accumulator: reads the same journal objects the writers publish. */
     val accumulator = MetadataAccumulator(fs, db)
@@ -226,25 +227,34 @@ class MutableClock(
 
 /**
  * [ImportService]'s serialize where no coordinator holds a lock: each step runs at once, against a
- * journal that holds no relink and hides no document.
+ * journal that holds no relink and hides no document but one it was told was taken back. Each read
+ * of it is a journal of its own.
  */
-internal val unserialized: suspend (suspend (LockedJournal) -> Unit) -> Unit = { step ->
-    step(
-        object : LockedJournal {
-            override suspend fun successorOf(docId: String): String = docId
+internal val unserialized: suspend (suspend (LockedJournal) -> Unit) -> Unit
+    get() {
+        val takenBack = HashSet<String>()
+        return { step -> step(takingBack(takenBack)) }
+    }
 
-            override suspend fun isDeleted(docId: String): Boolean = false
+/** The journal of [unserialized], which has deleted the documents in [takenBack] and no other. */
+private fun takingBack(takenBack: MutableSet<String>): LockedJournal =
+    object : LockedJournal {
+        override suspend fun successorOf(docId: String): String = docId
 
-            override suspend fun isTrashed(docId: String): Boolean = false
+        override suspend fun isDeleted(docId: String): Boolean = docId in takenBack
 
-            override suspend fun isCurrent(docId: String): Boolean = true
+        override suspend fun isTrashed(docId: String): Boolean = false
 
-            override suspend fun restoreReturned(
-                docId: String,
-                relPath: String,
-            ): Boolean = false
+        override suspend fun isCurrent(docId: String): Boolean = true
 
-            override suspend fun trashTimes(): Map<String, Long?> = emptyMap()
-        },
-    )
-}
+        override suspend fun restoreReturned(
+            docId: String,
+            relPath: String,
+        ): Boolean = false
+
+        override suspend fun recordTakenBack(docId: String) {
+            takenBack += docId
+        }
+
+        override suspend fun trashTimes(): Map<String, Long?> = emptyMap()
+    }

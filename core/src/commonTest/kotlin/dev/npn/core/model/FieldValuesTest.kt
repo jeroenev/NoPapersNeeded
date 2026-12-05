@@ -163,11 +163,39 @@ class FieldKeysTest {
     @Test
     fun seedMatchesThePlanTable() {
         val seed = FieldKeys.seedDefinitions()
-        assertEquals(listOf("title", "correspondent", "docType", "docDate", "notes"), seed.map { it.key })
+        assertEquals(
+            listOf("title", "correspondent", "docType", "docDate", "notes", "emailMessageId"),
+            seed.map { it.key },
+        )
         assertEquals(FieldType.DATE, seed.single { it.key == FieldKeys.DOC_DATE }.type)
         assertEquals(FieldType.LONG_TEXT, seed.single { it.key == FieldKeys.NOTES }.type)
-        assertTrue(seed.all { it.showByDefault })
-        assertEquals(setOf("notes"), seed.filterNot { it.aiEnabled }.map { it.key }.toSet())
-        assertEquals((0 until 5).toList(), seed.map { it.position })
+        // The five well-known fields show on every document; the email Message-ID is hidden.
+        assertTrue(seed.take(5).all { it.showByDefault })
+        assertTrue(seed.drop(5).none { it.showByDefault })
+        assertEquals(setOf("notes", "emailMessageId"), seed.filterNot { it.aiEnabled }.map { it.key }.toSet())
+        assertEquals((0 until seed.size).toList(), seed.map { it.position })
+    }
+
+    @Test
+    fun theEInvoiceFieldsAreTheirOwnSetHiddenUntilAValueLands() {
+        val fields = FieldKeys.eInvoiceDefinitions()
+        assertEquals(
+            listOf(
+                "invoiceNumber",
+                "invoiceTotal",
+                "invoiceCurrency",
+                "invoiceDueDate",
+                "invoiceBuyer",
+                "paymentReference",
+                "iban",
+                "eInvoice",
+            ),
+            fields.map { it.key },
+        )
+        assertEquals(FieldKeys.EINVOICE_FIELDS, fields.map { it.key }.toSet())
+        assertEquals(FieldType.DECIMAL, fields.single { it.key == FieldKeys.INVOICE_TOTAL }.type)
+        assertEquals(FieldType.DATE, fields.single { it.key == FieldKeys.INVOICE_DUE_DATE }.type)
+        // A seller's own numbers are not a model's guess, and each appears only with a value.
+        assertTrue(fields.none { it.aiEnabled || it.showByDefault })
     }
 }

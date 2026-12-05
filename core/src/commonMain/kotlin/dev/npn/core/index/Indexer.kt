@@ -6,21 +6,26 @@ import dev.npn.core.db.DuplicateEntity
 import dev.npn.core.db.NpnDatabase
 import dev.npn.core.db.PathMeta
 import dev.npn.core.db.isLive
+import dev.npn.core.fs.BakeAsides
+import dev.npn.core.fs.DeleteAuthority
+import dev.npn.core.fs.DeleteGate
 import dev.npn.core.fs.FileMeta
+import dev.npn.core.fs.KeepStore
 import dev.npn.core.fs.LibraryFileSystem
 import dev.npn.core.fs.NpnPaths
 import dev.npn.core.fs.TempFileSweep
-import dev.npn.core.fs.hasStoredStat
-import dev.npn.core.fs.holds
+import dev.npn.core.journal.FileStat
 import dev.npn.core.journal.FoldedState
 import dev.npn.core.journal.JournalEvent
 import dev.npn.core.journal.PendingOp
 import dev.npn.core.util.EpochClock
 import dev.npn.core.util.IdSource
 import dev.npn.core.util.NpnLog
+import dev.npn.core.util.Sensitive.Kind.DOCUMENT
 import dev.npn.core.util.SystemEpochClock
 import dev.npn.core.util.runCatchingCancellable
 import dev.npn.core.util.runLogged
+import dev.npn.core.util.sensitive
 import dev.npn.core.util.warn
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -42,13 +47,15 @@ import kotlinx.coroutines.sync.withLock
  *  3. reconciles hashed files against the DB projection (move / external duplicate / external edit /
  *     brand-new),
  *  4. flags disappeared files as missing and builds relink candidates,
- *  5. handles trash resurrection (reported through `onResurrected` at the end of the scan),
+ *  5. handles trash resurrection (reported through `onResurrected` at the end of every scan),
  *  6. folds the journals and applies effective views (tags, props, trash, deletes, relinks) into the
  *     DB, then updates FTS,
  *  7. moves documents to the paths their intents name, and records where each was seen,
  *  8. deletes the app's own temporary files a crash left behind ([TempFileSweep]), and a bake's
  *     original its relink superseded ([removeSupersededOriginals]),
- *  9. returns a [ScanReport].
+ *  9. brings back from the trash a shown document's bytes a restore left there
+ *     ([StrandedTrashCopies]), and scans again when it did,
+ * 10. returns a [ScanReport].
  *
  * Steps 3 to 6 write in one database transaction, as every fold does; step 7 is filesystem work
  * and runs after it commits (see [projection]). The fold itself is [FoldProjection]'s.
@@ -63,12 +70,26 @@ internal class Indexer(
     private val log: NpnLog = NpnLog.None,
     /** Where files are hashed, [HASH_CONCURRENCY] at a time. */
     private val hashing: CoroutineDispatcher = Dispatchers.Default,
-    ids: IdSource = IdSource.Random,
+    private val ids: IdSource = IdSource.Random,
+    /** The keep store a rescan brings a restored document's missing file back from. */
+    keep: KeepStore? = null,
+    /**
+     * The recovery names under which this device's open bake intents keep their originals
+     * ([PendingIntents.bakeAsides]): their recovery keeps each in the keep store before it deletes it.
+     */
+    private val openBakeAsides: suspend () -> Set<String> = { emptySet() },
 ) {
     private val externalMoves = ExternalDocumentMoves(fs, db.keyValueDao())
-    private val documentPaths = DocumentPathReconciler(fs, db, externalMoves, ids)
+
+    /**
+     * Where this session's bakes in place keep their originals while they swap: a rescan between a
+     * bake's move aside and its restore or relink sees the document there, and leaves its file be.
+     */
+    val bakeAsides = BakeAsides()
+    private val documentPaths = DocumentPathReconciler(fs, db, externalMoves, ids, bakeAsides)
     private val folds = FoldProjection(db, documentPaths)
     private val tempFiles = TempFileSweep(fs, log)
+    private val strandedCopies = StrandedTrashCopies(fs, db, clock, log, keep)
 
     private val _scanState = MutableStateFlow<IndexProgress?>(null)
 
@@ -76,6 +97,9 @@ internal class Indexer(
     val scanState: StateFlow<IndexProgress?> get() = _scanState.asStateFlow()
 
     private val documentDao get() = db.documentDao()
+
+    /** The one way a rescan takes a document's bytes: a bake's original, once its relink stands. */
+    private val gate = DeleteGate(fs)
     private val duplicateDao get() = db.duplicateDao()
 
     /**
@@ -98,6 +122,34 @@ internal class Indexer(
         from: String,
         to: String,
     ) = fs.move(from, to)
+
+    /**
+     * Move a file a lifecycle change moved from [from] to [to], which turned out not to be its
+     * document's, back to [from]; or, when another file is there now, to a recovery name beside it
+     * ([NpnPaths.Temp.recoveryPath]), an ordinary name the next rescan indexes. Returns where it went.
+     */
+    suspend fun putBackForeign(
+        from: String,
+        to: String,
+    ): String {
+        if (fs.stat(from) == null) {
+            val back = runCatchingCancellable { fs.move(to, from) }
+            // A move that reports a failure may still have landed.
+            if (back.isSuccess || fs.stat(to) == null) return from
+        }
+        val aside = NpnPaths.Temp.recoveryPath(beside = from, nonce = ids.next())
+        fs.move(to, aside)
+        return aside
+    }
+
+    /**
+     * Whether a move from [from] to [to] that failed took the file all the same: it is at [to] and
+     * gone from [from]. A move never replaces, so a file at [to] is the one it moved.
+     */
+    suspend fun moveLanded(
+        from: String,
+        to: String,
+    ): Boolean = fs.stat(to) != null && fs.stat(from) == null
 
     /** Where the documents [copies] name are, by id. */
     private suspend fun pathsOf(copies: List<DuplicateReport>): Map<String, String> =
@@ -123,10 +175,28 @@ internal class Indexer(
         documentDao.upsertAll(rows)
     }
 
+    /**
+     * Scan the library ([scan]). When that leaves a document the journal shows as missing while the
+     * trash holds its bytes from a trash since restored, the copy comes back ([StrandedTrashCopies])
+     * and the library is scanned again, to find it there.
+     */
     suspend fun rescan(
         metadataState: FoldedState,
         onExternalMoves: suspend (List<PendingOp>) -> Unit = {},
         onResurrected: suspend (List<Resurrected>) -> Unit = {},
+    ): ScanReport {
+        val report = scan(metadataState, onExternalMoves, onResurrected)
+        val reclaimed =
+            runCatchingCancellable { strandedCopies.reclaim(metadataState) }
+                .onFailure { log.warn("Bringing stranded documents back from the trash failed", it) }
+                .getOrDefault(false)
+        return if (reclaimed) scan(metadataState, onExternalMoves, onResurrected) else report
+    }
+
+    private suspend fun scan(
+        metadataState: FoldedState,
+        onExternalMoves: suspend (List<PendingOp>) -> Unit,
+        onResurrected: suspend (List<Resurrected>) -> Unit,
     ): ScanReport {
         check(!documentPaths.collecting) { "A rescan does filesystem work, so it cannot run inside a projection" }
         val started = clock.nowMillis()
@@ -177,7 +247,8 @@ internal class Indexer(
 
             // The reconcile writes and the fold land in one transaction, so no reader sees a row
             // before its tags and fields; the files their intents move wait until it commits.
-            var resurrected: List<Resurrected> = emptyList()
+            var returns = FoldReturns(emptyList(), emptyMap())
+            val statAt = present.associate { it.relPath to FileStat(it.size, it.mtimeMillis) }
             // Where each document with a copy was before the path work, which runs once the block is done.
             var unsettled: Map<String, String> = emptyMap()
             val plan =
@@ -186,7 +257,7 @@ internal class Indexer(
                         .withWriteTransaction {
                             reconcile(toHash, hashes, dbProjection, diskPaths, metadataState).also {
                                 _scanState.value = IndexProgress(IndexProgress.Phase.FOLDING)
-                                resurrected = folds.rescan(metadataState, FoldScope.FullRescan(contentAt))
+                                returns = folds.rescan(metadataState, FoldScope.FullRescan(contentAt, statAt))
                             }
                         }.also { reconciled -> unsettled = pathsOf(reconciled.duplicates) }
                 }
@@ -211,8 +282,9 @@ internal class Indexer(
             removeSupersededOriginals(present, hashes, contentAt, metadataState)
 
             // Last: recording a return is a journal write, which must not cost the scan its
-            // duplicates or its sweep if it fails.
-            if (resurrected.isNotEmpty()) onResurrected(resurrected)
+            // duplicates or its sweep if it fails. Reported even when none came back, as a return
+            // the previous scan found and this one does not has left again.
+            onResurrected(returns.resurrected)
 
             ScanReport(
                 added = plan.added,
@@ -225,6 +297,7 @@ internal class Indexer(
                 // Every file handed to the pool counts, settled, unreadable or gone.
                 hashedCount = toHash.size,
                 durationMillis = clock.nowMillis() - started,
+                filesBack = returns.filesBack.keys,
                 pathConflicts = documentPaths.conflicts(metadataState),
                 deferred = deferred.paths,
                 retryAfterMillis = deferred.retryAfterMillis,
@@ -243,7 +316,10 @@ internal class Indexer(
      * duplicate of the document it became), and kept, it would be hashed at every rescan and carried
      * to every device by a sync tool. It goes only while it still holds those bytes, by its stat as
      * listed, else its hash; the file of the document it became is never touched, so this never
-     * deletes the last copy of a document.
+     * deletes the last copy of a document. One a bake of this session still holds ([bakeAsides]) is
+     * its bake's: the bake's own relink rescans before the bake keeps the original in the keep store
+     * and deletes it, and would leave the store nothing to keep. So is one whose bake's intent is still
+     * open ([openBakeAsides]): its keep into the store failed, and the intent's recovery tries again.
      */
     private suspend fun removeSupersededOriginals(
         present: List<FileMeta>,
@@ -253,20 +329,22 @@ internal class Indexer(
     ) {
         val originals =
             present.mapNotNull { meta ->
-                val hash = hashes[meta.relPath]?.takeIf { NpnPaths.Temp.isRecovery(meta.relPath) }
+                val recovery = NpnPaths.Temp.isRecovery(meta.relPath) && !bakeAsides.holds(meta.relPath)
+                val hash = hashes[meta.relPath]?.takeIf { recovery }
                 hash?.let { state.resolveDocId(it) }?.takeIf { it != hash }?.let { successor ->
                     Triple(meta, hash, successor)
                 }
             }
         if (originals.isEmpty()) return
+        val owed = openBakeAsides()
         val successors = documentDao.getByDocIds(originals.map { it.third }.distinct()).associateBy { it.docId }
-        for ((meta, hash, successor) in originals) {
+        for ((meta, hash, successor) in originals.filter { it.first.relPath !in owed }) {
             successors[successor]?.takeIf { it.isLive && contentAt[it.relPath] == successor } ?: continue
-            log.runLogged("Removing ${meta.relPath}, the original of a baked document") {
-                val now = fs.stat(meta.relPath)?.takeIf { !it.isDirectory }
-                if (now != null && (now.hasStoredStat(meta.size, meta.mtimeMillis) || fs.holds(meta.relPath, hash))) {
-                    fs.delete(meta.relPath)
-                }
+            log.runLogged("Removing ${sensitive(meta.relPath, DOCUMENT)}, the original of a baked document") {
+                // Claimed first: a sync tool carries recovery names too, and can rename another
+                // file over this one between the check and the delete.
+                val aside = NpnPaths.Temp.recoveryPath(beside = meta.relPath, nonce = ids.next())
+                gate.reapClaimed(meta.relPath, aside, hash, DeleteAuthority.Superseded(state.facts()), meta)
             }
         }
     }
@@ -330,7 +408,12 @@ internal class Indexer(
         failure: Throwable,
     ): Boolean {
         val gone = runCatchingCancellable { fs.stat(relPath) == null }.getOrDefault(false)
-        if (!gone) log.warn("Hashing $relPath failed; it is left as it was until a rescan can read it", failure)
+        if (!gone) {
+            log.warn(
+                "Hashing ${sensitive(relPath, DOCUMENT)} failed; it is left as it was until a rescan can read it",
+                failure,
+            )
+        }
         return gone
     }
 

@@ -22,6 +22,7 @@ val typedDetektCompilations =
         ":core-testing" to listOf("MainDesktop"),
         ":composeApp" to listOf("MainDesktop", "MainAndroid", "TestDesktop", "HostTestAndroid"),
         ":androidApp" to listOf("Debug"),
+        ":cli" to listOf("Main"),
         ":desktopApp" to listOf("Main"),
     )
 
@@ -38,6 +39,16 @@ detekt {
             .filter { it.isDirectory },
     )
 }
+
+// The typed runs work inside the Gradle daemon, each with an Analysis API session over a whole
+// compilation's classpath. All eleven at once filled a 4 GB daemon heap (5.6 GB resident, with
+// full GCs); two at a time peak at about 2.3 GB live and take 47 s against 41 s (one at a time
+// takes 64 s for little less memory). `-Pnpn.detekt.typedParallel=<n>` changes how many run at once.
+val typedDetektParallel = providers.gradleProperty("npn.detekt.typedParallel").map { it.toInt() }.orElse(2)
+val typedDetektLimit =
+    gradle.sharedServices.registerIfAbsent("typedDetektLimit", TypedDetektLimit::class) {
+        maxParallelUsages.set(typedDetektParallel)
+    }
 
 val typedCompilations = typedDetektCompilations[path].orEmpty()
 val typedTasks = typedCompilations.map { "detekt$it" }
@@ -68,6 +79,7 @@ tasks.withType<Detekt>().configureEach {
         // A compilation's sources include generated code (Compose resources, Room, BuildInfo).
         exclude { it.file.invariantSeparatorsPath.contains("/build/generated/") }
         pluginClasspath.from(typedPlugins)
+        usesService(typedDetektLimit)
     }
 }
 

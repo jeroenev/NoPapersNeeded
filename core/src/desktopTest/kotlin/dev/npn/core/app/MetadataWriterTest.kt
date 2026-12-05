@@ -3,12 +3,15 @@ package dev.npn.core.app
 import dev.npn.core.fs.LibraryFileSystem
 import dev.npn.core.index.requireByDocId
 import dev.npn.core.index.requireDoc
+import dev.npn.core.journal.PendingOp
+import dev.npn.core.journal.TagRetention
 import dev.npn.core.model.FieldKeys
 import dev.npn.core.model.SystemProperty
 import dev.npn.core.ocr.OcrEngineId
 import dev.npn.core.ocr.OcrEngineRef
 import dev.npn.core.pathrules.StoragePathRule
 import dev.npn.core.pdf.PdfFixtures
+import dev.npn.core.sim.fold
 import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.collections.shouldNotContain
@@ -98,34 +101,228 @@ class MetadataWriterTest {
                 .first()
                 .map { it.name } shouldContain "fleeting"
 
-            // Untagging the last document drops the tag from the list entirely (no count-0 rows).
+            // Untagging the last document drops an unstyled tag from the list entirely (no count-0
+            // rows): nothing was given to it but a document.
             rig.session.meta.removeTag(listOf(id), "fleeting")
             rig.session.tags
                 .observeTags()
                 .first()
                 .map { it.name } shouldNotContain "fleeting"
 
-            // A style alone does not keep an unused tag alive, but it survives in the journal and
-            // comes back when the tag is used again.
+            // A style alone does not retain a tag no document carries.
             rig.session.tagAdmin.setTagStyle("styled", "#ff0000", null)
             rig.session.tags
                 .observeTags()
                 .first()
                 .map { it.name } shouldNotContain "styled"
-            rig.session.meta.addTag(listOf(id), "styled")
-            val styled =
-                rig.session.tags
-                    .observeTags()
-                    .first()
-                    .first { it.name == "styled" }
-            styled.color shouldBe "#ff0000"
 
-            // deleteTag prunes as well.
+            // Reusing the name projects the old style again.
+            rig.session.meta.addTag(listOf(id), "styled")
+            rig.session.tags
+                .observeTags()
+                .first()
+                .first { it.name == "styled" }
+                .color shouldBe "#ff0000"
+            rig.session.meta.removeTag(listOf(id), "styled")
+
+            // Deleting it clears the style in the same write.
             rig.session.tagAdmin.deleteTag("styled")
             rig.session.tags
                 .observeTags()
                 .first()
                 .map { it.name } shouldNotContain "styled"
+        }
+
+    /** The Tags screen's "new tag": a tag with no document, kept by its marker until deleted. */
+    @Test
+    fun aTagCreatedWithoutADocumentStaysUntilDeleted() =
+        appSessionTest { rig ->
+            rig.writePdf("a.pdf", PdfFixtures.embeddedTextPdf("alpha"))
+            rig.session.rescan()
+
+            // No color needed: the marker keeps it, not a style.
+            rig.session.tagAdmin.createTag("unused", color = null)
+            val created =
+                rig.session.tags
+                    .observeTags()
+                    .first()
+                    .first { it.name == "unused" }
+            created.count shouldBe 0
+            created.color shouldBe null
+
+            rig.session.tagAdmin.deleteTag("unused")
+            rig.session.tags
+                .observeTags()
+                .first()
+                .map { it.name } shouldNotContain "unused"
+        }
+
+    /**
+     * A tag a 0.1.0 build renamed keeps its marker under the old name, which the fold carries along
+     * the rename: deleting the renamed tag must clear that marker too, or it stays listed for good.
+     */
+    @Test
+    fun aTagRenamedByAnOlderBuildCanBeDeleted() =
+        appSessionTest { rig ->
+            rig.session.tagAdmin.createTag("a")
+            // What 0.1.0 wrote for a rename: the rename alone, the marker left under "a".
+            rig.session.coordinator.commitAndApply(listOf(PendingOp.tagRename("a", "b")))
+            rig.session.tags
+                .observeTags()
+                .first()
+                .map { it.name } shouldContain "b"
+
+            rig.session.tagAdmin.deleteTag("b")
+            rig.session.tags
+                .observeTags()
+                .first()
+                .map { it.name } shouldNotContain "b"
+        }
+
+    /**
+     * After a 0.1.0 rename, the old name's key holds the renamed tag's marker: creating the old name
+     * again must not take it, or the renamed tag drops out of the list.
+     */
+    @Test
+    fun creatingTheOldNameOfATagAnOlderBuildRenamedKeepsBoth() =
+        appSessionTest { rig ->
+            rig.session.tagAdmin.createTag("a")
+            rig.session.coordinator.commitAndApply(listOf(PendingOp.tagRename("a", "b")))
+
+            rig.session.tagAdmin.createTag("a") shouldBe TagCreateOutcome.Created
+            rig.session.tags
+                .observeTags()
+                .first()
+                .map { it.name } shouldContainExactlyInAnyOrder listOf("a", "b")
+        }
+
+    /**
+     * "New tag" on a name in use is refused, writing nothing: no restyle, and no marker that would
+     * keep the tag listed after its last document lets go of it.
+     */
+    @Test
+    fun creatingATagThatExistsIsRefused() =
+        appSessionTest { rig ->
+            rig.writePdf("a.pdf", PdfFixtures.embeddedTextPdf("alpha"))
+            rig.session.rescan()
+            val id = rig.docId("a.pdf")
+            rig.session.meta.addTag(listOf(id), "Invoices")
+            rig.session.tagAdmin.setTagStyle("Invoices", "#C62828", null)
+
+            rig.session.tagAdmin.createTag("Invoices", "#4C5CC7") shouldBe
+                TagCreateOutcome.Failed(TagCreateFailure.ALREADY_EXISTS)
+            rig.session.tags
+                .observeTags()
+                .first()
+                .first { it.name == "Invoices" }
+                .color shouldBe "#C62828"
+
+            rig.session.meta.removeTag(listOf(id), "Invoices")
+            rig.session.tags
+                .observeTags()
+                .first()
+                .map { it.name } shouldNotContain "Invoices"
+        }
+
+    /**
+     * A document the journal deletes whose own bytes a rescan found back is shown, with its tags,
+     * before the return is recorded: its tag is listed, so creating it is refused as for any tag in
+     * use. A marker set then would keep the tag listed after the document lets go of it.
+     */
+    @Test
+    fun creatingATagADocumentShownAgainCarriesIsRefused() =
+        appSessionTest { rig ->
+            val id = rig.taggedDocumentShownAgain("Tax")
+
+            rig.session.tagAdmin.createTag("Tax") shouldBe TagCreateOutcome.Failed(TagCreateFailure.ALREADY_EXISTS)
+            rig.session.coordinator.setting(TagRetention.key("Tax")) shouldBe null
+
+            rig.session.meta.removeTag(listOf(id), "Tax")
+            rig.session.tags
+                .observeTags()
+                .first()
+                .map { it.name } shouldNotContain "Tax"
+        }
+
+    /** As for a create: a created tag renamed onto a name such a document carries leaves its marker. */
+    @Test
+    fun renamingACreatedTagOntoATagADocumentShownAgainCarriesDropsItsMarker() =
+        appSessionTest { rig ->
+            val id = rig.taggedDocumentShownAgain("Tax")
+            rig.session.tagAdmin.createTag("empty") shouldBe TagCreateOutcome.Created
+
+            rig.session.tagAdmin.renameTag("empty", "Tax")
+            rig.session.coordinator.setting(TagRetention.key("Tax")) shouldBe null
+
+            rig.session.meta.removeTag(listOf(id), "Tax")
+            rig.session.tags
+                .observeTags()
+                .first()
+                .map { it.name } shouldNotContain "Tax"
+        }
+
+    /**
+     * A document tagged [tag] that the journal trashes and then deletes for good while its file
+     * stays where it was: the next rescan shows it again ([dev.npn.core.index.FoldLifecycle]), its
+     * return not recorded yet, so the journal still has it deleted.
+     */
+    private suspend fun AppSessionRig.taggedDocumentShownAgain(tag: String): String {
+        writePdf("a.pdf", PdfFixtures.embeddedTextPdf("alpha"))
+        session.rescan()
+        val id = docId("a.pdf")
+        session.meta.addTag(listOf(id), tag)
+        session.coordinator.commitAndApply(listOf(PendingOp.docTrash(id, "a.pdf")))
+        session.coordinator.commitAndApply(listOf(PendingOp.docDelete(id)))
+        session.rescan()
+        db.fold().isDeleted(id) shouldBe true
+        db.documentDao().requireByDocId(id).deleted shouldBe false
+        session.tags
+            .observeTags()
+            .first()
+            .first { it.name == tag }
+            .count shouldBe 1
+        return id
+    }
+
+    /** A created tag is one too: creating it again changes nothing. */
+    @Test
+    fun creatingACreatedTagAgainIsRefused() =
+        appSessionTest { rig ->
+            rig.session.tagAdmin.createTag("kept", "#2E7D32") shouldBe TagCreateOutcome.Created
+            rig.session.tagAdmin.createTag("kept", "#4C5CC7") shouldBe
+                TagCreateOutcome.Failed(TagCreateFailure.ALREADY_EXISTS)
+            rig.session.tags
+                .observeTags()
+                .first()
+                .first { it.name == "kept" }
+                .color shouldBe "#2E7D32"
+        }
+
+    @Test
+    fun emptyTagMarkerMovesAndClears() =
+        appSessionTest { rig ->
+            rig.session.tagAdmin.createTag("source", "#ff0000")
+            rig.session.tagAdmin.renameTag("source", "renamed")
+            var names =
+                rig.session.tags
+                    .observeTags()
+                    .first()
+                    .map { it.name }
+            names shouldNotContain "source"
+            names shouldContain "renamed"
+            rig.session.tagAdmin.mergeTag("renamed", "merged")
+            names =
+                rig.session.tags
+                    .observeTags()
+                    .first()
+                    .map { it.name }
+            names shouldNotContain "renamed"
+            names shouldContain "merged"
+            rig.session.tagAdmin.deleteTag("merged")
+            rig.session.tags
+                .observeTags()
+                .first()
+                .map { it.name } shouldNotContain "merged"
         }
 
     @Test

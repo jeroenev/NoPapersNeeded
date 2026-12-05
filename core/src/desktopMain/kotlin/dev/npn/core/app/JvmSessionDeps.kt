@@ -1,9 +1,15 @@
 package dev.npn.core.app
 
+import dev.npn.core.ai.AiPriceSource
 import dev.npn.core.db.deviceDatabase
 import dev.npn.core.db.npnDatabase
 import dev.npn.core.fs.JvmLibraryFileSystem
 import dev.npn.core.fs.PathExternalIo
+import dev.npn.core.mail.JakartaMailTransport
+import dev.npn.core.mail.MailTransport
+import dev.npn.core.mail.PdfBoxMailPdfRenderer
+import dev.npn.core.mail.UnsupportedMailTransport
+import dev.npn.core.mail.desktopMailCredentials
 import dev.npn.core.ocr.OcrEngine
 import dev.npn.core.ocr.TesseractCliEngine
 import dev.npn.core.pdf.DirThumbnailStore
@@ -20,10 +26,13 @@ import dev.npn.core.sync.SyncTransport
 import dev.npn.core.util.EpochClock
 import dev.npn.core.util.JvmLog
 import dev.npn.core.util.NpnLog
+import dev.npn.core.util.RotatingLogFile
 import dev.npn.core.util.SystemEpochClock
 import dev.npn.core.xmp.PdfBoxXmpIO
 import kotlinx.coroutines.CoroutineScope
 import java.io.File
+import java.io.OutputStream
+import java.io.PrintStream
 import java.nio.file.Path
 
 /**
@@ -55,6 +64,10 @@ fun jvmSessionDeps(
     syncTransport: SyncTransport? = RcloneTransport(desktopRclone()),
     /** Derived from [syncTransport] unless a host wires a setup engine of its own. */
     syncSetup: CloudSetup? = (syncTransport as? RcloneTransport)?.setup,
+    /** Where current model prices come from; the app passes the network one, tests none. */
+    priceSource: AiPriceSource? = null,
+    /** How email is fetched; [UnsupportedMailTransport] for a host that never polls the mailbox. */
+    mailTransport: MailTransport = JakartaMailTransport(),
 ): SessionDeps =
     SessionDeps(
         fs = JvmLibraryFileSystem(libraryRoot, PathExternalIo),
@@ -73,6 +86,10 @@ fun jvmSessionDeps(
         syncTransport = syncTransport,
         syncSetup = syncSetup,
         syncStaging = DirectoryStaging(Path.of(dirs.syncDir)),
+        mailTransport = mailTransport,
+        mailCredentials = desktopMailCredentials(),
+        mailPdfRenderer = PdfBoxMailPdfRenderer(),
+        priceSource = priceSource,
     )
 
 /**
@@ -95,4 +112,22 @@ fun desktopRclone(): RcloneLaunch {
  * app's directory under the platform data home, beside every library's own directory, so a user
  * report has one file to attach whichever library was open.
  */
-object DesktopLog : NpnLog by JvmLog(Path.of(PlatformDirs.appDataDir(), "npn.log"))
+object DesktopLog : NpnLog {
+    private val file = JvmLog(Path.of(PlatformDirs.appDataDir(), "npn.log"))
+
+    override fun log(
+        level: NpnLog.Level,
+        message: String,
+        error: Throwable?,
+    ) = file.log(level, message, error)
+
+    /** The recent log, and the previous file when it is short, for the diagnostics bundle. */
+    fun tail(maxBytes: Long = RotatingLogFile.DEFAULT_TAIL_BYTES): String = file.tail(maxBytes)
+}
+
+/**
+ * The app's log file alone, without stderr: what a command-line host logs to, whose stderr is its
+ * caller's. The same `npn.log` under [dataDir] as [DesktopLog]'s.
+ */
+fun desktopFileLog(dataDir: String = PlatformDirs.appDataDir()): NpnLog =
+    JvmLog(Path.of(dataDir, "npn.log"), stderr = PrintStream(OutputStream.nullOutputStream()))

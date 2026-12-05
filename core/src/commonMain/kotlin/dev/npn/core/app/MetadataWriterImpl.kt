@@ -4,13 +4,16 @@ import dev.npn.core.db.NpnDatabase
 import dev.npn.core.index.JournalCoordinator
 import dev.npn.core.journal.FoldedState
 import dev.npn.core.journal.PendingOp
+import dev.npn.core.journal.TagRetention
 import dev.npn.core.model.FieldKeys
 import dev.npn.core.model.FieldParse
 import dev.npn.core.model.FieldValues
 import dev.npn.core.model.SystemProperty
 import dev.npn.core.pathrules.StoragePathRuleApplicator
 import dev.npn.core.util.NpnLog
+import dev.npn.core.util.Sensitive.Kind.TAG
 import dev.npn.core.util.runLogged
+import dev.npn.core.util.sensitive
 
 /**
  * Journal-backed write side. Every metadata change is one or more [PendingOp]s committed through
@@ -112,6 +115,57 @@ internal class MetadataWriterImpl(
     ) = owned { edit(docIds, addTags, fields, fillOnly, asStored = false) }
 
     /**
+     * The part of extracted [fields] that [docId] can take now, in canonical form: blank on it
+     * (inherited values included), registered, and valid for their field's type. Read under the
+     * journal's lock against the state a write would land on; nothing is written.
+     */
+    internal suspend fun fillableExtracted(
+        docId: String,
+        fields: Map<String, String?>,
+    ): Map<String, String> =
+        owned {
+            var fillable = emptyMap<String, String>()
+            coordinator.commitBuilt { state ->
+                fillable = state.fillable(docId, fields)
+                emptyList()
+            }
+            fillable
+        }
+
+    /**
+     * Write the part of extracted [fields] that [docId] can take ([fillableExtracted]), decided at
+     * commit time, and with it [marker] (a field key and value) when anything was filled: the marker
+     * says where the document's values came from, so it is never written on its own here.
+     */
+    internal suspend fun fillExtracted(
+        docId: String,
+        fields: Map<String, String?>,
+        marker: Pair<String, String>? = null,
+    ) = owned {
+        var wrote = false
+        coordinator.commitBuilt { state ->
+            val values = state.fillable(docId, fields)
+            wrote = values.isNotEmpty()
+            val marked = if (wrote && marker != null) state.fillable(docId, mapOf(marker)) else emptyMap()
+            (values + marked).map { (key, value) -> PendingOp.fieldSet(docId, key, value) }
+        }
+        if (wrote) followUp(listOf(docId), autoMatch = true)
+    }
+
+    private fun FoldedState.fillable(
+        docId: String,
+        fields: Map<String, String?>,
+    ): Map<String, String> {
+        val filled = inheritedFields(docId).keys
+        return fields
+            .mapNotNull { (key, raw) ->
+                if (key in filled) return@mapNotNull null
+                val def = effectiveFieldDef(key) ?: return@mapNotNull null
+                (FieldValues.canonicalize(def.type, raw) as? FieldParse.Ok)?.canonical?.let { key to it }
+            }.toMap()
+    }
+
+    /**
      * [applyEdits] for metadata carried from another document as it holds it (a split's parts): a
      * value that no longer fits its field's type, left by a retype, is kept as its text rather than
      * refused. Only that copy writes such a value; every other write is checked against the type.
@@ -204,7 +258,10 @@ internal class MetadataWriterImpl(
 
     /** The documents tagged [tag] now, for a [followUp]; failing to list them is logged as its failure is. */
     private suspend fun taggedNow(tag: String): List<String> =
-        log.runLogged("Listing the documents tagged $tag after a write") { tagDao.docIdsWithTag(tag) }.orEmpty()
+        log
+            .runLogged("Listing the documents tagged ${sensitive(tag, TAG)} after a write") {
+                tagDao.docIdsWithTag(tag)
+            }.orEmpty()
 
     /**
      * The canonical stored form of [raw] for field [key], per the live registry: an unregistered
@@ -231,6 +288,30 @@ internal class MetadataWriterImpl(
         }
     }
 
+    override suspend fun createTag(
+        name: String,
+        color: String?,
+        icon: String?,
+    ): TagCreateOutcome =
+        owned {
+            val t = name.trim()
+            require(t.isNotEmpty()) { "A tag name must not be blank" }
+            // The index's view too: it shows a deleted document whose file a rescan found back
+            // before its return is recorded, and the Tags screen lists what it carries.
+            val shown = tagDao.isCarried(t)
+            val created =
+                coordinator.commitBuilt { state ->
+                    // A name in use is left alone: no restyle, and no marker to outlive its documents.
+                    val inUse = shown || state.isCarried(t) || state.retentionKeysOf(t).isNotEmpty()
+                    if (inUse) return@commitBuilt emptyList()
+                    // The marker keeps the tag; a style is optional.
+                    val style =
+                        listOfNotNull(PendingOp.tagStyle(t, color, icon).takeIf { color != null || icon != null })
+                    style + state.keepKeys(t).map { PendingOp.settingSet(it, "1") }
+                }
+            if (created) TagCreateOutcome.Created else TagCreateOutcome.Failed(TagCreateFailure.ALREADY_EXISTS)
+        }
+
     override suspend fun renameTag(
         from: String,
         to: String,
@@ -241,7 +322,18 @@ internal class MetadataWriterImpl(
         to: String,
     ) = owned { retag(from, to, PendingOp::tagMerge) }
 
-    /** Move tag [from] onto [to] with [op] (a rename or a merge), then follow up on what [to] tags. */
+    /**
+     * Move tag [from] onto [to] with [op] (a rename or a merge), then follow up on what [to] tags.
+     *
+     * A style is vocabulary, so it follows the name: the target keeps its own style, or takes the
+     * source's when it has none, and the source's is cleared in the same write. Without that, a
+     * style would stay behind under the old name and the name it moved to would lose its color.
+     *
+     * A created tag's marker ([TagRetention]) goes with it only onto a name no document carries:
+     * a tag documents already carry stays one only while they do, so merging an empty created tag
+     * into it does not make it permanent. Carried means as the journal has it or as the index shows
+     * it, as for [createTag].
+     */
     private suspend fun retag(
         from: String,
         to: String,
@@ -250,7 +342,26 @@ internal class MetadataWriterImpl(
         val f = from.trim()
         val t = to.trim()
         if (f.isEmpty() || t.isEmpty() || f == t) return
-        coordinator.commitAndApply(listOf(op(f, t)))
+        val shown = tagDao.isCarried(t)
+        coordinator.commitBuilt { state ->
+            val source = state.tagStyle(f)
+            val target = state.tagStyle(t)
+            buildList {
+                add(op(f, t))
+                val markers = state.retentionKeysOf(f)
+                if (markers.isNotEmpty()) {
+                    val keep = if (shown || state.isCarried(t)) emptyList() else state.keepKeys(t, renamed = f)
+                    (markers - keep.toSet()).forEach { add(PendingOp.settingSet(it, null)) }
+                    keep.forEach { add(PendingOp.settingSet(it, "1")) }
+                }
+                if (source != null && (source.color != null || source.icon != null)) {
+                    add(PendingOp.tagStyle(f, null, null))
+                    if (target == null || (target.color == null && target.icon == null)) {
+                        add(PendingOp.tagStyle(t, source.color, source.icon))
+                    }
+                }
+            }
+        }
         followUp(taggedNow(t))
     }
 
@@ -260,8 +371,15 @@ internal class MetadataWriterImpl(
             if (t.isEmpty()) return@owned
             val affected = tagDao.docIdsWithTag(t)
             // No dedicated journal op by design: remove the tag from every doc currently holding it,
-            // listing all observed dots (OR-set delete-everywhere).
-            coordinator.commitBuilt { state -> state.tagRemovalOps(state.taggedDocs(), t) }
+            // listing all observed dots (OR-set delete-everywhere). A style of its own is cleared in
+            // the same write, or a tag the user created and then deleted would stay in the list.
+            coordinator.commitBuilt { state ->
+                val styled = state.tagStyle(t)?.let { it.color != null || it.icon != null } == true
+                state.tagRemovalOps(state.taggedDocs(), t) +
+                    (if (styled) listOf(PendingOp.tagStyle(t, null, null)) else emptyList()) +
+                    // Every marker keeping it: one a 0.1.0 rename left under an older name too.
+                    state.retentionKeysOf(t).map { PendingOp.settingSet(it, null) }
+            }
             followUp(affected)
         }
 
@@ -273,6 +391,21 @@ internal class MetadataWriterImpl(
         val t = tag.trim()
         if (t.isEmpty()) return@owned
         coordinator.commitAndApply(listOf(PendingOp.tagStyle(t, color, icon)))
+    }
+
+    /**
+     * The marker keys ([TagRetention]) to set so [tag] is kept: its own. That key may hold the
+     * marker a 0.1.0 rename carried from [tag] to another name ([FoldedState.retainedName]); setting
+     * it anew would let that name go, so the marker is set under that name's own key too, unless that
+     * name is the one [renamed] onto [tag] in the same write.
+     */
+    private fun FoldedState.keepKeys(
+        tag: String,
+        renamed: String? = null,
+    ): List<String> {
+        val key = TagRetention.key(tag)
+        val carriedTo = retainedName(key)?.takeIf { it != tag && it != renamed }
+        return listOfNotNull(carriedTo?.let(TagRetention::key), key)
     }
 
     /** Trim a system-property input, coercing null/blank to null (clears the property). */

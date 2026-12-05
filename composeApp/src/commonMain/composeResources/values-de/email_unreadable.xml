@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="email_reason_message_unreadable">eine E-Mail konnte nicht gelesen werden</string>
+    <plurals name="email_left_in_mailbox">
+        <item quantity="one">%1$d E-Mail konnte nicht importiert werden und blieb im Postfach.</item>
+        <item quantity="other">%1$d E-Mails konnten nicht importiert werden und blieben im Postfach.</item>
+    </plurals>
+    <string name="email_retry_passed_over">Erneut versuchen</string>
+</resources>

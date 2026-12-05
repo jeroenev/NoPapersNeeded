@@ -8,6 +8,7 @@ import dev.npn.core.db.defs
 import dev.npn.core.db.isLive
 import dev.npn.core.index.DuplicateReport
 import dev.npn.core.journal.EventDecoderRegistry
+import dev.npn.core.journal.Hlc
 import dev.npn.core.model.FieldKeys
 import dev.npn.core.model.ReviewMode
 import dev.npn.core.ocr.OcrEngineRef
@@ -18,9 +19,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
+import kotlinx.coroutines.withContext
 
 /**
  * The single translation from the disposable index row to the [Doc] the rest of the app sees.
@@ -30,7 +33,8 @@ import kotlinx.coroutines.flow.mapLatest
  *
  * [fields] are the document's `document_fields` rows when the caller loaded them. The well-known
  * five are always present from the row's cache columns, so a read that skips the field join
- * (trash, missing) still shows titles rather than file names.
+ * (trash, missing) still shows titles rather than file names. Fields the app keeps for itself
+ * ([FieldKeys.HIDDEN]) are left out: nothing that shows a document shows them.
  */
 internal fun DocumentEntity.toDoc(fields: Map<String, String> = emptyMap()): Doc =
     Doc(
@@ -42,7 +46,7 @@ internal fun DocumentEntity.toDoc(fields: Map<String, String> = emptyMap()): Doc
         pageCount = pageCount,
         createdAt = createdAt ?: mtime,
         reviewed = reviewed,
-        fields = cachedFields() + fields,
+        fields = cachedFields() + (fields - FieldKeys.HIDDEN),
         trashed = trashed,
         deleted = deleted,
         trashedOrigPath = trashedOrigPath,
@@ -79,6 +83,10 @@ internal class DocumentRepositoryImpl(
     private val db: NpnDatabase,
     /** Where a query's rows are turned into list items. */
     private val mapping: CoroutineDispatcher = Dispatchers.Default,
+    /** Where each history row (its actor and HLC) came from ([LocalJournalActors.origins]). */
+    private val origins: suspend (List<Pair<String, Hlc>>) -> List<HistoryOrigin> = { rows ->
+        rows.map { HistoryOrigin.UNKNOWN }
+    },
 ) : DocumentRepository {
     private val documentDao get() = db.documentDao()
     private val tagDao get() = db.tagDao()
@@ -112,6 +120,40 @@ internal class DocumentRepositoryImpl(
                     listItems(matched, snippets)
                 }
             }.flowOn(mapping)
+    }
+
+    override suspend fun sortedDocuments(
+        filter: LibraryFilter,
+        sort: LibrarySort,
+    ): List<DocListItem> =
+        withContext(mapping) {
+            val docs = documentDao.observeLibraryRaw(LibraryQuerySql.build(filter, sort)).first()
+            val queryText = filter.query?.takeIf { it.isNotBlank() } ?: return@withContext listItems(docs)
+            val matches = ftsDao.search(FtsQuery.sanitize(queryText)).toHashSet()
+            listItems(docs.filter { it.docId in matches })
+        }
+
+    override suspend fun searchDocuments(
+        query: String,
+        limit: Int,
+    ): List<DocListItem> {
+        if (query.isBlank() || limit <= 0) return emptyList()
+        return withContext(mapping) {
+            val match = FtsQuery.sanitize(query)
+            // Ranked ids are cheap; rows are read a slice at a time until enough live ones are found.
+            // Sized by the matches there are: a limit may be far larger (`Int.MAX_VALUE` for all).
+            val ranked = ftsDao.search(match)
+            if (ranked.isEmpty()) return@withContext emptyList()
+            val sliceSize = minOf(limit, ranked.size)
+            val found = ArrayList<DocumentEntity>(sliceSize)
+            for (slice in ranked.chunked(sliceSize)) {
+                val rows = documentDao.getByDocIds(slice).filter { it.isLive }.associateBy { it.docId }
+                slice.mapNotNullTo(found) { rows[it] }
+                if (found.size >= limit) break
+            }
+            val top = found.take(limit)
+            listItems(top, ftsDao.snippetsFor(match, top.map { it.docId }))
+        }
     }
 
     override fun observeDoc(docId: String): Flow<DocListItem?> =
@@ -196,10 +238,19 @@ internal class DocumentRepositoryImpl(
         documentDao
             .observeTrashed()
             .conflate()
-            .mapLatest { docs ->
-                val tags = tagsForDocuments(docs.map { it.docId })
-                docs.map { DocListItem(it.toDoc(), tags[it.docId].orEmpty()) }
-            }.flowOn(mapping)
+            .mapLatest { docs -> listItems(docs) }
+            .flowOn(mapping)
+
+    override suspend fun docIdsWithPrefix(
+        prefix: String,
+        limit: Int,
+    ): List<String> {
+        if (limit <= 0) return emptyList()
+        // What starts with the prefix sorts from it up to the prefix with its last character one
+        // higher. An id is hex, so that character is never the highest there is.
+        val last = prefix.lastOrNull() ?: return documentDao.docIdsBetween("", Char.MAX_VALUE.toString(), limit)
+        return documentDao.docIdsBetween(prefix, prefix.dropLast(1) + (last + 1), limit)
+    }
 
     override fun observeMissing(): Flow<List<Doc>> =
         documentDao.observeMissing().map { docs -> docs.map { it.toDoc() } }
@@ -209,18 +260,20 @@ internal class DocumentRepositoryImpl(
 
     override suspend fun history(docId: String): List<DocumentHistoryRecord> {
         val dao = db.metadataProjectionDao()
+        val rows = dao.eventsForDocument(docId)
+        // Journal events carry a fresh actor per transaction, not the device id, so this device's
+        // own writes are known only by the actors its commits recorded (LocalJournalActors).
+        val origin = origins(rows.map { it.deviceId to Hlc(it.hlcPhysical, it.hlcCounter, it.hlcDevice) })
         // In HLC order, as the query sorts them.
-        return dao
-            .eventsForDocument(docId)
-            .map { row ->
-                // A row an older build recorded may hold what this one cannot read.
-                val event = runCatchingCancellable { EventDecoderRegistry.decodeStored(row.canonicalJson) }.getOrNull()
-                DocumentHistoryRecord(
-                    timeMillis = row.hlcPhysical,
-                    deviceId = row.deviceId,
-                    entry = event?.let { HistoryEntry.of(it.op) } ?: HistoryEntry.Undecodable(row.operation),
-                )
-            }
+        return rows.mapIndexed { index, row ->
+            // A row an older build recorded may hold what this one cannot read.
+            val event = runCatchingCancellable { EventDecoderRegistry.decodeStored(row.canonicalJson) }.getOrNull()
+            DocumentHistoryRecord(
+                timeMillis = row.hlcPhysical,
+                origin = origin[index],
+                entry = event?.let { HistoryEntry.of(it.op) } ?: HistoryEntry.Undecodable(row.operation),
+            )
+        }
     }
 
     override suspend fun tagsForDocuments(docIds: List<String>): Map<String, List<String>> {

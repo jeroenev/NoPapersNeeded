@@ -1,9 +1,12 @@
 package dev.npn.app.ui.detail
 
 import androidx.lifecycle.viewModelScope
+import dev.npn.app.platform.PdfPrinter
+import dev.npn.app.platform.PrintFailure
+import dev.npn.app.platform.PrintOutcome
+import dev.npn.app.platform.PrintSource
 import dev.npn.app.ui.common.MessageSink
 import dev.npn.app.ui.common.MessagesViewModel
-import dev.npn.app.ui.common.UiMessage
 import dev.npn.app.ui.common.UiText
 import dev.npn.app.ui.common.WhileSubscribedTimeout
 import dev.npn.app.ui.common.colorsByName
@@ -11,6 +14,7 @@ import dev.npn.app.ui.common.newViewModelScope
 import dev.npn.app.ui.common.queryTerms
 import dev.npn.app.ui.common.reasonText
 import dev.npn.app.ui.common.uiText
+import dev.npn.app.ui.common.undoAction
 import dev.npn.core.app.AiOcrOffer
 import dev.npn.core.app.AiOcrOutcome
 import dev.npn.core.app.BakeFailure
@@ -29,8 +33,10 @@ import dev.npn.core.ocr.OcrEngineRef
 import dev.npn.core.ocr.OcrState
 import dev.npn.core.settings.SettingsRepository
 import dev.npn.core.settings.aiConfigured
+import dev.npn.core.util.NpnLog
 import dev.npn.core.util.reason
 import dev.npn.core.util.runCatchingCancellable
+import dev.npn.core.util.warn
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -71,11 +77,17 @@ import no_papers_needed.composeapp.generated.resources.detail_moved_to_trash
 import no_papers_needed.composeapp.generated.resources.detail_moved_to_trash_untitled
 import no_papers_needed.composeapp.generated.resources.detail_ocr_details_failed
 import no_papers_needed.composeapp.generated.resources.detail_ocr_engine_failed
+import no_papers_needed.composeapp.generated.resources.detail_print_cancelled
+import no_papers_needed.composeapp.generated.resources.detail_print_failed
+import no_papers_needed.composeapp.generated.resources.detail_print_failed_job
+import no_papers_needed.composeapp.generated.resources.detail_print_failed_unavailable
+import no_papers_needed.composeapp.generated.resources.detail_print_failed_unreadable
+import no_papers_needed.composeapp.generated.resources.detail_print_failed_unsupported
+import no_papers_needed.composeapp.generated.resources.detail_print_started
 import no_papers_needed.composeapp.generated.resources.detail_remove_tag_failed
 import no_papers_needed.composeapp.generated.resources.detail_rename_failed
 import no_papers_needed.composeapp.generated.resources.detail_rename_invalid
 import no_papers_needed.composeapp.generated.resources.detail_rename_taken
-import no_papers_needed.composeapp.generated.resources.detail_rename_unsupported
 import no_papers_needed.composeapp.generated.resources.detail_share_failed
 import no_papers_needed.composeapp.generated.resources.detail_shared_baked_copy
 import no_papers_needed.composeapp.generated.resources.detail_split_failed
@@ -83,9 +95,7 @@ import no_papers_needed.composeapp.generated.resources.detail_split_failed_inval
 import no_papers_needed.composeapp.generated.resources.detail_split_failed_not_completed
 import no_papers_needed.composeapp.generated.resources.detail_split_failed_unavailable
 import no_papers_needed.composeapp.generated.resources.detail_split_failed_unreadable
-import no_papers_needed.composeapp.generated.resources.detail_tag_removed
 import no_papers_needed.composeapp.generated.resources.detail_trash_failed
-import no_papers_needed.composeapp.generated.resources.library_undo
 import org.jetbrains.compose.resources.StringResource
 
 /**
@@ -104,6 +114,8 @@ data class DetailUiState(
      * its length first. See [AiOcrOffer].
      */
     val aiOcr: AiOcrOffer = AiOcrOffer.Unavailable,
+    /** A print job is being prepared or handed to the platform's print service. */
+    val printing: Boolean = false,
     /** The document left the library from here (trashed, or split into new documents): the host closes. */
     val left: Boolean = false,
 )
@@ -203,6 +215,11 @@ class DocDetailViewModel private constructor(
 
     /** The library's notices when given one, else this viewmodel's own messages. */
     private val notices: DocumentNotices = notices ?: DocumentNotices(scope, sink)
+
+    private val sessionLog: NpnLog = session.log
+
+    /** Refused writes and print failures leave their technical cause here, not in the sentence. */
+    override val log: NpnLog get() = sessionLog
 
     private val documents = session.documents
     private val meta = session.meta
@@ -428,32 +445,26 @@ class DocDetailViewModel private constructor(
             onFailure = { error -> HistoryUiState.Error(error.reason()) },
         )
 
-    override fun addTag(tag: String) =
-        launchMetadata(Res.string.detail_add_tag_failed) { meta.addTag(listOf(docId), tag) }
+    override fun addTag(
+        tag: String,
+        onLanded: () -> Unit,
+    ) = launchMetadata(Res.string.detail_add_tag_failed, onLanded) { meta.addTag(listOf(docId), tag) }
 
     /** Create a brand-new tag on this doc, optionally with a color chosen inline in the editor. */
     override fun addTagWithStyle(
         tag: String,
         color: String?,
-    ) = launchMetadata(Res.string.detail_create_tag_failed) {
+        onLanded: () -> Unit,
+    ) = launchMetadata(Res.string.detail_create_tag_failed, onLanded) {
         meta.addTag(listOf(docId), tag)
         if (color != null) tagAdmin.setTagStyle(tag, color, null)
     }
 
-    override fun removeTag(tag: String) {
-        viewModelScope.launch {
-            val removed =
-                reporting(Res.string.detail_remove_tag_failed) {
-                    metadataMutex.withLock { meta.removeTag(listOf(docId), tag) }
-                }
-            if (removed) {
-                message(
-                    uiText(Res.string.detail_tag_removed, tag),
-                    UiMessage.Action(uiText(Res.string.library_undo)) { addTag(tag) },
-                )
-            }
-        }
-    }
+    // Its Undo is the editor's, with the document's other changes (see DraftedActions).
+    override fun removeTag(
+        tag: String,
+        onLanded: () -> Unit,
+    ) = launchMetadata(Res.string.detail_remove_tag_failed, onLanded) { meta.removeTag(listOf(docId), tag) }
 
     /**
      * Register [def] and, when [value] is non-blank, set it on this document. The definition goes
@@ -469,8 +480,13 @@ class DocDetailViewModel private constructor(
 
     private fun launchMetadata(
         failed: StringResource,
+        onLanded: () -> Unit = {},
         block: suspend () -> Unit,
-    ) = launchReporting(failed) { metadataMutex.withLock { block() } }
+    ) {
+        viewModelScope.launch {
+            if (reporting(failed) { metadataMutex.withLock { block() } }) onLanded()
+        }
+    }
 
     /**
      * On success the document has [DetailUiState.left], and [notices] say so with an Undo that takes
@@ -489,7 +505,7 @@ class DocDetailViewModel private constructor(
                 notices.message(
                     title?.let { uiText(Res.string.detail_moved_to_trash, it) }
                         ?: uiText(Res.string.detail_moved_to_trash_untitled),
-                    UiMessage.Action(uiText(Res.string.library_undo)) { undoTrash(receipt) },
+                    undoAction { undoTrash(receipt) },
                 )
             }
         }
@@ -516,7 +532,6 @@ class DocDetailViewModel private constructor(
             val refusal =
                 when (docLifecycle.renameFile(docId, newFileName)) {
                     RelocationOutcome.MOVED, RelocationOutcome.UNCHANGED -> null
-                    RelocationOutcome.UNSUPPORTED -> Res.string.detail_rename_unsupported
                     RelocationOutcome.TAKEN -> Res.string.detail_rename_taken
                     RelocationOutcome.INVALID_NAME -> Res.string.detail_rename_invalid
                 }
@@ -613,6 +628,49 @@ class DocDetailViewModel private constructor(
         }
     }
 
+    private val printMutex = kotlinx.coroutines.sync.Mutex()
+
+    /**
+     * Send this document's library bytes to the platform's print service through [printer]: no copy
+     * is baked and the file is untouched. The bytes are streamed from the library when the platform
+     * asks for them, never read whole into memory here. A document that is not a printable PDF says
+     * so rather than opening an empty print dialog; the menu disables the action in that case.
+     */
+    override fun printDocument(printer: PdfPrinter) =
+        launchReporting(Res.string.detail_print_failed) {
+            if (!printMutex.tryLock()) return@launchReporting
+            try {
+                busy({ copy(printing = it) }) {
+                    val item = loadState.value.item
+                    if (item == null || !item.doc.isPrintable) {
+                        message(uiText(Res.string.detail_print_failed_unavailable))
+                        return@busy
+                    }
+                    val pageCount =
+                        _ui.value.pageCount.count
+                            .takeIf { it > 0 } ?: item.doc.pageCount
+                    val source = PrintSource { sink -> content.streamDocument(docId, sink) }
+                    val outcome = printer.print(item.doc.fileName, source, pageCount)
+                    when (outcome) {
+                        PrintOutcome.Started -> {
+                            message(uiText(Res.string.detail_print_started))
+                        }
+
+                        PrintOutcome.Cancelled -> {
+                            message(uiText(Res.string.detail_print_cancelled))
+                        }
+
+                        is PrintOutcome.Failed -> {
+                            outcome.cause?.let { log.warn("Printing $docId failed", it) }
+                            message(outcome.reason.text())
+                        }
+                    }
+                }
+            } finally {
+                printMutex.unlock()
+            }
+        }
+
     suspend fun renderPage(
         pageIndex: Int,
         maxDim: Int,
@@ -636,4 +694,12 @@ private fun SplitFailure.text(): UiText =
         SplitFailure.INVALID_PARTS -> uiText(Res.string.detail_split_failed_invalid_parts)
         SplitFailure.UNREADABLE_PDF -> uiText(Res.string.detail_split_failed_unreadable)
         SplitFailure.NOT_COMPLETED -> uiText(Res.string.detail_split_failed_not_completed)
+    }
+
+private fun PrintFailure.text(): UiText =
+    when (this) {
+        PrintFailure.UNSUPPORTED -> uiText(Res.string.detail_print_failed_unsupported)
+        PrintFailure.DOCUMENT_UNAVAILABLE -> uiText(Res.string.detail_print_failed_unavailable)
+        PrintFailure.UNREADABLE_PDF -> uiText(Res.string.detail_print_failed_unreadable)
+        PrintFailure.PRINT_FAILED -> uiText(Res.string.detail_print_failed_job)
     }

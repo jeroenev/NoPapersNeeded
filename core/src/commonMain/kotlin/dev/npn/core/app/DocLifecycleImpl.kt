@@ -3,21 +3,30 @@ package dev.npn.core.app
 import dev.npn.core.db.DocumentEntity
 import dev.npn.core.db.NpnDatabase
 import dev.npn.core.db.isLive
+import dev.npn.core.fs.DeleteAuthority
+import dev.npn.core.fs.DeleteGate
 import dev.npn.core.fs.FileMeta
+import dev.npn.core.fs.KeepStore
 import dev.npn.core.fs.LibraryFileSystem
 import dev.npn.core.fs.NpnPaths
+import dev.npn.core.fs.OperationLog
 import dev.npn.core.fs.TrashOps
 import dev.npn.core.fs.hasStoredStat
 import dev.npn.core.fs.holds
 import dev.npn.core.index.JournalCoordinator
+import dev.npn.core.index.LifecycleDone
+import dev.npn.core.index.heldDocumentStat
 import dev.npn.core.index.holdsDocument
 import dev.npn.core.journal.PendingOp
 import dev.npn.core.model.SystemProperty
 import dev.npn.core.pathrules.pathTaken
 import dev.npn.core.util.EpochClock
+import dev.npn.core.util.IdSource
 import dev.npn.core.util.NpnLog
 import dev.npn.core.util.runCatchingCancellable
 import dev.npn.core.util.warn
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 
 /**
  * Journal-backed [DocLifecycle]: a document's trash, restore, delete for good, rename and move.
@@ -48,28 +57,88 @@ internal class DocLifecycleImpl(
      * the move landed whatever it does, so it logs its failures rather than throwing them.
      */
     private val followUp: suspend (docId: String) -> Unit = {},
+    /** The keep store: restores read it whenever it holds a document; a trash writes it while [keepOn]. */
+    private val keep: KeepStore? = null,
+    /** Whether every device reads the keep store ([KeepGate]), so a trash may leave its copy only there. */
+    private val keepOn: () -> Boolean = { false },
+    /** Where a trash into the keep store notes itself, so a crash between its event and its file is finished. */
+    private val operations: OperationLog = OperationLog.None,
+    /** Names the recovery file a trash into the keep store claims its file under. */
+    private val ids: IdSource = IdSource.Random,
 ) : DocLifecycle {
     private val documentDao = db.documentDao()
+
+    /** The one way a delete for good takes a document's bytes. */
+    private val gate = DeleteGate(fs)
 
     /** Trash [docId], or what a bake made of it once that bake is done: the receipt names the one trashed. */
     override suspend fun trashDoc(docId: String): TrashReceipt? = lifetime.owned { bakeLock.held { trash(docId) } }
 
     private suspend fun trash(docId: String): TrashReceipt? {
+        val store = keep?.takeIf { keepOn() }
+        var intent: String? = null
         val done =
-            coordinator.changeLifecycle(docId, followRelinks = true) { doc ->
-                if (doc == null || !LifecyclePlan.trashes(doc)) return@changeLifecycle null
-                // Only the document's own file goes into the trash, known by a stat while it is
-                // unchanged. Another app may have written over it since the last rescan; that file
-                // stays where it is for the next rescan to index, and the trash is recorded as for a
-                // document whose file is gone.
-                // The entry's name carries when this trash happened, so a purge can tell this episode's
-                // entry from an older one's that a lagging journal still describes (TrashOps.purgeOlderThan).
-                val trashPath =
-                    if (fs.holdsDocument(doc)) trashOps.trashTarget(doc.relPath, doc.docId, clock.nowMillis()) else null
-                // A move keeps the stat, so the file it took is checked the same way where it went.
-                LifecyclePlan.trash(doc, trashPath) { moved -> fs.holdsDocument(doc.copy(relPath = moved)) }
+            try {
+                trashChange(docId, store) { intent = it }
+            } finally {
+                intent?.let(operations::release)
             }
         return done?.let { TrashReceipt(it.before.docId, it.after?.trashedAt) }
+    }
+
+    /** [trash]'s change, the intent of a trash into [store] handed to [noted] once it is open. */
+    private suspend fun trashChange(
+        docId: String,
+        store: KeepStore?,
+        noted: (String) -> Unit,
+    ): LifecycleDone? =
+        coordinator.changeLifecycle(docId, followRelinks = true) { doc ->
+            if (doc == null || !LifecyclePlan.trashes(doc)) return@changeLifecycle null
+            if (store != null) {
+                // The event first, with the stat of the file it proved the document's; then the
+                // file leaves for the keep store. Cut short in between, the file stays where it
+                // was with that stat: in the trash, its file back, as the journal has it.
+                val held = fs.heldDocumentStat(doc)
+                // Before the event: its entry's episode is no later than the trash's own time.
+                val episode = clock.nowMillis()
+                val aside = NpnPaths.Temp.recoveryPath(beside = doc.relPath, nonce = ids.next())
+                val intent =
+                    held
+                        ?.let { stat ->
+                            operations.trashKept(doc.docId, doc.relPath, stat, episode, aside)
+                        }?.also(noted)
+                return@changeLifecycle LifecyclePlan.trashKept(doc, held) {
+                    dematerialize(store, doc, aside, episode)
+                    intent?.let { id -> operations.done(id) }
+                }
+            }
+            // Only the document's own file goes into the trash, known by a stat while it is
+            // unchanged. Another app may have written over it since the last rescan; that file
+            // stays where it is for the next rescan to index, and the trash is recorded as for a
+            // document whose file is gone.
+            // The entry's name carries when this trash happened, so a purge can tell this episode's
+            // entry from an older one's that a lagging journal still describes (TrashOps.purgeOlderThan).
+            val trashPath =
+                if (fs.holdsDocument(doc)) trashOps.trashTarget(doc.relPath, doc.docId, clock.nowMillis()) else null
+            // A move keeps the stat, so the file it took is checked the same way where it went, and
+            // the stat that proves it there is the one the event records.
+            LifecyclePlan.trash(doc, trashPath) { moved -> fs.heldDocumentStat(doc.copy(relPath = moved)) }
+        }
+
+    /**
+     * Take [doc]'s file at its path into the keep store in [episode], then delete it: a copy
+     * published under its hash and verified, then the file claimed under [aside] and deleted once the
+     * claimed file proves the document's ([DeleteGate.reapClaimed]). A file another process wrote
+     * over meanwhile fails the copy's verification, or the claim's, and stays.
+     */
+    private suspend fun dematerialize(
+        store: KeepStore,
+        doc: DocumentEntity,
+        aside: String,
+        episode: Long,
+    ) {
+        val kept = store.put(doc.relPath, doc.docId, episode) ?: return
+        gate.reapClaimed(doc.relPath, aside, doc.docId, DeleteAuthority.ExtraCopy(kept))
     }
 
     override suspend fun restoreDoc(docId: String) = lifetime.owned { restore(docId, listing = null) }
@@ -99,9 +168,36 @@ internal class DocLifecycleImpl(
         // Hashed before the lock, which every write, import and rescan waits on; under it, those
         // entries are checked by a stat, and only one whose stat changed since is hashed again.
         val hashed = trashOps.hashCandidates(docId, listing)
+        var staged: String? = null
+        try {
+            restoreChange(docId, hashed, byTrash) { staged = it }
+        } finally {
+            // Left only when the change moved nothing, or moved it back: a copy, the store keeps its entry.
+            staged?.let { path ->
+                withContext(NonCancellable) { runCatchingCancellable { if (fs.exists(path)) fs.delete(path) } }
+            }
+        }
+    }
+
+    /** [restore]'s change, a copy it staged from the keep store handed to [staging] before it moves. */
+    private suspend fun restoreChange(
+        docId: String,
+        hashed: Map<FileMeta, Boolean>,
+        byTrash: (DocumentEntity) -> Boolean,
+        staging: (String) -> Unit,
+    ) {
         coordinator.changeLifecycle(docId) { doc ->
             if (doc == null || !LifecyclePlan.restores(doc) || !byTrash(doc)) return@changeLifecycle null
             val target = LifecyclePlan.restorePath(doc)
+            // Its bytes back where it was (a put-back that kept the mtime, or the copy a sync tool has
+            // yet to take away: either stays in the trash until restored) are taken where they are.
+            // The trash's copies stay: nothing here tells the first kind from the second, whose file
+            // the tool is about to delete as it carries the trash, and whose trash copy is then the
+            // library's last; the rescan brings that one back (`StrandedTrashCopies`). The purge
+            // takes them once the restore is past the retention and the file still holds the bytes.
+            heldInPlace(listOf(target, doc.relPath), doc)?.let { file ->
+                return@changeLifecycle LifecyclePlan.restore(doc, file.relPath, entry = null, entryStat = file)
+            }
             // The file lives in trash under a hash-suffixed name; the entry that holds its bytes goes
             // back to the target, or beside it when the target is taken. Another document may hold the
             // target since the trash gave it up, so even with no copy left the row goes beside that
@@ -110,15 +206,38 @@ internal class DocLifecycleImpl(
             // The stat of the entry just confirmed as the document's, which the move keeps: the row's
             // proof from then on. A row the fold made for a trash it never saw the file of has none.
             val entryStat = entry?.let { fs.stat(it) }
+            // With no trash entry here, a copy of the keep store's, staged and verified now, moves
+            // into place as an entry would, before the restore's event stands: another device's purge
+            // that has not seen this restore may take the store's copy, and the sync tool may carry
+            // that here as soon as the event is out, which would leave the document with no bytes.
+            val kept = if (entry == null) keep?.stage(docId)?.also { staging(it.relPath) } else null
+            val from = entry ?: kept?.relPath
             val finalPath =
-                if (entry != null) {
-                    trashOps.restoreTarget(target, ::takenForRestore)
+                if (from != null) {
+                    trashOps.restoreTarget(target, docId, ::takenForRestore)
                 } else {
-                    target.takeIf { freeFor(it, doc) } ?: trashOps.restoreTarget(target, ::takenForRestore)
+                    target.takeIf { freeFor(it, doc) } ?: trashOps.restoreTarget(target, docId, ::takenForRestore)
                 }
-            LifecyclePlan.restore(doc, finalPath, entry, entryStat)
+            LifecyclePlan.restore(doc, finalPath, from, entryStat ?: kept)
         }
     }
+
+    /**
+     * The first of [paths], a document path no live row of another document names, whose file holds
+     * [doc]'s bytes, with its stat; null when none does. A file of another size than the row's is
+     * not read, unless the row has no stat (one the fold made for a trash it never saw the file of).
+     */
+    private suspend fun heldInPlace(
+        paths: List<String>,
+        doc: DocumentEntity,
+    ): FileMeta? =
+        paths.distinct().filter(NpnPaths::isDocumentPath).firstNotNullOfOrNull { path ->
+            val other = documentDao.getByRelPath(path)?.takeIf { it.docId != doc.docId && it.isLive }
+            fs.stat(path)?.takeIf { meta ->
+                other == null && !meta.isDirectory && (doc.size == 0L || meta.size == doc.size) &&
+                    fs.holds(path, doc.docId)
+            }
+        }
 
     /**
      * Whether a restore must leave [path] alone: a file is there, or a live row names it. A live row
@@ -191,9 +310,11 @@ internal class DocLifecycleImpl(
      * there may be another one now. Each is hashed before the lock, as a whole file read under it
      * would hold up every other write; one whose stat changed since, or that appeared since, is
      * hashed again under it, since skipping it would leave bytes a rescan brings the document back
-     * from. Each goes only while the journal still has the document deleted: an import of its bytes
-     * can have brought it back meanwhile, with that very file. Its row cannot say: a rescan meanwhile
-     * shows a file still in place again without that being a return.
+     * from. The file at its path, which sync tools also write, is claimed by a rename before it goes
+     * ([DeleteGate.reapClaimed]). Each goes only while the journal still has the document deleted
+     * ([DeleteGate]): an import of its bytes can have brought it back meanwhile, with that very
+     * file. Its row cannot say: a rescan meanwhile shows a file still in place again without that
+     * being a return.
      */
     private suspend fun removeBytes(
         doc: DocumentEntity,
@@ -205,8 +326,21 @@ internal class DocLifecycleImpl(
         coordinator.serialized { journal ->
             if (!journal.isDeleted(docId)) return@serialized
             val inTrash = trashOps.confirmedCopiesOf(docId, hashed)
-            val atItsPath = listOfNotNull(doc.relPath.takeIf { stillHolds(it, docId, file) })
-            (inTrash + atItsPath).distinct().forEach { fs.delete(it) }
+            val kept = keep?.entriesOf(docId).orEmpty()
+            // The stat each was proved by before the lock, so the gate hashes none again that is
+            // unchanged; a keep-store entry's name is its verified hash, so its listed stat is its proof.
+            val proved =
+                (hashed + file).filterValues { it }.keys.associateBy { it.relPath } +
+                    kept.associate { it.path to it.meta }
+            for (path in (inTrash + kept.map { it.path }).distinct()) {
+                gate.reap(path, docId, DeleteAuthority.Tombstone(journal), proved[path])
+            }
+            // A sync tool can rename another file over the document's path between the proof and
+            // the delete (seed 20196): the file is claimed first, and only the claimed one goes.
+            if (stillHolds(doc.relPath, docId, file)) {
+                val aside = NpnPaths.Temp.recoveryPath(beside = doc.relPath, nonce = ids.next())
+                gate.reapClaimed(doc.relPath, aside, docId, DeleteAuthority.Tombstone(journal), proved[doc.relPath])
+            }
         }
     }
 
@@ -280,17 +414,14 @@ internal class DocLifecycleImpl(
         }
 
     /**
-     * Journal [destination] as [docId]'s location, which the fold then moves its file to. Storage that
-     * cannot move a document would leave it where it is with the journal saying otherwise, so there
-     * nothing is written. A target that is the document's own file under another spelling (a case-only
-     * rename where the filesystem ignores case) is left alone: the fold cannot tell that move apart
-     * from one already made.
+     * Journal [destination] as [docId]'s location, which the fold then moves its file to. A target that
+     * is the document's own file under another spelling (a case-only rename where the filesystem
+     * ignores case) is left alone: the fold cannot tell that move apart from one already made.
      */
     private suspend fun relocate(
         docId: String,
         destination: (DocumentEntity) -> String?,
     ): RelocationOutcome {
-        if (!fs.supportsDocumentRelocation) return RelocationOutcome.UNSUPPORTED
         val doc = documentDao.getByDocId(docId)?.takeIf { it.isLive } ?: return RelocationOutcome.UNCHANGED
         val target = destination(doc) ?: return RelocationOutcome.UNCHANGED
         val refusal =

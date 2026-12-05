@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="security_title">Sicherheit</string>
+    <string name="security_app_lock">App-Sperre</string>
+    <string name="security_app_lock_help">Verlangt beim Öffnen der App und nach der unten gewählten Zeit im Hintergrund eine PIN. Eine vergessene PIN lässt sich außerhalb der App zurücksetzen.</string>
+    <string name="security_set_pin">PIN festlegen</string>
+    <string name="security_change_pin">PIN ändern</string>
+    <string name="security_lock_after">Sperren nach</string>
+    <string name="security_lock_immediately">Sofort</string>
+    <string name="security_lock_one_minute">Nach 1 Minute</string>
+    <string name="security_lock_five_minutes">Nach 5 Minuten</string>
+    <string name="security_lock_fifteen_minutes">Nach 15 Minuten</string>
+    <string name="security_not_encrypted">Die App-Sperre verbirgt die App, verschlüsselt aber nicht den Bibliotheksordner. Wer die Dateien öffnen kann, kann sie lesen.</string>
+    <string name="security_recovery_title">Wenn du deine PIN vergisst</string>
+    <string name="security_recovery_desktop">Schließe die App und lösche die App-Sperre-Einträge aus %1$s, oder lösche die Datei, um alle Einstellungen zurückzusetzen.</string>
+    <string name="security_recovery_android">Wenn du deine PIN vergisst, entsperre mit den Biometrie- oder Bildschirmsperrfunktionen des Geräts. Wenn beides nicht verfügbar ist, entfernt das Löschen der App-Daten die Sperre – und alles, was die App nur auf diesem Gerät speichert: die Einstellungen, Assistenten-Chats, die Cloud-Verbindung und noch nicht in die Cloud synchronisierte Änderungen. Ein Bibliotheksordner im Gerätespeicher bleibt erhalten.</string>
+    <string name="security_device_help">Du kannst auch mit den Biometrie- oder Bildschirmsperrfunktionen dieses Geräts entsperren.</string>
+    <string name="security_pin">PIN</string>
+    <string name="security_pin_confirm">PIN bestätigen</string>
+    <string name="security_pin_too_short">Die PIN muss mindestens 4 Zeichen haben.</string>
+    <string name="security_pin_mismatch">Die PINs stimmen nicht überein.</string>
+    <string name="security_locked_title">App gesperrt</string>
+    <string name="security_locked_help">Gib deine PIN ein, um fortzufahren.</string>
+    <string name="security_unlock">Entsperren</string>
+    <string name="security_unlock_device">Mit Gerät entsperren</string>
+    <string name="security_wrong_pin">Diese PIN ist nicht korrekt.</string>
+    <string name="security_too_many">Zu viele Versuche. Versuche es in %1$d s erneut.</string>
+    <string name="security_device_prompt_subtitle">No Papers Needed entsperren</string>
+    <string name="security_confirm_current_title">Aktuelle PIN eingeben</string>
+    <string name="security_confirm_current_help">Um die App-Sperre auszuschalten oder zu ändern, wird zuerst die aktuelle PIN benötigt.</string>
+    <string name="security_confirm_device">Mit Gerät bestätigen</string>
+    <string name="security_lock_now">Jetzt sperren</string>
+    <string name="security_pin_use_letters">Auch Buchstaben verwenden</string>
+    <string name="security_pin_use_number_pad">Ziffernblock verwenden</string>
+    <string name="security_cli_title">Kommandozeile</string>
+    <string name="security_cli_access">Zugriff über die Kommandozeile erlauben</string>
+    <string name="security_cli_access_help">Skripte und KI-Agenten auf diesem Computer können dann deine Dokumente mit %1$s durchsuchen und lesen. „%1$s skill“ gibt eine Anleitung für einen KI-Agenten aus.</string>
+    <string name="security_cli_write">Änderungen über die Kommandozeile erlauben</string>
+    <string name="security_cli_write_help">Damit kann sie Dokumente importieren, verschlagworten, ausfüllen, umbenennen, verschieben und in den Papierkorb legen. Nichts davon löscht ein Dokument endgültig.</string>
+    <string name="security_cli_write_confirm_title">Änderungen über die Kommandozeile erlauben?</string>
+    <string name="security_cli_write_confirm">Jedes Programm, das du auf diesem Computer ausführst, kann dann deine Bibliothek ändern, ohne die App zu öffnen, und die Änderungen werden wie deine eigenen mit deinen anderen Geräten synchronisiert. Schalte das nur für Skripte und Agenten ein, denen du vertraust.</string>
+    <string name="security_cli_lock_note">Die App-Sperre gilt nicht für die Kommandozeile: Solange der Zugriff an ist, kann ein Programm, das du ausführst, die Bibliothek lesen, auch wenn die App gesperrt ist.</string>
+    <string name="security_cli_confirm_help">Um der Kommandozeile mehr Zugriff zu geben, wird zuerst die aktuelle PIN benötigt.</string>
+</resources>

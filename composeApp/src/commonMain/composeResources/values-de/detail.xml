@@ -89,7 +89,7 @@
     <string name="detail_text_unavailable">Kein Text verfügbar.</string>
     <string name="detail_no_history">Noch keine Verlaufseinträge.</string>
     <string name="detail_history_load_failed">Der Verlauf konnte nicht geladen werden: %1$s</string>
-    <string name="detail_history_secondary">%1$s · Gerät %2$s</string>
+    <string name="detail_history_secondary">%1$s · %2$s</string>
     <string name="detail_ocr_not_processed">Nicht verarbeitet</string>
     <string name="detail_ocr_queued">In der Warteschlange</string>
     <string name="detail_ocr_done">Fertig</string>
@@ -163,12 +163,10 @@
     <string name="detail_add_field_failed">Das Feld konnte nicht hinzugefügt werden: %1$s</string>
     <string name="detail_trash_failed">Das Dokument konnte nicht in den Papierkorb verschoben werden: %1$s</string>
     <string name="detail_rename_failed">Die Datei konnte nicht umbenannt werden: %1$s</string>
-    <string name="detail_rename_unsupported">Die Datei konnte nicht umbenannt werden: Diese Bibliothek ist über die Ordnerauswahl von Android geöffnet, die keine Dateien umbenennen kann.</string>
     <string name="detail_rename_taken">Die Datei konnte nicht umbenannt werden: Eine andere Datei im Ordner hat bereits diesen Namen.</string>
     <string name="detail_rename_invalid">Die Datei konnte nicht umbenannt werden: Unter diesem Namen kann die Bibliothek kein Dokument ablegen.</string>
     <string name="detail_ai_ocr_failed">Der Text konnte nicht mit dem Assistenten gelesen werden: %1$s</string>
     <string name="detail_ocr_engine_failed">Die Textquelle konnte nicht geändert werden: %1$s</string>
-    <string name="detail_tag_removed">Tag „%1$s“ entfernt.</string>
     <string name="detail_saved_changes">Änderungen an „%1$s“ gespeichert.</string>
     <string name="detail_undo_save_failed">Die Änderungen konnten nicht rückgängig gemacht werden: %1$s</string>
     <string name="detail_draft_invalid">Ein Wert passt nicht zu seinem Feld, daher sind diese Änderungen noch nicht gespeichert.</string>

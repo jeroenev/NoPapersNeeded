@@ -4,11 +4,14 @@ import dev.npn.core.ai.RoomChatHistoryProvider
 import dev.npn.core.db.DeviceDatabase
 import dev.npn.core.db.LegacyIndexTables
 import dev.npn.core.db.defs
+import dev.npn.core.fs.KeepStore
 import dev.npn.core.fs.VerifiedPublicationUnavailableException
+import dev.npn.core.index.AuthoredObjects
 import dev.npn.core.index.DeviceIdentity
 import dev.npn.core.index.Indexer
 import dev.npn.core.index.JournalCoordinator
 import dev.npn.core.index.MetadataAccumulator
+import dev.npn.core.index.PendingIntents
 import dev.npn.core.journal.ContentAddressedJournalWriter
 import dev.npn.core.journal.HlcWatermarkAllocator
 import dev.npn.core.journal.JournalOp
@@ -47,7 +50,17 @@ internal suspend fun openSession(
     try {
         // Before anything reads the device id: an index from before device.db holds it.
         moveDeviceState(deps)
-        val indexer = Indexer(deps.fs, deps.db, deps.clock, deps.log, hashing = deps.computation, ids = deps.ids)
+        val indexer =
+            Indexer(
+                deps.fs,
+                deps.db,
+                deps.clock,
+                deps.log,
+                hashing = deps.computation,
+                ids = deps.ids,
+                keep = KeepStore(deps.fs, deps.installationId, deps.ids),
+                openBakeAsides = { PendingIntents.bakeAsides(deps.deviceDb.pendingOpDao()) },
+            )
         val coordinator = createCoordinator(deps, indexer, writeUndelete)
         // Waits out a write a caller started outside the lifetime, then refuses every later one.
         lifetime.releaseOnClose(coordinator::close)
@@ -100,6 +113,7 @@ private suspend fun createObjectWriter(deps: SessionDeps): ContentAddressedJourn
         fs = deps.fs,
         installationId = deps.installationId,
         ids = deps.ids,
+        beforePublish = AuthoredObjects(deps.deviceDb.keyValueDao())::add,
         allocator =
             HlcWatermarkAllocator(
                 clock = deps.clock,
@@ -113,16 +127,20 @@ private suspend fun createCoordinator(
     deps: SessionDeps,
     indexer: Indexer,
     writeUndelete: Boolean,
-): JournalCoordinator =
-    JournalCoordinator(
+): JournalCoordinator {
+    // One for the session, so it prunes its record every so many writes rather than on each.
+    val actors = LocalJournalActors(deps.deviceDb.keyValueDao())
+    return JournalCoordinator(
         writer = createObjectWriter(deps),
         indexer = indexer,
         accumulator = MetadataAccumulator(deps.fs, deps.db),
         dispatcher = deps.computation,
         clock = deps.clock,
         log = deps.log,
+        recordPublished = actors::record,
         writeUndelete = writeUndelete,
     )
+}
 
 /**
  * Fold the journal, so the documents are there before the caller's initial rescan, and bring the
@@ -146,7 +164,9 @@ private suspend fun foldJournal(
         deps.upgradeAtOpen("Upgrading the seeded field definitions") { coordinator.seedFieldRegistryIfNeeded(seeds) }
     }
     deps.upgradeAtOpen("Restoring the seeded fields' per-document flag") {
-        coordinator.restoreSeededPerDocument(seeds, projected = deps.db.fieldDefDao().defs())
+        // The e-invoice fields too, in a library that has them: they were seeded with the flag.
+        val withInvoice = seeds + FieldKeys.eInvoiceDefinitions { FieldKeys.SEED_LABELS.getValue(it) }
+        coordinator.restoreSeededPerDocument(withInvoice, projected = deps.db.fieldDefDao().defs())
     }
     deps.upgradeAtOpen("Adopting this device's library settings") {
         coordinator.adoptSettings(deps.settings.legacyLibrarySettings().journalSettings())

@@ -89,7 +89,7 @@
     <string name="detail_text_unavailable">Geen tekst beschikbaar.</string>
     <string name="detail_no_history">Nog geen geschiedenis.</string>
     <string name="detail_history_load_failed">De geschiedenis kon niet worden geladen: %1$s</string>
-    <string name="detail_history_secondary">%1$s · Apparaat %2$s</string>
+    <string name="detail_history_secondary">%1$s · %2$s</string>
     <string name="detail_ocr_not_processed">Niet verwerkt</string>
     <string name="detail_ocr_queued">In wachtrij</string>
     <string name="detail_ocr_done">Voltooid</string>
@@ -163,12 +163,10 @@
     <string name="detail_add_field_failed">Het veld kon niet worden toegevoegd: %1$s</string>
     <string name="detail_trash_failed">Het document kon niet naar de prullenbak worden verplaatst: %1$s</string>
     <string name="detail_rename_failed">Het bestand kon niet worden hernoemd: %1$s</string>
-    <string name="detail_rename_unsupported">Het bestand kon niet worden hernoemd: deze bibliotheek is geopend via de mapkiezer van Android, die geen bestanden kan hernoemen.</string>
     <string name="detail_rename_taken">Het bestand kon niet worden hernoemd: een ander bestand in de map heeft al die naam.</string>
     <string name="detail_rename_invalid">Het bestand kon niet worden hernoemd: de bibliotheek kan geen document onder die naam bewaren.</string>
     <string name="detail_ai_ocr_failed">De tekst kon niet met de assistent worden uitgelezen: %1$s</string>
     <string name="detail_ocr_engine_failed">De tekstbron kon niet worden gewijzigd: %1$s</string>
-    <string name="detail_tag_removed">Tag '%1$s' verwijderd.</string>
     <string name="detail_saved_changes">Wijzigingen aan '%1$s' opgeslagen.</string>
     <string name="detail_undo_save_failed">De wijzigingen konden niet ongedaan worden gemaakt: %1$s</string>
     <string name="detail_draft_invalid">Een waarde past niet bij het veld, dus deze wijzigingen zijn nog niet opgeslagen.</string>

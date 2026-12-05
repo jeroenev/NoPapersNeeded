@@ -3,23 +3,45 @@ package dev.npn.app.ui.settings
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import dev.npn.app.platform.FolderPick
+import dev.npn.app.platform.copyToClipboard
+import dev.npn.app.platform.recentLogTail
 import dev.npn.app.ui.common.MessagesViewModel
+import dev.npn.app.ui.common.UiText
 import dev.npn.app.ui.common.WhileSubscribedTimeout
 import dev.npn.app.ui.common.reasonText
 import dev.npn.app.ui.common.uiState
 import dev.npn.app.ui.common.uiText
+import dev.npn.app.ui.diagnostics.ProblemReportState
+import dev.npn.app.ui.diagnostics.ProblemReporter
+import dev.npn.app.ui.diagnostics.buildProblemReport
 import dev.npn.core.ai.AiConfig
 import dev.npn.core.ai.AiModelCatalog
 import dev.npn.core.ai.AiProvider
 import dev.npn.core.ai.AiSelfTest
 import dev.npn.core.ai.AiSelfTestReport
+import dev.npn.core.app.LibraryFilter
 import dev.npn.core.app.LibrarySession
+import dev.npn.core.app.LibrarySort
+import dev.npn.core.app.ReminderSettings
+import dev.npn.core.mail.MailAccount
+import dev.npn.core.mail.MailCheckReport
+import dev.npn.core.mail.MailDeviceChoices
+import dev.npn.core.mail.MailSaveOutcome
+import dev.npn.core.mail.MailState
+import dev.npn.core.mail.MailTestOutcome
 import dev.npn.core.model.FieldDef
 import dev.npn.core.model.ReviewMode
 import dev.npn.core.pathrules.StoragePathContext
 import dev.npn.core.pathrules.StoragePathExpansion
 import dev.npn.core.pathrules.StoragePathTemplate
 import dev.npn.core.rules.AutoMatchRule
+import dev.npn.core.security.AppLock
+import dev.npn.core.security.AppLockSettings
+import dev.npn.core.security.LockCredential
+import dev.npn.core.security.LockCrypto
+import dev.npn.core.security.LockTimeout
+import dev.npn.core.security.UnlockResult
+import dev.npn.core.settings.CliAccess
 import dev.npn.core.settings.SettingsRepository
 import dev.npn.core.settings.SettingsSnapshot
 import dev.npn.core.settings.toAiConfig
@@ -32,24 +54,34 @@ import dev.npn.core.sync.TransportAvailability
 import dev.npn.core.util.reason
 import dev.npn.core.util.runCatchingCancellable
 import dev.npn.core.watch.liesInLibrary
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import no_papers_needed.composeapp.generated.resources.Res
-import no_papers_needed.composeapp.generated.resources.common_folder_access_not_kept_library
 import no_papers_needed.composeapp.generated.resources.common_folder_access_not_kept_watched
 import no_papers_needed.composeapp.generated.resources.common_folder_in_library_watched
 import no_papers_needed.composeapp.generated.resources.common_folder_not_on_device
 import no_papers_needed.composeapp.generated.resources.common_save_field_failed
 import no_papers_needed.composeapp.generated.resources.common_save_setting_failed
+import no_papers_needed.composeapp.generated.resources.common_settings_ai_spend_reset_done
+import no_papers_needed.composeapp.generated.resources.common_settings_ai_spend_reset_failed
 import no_papers_needed.composeapp.generated.resources.common_settings_clear_thumbnails_failed
 import no_papers_needed.composeapp.generated.resources.common_settings_cloud_disconnect_failed
 import no_papers_needed.composeapp.generated.resources.common_settings_move_field_failed
@@ -58,6 +90,20 @@ import no_papers_needed.composeapp.generated.resources.common_settings_review_wo
 import no_papers_needed.composeapp.generated.resources.common_settings_storage_rule_stays_off
 import no_papers_needed.composeapp.generated.resources.common_settings_thumbnail_cache_empty
 import no_papers_needed.composeapp.generated.resources.common_settings_thumbnails_cleared
+import no_papers_needed.composeapp.generated.resources.common_settings_verify_cancelled
+import no_papers_needed.composeapp.generated.resources.common_settings_verify_copied
+import no_papers_needed.composeapp.generated.resources.common_settings_verify_copy_failed
+import no_papers_needed.composeapp.generated.resources.common_settings_verify_failed
+import no_papers_needed.composeapp.generated.resources.email_account_invalid
+import no_papers_needed.composeapp.generated.resources.email_check_cancelled
+import no_papers_needed.composeapp.generated.resources.email_check_failed
+import no_papers_needed.composeapp.generated.resources.email_check_report
+import no_papers_needed.composeapp.generated.resources.email_password_removed
+import no_papers_needed.composeapp.generated.resources.email_save_failed
+import no_papers_needed.composeapp.generated.resources.email_saved
+import no_papers_needed.composeapp.generated.resources.email_test_failed
+import no_papers_needed.composeapp.generated.resources.email_test_ok
+import no_papers_needed.composeapp.generated.resources.security_pin_too_short
 
 /**
  * Settings screen view model. Device settings go through the one [SettingsRepository.edit]
@@ -66,10 +112,11 @@ import no_papers_needed.composeapp.generated.resources.common_settings_thumbnail
  * trash retention) are written through the session; they, and the device settings that need
  * surrounding logic (provider switch clears the stale model list), keep their own methods.
  *
- * Extends [MessagesViewModel] so a failed write (properties-file I/O, SAF errors) surfaces as a
+ * Extends [MessagesViewModel] so a failed write (properties-file I/O, storage errors) surfaces as a
  * "Could not update …" snackbar instead of being silently swallowed — every write is routed
  * through [launchReporting].
  */
+@Suppress("LargeClass") // Grew past the cap as develop merged several panes' logic; splitting it out is a follow-up.
 class SettingsViewModel(
     private val settings: SettingsRepository,
     session: LibrarySession,
@@ -87,19 +134,45 @@ class SettingsViewModel(
      * so connecting a second account (or a second library) never overwrites the first one's sign-in.
      */
     newRemoteName: (type: String) -> String = ::newCloudRemoteName,
+    /** The OAuth apps a remote the cloud setup wizard creates signs in through. */
+    oauthApps: CloudOAuthApps = CloudOAuthApps.BUILT_IN,
     /**
      * A scope that outlives this viewmodel (the app's), where [onCleared] forgets a remote the cloud
      * wizard signed in to and never finished with; none, and that is left to the next wizard run.
      */
     private val outliving: CoroutineScope? = null,
+    /** Where a copied report goes; injectable so its success and failure are testable. */
+    private val copy: suspend (String) -> Unit = ::copyToClipboard,
+    /**
+     * The app lock: Settings checks the current secret against it (and its backoff) before the lock
+     * is changed, and locks it on request.
+     */
+    private val lock: AppLock,
+    /**
+     * Make the salted hash a new app-lock secret is stored as. Injected so a test need not pay the
+     * production PBKDF2 cost; production always uses [LockCrypto.create].
+     */
+    private val createLockCredential: (String) -> LockCredential = { LockCrypto.create(it) },
+    /** Where the slow hash runs, never the main thread. */
+    private val lockDispatcher: CoroutineDispatcher = Dispatchers.Default,
+    /** Where the diagnostics report's counts and log scrub run; a test passes its dispatcher. */
+    compute: CoroutineDispatcher = Dispatchers.Default,
+    /** The recent log tail; a test avoids touching the real log file. */
+    readLog: suspend (Long) -> String = ::recentLogTail,
 ) : MessagesViewModel(),
-    SettingsActions {
+    SettingsActions,
+    ReminderSettingsActions {
     private val content = session.content
+    private val aiSpend = session.aiSpend
     private val reviewConfig = session.reviewConfig
     private val storagePath = session.storagePath
     private val trashRetention = session.trashRetention
+    private val reminders = session.reminders
     private val fieldRegistry = session.fieldRegistry
     private val sync = session.sync
+    private val maintenance = session.maintenance
+    private val documents = session.documents
+    private val mail = session.mail
 
     private val typedTemplate =
         TypedSetting<String>(viewModelScope) { template ->
@@ -109,6 +182,14 @@ class SettingsViewModel(
     private val typedRetention =
         TypedSetting<Int>(viewModelScope, savesOnPause = false) { days ->
             reporting(Res.string.common_save_setting_failed) { trashRetention.setTrashRetentionDays(days) }
+        }
+
+    /** Serializes the read-modify-write of the watched field set, so two quick ticks cannot lose one. */
+    private val reminderFieldWrites = Mutex()
+
+    private val typedReminderLead =
+        TypedSetting<Int>(viewModelScope, savesOnPause = false) { days ->
+            reporting(Res.string.common_save_setting_failed) { reminders.setLeadDays(days) }
         }
 
     private val typedText: Map<TextSetting, TypedSetting<String>> =
@@ -129,19 +210,38 @@ class SettingsViewModel(
     private fun withTypedNow(snapshot: SettingsSnapshot): SettingsSnapshot =
         snapshot.withTyped(typedText.map { (setting, typed) -> setting to typed.draft.value })
 
+    private data class ReminderDraft(
+        val settings: ReminderSettings,
+        val leadDays: Int?,
+        val notifiesHere: Boolean,
+    )
+
+    private val reminderDraft: Flow<ReminderDraft> =
+        combine(reminders.settings, typedReminderLead.draft, reminders.notifiesHere) { current, lead, here ->
+            ReminderDraft(current, lead, here)
+        }
+
     private val state: StateFlow<SettingsUiState> =
         combine(
-            typedSettings,
-            storagePath.storagePath,
-            typedTemplate.draft,
-            trashRetention.trashRetentionDays,
-            typedRetention.draft,
-        ) { snapshot, path, template, days, typedDays ->
+            combine(typedSettings, storagePath.storagePath, typedTemplate.draft) { snapshot, path, template ->
+                Triple(snapshot, path, template)
+            },
+            combine(trashRetention.trashRetentionDays, typedRetention.draft) { days, typedDays -> days to typedDays },
+            reminderDraft,
+            aiSpend.summary,
+            fieldRegistry.eInvoiceFields,
+        ) { (snapshot, path, template), (days, typedDays), reminder, spend, eInvoice ->
             SettingsUiState(
                 snapshot = snapshot,
                 storagePathTemplate = template ?: path.template ?: DEFAULT_STORAGE_PATH_TEMPLATE,
                 storagePathEnabled = path.enabled,
                 trashRetentionDays = typedDays ?: days,
+                reminderEnabled = reminder.settings.enabled,
+                reminderFieldKeys = reminder.settings.fieldKeys.toSet(),
+                reminderLeadDays = reminder.leadDays ?: reminder.settings.leadDays,
+                reminderNotifiesHere = reminder.notifiesHere,
+                aiSpend = spend,
+                eInvoiceFields = eInvoice,
             )
         }.stateIn(viewModelScope, WhileSubscribedTimeout, SettingsUiState(snapshot = settings.settings.value))
 
@@ -194,6 +294,147 @@ class SettingsViewModel(
 
     internal fun openFieldDialog(dialog: FieldDialog?) = fieldDialog.set(dialog)
 
+    override fun saveMailAccount(
+        account: MailAccount,
+        password: String?,
+        device: MailDeviceChoices,
+        onSuccess: () -> Unit,
+    ) = launchReporting(Res.string.email_save_failed) {
+        when (val outcome = mail.saveAccount(account, password, device)) {
+            MailSaveOutcome.Saved -> {
+                onSuccess()
+                message(uiText(Res.string.email_saved))
+            }
+
+            MailSaveOutcome.AccountInvalid -> {
+                message(uiText(Res.string.email_account_invalid))
+            }
+
+            is MailSaveOutcome.CredentialFailed -> {
+                message(uiText(Res.string.email_save_failed, uiText(outcome.reason.textRes())))
+            }
+        }
+    }
+
+    override fun clearMailPassword(onSuccess: () -> Unit) =
+        launchReporting(Res.string.email_save_failed) {
+            when (val outcome = mail.clearPassword()) {
+                MailSaveOutcome.Saved -> {
+                    onSuccess()
+                    message(uiText(Res.string.email_password_removed))
+                }
+
+                MailSaveOutcome.AccountInvalid -> {
+                    message(uiText(Res.string.email_account_invalid))
+                }
+
+                is MailSaveOutcome.CredentialFailed -> {
+                    message(uiText(Res.string.email_save_failed, uiText(outcome.reason.textRes())))
+                }
+            }
+        }
+
+    override fun mailPaneOpened() {
+        viewModelScope.launch {
+            // A keyring that cannot be read is in the mail state; a closed library has nothing to say.
+            runCatchingCancellable { mail.lookUpPassword() }
+        }
+    }
+
+    override fun testMailConnection(
+        account: MailAccount,
+        password: String?,
+        allowPlain: Boolean,
+    ) {
+        viewModelScope.launch {
+            val outcome =
+                runCatchingCancellable { mail.testConnection(account, password, allowPlain) }.getOrElse {
+                    message(uiText(Res.string.email_test_failed, it.reasonText()))
+                    return@launch
+                }
+            when (outcome) {
+                MailTestOutcome.Ok -> {
+                    message(uiText(Res.string.email_test_ok))
+                }
+
+                is MailTestOutcome.Failed -> {
+                    message(uiText(Res.string.email_test_failed, uiText(outcome.reason.textRes())))
+                }
+            }
+        }
+    }
+
+    override fun checkMailNow() = reportCheck { mail.checkNow() }
+
+    override fun retryPassedOverMail() = reportCheck { mail.retryPassedOver() }
+
+    private fun reportCheck(check: suspend () -> MailCheckReport) {
+        viewModelScope.launch {
+            runCatchingCancellable { check() }.fold(
+                onSuccess = { report -> checkReportText(report)?.let(::message) },
+                onFailure = { message(uiText(Res.string.email_check_failed, it.reasonText())) },
+            )
+        }
+    }
+
+    override fun cancelMailCheck() = mail.cancelCheck()
+
+    /**
+     * What a check did: the first typed reason it stopped on, that it was cancelled, or its counts.
+     * Null when it imported documents: the app says so itself, with the way to them.
+     */
+    private fun checkReportText(report: MailCheckReport): UiText? {
+        val error = report.errors.firstOrNull()
+        return when {
+            error != null -> {
+                uiText(Res.string.email_check_failed, uiText(error.reason.textRes()))
+            }
+
+            report.cancelled -> {
+                uiText(Res.string.email_check_cancelled)
+            }
+
+            report.importedDocIds.isNotEmpty() -> {
+                null
+            }
+
+            else -> {
+                uiText(
+                    Res.string.email_check_report,
+                    report.messagesSeen,
+                    report.imported,
+                    report.duplicates,
+                    report.skipped,
+                )
+            }
+        }
+    }
+
+    /** The app-lock set-or-change dialog, kept through recreation as the field dialog is. */
+    private val securityDialog = saved.uiState<SecurityDialog?>(SECURITY_DIALOG_KEY, null)
+
+    /** The current secret's check, while [securityDialog] asks for it. */
+    private val securityCheck = MutableStateFlow(SecurityCheck())
+
+    /**
+     * The current secret was confirmed for a new one, so the next [setAppLockPin] may replace it.
+     * Never saved: a restored process asks again.
+     */
+    private var pinChangeConfirmed = false
+
+    internal fun openSecurityDialog(dialog: SecurityDialog?) {
+        if (dialog != SecurityDialog.ChangePin) pinChangeConfirmed = false
+        securityCheck.value = SecurityCheck()
+        securityDialog.set(dialog)
+    }
+
+    /** The bundle a "Report a problem" tap built, from building to handed-off. */
+    private val problemReporter =
+        ProblemReporter(viewModelScope, compute, ::message) {
+            buildProblemReport(shownSettings(), session, readLog, session.log)
+        }
+    private val problemReport = problemReporter.state
+
     /**
      * How the last manual sync ended; null while none was asked for, one is under way, or a later
      * (automatic) pass has started since — its result is what the status then shows.
@@ -217,19 +458,62 @@ class SettingsViewModel(
             persistRemote = { remote -> configureCloud { it.copy(remote = remote) } },
             disconnectRemote = ::disconnectCloud,
             newRemoteName = newRemoteName,
+            oauthApps = oauthApps,
         )
 
     override val cloudSetup: CloudSetupActions get() = cloud
 
+    /**
+     * The documents the last pass's conflicts name, when the library still shows them: a conflict is
+     * easier to act on with a title than with the remote path it kept.
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val conflictDocuments: Flow<Map<String, ConflictDocument>> =
+        sync.health
+            .map { health -> health.conflicts.mapNotNull { it.docId }.distinct() }
+            .distinctUntilChanged()
+            .flatMapLatest { ids ->
+                if (ids.isEmpty()) {
+                    flowOf(emptyMap())
+                } else {
+                    documents.observeDocuments(LibraryFilter(docIds = ids), LibrarySort()).map { items ->
+                        items.associate { item ->
+                            item.doc.docId to ConflictDocument(item.doc.displayTitle)
+                        }
+                    }
+                }
+            }
+
     private val cloudState: Flow<CloudSyncState> =
         combine(
             combine(sync.config, syncStatus, ::Pair),
-            transport,
-            syncOutcome,
+            combine(transport, syncOutcome, ::Pair),
+            combine(sync.health, conflictDocuments, ::Pair),
             cloud.state,
-        ) { (config, status), engine, outcome, setup ->
-            CloudSyncState(config, status, engine, outcome, setup, cloud.available)
+        ) { (config, status), (engine, outcome), (health, docs), setup ->
+            CloudSyncState(config, status, engine, outcome, setup, cloud.available, health, docs)
         }
+
+    /** Whether the open check's report was just copied, for the dialog's own confirmation. */
+    private val verificationCopied = MutableStateFlow(false)
+
+    /**
+     * The library check's live state. The check is the session's own work ([verifyLibrary] starts it
+     * there), so it goes on when this screen closes, and its result waits here for the next one.
+     */
+    private val verification: Flow<LibraryVerificationState> =
+        combine(maintenance.verification, verificationCopied) { run, copied ->
+            LibraryVerificationState(
+                running = run.running,
+                progress = run.progress,
+                report = run.report,
+                reportCopied = copied,
+            )
+        }
+
+    init {
+        viewModelScope.launch { reportVerificationFailures() }
+    }
 
     private fun configureCloud(change: (CloudSyncConfig) -> CloudSyncConfig) =
         launchReporting(Res.string.common_save_setting_failed) { sync.configure(change) }
@@ -256,10 +540,37 @@ class SettingsViewModel(
             state,
             aiModels,
             aiSelfTest,
-            combine(reviewMode, cloudState, rules, ::Triple),
-            combine(fields, fieldUsage, fieldDialog.flow, ::Triple),
-        ) { ui, models, selfTest, (mode, cloudState, rules), (defs, usage, dialog) ->
-            SettingsPaneState(ui, models, selfTest, mode, defs, usage, dialog, cloudState, rules)
+            combine(reviewMode, cloudState, rules, mail.state, ::SettingsCore),
+            combine(
+                combine(
+                    fields,
+                    fieldUsage,
+                    combine(fieldDialog.flow, securityDialog.flow, securityCheck, ::Triple),
+                    problemReport,
+                ) { defs, usage, dialogs, report ->
+                    val (dialog, security, check) = dialogs
+                    PaneExtras(defs, usage, dialog, security, check, report)
+                },
+                verification,
+                ::Pair,
+            ),
+        ) { ui, models, selfTest, core, (extras, verify) ->
+            SettingsPaneState(
+                settings = ui,
+                aiModels = models,
+                aiSelfTest = selfTest,
+                reviewMode = core.reviewMode,
+                fields = extras.fields,
+                fieldUsage = extras.usage,
+                fieldDialog = extras.dialog,
+                cloud = core.cloud,
+                rules = core.rules,
+                verification = verify,
+                mail = core.mail,
+                securityDialog = extras.security,
+                securityCheck = extras.securityCheck,
+                problemReport = extras.problemReport,
+            )
         }.stateIn(
             viewModelScope,
             WhileSubscribedTimeout,
@@ -272,8 +583,23 @@ class SettingsViewModel(
                 fieldUsage.value,
                 fieldDialog.value,
                 rules = rules.value,
+                mail = mail.state.value,
+                securityDialog = securityDialog.value,
+                problemReport = problemReport.value,
             ),
         )
+
+    private class PaneExtras(
+        val fields: List<FieldDef>,
+        val usage: Map<String, Int>,
+        val dialog: FieldDialog?,
+        val security: SecurityDialog?,
+        val securityCheck: SecurityCheck,
+        val problemReport: ProblemReportState,
+    )
+
+    override fun setEInvoiceFields(enabled: Boolean) =
+        launchReporting(Res.string.common_save_setting_failed) { fieldRegistry.setEInvoiceFields(enabled) }
 
     override fun saveField(def: FieldDef) =
         launchReporting(Res.string.common_save_field_failed) { fieldRegistry.upsert(def) }
@@ -290,6 +616,120 @@ class SettingsViewModel(
 
     override fun edit(transform: (SettingsSnapshot) -> SettingsSnapshot) =
         launchReporting(Res.string.common_save_setting_failed) { settings.edit(transform) }
+
+    /**
+     * Turning the lock on opens the dialog that picks a secret; it is enabled by [setAppLockPin].
+     * Turning it off asks for the current secret first, then drops the stored hash with it.
+     */
+    override fun setAppLockEnabled(enabled: Boolean) {
+        if (enabled) {
+            openSecurityDialog(SecurityDialog.SetPin)
+        } else {
+            requestLockChange(LockChange.TurnOff)
+        }
+    }
+
+    override fun setAppLockTimeout(timeout: LockTimeout) = requestLockChange(LockChange.Timeout(timeout))
+
+    override fun changeAppLockPin() = requestLockChange(LockChange.ChangePin)
+
+    override fun setAppLockPin(pin: String) {
+        if (pin.length < MIN_APP_LOCK_SECRET_LENGTH) {
+            message(uiText(Res.string.security_pin_too_short))
+            return
+        }
+        // A lock that is on takes a new secret only from someone who just gave the current one.
+        if (settings.settings.value.appLock.enabled && !pinChangeConfirmed) {
+            requestLockChange(LockChange.ChangePin)
+            return
+        }
+        viewModelScope.launch {
+            val saved =
+                reporting(Res.string.common_save_setting_failed) {
+                    // PBKDF2 is deliberately slow; hashing on the main thread would freeze the dialog.
+                    // The hashing is inside the report so a rejected input cannot escape as a crash.
+                    val credential = withContext(lockDispatcher) { createLockCredential(pin) }
+                    val numeric = AppLockSettings.isNumeric(pin)
+                    settings.edit {
+                        it.copy(appLock = it.appLock.copy(enabled = true, credential = credential, numeric = numeric))
+                    }
+                }
+            if (saved) openSecurityDialog(null)
+        }
+    }
+
+    override fun confirmAppLockChange(secret: String) {
+        val change = (securityDialog.value as? SecurityDialog.ConfirmCurrent)?.change ?: return
+        if (secret.isEmpty() || securityCheck.value.checking) return
+        securityCheck.value = SecurityCheck(checking = true)
+        viewModelScope.launch {
+            // The same check, and the same count of wrong secrets, as the lock screen's.
+            val result = withContext(lockDispatcher) { lock.unlockWithSecret(secret) }
+            // Only a matching secret confirms; a lock that reads as off here is the setting still
+            // on its way to it, not a reason to skip the check.
+            if (result == UnlockResult.Success) {
+                lockChangeConfirmed(change)
+            } else {
+                securityCheck.value = SecurityCheck(outcome = result)
+            }
+        }
+    }
+
+    override fun confirmAppLockChangeWithDevice() {
+        val change = (securityDialog.value as? SecurityDialog.ConfirmCurrent)?.change ?: return
+        lock.unlockWithSystem()
+        lockChangeConfirmed(change)
+    }
+
+    override fun lockAppNow() = lock.lockNow()
+
+    override fun setCliAccess(access: CliAccess) {
+        if (access.exceeds(settings.settings.value.cliAccess)) {
+            requestLockChange(LockChange.CommandLine(access))
+        } else {
+            saveCliAccess(access)
+        }
+    }
+
+    private fun saveCliAccess(access: CliAccess) =
+        launchReporting(Res.string.common_save_setting_failed) { settings.edit { it.copy(cliAccess = access) } }
+
+    /** Ask for the current secret before [change]; a lock that is off has none to ask for. */
+    private fun requestLockChange(change: LockChange) {
+        if (settings.settings.value.appLock.enabled) {
+            openSecurityDialog(SecurityDialog.ConfirmCurrent(change))
+        } else {
+            lockChangeConfirmed(change)
+        }
+    }
+
+    private fun lockChangeConfirmed(change: LockChange) {
+        when (change) {
+            LockChange.ChangePin -> {
+                openSecurityDialog(SecurityDialog.ChangePin)
+                pinChangeConfirmed = true
+            }
+
+            LockChange.TurnOff -> {
+                openSecurityDialog(null)
+                launchReporting(Res.string.common_save_setting_failed) {
+                    settings.edit { it.copy(appLock = it.appLock.copy(enabled = false, credential = null)) }
+                }
+            }
+
+            is LockChange.Timeout -> {
+                openSecurityDialog(null)
+                launchReporting(Res.string.common_save_setting_failed) {
+                    settings.edit { it.copy(appLock = it.appLock.copy(timeout = change.timeout)) }
+                }
+            }
+
+            is LockChange.CommandLine -> {
+                openSecurityDialog(null)
+                saveCliAccess(change.access)
+            }
+        }
+    }
 
     override fun setStoragePathTemplate(template: String) = typedTemplate.type(template)
 
@@ -326,6 +766,35 @@ class SettingsViewModel(
         }
 
     override fun doneTypingTrashRetention() = typedRetention.flush()
+
+    override fun setRemindersEnabled(enabled: Boolean) =
+        launchReporting(Res.string.common_save_setting_failed) { reminders.setEnabled(enabled) }
+
+    override fun setReminderField(
+        key: String,
+        selected: Boolean,
+    ) {
+        viewModelScope.launch {
+            reminderFieldWrites.withLock {
+                reporting(Res.string.common_save_setting_failed) {
+                    val current = reminders.settings.first().fieldKeys
+                    reminders.setFieldKeys(if (selected) current + key else current - key)
+                }
+            }
+        }
+    }
+
+    override fun setReminderLeadDays(days: Int?) =
+        if (days == null) {
+            typedReminderLead.withhold()
+        } else {
+            typedReminderLead.type(days)
+        }
+
+    override fun doneTypingReminderLead() = typedReminderLead.flush()
+
+    override fun setReminderNotifiesHere(notify: Boolean) =
+        launchReporting(Res.string.common_save_setting_failed) { reminders.setNotifiesHere(notify) }
 
     override fun type(
         setting: TextSetting,
@@ -426,6 +895,44 @@ class SettingsViewModel(
         }
     }
 
+    override fun verifyLibrary() {
+        verificationCopied.value = false
+        maintenance.startVerification()
+    }
+
+    /** Say once why a check failed, whichever screen started it, and clear it so no other says it again. */
+    private suspend fun reportVerificationFailures() {
+        maintenance.verification.collect { run ->
+            val failure = run.failure ?: return@collect
+            maintenance.clearVerification()
+            message(uiText(Res.string.common_settings_verify_failed, failure.reasonText()))
+        }
+    }
+
+    override fun cancelLibraryVerification() {
+        if (!maintenance.verification.value.running) return
+        maintenance.cancelVerification()
+        message(uiText(Res.string.common_settings_verify_cancelled))
+    }
+
+    override fun dismissLibraryVerification() {
+        verificationCopied.value = false
+        maintenance.clearVerification()
+    }
+
+    override fun copyLibraryVerificationReport(text: String) =
+        launchReporting(Res.string.common_settings_verify_copy_failed) {
+            copy(text)
+            verificationCopied.value = true
+            message(uiText(Res.string.common_settings_verify_copied))
+        }
+
+    override fun reportProblem() = problemReporter.reportProblem()
+
+    override fun problemReportHandled() = problemReporter.problemReportHandled()
+
+    override fun problemReportFailed(failure: Throwable) = problemReporter.problemReportFailed(failure)
+
     override fun clearThumbnailCache() =
         launchReporting(Res.string.common_settings_clear_thumbnails_failed) {
             val cleared = content.clearThumbnailCache()
@@ -438,11 +945,14 @@ class SettingsViewModel(
             )
         }
 
-    /** A library folder was picked that direct mode cannot use: it is not on device storage. */
-    fun folderNotOnDevice() = message(uiText(Res.string.common_folder_not_on_device))
+    override fun resetAiSpend() =
+        launchReporting(Res.string.common_settings_ai_spend_reset_failed) {
+            aiSpend.reset()
+            message(uiText(Res.string.common_settings_ai_spend_reset_done))
+        }
 
-    /** A library folder was picked whose access Android would not keep, so the library stays as it was. */
-    fun libraryAccessNotKept() = message(uiText(Res.string.common_folder_access_not_kept_library))
+    /** A library folder was picked that has no path on the device (a cloud provider's). */
+    fun folderNotOnDevice() = message(uiText(Res.string.common_folder_not_on_device))
 
     override fun watchedFolderPicked(pick: FolderPick) {
         when (pick) {
@@ -494,9 +1004,18 @@ class SettingsViewModel(
         const val PICKED_KEY = "settings.picked"
         const val CATEGORY_QUERY_KEY = "settings.categoryQuery"
         const val FIELD_DIALOG_KEY = "settings.fieldDialog"
+        const val SECURITY_DIALOG_KEY = "settings.securityDialog"
     }
 }
 
 /** This snapshot with each typed value of [drafts] in place of the saved one. */
 private fun SettingsSnapshot.withTyped(drafts: List<Pair<TextSetting, String?>>): SettingsSnapshot =
     drafts.fold(this) { snapshot, (setting, typed) -> typed?.let { setting.with(snapshot, it) } ?: snapshot }
+
+/** The library's settings and mail state combined for the pane registry. */
+private data class SettingsCore(
+    val reviewMode: ReviewMode,
+    val cloud: CloudSyncState,
+    val rules: List<AutoMatchRule>?,
+    val mail: MailState,
+)

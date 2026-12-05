@@ -33,7 +33,7 @@ class TesseractCliEngine(
     @Volatile
     private var installedLanguages: Set<String>? = null
 
-    override suspend fun available(): Boolean = detected
+    override suspend fun available(): Boolean = withContext(io) { detected }
 
     override suspend fun languagesFor(lang: String): String = withContext(io) { usableLanguages(lang) }
 
@@ -155,6 +155,7 @@ class TesseractCliEngine(
     override suspend fun recognizePng(
         png: ByteArray,
         lang: String,
+        runId: String?,
     ): String =
         withContext(io) {
             if (!detected) throw IOException("tesseract is not available")

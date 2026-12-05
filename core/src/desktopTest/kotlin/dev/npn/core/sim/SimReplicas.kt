@@ -22,7 +22,6 @@ import kotlin.random.Random
 data class SyncConfig(
     val replicas: Int,
     val profiles: List<StorageProfile>,
-    val mtimes: List<Boolean>,
     val watched: List<Boolean>,
     val deleteAfterImport: List<Boolean>,
     val options: SyncOptions,
@@ -43,8 +42,21 @@ data class SyncConfig(
      * left the whole folder to bisync.
      */
     val bisync: BisyncOptions? = null,
+    /**
+     * Whether a device on a build from before acknowledgment records shares the library: its
+     * installation marker is in the folder from the start ([OLDER_BUILD_MARKER]), and it never writes
+     * a record, so every replica's keep gate stays shut for the whole run and every trash keeps its
+     * file in `.npn/trash/`, as in a library one device of which still runs 0.1.0.
+     */
+    val olderBuild: Boolean = false,
 ) {
     companion object {
+        /** The installation marker of a device on a build from before acknowledgment records. */
+        const val OLDER_BUILD_DEVICE = "older-build-device"
+        val OLDER_BUILD_MARKER = "${NpnPaths.DEVICES_DIR}/$OLDER_BUILD_DEVICE/older-build-installation.json"
+        val OLDER_BUILD_MARKER_BYTES =
+            """{"v":1,"device":"$OLDER_BUILD_DEVICE","installation":"older-build-installation"}""".encodeToByteArray()
+
         fun forSeed(config: SimConfig): SyncConfig {
             val random = Random(config.seed xor SYNC_SALT)
             val count = MIN_REPLICAS + random.nextInt(MAX_REPLICAS - MIN_REPLICAS + 1)
@@ -53,11 +65,7 @@ data class SyncConfig(
                     if (i == 0) {
                         config.profile
                     } else {
-                        when (random.nextInt(100)) {
-                            in 0 until 55 -> StorageProfile.DIRECT_LINKS
-                            in 55 until 80 -> StorageProfile.DIRECT_RENAME
-                            else -> StorageProfile.SAF
-                        }
+                        StorageProfile.draw(random)
                     }
                 }
             val options =
@@ -65,11 +73,6 @@ data class SyncConfig(
                     tool = random.pick(SyncTool.entries),
                     duplicatePercent = DUPLICATE_PERCENT,
                 )
-            // In the order these were always drawn, so a seed's replicas are what they were.
-            val mtimes =
-                profiles.mapIndexed { i, p ->
-                    if (i == 0) config.mtimes else !(p == StorageProfile.SAF && random.nextBoolean())
-                }
             val watched = List(count) { random.chance(50) }
             val deleteAfterImport = List(count) { random.nextBoolean() }
             val joinsAt =
@@ -103,16 +106,18 @@ data class SyncConfig(
                 } else {
                     null
                 }
+            // Drawn last, so every draw above stays what it was for a seed.
+            val olderBuild = random.chance(OLDER_BUILD_PERCENT)
             return SyncConfig(
                 replicas = count,
                 profiles = profiles,
-                mtimes = mtimes,
                 watched = watched,
                 deleteAfterImport = deleteAfterImport,
                 options = options,
                 joinsAt = joinsAt,
                 cloud = cloud,
                 bisync = bisync,
+                olderBuild = olderBuild,
             )
         }
 
@@ -126,6 +131,7 @@ data class SyncConfig(
         private const val CLOUD_FAIL_PERCENT = 3
         private const val BISYNC_PROPERTY = "npn.sim.bisync"
         private const val BISYNC_INTERRUPT_PERCENT = 15
+        private const val OLDER_BUILD_PERCENT = 25
     }
 }
 
@@ -143,6 +149,11 @@ internal class ReplicaSetup(
     val watched: SimWatchedFolder?,
     /** Whether the watched folder's importer deletes what it imported. */
     val deleteAfterImport: Boolean,
+    /**
+     * The folder sync tool scanning this replica's folder now, at any instant of a step, returning
+     * how many paths changed; null where no folder sync tool syncs it (a cloud seed).
+     */
+    val syncScan: (() -> Int)? = null,
 )
 
 /** The world's log, each entry naming the replica it came from. */
@@ -215,19 +226,20 @@ internal class SyncSimulation(
                 options =
                     SimFsOptions(
                         profile = sync.profiles[index],
-                        mtimes = sync.mtimes[index],
                         watchDropRate = config.watchDropRate,
                         watchOverflowRate = config.watchOverflowRate,
+                        stamps = world.mtimes,
                     ),
                 latency = SimLatency(Random(salted(1))),
                 watchRandom = Random(salted(2)),
             )
         val replica =
             SimReplica(world, "sim-$name", fs, ids = SimIds(Random(salted(3))), log = ReplicaLog(name, world.log))
-        val watched = if (sync.watched[index]) SimWatchedFolder(name, world.clock::nowMillis, ::accounted) else null
+        val watched =
+            if (sync.watched[index]) SimWatchedFolder(name, world.clock::nowMillis, ::accounted, fs.losses) else null
         val sim =
             Simulation(
-                config.copy(profile = sync.profiles[index], mtimes = sync.mtimes[index]),
+                config.copy(profile = sync.profiles[index]),
                 ReplicaSetup(
                     world,
                     name,
@@ -239,6 +251,7 @@ internal class SyncSimulation(
                     LABEL_STRIDE * index,
                     watched,
                     sync.deleteAfterImport[index],
+                    syncScan = if (remote == null) ({ tool.scan(index) }) else null,
                 ),
                 tamperWithRebuild,
             )
@@ -271,6 +284,10 @@ internal class SyncSimulation(
                 members.any { it !== this && it.fs.holdsCopy(hash, except = path) } || remote?.holds(hash) == true ||
                     tool.holds(hash)
             }
+            // A copy the sync tool is taking away keeps nothing, and one it is bringing keeps the bytes:
+            // a file another device moved into its trash is here until the tool carries the move, a
+            // copy that keeps no document from then on.
+            fs.syncPending = ToolPending(index) { tool }
         }
 
         private fun salted(n: Int) = config.seed * SALT + index * REPLICA_SALT + n
@@ -353,6 +370,7 @@ internal class SyncSimulation(
         try {
             trace += "config: $config"
             trace += "replicas: $sync"
+            if (sync.olderBuild) plantOlderBuild(members.filter { it.joinsAt == 0 }.map { it.fs }, trace)
             members.filter { it.joinsAt == 0 }.forEach { open(it) }
             for (step in 1..config.steps) {
                 world.step = step
@@ -414,10 +432,14 @@ internal class SyncSimulation(
         val roll = random.nextInt(100)
         val text =
             when {
-                roll < 65 -> {
+                roll < 55 -> {
                     val member = random.pick(present)
                     val changed = tool.scan(member.index)
                     "sync: scan ${member.name}, $changed path(s) changed"
+                }
+
+                roll < 65 -> {
+                    scanDeletionsLast(tool, random.pick(present).let { it.index to it.name }, random)
                 }
 
                 roll < 80 -> {
@@ -525,46 +547,28 @@ internal class SyncSimulation(
         return quiet
     }
 
-    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
-    private fun outcomeText(pass: Deferred<SyncOutcome>): String {
-        pass.getCompletionExceptionOrNull()?.let { return "ended by ${it::class.simpleName}: ${it.message}" }
-        return when (val outcome = pass.getCompleted()) {
-            is SyncOutcome.Completed -> {
-                val report = outcome.report
-                "down ${report.downloadedDocuments}+${report.downloadedObjects}, " +
-                    "up ${report.uploadedDocuments}+${report.uploadedObjects}, moved ${report.movedRemote}, " +
-                    "deleted ${report.deletedRemote}, applied ${report.appliedLocally}" +
-                    report.conflicts.joinToString(
-                        "",
-                    ) { "\n      conflict ${it.kind} ${it.remotePath} ${it.otherPath.orEmpty()}" } +
-                    report.errors.joinToString("") { "\n      error ${it.path}: ${it.message}" }
-            }
-
-            is SyncOutcome.Failed -> {
-                "failed: ${outcome.reason} ${outcome.detail.orEmpty()}"
-            }
-
-            else -> {
-                outcome.toString()
-            }
-        }
-    }
-
     /**
      * A full sync through the cloud: every replica passes in turn and settles, round after round,
-     * until a round in which no pass changed anything. A remote that fails no call then (faults are
-     * off while the simulation comes to rest) leaves nothing to keep them apart.
+     * until a round after the replicas settled in which no pass changed anything. Settling rescans,
+     * and a rescan finds what no pass has carried yet (a file another process wrote where no watcher
+     * reports it, which no step rescanned since), so only a quiet round after it ends the sync; the
+     * checks at rest then read the indexes that settle left, which the quiet round changed nothing
+     * in. A remote that fails no call then (faults are off while the simulation comes to rest)
+     * leaves nothing to keep them apart.
      */
     private fun cloudFlush() {
-        var rounds = 0
+        var round = 0
+        var busy = 0
+        var settled = false
         while (true) {
-            val quiet = cloudRound(rounds + 1)
+            val quiet = cloudRound(++round)
+            if (quiet && settled) break
             present.forEach { it.sim.settle() }
-            if (quiet) break
-            if (++rounds >= CLOUD_SYNC_ROUNDS) {
+            settled = true
+            if (!quiet && ++busy >= CLOUD_SYNC_ROUNDS) {
                 fail(
                     members[0],
-                    "the replicas do not converge through the cloud: after $rounds rounds, a pass still " +
+                    "the replicas do not converge through the cloud: after $busy rounds, a pass still " +
                         "changes something (the trace has each round's passes)",
                 )
             }
@@ -603,6 +607,18 @@ internal class SyncSimulation(
                 fail(member, "${member.name} blocks writes as JOURNAL_DAMAGED (the log says why)")
             }
         }
+        remote?.let { cloud -> members.forEach { checkManifest(it, cloud) } }
+    }
+
+    /** What a replica's cloud sync knows of the remote names the document each file holds ([wrongManifestEntry]). */
+    private fun checkManifest(
+        member: Member,
+        cloud: SimRemote,
+    ) {
+        if (member.replica.session == null) return
+        world
+            .read("the cloud manifest of ${member.name}") { cloud.wrongManifestEntry(member.replica.deviceDb) }
+            ?.let { fail(member, "${member.name}'s cloud manifest has $it") }
     }
 
     /** A replica deletes no journal object, and no sidecar or device marker but its own. */
@@ -634,6 +650,10 @@ internal class SyncSimulation(
                     path.startsWith("${NpnPaths.DEVICES_DIR}/") -> {
                         val marker = NpnPaths.fileName(path).startsWith(member.replica.installationId)
                         marker && ids.any { path.startsWith("${NpnPaths.DEVICES_DIR}/$it/") }
+                    }
+
+                    path.startsWith("${NpnPaths.ACKS_DIR}/") -> {
+                        ids.any { path.startsWith("${NpnPaths.ACKS_DIR}/$it/") }
                     }
 
                     else -> {
@@ -708,16 +728,23 @@ internal class SyncSimulation(
         present.forEach(::checkOwnNames)
         checkLastCopies()
         if (full) {
+            keepGatesWaitingOnRecords(world, members.map { it.fs }, present.map { it.name to it.replica }, sync)
+                ?.let { (name, why) -> fail(present.first { it.name == name }, why) }
             checkConvergence(views)
-            revertedSeeds(world.customizedSeeds, views) { it.name }?.let { (member, why) -> fail(member, why) }
+            remote?.let { liveInRemoteTrash(it, views.values) }?.let { fail(members[0], it) }
+            verifiedMissingButHeld(present.map { it.name to it.sim }, present.map { it.fs })?.let { (name, why) ->
+                fail(present.first { it.name == name }, why)
+            }
+            afterFullSync(world, views, { it.replica }) { it.name }?.let { (member, why) -> fail(member, why) }
         }
         // What the rebuild oracles logged: after the run's last rest no step checks it.
         present.forEach { it.sim.checkLog() }
     }
 
     /**
-     * Let [JournalCoordinator.RESTORE_SETTLE_MS] pass with every replica let through and its changes
-     * synced once, so every trash the replicas know of is older than that by the rescans of settling
+     * Let [JournalCoordinator.RESTORE_SETTLE_MS] pass with every replica let through, its changes
+     * synced once and its folder rescanned, so every trash the replicas know of, and every return of a
+     * trashed document's own bytes their rescans found, is older than that by the rescans of settling
      * (whose own wait is the margin): each records the return of a trashed document's own bytes to
      * its path as a restore, as the app does once that window has passed
      * (`JournalCoordinator.recordRestores`), and the live index, a rebuild and the other replicas
@@ -737,6 +764,12 @@ internal class SyncSimulation(
             present.forEach { tool.scan(it.index) }
             tool.finishInFlight()
         }
+        // Each replica looks at its folder as the day begins, as the app does on Android at every
+        // resume and a watch does when files land. A file a watcher dropped the event of is rescanned
+        // by nothing else, and a trashed document's own bytes found back there first by the rescan after
+        // the day started the restore window then: it had not passed by the checks, and the file was
+        // neither a live document nor a known duplicate (seed 4101227 at 44dee63c).
+        present.forEach { it.sim.rescanAtRest("rescan as the day at rest begins") }
         world.advance(JournalCoordinator.RESTORE_SETTLE_MS)
         trace += "   == past the restore settle window at t=${world.scheduler.currentTime}"
     }
@@ -753,9 +786,10 @@ internal class SyncSimulation(
      * taking the library's last copy is a finding whatever happened to the bytes before or after, but
      * in its trash (the trash purge, a delete for good) for a document the journals, all replicas'
      * events together, had in the trash when the loss happened (a restore since, of bytes the purge
-     * took, is not the purge's doing), or had restored after a purge already took a copy of it: the
-     * user restored past the retention, and a device that had not seen the restore yet purges its
-     * copy by the retention too. The sync tool only carries out another device's change, whose
+     * took, is not the purge's doing), or had restored after a purge already took a copy of it (the
+     * user restored past the retention), or had restored before another process took the restored
+     * file (the user deleted what they had restored): a device that had not seen the restore yet
+     * purges its copy by the retention too. The sync tool only carries out another device's change, whose
      * cause is on that device, and another process is no finding of the app's. What this finds is the
      * app deleting the last copy of a document it still shows, or would: the live index and a rebuild
      * then both hide it as missing, which neither oracle sees.
@@ -784,37 +818,39 @@ internal class SyncSimulation(
             }
         }
 
+        // The latest of [hash]'s lifecycle events stamped no later than [atMillis].
+        fun latestAt(
+            hash: String,
+            atMillis: Long,
+        ) = lifecycle[hash].orEmpty().filter { it.first.physicalMillis <= atMillis }.maxByOrNull { it.first }
+
         // Whether the latest of [hash]'s lifecycle events stamped no later than [atMillis] is a trash.
         fun trashedAt(
             hash: String,
             atMillis: Long,
-        ) = lifecycle[hash]
-            .orEmpty()
-            .filter { it.first.physicalMillis <= atMillis }
-            .maxByOrNull { it.first }
-            ?.second ==
-            "doc-trash"
+        ) = latestAt(hash, atMillis)?.second == "doc-trash"
 
         // Whether the latest of [hash]'s lifecycle events stamped no later than [atMillis] is a restore
-        // made after a purge had already taken a copy of it from the trash, while it was trashed: a
+        // whose bytes a device that had not seen it yet purges by the retention, the retention's doing:
+        // one made after a purge had already taken a copy of it from the trash, while it was trashed (a
         // purge runs only once the retention is past, so the user restored what the retention had let
-        // go, and another device's purge, which had not seen the restore yet, is the retention's doing.
-        fun restoredAfterPurge(
+        // go), or one whose file another process took since from a document's path (the user deleted
+        // what they had restored, before it synced; synced, the sync tool would have carried that
+        // delete to every device, or taken their trash copies with the restore's move out of the
+        // trash: seed 4100040 at 01d7151f).
+        fun restoredPastTheTrash(
             hash: String,
             atMillis: Long,
         ): Boolean {
-            val latest =
-                lifecycle[hash]
-                    .orEmpty()
-                    .filter {
-                        it.first.physicalMillis <= atMillis
-                    }.maxByOrNull { it.first }
-            if (latest?.second != "doc-restore") return false
+            val latest = latestAt(hash, atMillis)?.takeIf { it.second == "doc-restore" } ?: return false
+            val restored = latest.first.physicalMillis
             return members.any { member ->
-                member.fs.losses.recordsOf(hash).any { purge ->
-                    purge.loss == Loss.APP_TRASH &&
-                        purge.atMillis < latest.first.physicalMillis &&
-                        trashedAt(hash, purge.atMillis)
+                member.fs.losses.recordsOf(hash).any { loss ->
+                    when (loss.loss) {
+                        Loss.APP_TRASH -> loss.atMillis < restored && trashedAt(hash, loss.atMillis)
+                        Loss.OUTSIDE -> loss.atMillis in restored..atMillis && NpnPaths.isDocumentPath(loss.path)
+                        Loss.APP, Loss.SYNC -> false
+                    }
                 }
             }
         }
@@ -834,7 +870,7 @@ internal class SyncSimulation(
                 .filter { loss ->
                     when (loss.loss) {
                         Loss.APP -> true
-                        Loss.APP_TRASH -> !trashedAt(hash, loss.atMillis) && !restoredAfterPurge(hash, loss.atMillis)
+                        Loss.APP_TRASH -> !trashedAt(hash, loss.atMillis) && !restoredPastTheTrash(hash, loss.atMillis)
                         Loss.OUTSIDE, Loss.SYNC -> false
                     }
                 }
@@ -928,7 +964,10 @@ internal class SyncSimulation(
                     member,
                     "replicas diverge after a full sync: ${first.name} (\"live\") and " +
                         "${member.name} (\"rebuilt\") show " +
-                        "other libraries over equal folders:\n  " + differences.joinToString("\n  "),
+                        "other libraries over equal folders:\n  " + differences.joinToString("\n  ") +
+                        // The report ends with the failing replica's folder and rows; the other side's
+                        // are half of the story.
+                        "\n\n${first.name}'s side:\n" + first.sim.folderAndRows(),
                 )
             }
         }
@@ -989,5 +1028,31 @@ internal class SyncSimulation(
         const val HLC_PHYSICAL = 2
         const val HLC_COUNTER = 3
         const val HLC_DEVICE = 4
+    }
+}
+
+/** What a cloud pass that ended came to, for the trace. */
+@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+private fun outcomeText(pass: Deferred<SyncOutcome>): String {
+    pass.getCompletionExceptionOrNull()?.let { return "ended by ${it::class.simpleName}: ${it.message}" }
+    return when (val outcome = pass.getCompleted()) {
+        is SyncOutcome.Completed -> {
+            val report = outcome.report
+            "down ${report.downloadedDocuments}+${report.downloadedObjects}, " +
+                "up ${report.uploadedDocuments}+${report.uploadedObjects}, moved ${report.movedRemote}, " +
+                "deleted ${report.deletedRemote}, applied ${report.appliedLocally}" +
+                report.conflicts.joinToString(
+                    "",
+                ) { "\n      conflict ${it.kind} ${it.remotePath} ${it.otherPath.orEmpty()}" } +
+                report.errors.joinToString("") { "\n      error ${it.path}: ${it.message}" }
+        }
+
+        is SyncOutcome.Failed -> {
+            "failed: ${outcome.reason} ${outcome.detail.orEmpty()}"
+        }
+
+        else -> {
+            outcome.toString()
+        }
     }
 }

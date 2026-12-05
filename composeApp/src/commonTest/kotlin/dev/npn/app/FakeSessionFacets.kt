@@ -1,10 +1,20 @@
 package dev.npn.app
 
 import dev.npn.core.ai.AiEditRequest
+import dev.npn.core.ai.AiRunEstimate
+import dev.npn.core.ai.AiSpendSummary
 import dev.npn.core.app.AiOcrOffer
 import dev.npn.core.app.AiOcrOutcome
+import dev.npn.core.app.AiSpendFacade
+import dev.npn.core.app.DevicesFacade
 import dev.npn.core.app.ImportOutcome
 import dev.npn.core.app.IngestFacade
+import dev.npn.core.app.LibraryDevice
+import dev.npn.core.app.LibraryDiagnostics
+import dev.npn.core.app.LibraryVerificationProgress
+import dev.npn.core.app.LibraryVerificationReport
+import dev.npn.core.app.LibraryVerificationRun
+import dev.npn.core.app.MailFacade
 import dev.npn.core.app.MaintenanceFacade
 import dev.npn.core.app.OcrFacade
 import dev.npn.core.app.OcrStatus
@@ -12,6 +22,9 @@ import dev.npn.core.app.OcrVersion
 import dev.npn.core.app.QueuedEditRun
 import dev.npn.core.app.QueuedWork
 import dev.npn.core.app.RebuildOutcome
+import dev.npn.core.app.ReminderCandidate
+import dev.npn.core.app.ReminderSettings
+import dev.npn.core.app.RemindersFacade
 import dev.npn.core.app.ReviewConfigFacade
 import dev.npn.core.app.SplitOutcome
 import dev.npn.core.app.StoragePathFacade
@@ -25,6 +38,12 @@ import dev.npn.core.app.aiedit.EditRunReview
 import dev.npn.core.fs.ExternalSource
 import dev.npn.core.index.IndexProgress
 import dev.npn.core.index.ScanReport
+import dev.npn.core.mail.MailAccount
+import dev.npn.core.mail.MailCheckReport
+import dev.npn.core.mail.MailDeviceChoices
+import dev.npn.core.mail.MailSaveOutcome
+import dev.npn.core.mail.MailState
+import dev.npn.core.mail.MailTestOutcome
 import dev.npn.core.model.ReviewMode
 import dev.npn.core.ocr.OcrEngineRef
 import dev.npn.core.sync.CloudSetup
@@ -34,17 +53,62 @@ import dev.npn.core.sync.OAuthStatus
 import dev.npn.core.sync.RcloneProvider
 import dev.npn.core.sync.SetupFailure
 import dev.npn.core.sync.SetupStep
+import dev.npn.core.sync.SyncHealth
 import dev.npn.core.sync.SyncOutcome
 import dev.npn.core.sync.SyncStatus
 import dev.npn.core.sync.TransportAvailability
+import dev.npn.core.util.runCatchingCancellable
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.datetime.LocalDate
 
 // Test doubles for the session's own facets: ingest, OCR ops, review config, storage path,
 // maintenance and work.
 // Flows are public MutableStateFlows so tests can push emissions; calls are recorded in lists.
+
+/** The device-local spend ledger and run estimates; defaults to empty totals and a tiny estimate. */
+class FakeAiSpendFacade : AiSpendFacade {
+    val summaryFlow = MutableStateFlow(AiSpendSummary.EMPTY)
+    override val summary: Flow<AiSpendSummary> get() = summaryFlow
+
+    /** What [estimateSuggest] and [estimateOcrForPages] answer, scaled per request by the caller. */
+    var estimate: AiRunEstimate =
+        AiRunEstimate(
+            documents = 1,
+            requests = 1,
+            pages = 0,
+            inputTokens = 1_000,
+            outputTokens = 200,
+            estimatedCostUsd = 0.001,
+            priceKnown = true,
+            requestCap = 200,
+        )
+
+    var resets = 0
+        private set
+
+    override suspend fun reset() {
+        resets++
+        summaryFlow.value = AiSpendSummary.EMPTY
+    }
+
+    override suspend fun estimateSuggest(
+        docIds: List<String>,
+        request: AiEditRequest,
+    ): AiRunEstimate = estimate.copy(documents = docIds.size, requests = docIds.size)
+
+    override suspend fun estimateOcrForPages(pages: Int): AiRunEstimate =
+        estimate.copy(documents = 1, requests = pages, pages = pages)
+}
 
 /** Imports and rescans. [FakeIngestFacade.importOutcomes] is consumed in order, repeating the last. */
 class FakeIngestFacade : IngestFacade {
@@ -66,6 +130,10 @@ class FakeIngestFacade : IngestFacade {
     private var importIdx = 0
     var failImport: (() -> Nothing)? = null
 
+    /** How many imports were asked for, failed ones included. */
+    var imports = 0
+        private set
+
     override suspend fun rescan(): ScanReport {
         rescans++
         failRescan?.invoke()
@@ -74,6 +142,7 @@ class FakeIngestFacade : IngestFacade {
 
     private fun nextOutcome(): ImportOutcome {
         failImport?.invoke()
+        imports++
         val o = importOutcomes.getOrElse(importIdx) { importOutcomes.last() }
         importIdx++
         return o
@@ -81,6 +150,11 @@ class FakeIngestFacade : IngestFacade {
 
     override suspend fun importPdf(
         source: ExternalSource,
+        suggestedName: String,
+    ): ImportOutcome = nextOutcome()
+
+    override suspend fun importPdfBytes(
+        bytes: ByteArray,
         suggestedName: String,
     ): ImportOutcome = nextOutcome()
 
@@ -192,6 +266,34 @@ class FakeStoragePathFacade : StoragePathFacade {
     }
 }
 
+/** The devices sharing the library: [list] as given, with each retirement applied to it. */
+class FakeDevices : DevicesFacade {
+    val list = MutableStateFlow(listOf(LibraryDevice("this-device", true, null, retired = false, silent = false)))
+
+    /** If set, [retire] and [unretire] throw this. */
+    var fail: (() -> Nothing)? = null
+
+    /** If set, [devices] throws this. */
+    var failList: (() -> Nothing)? = null
+
+    override suspend fun devices(): List<LibraryDevice> {
+        failList?.invoke()
+        return list.value
+    }
+
+    override suspend fun retire(deviceId: String) = setRetired(deviceId, true)
+
+    override suspend fun unretire(deviceId: String) = setRetired(deviceId, false)
+
+    private fun setRetired(
+        deviceId: String,
+        retired: Boolean,
+    ) {
+        fail?.invoke()
+        list.update { devices -> devices.map { if (it.deviceId == deviceId) it.copy(retired = retired) else it } }
+    }
+}
+
 /** The library's trash retention. [writes] records every retention saved. */
 class FakeTrashRetention : TrashRetentionFacade {
     val days = MutableStateFlow(TrashSettings.DEFAULT_TRASH_RETENTION_DAYS)
@@ -209,6 +311,95 @@ class FakeTrashRetention : TrashRetentionFacade {
     }
 }
 
+/** The library's reminders: settings, the Upcoming list and the notification check. */
+class FakeRemindersFacade : RemindersFacade {
+    val settingsFlow = MutableStateFlow(ReminderSettings())
+    override val settings: Flow<ReminderSettings> get() = settingsFlow
+
+    val upcomingFlow = MutableStateFlow<List<dev.npn.core.app.UpcomingReminder>>(emptyList())
+
+    override fun observeUpcoming(): Flow<List<dev.npn.core.app.UpcomingReminder>> = upcomingFlow
+
+    val enabledWrites = mutableListOf<Boolean>()
+    val fieldWrites = mutableListOf<List<String>>()
+    val leadWrites = mutableListOf<Int>()
+
+    /** What [claimDueReminders] answers, and how often it was asked. */
+    var due: List<ReminderCandidate> = emptyList()
+    var claims = 0
+
+    /** If set, the setters throw this, to drive the viewmodel's failure path. */
+    var fail: (() -> Nothing)? = null
+
+    override suspend fun setEnabled(enabled: Boolean) {
+        fail?.invoke()
+        enabledWrites += enabled
+        settingsFlow.update { it.copy(enabled = enabled) }
+    }
+
+    override suspend fun setFieldKeys(keys: List<String>) {
+        fail?.invoke()
+        fieldWrites += keys
+        settingsFlow.update { it.copy(fieldKeys = keys) }
+    }
+
+    override suspend fun setLeadDays(days: Int) {
+        fail?.invoke()
+        leadWrites += days
+        settingsFlow.update { it.copy(leadDays = days) }
+    }
+
+    val notifiesHereFlow = MutableStateFlow(true)
+    override val notifiesHere: Flow<Boolean> get() = notifiesHereFlow
+
+    override suspend fun setNotifiesHere(notify: Boolean) {
+        fail?.invoke()
+        notifiesHereFlow.value = notify
+    }
+
+    /** Every [markDone] and [markOpen], as (docId, fieldKey, dueDate, done). */
+    val doneWrites = mutableListOf<DoneWrite>()
+
+    data class DoneWrite(
+        val docId: String,
+        val fieldKey: String,
+        val dueDate: LocalDate,
+        val done: Boolean,
+    )
+
+    override suspend fun markDone(
+        docId: String,
+        fieldKey: String,
+        dueDate: LocalDate,
+    ) {
+        fail?.invoke()
+        doneWrites += DoneWrite(docId, fieldKey, dueDate, done = true)
+        upcomingFlow.update { items -> items.filterNot { it.doc.docId == docId && it.fieldKey == fieldKey } }
+    }
+
+    override suspend fun markOpen(
+        docId: String,
+        fieldKey: String,
+        dueDate: LocalDate,
+    ) {
+        fail?.invoke()
+        doneWrites += DoneWrite(docId, fieldKey, dueDate, done = false)
+    }
+
+    override suspend fun nextCheckDelayMillis(): Long? = if (settingsFlow.value.isActive) 1_000L else null
+
+    override suspend fun claimDueReminders(): List<ReminderCandidate> {
+        claims++
+        return due
+    }
+
+    val released = mutableListOf<ReminderCandidate>()
+
+    override suspend fun releaseReminder(candidate: ReminderCandidate) {
+        released += candidate
+    }
+}
+
 /** Duplicate resolution, relinks and splitting. */
 class FakeMaintenanceFacade : MaintenanceFacade {
     val resolvedDuplicates = mutableListOf<Pair<String, String>>()
@@ -218,6 +409,60 @@ class FakeMaintenanceFacade : MaintenanceFacade {
     var rebuilds = 0
     var rebuildOutcome: RebuildOutcome = RebuildOutcome.Rebuilt
     var failRebuild: (() -> Nothing)? = null
+    var diagnosticsValue = LibraryDiagnostics()
+    var failDiagnostics: (() -> Nothing)? = null
+
+    override suspend fun diagnostics(): LibraryDiagnostics {
+        failDiagnostics?.invoke()
+        return diagnosticsValue
+    }
+
+    override suspend fun counts(): LibraryDiagnostics = diagnostics()
+
+    /** What [verifyLibrary] returns; [verifyProgress] is fed as it "walks". */
+    var verificationReport: LibraryVerificationReport = emptyVerificationReport()
+    var verifyProgress: List<LibraryVerificationProgress> = emptyList()
+    var verifyFailure: (() -> Nothing)? = null
+    var verificationRuns = 0
+
+    /** When set, [verifyLibrary] waits here, so a test can watch a run in flight and cancel it. */
+    var verifyGate: CompletableDeferred<Unit>? = null
+
+    override suspend fun verifyLibrary(onProgress: (LibraryVerificationProgress) -> Unit): LibraryVerificationReport {
+        verificationRuns++
+        verifyGate?.await()
+        verifyFailure?.invoke()
+        verifyProgress.forEach(onProgress)
+        return verificationReport
+    }
+
+    /** The session's check, run on its own scope as the real one is, so a screen can come and go. */
+    private val checkScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private val check = MutableStateFlow(LibraryVerificationRun())
+    override val verification: StateFlow<LibraryVerificationRun> = check
+    private var checkJob: Job? = null
+
+    override fun startVerification(): Boolean {
+        if (check.value.running) return false
+        check.value = LibraryVerificationRun(running = true)
+        checkJob =
+            checkScope.launch {
+                check.value =
+                    runCatchingCancellable {
+                        verifyLibrary { progress -> check.update { it.copy(progress = progress) } }
+                    }.fold({ LibraryVerificationRun(report = it) }, { LibraryVerificationRun(failure = it) })
+            }
+        return true
+    }
+
+    override fun cancelVerification() {
+        checkJob?.cancel()
+        check.value = LibraryVerificationRun()
+    }
+
+    override fun clearVerification() {
+        check.update { if (it.running) it else LibraryVerificationRun() }
+    }
 
     override suspend fun rebuildIndex(): RebuildOutcome {
         failRebuild?.invoke()
@@ -324,6 +569,10 @@ class FakeAiEditQueue : AiEditQueueFacade {
 class FakeSyncFacade : SyncFacade {
     val statusFlow = MutableStateFlow(SyncStatus())
     override val status: Flow<SyncStatus> get() = statusFlow
+
+    /** The health a test wants the screen to see; production derives it from status and config. */
+    val healthFlow = MutableStateFlow(SyncHealth())
+    override val health: Flow<SyncHealth> get() = healthFlow
 
     /** This library's settings on the device; [configure] writes them as the service does, normalised. */
     val configFlow = MutableStateFlow(CloudSyncConfig.DISABLED)
@@ -488,6 +737,71 @@ class FakeCloudSetup : CloudSetup {
     }
 }
 
+/** The email import facet: records what the pane asked for and returns configured outcomes. */
+class FakeMailFacade : MailFacade {
+    override val state = MutableStateFlow(MailState())
+    val savedAccounts = mutableListOf<Pair<MailAccount, String?>>()
+    var device: MailDeviceChoices? = null
+        private set
+    var lookUps = 0
+        private set
+    var retries = 0
+        private set
+    var saveOutcome: MailSaveOutcome = MailSaveOutcome.Saved
+    var testOutcome: MailTestOutcome = MailTestOutcome.Ok
+    var report: MailCheckReport = MailCheckReport()
+    var clears = 0
+        private set
+    var checks = 0
+        private set
+
+    override suspend fun saveAccount(
+        account: MailAccount,
+        password: String?,
+        device: MailDeviceChoices,
+    ): MailSaveOutcome {
+        savedAccounts += account to password
+        this.device = device
+        return saveOutcome
+    }
+
+    override suspend fun lookUpPassword() {
+        lookUps++
+    }
+
+    override suspend fun clearPassword(): MailSaveOutcome {
+        clears++
+        return saveOutcome
+    }
+
+    override suspend fun testConnection(
+        account: MailAccount,
+        password: String?,
+        allowPlain: Boolean,
+    ): MailTestOutcome = testOutcome
+
+    var cancels = 0
+        private set
+
+    /** What [checkNow] emits on [importedDocuments], as the service does after a check that imported. */
+    override val importedDocuments = MutableSharedFlow<List<String>>(extraBufferCapacity = 8)
+
+    override suspend fun checkNow(): MailCheckReport {
+        checks++
+        if (report.importedDocIds.isNotEmpty()) importedDocuments.emit(report.importedDocIds)
+        return report
+    }
+
+    override suspend fun retryPassedOver(): MailCheckReport {
+        retries++
+        return report
+    }
+
+    override fun cancelCheck() {
+        cancels++
+    }
+}
+
 fun emptyScanReport(): ScanReport =
     ScanReport(
         added = 0,
@@ -499,4 +813,12 @@ fun emptyScanReport(): ScanReport =
         relinkCandidates = emptyList(),
         hashedCount = 0,
         durationMillis = 0L,
+    )
+
+fun emptyVerificationReport(): LibraryVerificationReport =
+    LibraryVerificationReport(
+        startedAt = 0L,
+        durationMillis = 0L,
+        documentsChecked = 0,
+        objectsChecked = 0,
     )

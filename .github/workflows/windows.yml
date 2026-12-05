@@ -2,10 +2,11 @@ name: Windows desktop build
 
 # Spotless, detekt and localization are covered by ci.yml, so this focuses on the desktop target
 # where Windows-specific issues (java.nio, jlink/jpackage/WiX) can surface. It runs on pull
-# requests and pushes to main, and weekly, so a change in the runner image shows up without a push.
+# requests and pushes to main and develop, and weekly, so a change in the runner image shows up
+# without a push. The pushes to develop write the Gradle cache pull requests start from.
 on:
   push:
-    branches: [main]
+    branches: [main, develop]
     paths-ignore:
       - "**.md"
   pull_request:
@@ -31,16 +32,10 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Set up JDK
-        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+      - name: Set up the build
+        uses: ./.github/actions/setup-build
         with:
-          distribution: temurin
-          java-version-file: .java-version
-
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
-        with:
-          cache-provider: basic
+          cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
 
       # All of core, since much of it runs on real files and the bundled SQLite.
       - name: Core tests

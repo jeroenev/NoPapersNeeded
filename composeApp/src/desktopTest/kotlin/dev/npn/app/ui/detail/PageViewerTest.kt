@@ -3,6 +3,7 @@
 package dev.npn.app.ui.detail
 
 import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -11,10 +12,7 @@ import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerEventType
-import androidx.compose.ui.input.pointer.PointerId
-import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.layout.findRootCoordinates
-import androidx.compose.ui.scene.ComposeScenePointer
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.unit.DpSize
@@ -22,7 +20,9 @@ import androidx.compose.ui.unit.dp
 import dev.npn.app.EnglishLocaleTest
 import dev.npn.app.ui.click
 import dev.npn.app.ui.closing
+import dev.npn.app.ui.common.LocalReducedMotion
 import dev.npn.app.ui.contentDescription
+import dev.npn.app.ui.drag
 import dev.npn.app.ui.nodes
 import dev.npn.app.ui.onUiThread
 import dev.npn.app.ui.themedScene
@@ -33,6 +33,26 @@ import kotlin.test.Test
 
 /** [PageViewer] against a real composition, with the page index fed back the way the viewmodel does. */
 class PageViewerTest : EnglishLocaleTest() {
+    @Test
+    fun wheelUsesTheUpdatedMotionPreference() =
+        onUiThread {
+            var reduceMotion by mutableStateOf(false)
+            var pageIndex by mutableIntStateOf(0)
+            themedScene(WIDTH, HEIGHT) {
+                CompositionLocalProvider(LocalReducedMotion provides reduceMotion) {
+                    PageViewer(0, PageCountState.Ready(3), { _, _ -> null }, { pageIndex = it }, {})
+                }
+            }.closing {
+                settle()
+                reduceMotion = true
+                render(clock)
+                sendPointerEvent(PointerEventType.Scroll, Offset(300f, 400f), scrollDelta = Offset(0f, 1f))
+                // An immediate jump settles without advancing the animation clock.
+                repeat(3) { render(clock) }
+                pageIndex shouldBe 1
+            }
+        }
+
     /** Paging forward and back again must leave the viewmodel on the page the viewer shows. */
     @Test
     fun everySettledPageReachesTheViewModel() =
@@ -130,20 +150,7 @@ class PageViewerTest : EnglishLocaleTest() {
         from: Offset,
         by: Offset,
     ) {
-        fun touch(
-            type: PointerEventType,
-            at: Offset,
-            pressed: Boolean,
-        ) = sendPointerEvent(type, listOf(ComposeScenePointer(PointerId(0), at, pressed, PointerType.Touch)))
-
-        touch(PointerEventType.Press, from, pressed = true)
-        val steps = DRAG_STEPS
-        for (step in 1..steps) {
-            touch(PointerEventType.Move, from + by * (step.toFloat() / steps), pressed = true)
-            clock += FRAME_NANOS
-            render(clock)
-        }
-        touch(PointerEventType.Release, from + by, pressed = false)
+        clock = drag(from, by, clock, DRAG_STEPS, FRAME_NANOS)
     }
 
     /** A blank page with A4's proportions, as the renderer hands it over. */

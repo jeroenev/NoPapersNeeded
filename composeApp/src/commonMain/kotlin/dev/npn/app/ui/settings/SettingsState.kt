@@ -2,14 +2,25 @@ package dev.npn.app.ui.settings
 
 import dev.npn.app.platform.FolderPick
 import dev.npn.app.ui.common.UiText
+import dev.npn.app.ui.diagnostics.ProblemReportActions
 import dev.npn.core.ai.AiProvider
 import dev.npn.core.ai.AiSelfTest
 import dev.npn.core.ai.AiSelfTestReport
+import dev.npn.core.ai.AiSpendLimit
+import dev.npn.core.ai.AiSpendSummary
+import dev.npn.core.app.LibraryVerificationProgress
+import dev.npn.core.app.LibraryVerificationReport
+import dev.npn.core.app.ReminderSettings
 import dev.npn.core.app.TrashSettings
+import dev.npn.core.mail.MailAccount
+import dev.npn.core.mail.MailDeviceChoices
 import dev.npn.core.model.FieldDef
+import dev.npn.core.security.LockTimeout
+import dev.npn.core.settings.CliAccess
 import dev.npn.core.settings.SettingsSnapshot
 import dev.npn.core.settings.toAiConfig
 import dev.npn.core.sync.CloudSyncConfig
+import dev.npn.core.sync.SyncHealth
 import dev.npn.core.sync.SyncOutcome
 import dev.npn.core.sync.SyncStatus
 import dev.npn.core.sync.TransportAvailability
@@ -26,9 +37,28 @@ data class SettingsUiState(
     val storagePathTemplate: String = DEFAULT_STORAGE_PATH_TEMPLATE,
     val storagePathEnabled: Boolean = false,
     val trashRetentionDays: Int = TrashSettings.DEFAULT_TRASH_RETENTION_DAYS,
+    val reminderEnabled: Boolean = false,
+    val reminderFieldKeys: Set<String> = emptySet(),
+    val reminderLeadDays: Int = ReminderSettings.DEFAULT_LEAD_DAYS,
+    /** Whether this device shows reminder notifications; the other reminder settings are the library's. */
+    val reminderNotifiesHere: Boolean = true,
+    /** The library's E-invoice fields setting ([dev.npn.core.app.FieldRegistry.eInvoiceFields]). */
+    val eInvoiceFields: Boolean = false,
+    /** The two spend windows the AI pane shows, read from this library's ledger on this device. */
+    val aiSpend: AiSpendSummary = AiSpendSummary.EMPTY,
 ) {
     /** Whether the endpoint is complete enough to call — what gates the self-test button. */
     val aiConfigured: Boolean get() = snapshot.toAiConfig().configured
+
+    /**
+     * Whether the spending limit holds back automatic AI this device has switched on: the same
+     * reading [dev.npn.core.ai.AiSpendLimit] gives the unattended paths, over the 30-day totals shown.
+     */
+    val aiUnattendedPaused: Boolean
+        get() =
+            aiConfigured &&
+                (snapshot.aiAutoOnOcr || snapshot.aiOcrAuto) &&
+                AiSpendLimit.reached(aiSpend.last30Days, snapshot.aiUnattendedLimitUsd)
 }
 
 /**
@@ -36,7 +66,8 @@ data class SettingsUiState(
  * live pass ([status]), whether the transfer engine answers ([transport], null until the pane
  * asked), how the last manual "sync now" ended ([outcome], cleared when any new pass starts), and
  * the setup wizard's step ([setup], null while it is closed) on a device that wired one
- * ([setupAvailable]).
+ * ([setupAvailable]). [health] is the status read as the screen says it, and [conflictDocuments]
+ * names the documents its conflicts still point at, when they exist.
  */
 data class CloudSyncState(
     val config: CloudSyncConfig = CloudSyncConfig.DISABLED,
@@ -45,6 +76,25 @@ data class CloudSyncState(
     val outcome: SyncOutcome? = null,
     val setup: CloudSetupState? = null,
     val setupAvailable: Boolean = false,
+    val health: SyncHealth = SyncHealth(),
+    val conflictDocuments: Map<String, ConflictDocument> = emptyMap(),
+)
+
+/** A document a conflict can be linked to, by the title the user knows it by. */
+data class ConflictDocument(
+    val title: String,
+)
+
+/**
+ * The library check's state: [running] while it walks, [progress] for the count, and [report] once
+ * a run ended cleanly (null until one did, and after a failed or cancelled one).
+ */
+data class LibraryVerificationState(
+    val running: Boolean = false,
+    val progress: LibraryVerificationProgress? = null,
+    val report: LibraryVerificationReport? = null,
+    /** Whether the open result was just copied, for a confirmation the dialog itself shows. */
+    val reportCopied: Boolean = false,
 )
 
 /**
@@ -88,13 +138,54 @@ enum class ReviewMigration { MARK_ALL, MARK_TAGGED, MARK_NONE }
  * What the settings panes change. [SettingsViewModel] implements it; a device setting is one
  * [edit], the library's settings and the settings that need logic around them have their own.
  */
-interface SettingsActions {
+@Suppress("TooManyFunctions") // Every settings pane's actions, as develop merged them; a split by pane is a follow-up.
+interface SettingsActions : ProblemReportActions {
     /**
      * The single write path for a plain setting: the pane edits one field with
      * `edit { it.copy(field = value) }`. Clamping and defaults are applied inside the repository,
      * and a failed write is reported as a message.
      */
     fun edit(transform: (SettingsSnapshot) -> SettingsSnapshot)
+
+    /**
+     * Turn the app lock on (which opens its PIN dialog) or off (once the current PIN is confirmed,
+     * [confirmAppLockChange]). Off drops the stored hash; the library folder itself is never
+     * encrypted, so this changes only how the app opens.
+     */
+    fun setAppLockEnabled(enabled: Boolean)
+
+    /**
+     * Choose how long the app may stay in the background before it locks again, once the current
+     * PIN is confirmed.
+     */
+    fun setAppLockTimeout(timeout: LockTimeout)
+
+    /** Pick a new PIN for the lock that is on, once the current one is confirmed. */
+    fun changeAppLockPin()
+
+    /**
+     * Store [pin]'s salted hash and enable the lock; the secret itself is never persisted. Replacing
+     * the PIN of a lock that is on needs the current one confirmed first ([changeAppLockPin]).
+     */
+    fun setAppLockPin(pin: String)
+
+    /**
+     * Check [secret] as the current PIN for the change the open confirmation asks about, and make
+     * the change when it matches. Wrong PINs count against the lock's backoff, as on the lock screen.
+     */
+    fun confirmAppLockChange(secret: String)
+
+    /** The device's own unlock (biometrics or screen lock) proved the user: make the change. */
+    fun confirmAppLockChangeWithDevice()
+
+    /** Lock the app now; it asks for the PIN to come back. */
+    fun lockAppNow()
+
+    /**
+     * What the command line may do on this device. More access than now asks for the current PIN
+     * first while the app lock is on, as changing the lock does; less never asks.
+     */
+    fun setCliAccess(access: CliAccess)
 
     /**
      * Edit the library's storage-path template. Each saved value is a journal event every replica
@@ -165,11 +256,29 @@ interface SettingsActions {
     /** Drop all cached thumbnails so they regenerate at the current render quality, and say so. */
     fun clearThumbnailCache()
 
+    /** Delete this library's AI spend ledger on this device after the user confirms it. */
+    fun resetAiSpend()
+
     /** Ask the transfer engine whether it is usable; the pane asks when it opens. Only the latest probe answers. */
     fun probeTransport()
 
     /** Run a cloud sync pass now and keep its outcome for the pane; progress streams through the status. */
     fun syncNow()
+
+    /**
+     * Check the library folder against itself, reporting progress in [LibraryVerificationState].
+     * Nothing is changed; a cancelled or failed run leaves no report.
+     */
+    fun verifyLibrary()
+
+    /** Stop the library check that is running, if any. */
+    fun cancelLibraryVerification()
+
+    /** Close the library check's result, keeping nothing. */
+    fun dismissLibraryVerification()
+
+    /** Copy [text] (a rendered library check report) to the system clipboard, and say so. */
+    fun copyLibraryVerificationReport(text: String)
 
     /** Turn this library's automatic passes on or off. */
     fun setCloudAutomatic(on: Boolean)
@@ -179,6 +288,9 @@ interface SettingsActions {
 
     /** The in-app cloud setup wizard: provider, sign-in, folder. */
     val cloudSetup: CloudSetupActions
+
+    /** Turn the library's E-invoice fields on (adding them) or off (keeping them, reading no more). */
+    fun setEInvoiceFields(enabled: Boolean)
 
     fun saveField(def: FieldDef)
 
@@ -208,4 +320,59 @@ interface SettingsActions {
      * access Android would not keep, or one in the library, leaves the one before and says so.
      */
     fun watchedFolderPicked(pick: FolderPick)
+
+    /**
+     * Save the IMAP account, with [password] when one was typed (null keeps the saved one), and what
+     * this device decides for itself ([device]: whether it checks the account, and may log in
+     * unencrypted).
+     */
+    fun saveMailAccount(
+        account: MailAccount,
+        password: String?,
+        device: MailDeviceChoices,
+        onSuccess: () -> Unit,
+    )
+
+    /** Remove the password from the OS secret store, leaving the account configured otherwise. */
+    fun clearMailPassword(onSuccess: () -> Unit)
+
+    /** The email pane opened: read from the keyring whether this device has the password. */
+    fun mailPaneOpened()
+
+    /** Connect with these values and report only that it worked, without importing anything. */
+    fun testMailConnection(
+        account: MailAccount,
+        password: String?,
+        allowPlain: Boolean,
+    )
+
+    /** Check the saved account now, whatever the switch and interval say. */
+    fun checkMailNow()
+
+    /** Check now, reading again first the emails earlier checks left in the mailbox. */
+    fun retryPassedOverMail()
+
+    /** Stop the running mail check after the message in hand; the next check goes on from there. */
+    fun cancelMailCheck()
+}
+
+/** The library's reminder settings, split from [SettingsActions] because that interface is already large. */
+interface ReminderSettingsActions {
+    /** Turn the library's reminders on or off; turning them on chooses the seeded due date when available. */
+    fun setRemindersEnabled(enabled: Boolean) = Unit
+
+    /** Watch or stop watching the DATE field [key] for reminders. */
+    fun setReminderField(
+        key: String,
+        selected: Boolean,
+    ) = Unit
+
+    /** How many days before a due date the notification window opens; null while the field holds no valid number. */
+    fun setReminderLeadDays(days: Int?) = Unit
+
+    /** The lead-days field lost focus: save what was typed in it now. */
+    fun doneTypingReminderLead() = Unit
+
+    /** Whether this device shows reminder notifications; other devices keep their own choice. */
+    fun setReminderNotifiesHere(notify: Boolean) = Unit
 }

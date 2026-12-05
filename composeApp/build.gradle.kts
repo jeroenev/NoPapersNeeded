@@ -9,6 +9,20 @@ plugins {
 val generateBuildInfo =
     tasks.register<GenerateBuildInfoTask>("generateBuildInfo") {
         version.set(NpnVersion.of(project).name)
+        // Google Drive's OAuth app, never committed: a developer's ~/.gradle/gradle.properties or
+        // the release workflow's secrets supply it. Without it the wizard signs in with rclone's.
+        driveClientId.set(
+            providers
+                .gradleProperty("npn.drive.clientId")
+                .orElse(providers.environmentVariable("NPN_DRIVE_CLIENT_ID"))
+                .orElse(""),
+        )
+        driveClientSecret.set(
+            providers
+                .gradleProperty("npn.drive.clientSecret")
+                .orElse(providers.environmentVariable("NPN_DRIVE_CLIENT_SECRET"))
+                .orElse(""),
+        )
         outDir.set(layout.buildDirectory.dir("generated/buildInfo/commonMain/kotlin"))
     }
 
@@ -66,11 +80,15 @@ kotlin {
         androidMain.dependencies {
             implementation(libs.androidx.activity.compose)
             implementation(libs.androidx.core.ktx)
+            // The daily reminder check runs as WorkManager work, so it survives the app closing.
+            implementation(libs.androidx.work.runtime)
         }
         getByName("desktopMain") {
             dependencies {
                 implementation(libs.compose.desktop)
                 implementation(libs.kotlinx.coroutines.swing)
+                // Reminder notifications through GLib's D-Bus on Linux; core already ships JNA.
+                implementation(libs.jna)
             }
         }
         getByName("desktopTest") {
@@ -80,6 +98,8 @@ kotlin {
                 implementation(compose.desktop.currentOs)
                 // The environment tests query a library's databases to see that a swap closed them.
                 implementation(libs.room3.runtime)
+                // Generates the small PDF the desktop print tests turn into a printable.
+                implementation(libs.pdfbox)
             }
         }
         getByName("androidHostTest") {
@@ -102,6 +122,16 @@ kotlin {
 dependencies {
     androidRuntimeClasspath(libs.compose.uiTooling)
     kover(project(":core"))
+}
+
+// Coverage only when asked for: `./gradlew :composeApp:koverHtmlReportDesktop -Pnpn.coverage=true`.
+// Without it Kover leaves the tests uninstrumented, here and in core, and the report is empty.
+kover {
+    currentProject {
+        instrumentation {
+            disabledForAll.set(providers.gradleProperty("npn.coverage").map { !it.toBoolean() }.orElse(true))
+        }
+    }
 }
 
 // Kotest's JVM engine pulls this agent in through the shared property tests. Android cannot run

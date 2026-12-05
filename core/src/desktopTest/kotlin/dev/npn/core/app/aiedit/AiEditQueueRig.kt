@@ -57,26 +57,29 @@ internal class AiEditQueueRig(
      * A fresh queue over the same database, which is also how "the app was restarted" is
      * expressed: nothing but the job rows carries over, not even the endpoint's cooldown.
      */
-    fun newQueue(health: EndpointHealth = EndpointHealth()) =
-        AiEditQueue(
-            dao = db.aiEditJobDao(),
-            documents = documents,
-            content = content,
-            meta = meta,
-            ai = ai,
-            fieldRegistry = fieldRegistry,
-            tags = tags,
-            readConfig = { config },
-            clock = clock,
-            health = health,
-            onEnqueued = { kicks++ },
-            ownWrite = { write ->
-                ownedWrites++
-                ownWriteFailure?.let { throw it }
-                write()
-            },
-            newJobId = { "job-${++ids}" },
-        )
+    fun newQueue(
+        health: EndpointHealth = EndpointHealth(),
+        held: Boolean = false,
+    ) = AiEditQueue(
+        dao = db.aiEditJobDao(),
+        documents = documents,
+        content = content,
+        meta = meta,
+        ai = ai,
+        fieldRegistry = fieldRegistry,
+        tags = tags,
+        readConfig = { config },
+        clock = clock,
+        health = health,
+        onEnqueued = { kicks++ },
+        ownWrite = { write ->
+            ownedWrites++
+            ownWriteFailure?.let { throw it }
+            write()
+        },
+        newJobId = { "job-${++ids}" },
+        held = held,
+    )
 
     /** Put [docIds] in the library and queue a run over them. */
     suspend fun enqueue(

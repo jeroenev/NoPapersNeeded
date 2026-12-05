@@ -178,6 +178,8 @@ data class AiEditJobEntity(
     /** Epoch millis before which this job must not be worked on again (exponential backoff). */
     val nextAttemptAt: Long,
     val lastError: String? = null,
+    /** Requests reserved before dispatch, independent of the resettable spend ledger. */
+    @androidx.room3.ColumnInfo(defaultValue = "0") val requestsUsed: Int = 0,
 )
 
 /**
@@ -203,6 +205,55 @@ data class AiEditJobDocEntity(
     /** Given up on after the attempt cap; contributes no suggestions but is reported as a failure. */
     val failed: Boolean = false,
     val lastError: String? = null,
+)
+
+/**
+ * A reminder this device already showed, in [DeviceDatabase]: one row per document, watched DATE
+ * field and due date. It is what keeps the in-app check and the Android worker from repeating a
+ * reminder for the same date; a changed date is a new row and does notify again. Device-local by
+ * nature, so another device has its own and notifies once too.
+ */
+@Entity(
+    tableName = "reminder_notifications",
+    primaryKeys = ["docId", "fieldKey", "dueDate"],
+)
+data class ReminderNotificationEntity(
+    val docId: String,
+    val fieldKey: String,
+    /** The due date the reminder was for, canonical `yyyy-MM-dd`. */
+    val dueDate: String,
+    val notifiedAt: Long,
+)
+
+/**
+ * One AI request this device paid for, in [DeviceDatabase]. Device-local by nature: another
+ * replica's endpoint, prices and currency are its own, so the ledger is never synced. It carries no
+ * prompt or document text, only which provider and model answered, what kind of work it was, the
+ * token usage (reported or estimated), the estimated cost and the run it belonged to.
+ */
+@Entity(
+    tableName = "ai_usage",
+    indices = [
+        Index(value = ["recordedAt"]),
+        Index(value = ["runId"]),
+    ],
+)
+data class AiUsageEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    /** The [dev.npn.core.ai.AiProvider] name, so a renamed product still reads back. */
+    val provider: String,
+    val model: String,
+    /** An [dev.npn.core.ai.AiUsageKind] name. */
+    val kind: String,
+    val inputTokens: Long? = null,
+    val outputTokens: Long? = null,
+    /** US dollars from [dev.npn.core.ai.AiPrices]; null when the model has no known price. */
+    val estimatedCostUsd: Double? = null,
+    /** True when a token count is this device's estimate, not the provider's usage report. */
+    val estimated: Boolean = false,
+    val recordedAt: Long,
+    /** The bulk run, queued job or other run id this request belongs to; null for a one-off. */
+    val runId: String? = null,
 )
 
 /**
@@ -235,4 +286,45 @@ data class SyncRemoteEntryEntity(
      * library follows) when the journal names no path for it.
      */
     val localPath: String? = null,
+)
+
+/**
+ * How far this device has read one mail folder, in [DeviceDatabase]: the mailbox generation
+ * ([uidValidity]) and the last UID fully handled or deliberately skipped. Device-local by nature —
+ * another device has its own IMAP session and may have read further — and never rebuildable from
+ * the library, so it lives beside the index with real migrations.
+ *
+ * A failed message stays before [lastUid], so the next check sees it again; [lastError] is the last
+ * typed reason, kept for the settings pane after a restart. No message content or password is here.
+ */
+@Entity(tableName = "mail_cursor", primaryKeys = ["accountKey", "folder"])
+data class MailCursorEntity(
+    val accountKey: String,
+    val folder: String,
+    val uidValidity: Long? = null,
+    val lastUid: Long = 0,
+    val lastCheckedAt: Long? = null,
+    /** A [dev.npn.core.mail.MailFailureReason.name], or null after a clean check. */
+    val lastError: String? = null,
+)
+
+/**
+ * A multi-step operation on this device's library folder, written before its first effect and
+ * deleted after its last (`dev.npn.core.app.PendingIntents`): what a crash in between left undone is
+ * finished or undone at the next open or rescan, by what the journal says. [kind] names the
+ * operation; [docId] its document; [path] and [other] the files it works on, by kind; [size] and
+ * [mtime] the stat that proved the document's file, where the kind needs one; [target] a second hash
+ * (a bake's baked bytes).
+ */
+@Entity(tableName = "pending_ops")
+data class PendingOpEntity(
+    @PrimaryKey val id: String,
+    val kind: String,
+    val docId: String,
+    val path: String,
+    val other: String? = null,
+    val target: String? = null,
+    val size: Long? = null,
+    val mtime: Long? = null,
+    val createdAt: Long,
 )

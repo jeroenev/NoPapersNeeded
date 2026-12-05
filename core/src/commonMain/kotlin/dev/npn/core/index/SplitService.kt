@@ -6,10 +6,14 @@ import dev.npn.core.db.isLive
 import dev.npn.core.fs.LibraryFileSystem
 import dev.npn.core.fs.NpnPaths
 import dev.npn.core.fs.readDocument
+import dev.npn.core.fs.sha256Bytes
+import dev.npn.core.fs.withNameToken
 import dev.npn.core.pdf.PdfEngine
 import dev.npn.core.util.NpnLog
+import dev.npn.core.util.Sensitive.Kind.DOCUMENT
 import dev.npn.core.util.runCatchingCancellable
 import dev.npn.core.util.runLogged
+import dev.npn.core.util.sensitive
 import dev.npn.core.util.warn
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
@@ -21,8 +25,10 @@ import kotlinx.coroutines.withContext
  * the original and carrying metadata over is the session's job, not this service's.
  *
  * A split is all or nothing: when a later part cannot be made, or the split is cancelled, the parts
- * it already imported are taken back ([rollBack]) and the library is left as it was, but for a
- * document a part brought back, which stays.
+ * it already imported are taken back ([rollBack]) and the library shows what it showed before, but
+ * for a document a part brought back, which stays. A part taken back is deleted for good in the
+ * journal before its file goes, as a sync tool may have carried the file to other devices already
+ * ([ImportService.undoImport]).
  */
 internal class SplitService(
     private val fs: LibraryFileSystem,
@@ -46,7 +52,8 @@ internal class SplitService(
      * Split [docId] into one new document per entry of [segments] (0-based page ranges). The
      * segments must be non-empty, contiguous and cover every page exactly once — the UI builds
      * them from "split after page N" cut points, so dropping or duplicating pages is a bug here,
-     * not a feature. Parts are named `<original> (part N).pdf`.
+     * not a feature. Parts are named `<original> (part N, 7f3a).pdf`, the token from
+     * each part's own bytes ([withNameToken]).
      */
     suspend fun split(
         docId: String,
@@ -57,7 +64,7 @@ internal class SplitService(
                 ?: return Result.Failed(SplitFailure.DOCUMENT_UNAVAILABLE)
         if (segments.size < 2) return Result.Failed(SplitFailure.INVALID_PARTS)
         return runCatchingCancellable { splitLoaded(doc, segments) }.getOrElse {
-            log.warn("Reading ${doc.relPath} to split it failed", it)
+            log.warn("Reading ${sensitive(doc.relPath, DOCUMENT)} to split it failed", it)
             Result.Failed(SplitFailure.UNREADABLE_PDF)
         }
     }
@@ -82,9 +89,12 @@ internal class SplitService(
                 val outcome =
                     runCatchingCancellable {
                         val partBytes = pdfEngine.extractPages(bytes, segment.toList())
-                        importService.importBytes(partBytes, "$baseName (part ${i + 1}).pdf", folder)
+                        // Named for its bytes as well: two devices splitting one document make other
+                        // bytes (a fresh PDF /ID), which must not meet under one name in the folder.
+                        val name = withNameToken("$baseName.pdf", sha256Bytes(partBytes), label = "part ${i + 1}")
+                        importService.importBytes(partBytes, name, folder)
                     }.getOrElse {
-                        log.warn("Making part ${i + 1} of ${doc.relPath} failed", it)
+                        log.warn("Making part ${i + 1} of ${sensitive(doc.relPath, DOCUMENT)} failed", it)
                         return Result.Failed(SplitFailure.NOT_COMPLETED)
                     }
                 parts.add(outcome)
@@ -107,7 +117,9 @@ internal class SplitService(
     suspend fun rollBack(parts: List<ImportResult>) =
         withContext(NonCancellable) {
             for (part in parts.asReversed().filterIsInstance<ImportResult.Imported>()) {
-                log.runLogged("Taking back split part ${part.relPath}") { importService.undoImport(part) }
+                log.runLogged(
+                    "Taking back split part ${sensitive(part.relPath, DOCUMENT)}",
+                ) { importService.undoImport(part) }
             }
         }
 

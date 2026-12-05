@@ -36,6 +36,23 @@ sealed interface Route {
     data object AutoMatchRules : Route
 
     /**
+     * The AI spend of one kind of work, opened from the AI settings pane. [kind] is an
+     * [dev.npn.app.ui.settings.AiSpendKinds] key; an unknown one shows the "Other" kind.
+     */
+    @Serializable
+    data class AiSpendKind(
+        val kind: String,
+    ) : Route
+
+    /** The devices that share the library, and their retirement, opened from the Library settings pane. */
+    @Serializable
+    data object Devices : Route
+
+    /** The reminder window over the library's watched dates, opened from the Inbox area. */
+    @Serializable
+    data object Upcoming : Route
+
+    /**
      * Activity, the processing queue's page: problems first, then the text recognition and
      * Auto-organize backlog, the bulk edits handed to the background and the cloud sync. A
      * top-level destination ([TopLevelDestination.ACTIVITY]).

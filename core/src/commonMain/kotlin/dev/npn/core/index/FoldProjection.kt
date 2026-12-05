@@ -8,6 +8,7 @@ import dev.npn.core.db.NpnDatabase
 import dev.npn.core.db.TagEntity
 import dev.npn.core.db.missingSentinel
 import dev.npn.core.fs.NpnPaths
+import dev.npn.core.journal.FileStat
 import dev.npn.core.journal.FoldedState
 import dev.npn.core.journal.JournalEvent
 import dev.npn.core.journal.JournalOp
@@ -24,6 +25,8 @@ internal sealed interface FoldScope {
      */
     class FullRescan(
         val contentAt: Map<String, String>,
+        /** The stat of every listed file, by path. */
+        val statAt: Map<String, FileStat> = emptyMap(),
     ) : FoldScope
 
     /**
@@ -128,11 +131,11 @@ internal class FoldProjection(
         fold(state, scope)
     }
 
-    /** Apply the folded effective views of every document into Room; returns the resurrected ones. */
+    /** Apply the folded effective views of every document into Room; returns what came back. */
     suspend fun rescan(
         state: FoldedState,
         scope: FoldScope.FullRescan,
-    ): List<Resurrected> = fold(state, scope)
+    ): FoldReturns = fold(state, scope)
 
     /**
      * Apply the folded effective views into Room in one pass and return resurrected docs.
@@ -162,7 +165,7 @@ internal class FoldProjection(
     private suspend fun fold(
         state: FoldedState,
         scope: FoldScope,
-    ): List<Resurrected> {
+    ): FoldReturns {
         // Every doc the fold must project: those the events touched, or for a full fold, those the
         // journal has data about plus every doc in the DB, so stale trash/delete flags get cleared.
         val journalDocs = LinkedHashSet<String>()
@@ -195,10 +198,9 @@ internal class FoldProjection(
             pass.project(doc, row)
         }
         flushChanges(changes)
-        // Tags live only through use: once no live document references a name, drop its row so
-        // stale tags never linger in tag lists (see TagDao.pruneUnreferenced).
-        tagDao.pruneUnreferenced()
-        return pass.resurrected
+        // Drop unreferenced names unless they were explicitly created.
+        tagDao.pruneUnreferenced(state.retainedTags())
+        return FoldReturns(pass.resurrected, pass.filesBack)
     }
 
     /**
@@ -291,7 +293,10 @@ internal class FoldProjection(
         val allTags = LinkedHashSet<String>()
         for (doc in journalDocs) allTags.addAll(state.inheritedTags(doc))
         allTags.addAll(styledTags)
+        // Explicitly created tags can have no document to name them.
+        allTags.addAll(state.retainedTags())
         val existingTagRows = tagDao.all().associateBy { it.name }
+        allTags.addAll(existingTagRows.keys)
         val changed =
             allTags.mapNotNull { tag ->
                 val style = state.tagStyle(tag)
@@ -313,6 +318,17 @@ internal class FoldProjection(
         private val work: DocumentPathReconciler.PathWork,
     ) {
         val resurrected = ArrayList<Resurrected>()
+        val filesBack = HashMap<String, String>()
+
+        /** The document paths a rescan found holding each document's bytes. */
+        private val copiesOf by lazy {
+            (scope as? FoldScope.FullRescan)
+                ?.contentAt
+                ?.entries
+                ?.filter { NpnPaths.isDocumentPath(it.key) }
+                ?.groupBy({ it.value }, { it.key })
+                .orEmpty()
+        }
 
         /** Which document's row holds each path, as the pass found them; a resurrection checks it. */
         private val holders by lazy { preloaded.rows.values.associate { it.relPath to it.docId } }
@@ -413,12 +429,17 @@ internal class FoldProjection(
                     deleted = state.isDeleted(doc),
                     origPath = state.trashOrigPath(doc),
                     hiddenAtMillis = state.hiddenBy(doc)?.physicalMillis ?: 0L,
+                    trashStat = state.trashStat(doc),
                 )
             val preserved = scope is FoldScope.Events && doc in scope.preserveLifecycleDocs
-            val contentAt = (scope as? FoldScope.FullRescan)?.contentAt
-            return FoldLifecycle.resolve(doc, row, journal, preserved, contentAt) { it in holders }.also { lifecycle ->
-                lifecycle.resurrected?.let(resurrected::add)
-            }
+            val rescan = scope as? FoldScope.FullRescan
+            val statAt: (String) -> FileStat? = { rescan?.statAt?.get(it) }
+            val copies = copiesOf[doc].orEmpty().mapNotNull(statAt)
+            val held: (String) -> Boolean = { it in holders }
+            val projected = FoldLifecycle.resolve(doc, row, journal, preserved, rescan?.contentAt, statAt, copies, held)
+            projected.resurrected?.let(resurrected::add)
+            projected.fileBack?.let { filesBack[doc] = it }
+            return projected
         }
     }
 }

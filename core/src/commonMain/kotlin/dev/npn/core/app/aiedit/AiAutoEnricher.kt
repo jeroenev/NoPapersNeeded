@@ -137,11 +137,11 @@ internal class AiAutoEnricher(
     private suspend fun hasText(docId: String): Boolean = ftsDao.textOf(docId) != null
 
     /**
-     * The row to work on now; null while the feature is off or the endpoint cools down, and when
-     * nothing is due.
+     * The row to work on now; null while the feature is off, the spending limit holds it back
+     * ([UnattendedAiPolicy.mayEnrichNow]) or the endpoint cools down, and when nothing is due.
      */
     private suspend fun dueEntry(): AiEnrichQueueEntity? {
-        if (!policy.autoEnrich()) return null
+        if (!policy.mayEnrichNow()) return null
         val now = clock.nowMillis()
         if (health.coolingDown(now)) return null
         return queueDao.nextDue(now)
@@ -156,7 +156,15 @@ internal class AiAutoEnricher(
         request: AiEditRequest,
     ): Boolean {
         val suggestion =
-            runCatchingCancellable { ai.suggestEdits(entry.docId, request) }.getOrElse { cause ->
+            runCatchingCancellable {
+                ai
+                    .suggestEdits(
+                        entry.docId,
+                        request,
+                        runId = "enrich:${entry.docId}",
+                        kind = dev.npn.core.ai.AiUsageKind.ENRICHMENT,
+                    ).suggestion
+            }.getOrElse { cause ->
                 reschedule(entry, cause)
                 health.failed(clock.nowMillis())
                 return false

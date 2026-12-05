@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="email_reason_message_unreadable">no se pudo leer un correo</string>
+    <plurals name="email_left_in_mailbox">
+        <item quantity="one">%1$d correo no se pudo importar y se quedó en el buzón.</item>
+        <item quantity="other">%1$d correos no se pudieron importar y se quedaron en el buzón.</item>
+    </plurals>
+    <string name="email_retry_passed_over">Volver a intentarlo</string>
+</resources>

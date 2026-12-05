@@ -22,16 +22,28 @@ import kotlinx.coroutines.Dispatchers
  *   ([AiEnrichQueueDao]);
  * - the OCR queue with its requests, attempts and backoff, and the pages a failed run already paid
  *   for ([OcrQueueDao]);
- * - what the cloud sync last established about each file on its remote ([SyncRemoteDao]).
+ * - what the cloud sync last established about each file on its remote ([SyncRemoteDao]);
+ * - how far this device has read each mail folder ([MailCursorDao]);
+ * - the reminders this device already showed ([ReminderNotificationDao]);
+ * - the AI spend ledger, never synced and never carrying a prompt ([AiUsageDao]);
+ * - the multi-step operations on the library folder a crash may cut short ([PendingOpDao]).
  *
  * Rows are keyed by document hash, which a rebuilt index gives the same documents again.
  */
 @Database(
     // v2: adds sync_remote_entries (what the cloud sync engine last knew about each remote file).
-    version = 2,
+    // v3: adds mail_cursor (how far this device has read each IMAP folder),
+    // reminder_notifications (the reminders this device already showed) and ai_usage (this
+    // library's AI spend ledger on this device), plus the requests a queued edit run has spent
+    // (ai_edit_jobs.requestsUsed, 0 for a run queued before it: v2 counted none).
+    // v4: adds pending_ops (the multi-step operations a crash may cut short, finished or undone at
+    // the next open or rescan).
+    version = 4,
     exportSchema = true,
     autoMigrations = [
         AutoMigration(from = 1, to = 2),
+        AutoMigration(from = 2, to = 3),
+        AutoMigration(from = 3, to = 4),
     ],
     entities = [
         KeyValueEntity::class,
@@ -42,6 +54,10 @@ import kotlinx.coroutines.Dispatchers
         OcrQueueEntity::class,
         OcrPageCacheEntity::class,
         SyncRemoteEntryEntity::class,
+        MailCursorEntity::class,
+        ReminderNotificationEntity::class,
+        AiUsageEntity::class,
+        PendingOpEntity::class,
     ],
 )
 @ConstructedBy(DeviceDatabaseConstructor::class)
@@ -55,6 +71,14 @@ abstract class DeviceDatabase : RoomDatabase() {
     abstract fun ocrQueueDao(): OcrQueueDao
 
     abstract fun syncRemoteDao(): SyncRemoteDao
+
+    abstract fun mailCursorDao(): MailCursorDao
+
+    abstract fun reminderNotificationDao(): ReminderNotificationDao
+
+    abstract fun aiUsageDao(): AiUsageDao
+
+    abstract fun pendingOpDao(): PendingOpDao
 
     companion object {
         /**

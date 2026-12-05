@@ -35,10 +35,14 @@ class FakeLibrarySession : LibrarySession {
     override val reviewConfig = FakeReviewConfigFacade()
     override val storagePath = FakeStoragePathFacade()
     override val trashRetention = FakeTrashRetention()
+    override val devices = FakeDevices()
+    override val reminders = FakeRemindersFacade()
     override val maintenance = FakeMaintenanceFacade()
     override val work = FakeWorkFacade()
     override val aiEditQueue = FakeAiEditQueue()
+    override val aiSpend = FakeAiSpendFacade()
     override val sync = FakeSyncFacade()
+    override val mail = FakeMailFacade()
     override var log: NpnLog = NpnLog.None
 
     /** Why writes are refused; a test sets it to show the library read-only. */
@@ -46,7 +50,9 @@ class FakeLibrarySession : LibrarySession {
 
     override fun start() = Unit
 
-    override suspend fun awaitInitialRescan() = true
+    var initialRescanSucceeded = true
+
+    override suspend fun awaitInitialRescan() = initialRescanSucceeded
 
     override suspend fun close() = Unit
 }

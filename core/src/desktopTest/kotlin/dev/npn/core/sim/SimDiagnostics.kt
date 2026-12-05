@@ -143,3 +143,83 @@ internal fun <M> revertedSeeds(
     }
     return null
 }
+
+/**
+ * After a full sync, what the replicas of [views] keep apart from convergence: the first finding of
+ * [strandedInTrash], else of [revertedSeeds], or null.
+ */
+internal fun <M> afterFullSync(
+    world: SimWorld,
+    views: Map<M, LibraryView>,
+    replica: (M) -> SimReplica,
+    name: (M) -> String,
+): Pair<M, String>? =
+    strandedInTrash(world, views.keys.toList(), replica, name) ?: revertedSeeds(world.customizedSeeds, views, name)
+
+/**
+ * After a full sync: the first of [members] whose index has a live document missing while the
+ * trash or the keep store of some member's folder holds its bytes, and why, or null. Such a
+ * document's bytes are only there, which a device that has not seen the document come back purges
+ * by the retention, taking the last copy: a restore that kept a file a sync tool was still to take
+ * away as the other half of another device's trash, or a trash whose file stayed in the trash with
+ * no event. A live document's keep-store copy is one of a trash since restored, which the rescan
+ * brings back as it does a trash entry ([dev.npn.core.index.StrandedTrashCopies]).
+ */
+internal fun <M> strandedInTrash(
+    world: SimWorld,
+    members: List<M>,
+    replica: (M) -> SimReplica,
+    name: (M) -> String,
+): Pair<M, String>? {
+    val inTrash =
+        members.flatMapTo(HashSet()) { member ->
+            replica(member)
+                .fs
+                .allFiles()
+                .filterKeys(Losses::isKept)
+                .values
+                .map(::sha256Bytes)
+        }
+    for (member in members) {
+        val stranded =
+            world
+                .read("the missing live documents of ${name(member)}") {
+                    replica(member)
+                        .indexDb
+                        .rows("SELECT docId FROM documents WHERE trashed = 0 AND deleted = 0 AND missing = 1")
+                }.mapNotNull { it[0] }
+                .filter { it in inTrash }
+        if (stranded.isNotEmpty()) {
+            val docs = stranded.joinToString { it.take(10) }
+            return member to "${name(member)} shows $docs live and missing while a trash or keep store holds its bytes"
+        }
+    }
+    return null
+}
+
+/** Each path the bytes hashing to [hash] were taken from here, with that path's history: what a failure shows. */
+internal fun InMemoryLibraryFileSystem.lossesAt(hash: String): List<String> =
+    losses.pathsOf(hash).map { path ->
+        "'$path': " + historyOf(path).joinToString("; ")
+    }
+
+/**
+ * After a full sync through [remote]: why its trash holds a copy of a document every one of [views]
+ * shows live, or null. Such an entry is bytes the user can neither see nor purge from the app, and
+ * the remote trash purge keeps it while the document is live, so it would stay for good: a replica
+ * that mirrored another device's trash under a name of its own uploaded a second entry, and a restore
+ * moves only one of them back (issue #39).
+ */
+internal fun liveInRemoteTrash(
+    remote: SimRemote,
+    views: Collection<LibraryView>,
+): String? {
+    val live =
+        views
+            .map { it.live.keys }
+            .reduceOrNull { all, next -> all intersect next }
+            .orEmpty()
+    val (path, hash) = remote.trashHashes().entries.firstOrNull { (_, hash) -> hash in live } ?: return null
+    return "the cloud remote's trash keeps '$path', a copy of ${hash.take(10)}, which every replica shows live " +
+        "(remote: ${remote.describe()})"
+}

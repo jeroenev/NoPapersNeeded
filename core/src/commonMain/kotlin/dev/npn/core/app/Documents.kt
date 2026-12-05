@@ -100,9 +100,29 @@ interface DocumentRepository {
 
     fun observeDoc(docId: String): Flow<DocListItem?>
 
+    /**
+     * The documents [filter] selects, read once and in [sort]'s order even where it has a query:
+     * the query narrows the list as [observeDocuments] narrows it, and ranks nothing (no snippets).
+     */
+    suspend fun sortedDocuments(
+        filter: LibraryFilter,
+        sort: LibrarySort,
+    ): List<DocListItem>
+
+    /**
+     * The live documents [query] finds (full text, file names and metadata, as [observeDocuments]
+     * searches them), best match first, read once and at most [limit] of them: tags, fields and a
+     * snippet are read for those alone, so it costs what it returns rather than the whole match.
+     */
+    suspend fun searchDocuments(
+        query: String,
+        limit: Int,
+    ): List<DocListItem>
+
     /** How many documents [mode]'s review queue holds: those its [reviewQueueFilter] lists. */
     fun observeReviewQueueCount(mode: ReviewMode): Flow<Int>
 
+    /** The documents in the trash, with their tags and fields. */
     fun observeTrashed(): Flow<List<DocListItem>>
 
     fun observeMissing(): Flow<List<Doc>>
@@ -138,6 +158,16 @@ interface DocumentRepository {
      * order; an id whose document is not live is left out. Takes any number of ids.
      */
     suspend fun liveDocuments(docIds: List<String>): List<DocListItem>
+
+    /**
+     * The ids that start with [prefix] of documents not deleted for good (live, in the trash, or
+     * missing their file), in order and at most [limit] of them: how a document named by the first
+     * digits of its id is found, as a range of the index's key rather than a pass over every row.
+     */
+    suspend fun docIdsWithPrefix(
+        prefix: String,
+        limit: Int,
+    ): List<String>
 }
 
 interface TagRepository {

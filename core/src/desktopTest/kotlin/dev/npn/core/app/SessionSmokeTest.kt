@@ -274,6 +274,27 @@ class SessionSmokeTest {
             val calls: List<suspend () -> Unit> =
                 listOf(
                     { rig.session.start() },
+                    { rig.session.mail.checkNow() },
+                    { rig.session.mail.retryPassedOver() },
+                    { rig.session.mail.clearPassword() },
+                    {
+                        rig.session.mail.saveAccount(
+                            dev.npn.core.mail
+                                .MailAccount(),
+                            null,
+                            dev.npn.core.mail
+                                .MailDeviceChoices(),
+                        )
+                    },
+                    { rig.session.mail.lookUpPassword() },
+                    {
+                        rig.session.mail.testConnection(
+                            dev.npn.core.mail
+                                .MailAccount(),
+                            null,
+                            false,
+                        )
+                    },
                     { rig.session.ocr.reOcr(id) },
                     { rig.session.ocr.setOcrEngine(id, OcrEngineRef.Known(OcrEngineId.EMBEDDED)) },
                     { rig.session.ocr.ocrWithAi(id) },

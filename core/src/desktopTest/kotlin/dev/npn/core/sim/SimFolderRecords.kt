@@ -21,6 +21,8 @@ enum class Loss {
 /**
  * One time bytes were taken from [path] in a folder: when, by whom, whether [lastHere], no other
  * file there held them, and whether [lastAnywhere], no file in another replica's folder did either.
+ * A file the sync tool is carrying another device's deletion (or other bytes) of to that folder holds
+ * nothing, as it is on its way out; one the tool is carrying there holds them already.
  */
 data class LossAt(
     val atMillis: Long,
@@ -61,6 +63,9 @@ class Losses {
          */
         fun isNoCopy(path: String) = NpnPaths.Temp.kindOf(path) in NO_COPY
 
-        private val NO_COPY = setOf(NpnPaths.Temp.Kind.IMPORT, NpnPaths.Temp.Kind.BAKE)
+        /** Whether [path] is in the trash or the keep store, where the app keeps a document's bytes a while. */
+        fun isKept(path: String) = path.startsWith("${NpnPaths.TRASH_DIR}/") || path.startsWith("${NpnPaths.KEEP_DIR}/")
+
+        private val NO_COPY = setOf(NpnPaths.Temp.Kind.IMPORT, NpnPaths.Temp.Kind.BAKE, NpnPaths.Temp.Kind.KEEP_STAGING)
     }
 }

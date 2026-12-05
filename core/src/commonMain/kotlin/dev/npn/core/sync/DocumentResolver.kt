@@ -69,25 +69,40 @@ class DocumentResolver(
         }
         for (entry in remote.trash.values) {
             val known = manifest[entry.path]
-            if (known != null && known.kind == ManifestKind.TRASH && known.matches(entry)) continue
+            if (known.identifies(entry, ManifestKind.TRASH)) continue
             // A row whose size or mtime moved says nothing about the bytes there now: the old
-            // identity is dropped, never inherited.
+            // identity is dropped, never inherited. One recorded without an identity is tried again,
+            // as the library may hold the document by now: an entry no pass identifies is one the
+            // live cleanup never drops (#39).
             val docId = entry.sha256 ?: trashIdentity(entry, localRows)
-            manifest.record(
-                ManifestEntry(entry.path, ManifestKind.TRASH, entry.size, entry.mtimeMillis, docId),
-                nowMillis,
-            )
+            if (docId != null || !known.describes(entry, ManifestKind.TRASH)) {
+                manifest.record(
+                    ManifestEntry(entry.path, ManifestKind.TRASH, entry.size, entry.mtimeMillis, docId),
+                    nowMillis,
+                )
+            }
         }
     }
 
-    /** A manifest row still names the document behind [entry]: same kind, an identity, unchanged size/mtime. */
+    /**
+     * A manifest row still names the document behind [entry]: same kind, an identity, unchanged
+     * size/mtime, and no hash in the listing that says otherwise.
+     */
     private fun ManifestEntry?.identifies(
         entry: RemoteEntry,
         kind: ManifestKind,
-    ): Boolean {
-        if (this == null || this.kind != kind) return false
-        return docId != null && matches(entry)
-    }
+    ): Boolean = this?.docId != null && describes(entry, kind)
+
+    /**
+     * A manifest row is still about the file [entry]: same kind, unchanged size/mtime, and, when the
+     * listing reports the file's SHA-256, of the document the row names. A row an earlier build
+     * recorded for a file another device's upload had just replaced names the wrong document for as
+     * long as that file keeps its size and mtime.
+     */
+    private fun ManifestEntry?.describes(
+        entry: RemoteEntry,
+        kind: ManifestKind,
+    ): Boolean = this != null && this.kind == kind && matches(entry) && (entry.sha256 == null || entry.sha256 == docId)
 
     private suspend fun record(
         entry: RemoteEntry,

@@ -6,6 +6,8 @@ import dev.npn.core.fs.LibraryFileSystem
 import dev.npn.core.util.EpochClock
 import dev.npn.core.util.IdSource
 import dev.npn.core.util.NpnLog
+import dev.npn.core.util.Sensitive.Kind.DOCUMENT
+import dev.npn.core.util.sensitive
 import dev.npn.core.util.warn
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
@@ -50,7 +52,8 @@ class SyncEngine(
         onProgress: (SyncProgress) -> Unit,
     ): SyncReport {
         val startedAt = clock.nowMillis()
-        val report = SyncReportBuilder(startedAt) { path, cause -> log.warn("Cloud sync: $path", cause) }
+        val report =
+            SyncReportBuilder(startedAt) { path, cause -> log.warn("Cloud sync: ${sensitive(path, DOCUMENT)}", cause) }
         staging.clear()
 
         onProgress(SyncProgress(SyncPhase.LISTING))
@@ -82,6 +85,9 @@ class SyncEngine(
         val documentsSafe = report.errors.size == errorsBefore
 
         val resolver = DocumentResolver(fs, staging = staging, store = store, manifest = manifest)
+        // The last plan made, for the report's pending counts; null when the pass never planned.
+        var planned: SyncPlan? = null
+        var planCheckedAt: Long? = null
         try {
             val rows = db.documentDao().getAllRows()
             resolver.resolve(remote, rows, startedAt, report) { done, total ->
@@ -90,11 +96,13 @@ class SyncEngine(
 
             val remoteDocIds = manifest.entries.mapNotNull { it.docId }
             val plan = SyncPlanner(reader.read(startedAt, remoteDocIds), remote, manifest.entries).plan()
+            planned = plan
+            planCheckedAt = clock.nowMillis()
 
             var changed = 0
             if (documentsSafe) {
                 report.conflicts += plan.conflicts
-                val applier = LocalApplier(fs, staging, store, resolver.downloads, hooks, manifest, startedAt)
+                val applier = LocalApplier(fs, staging, store, resolver.downloads, hooks, manifest, startedAt, ids)
                 changed =
                     applier.apply(
                         plan.local,
@@ -117,7 +125,7 @@ class SyncEngine(
         } finally {
             withContext(NonCancellable) { resolver.cleanup() }
         }
-        return report.build(clock.nowMillis())
+        return report.build(clock.nowMillis(), planned, planCheckedAt, documentsSynced = documentsSafe)
     }
 
     /**

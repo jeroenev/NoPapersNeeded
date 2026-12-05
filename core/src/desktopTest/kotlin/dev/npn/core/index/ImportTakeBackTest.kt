@@ -1,11 +1,17 @@
 package dev.npn.core.index
 
 import dev.npn.core.db.isLive
+import dev.npn.core.fs.BeforeRemovalAt
+import dev.npn.core.fs.KeepStore
+import dev.npn.core.fs.LibraryFileSystem
 import dev.npn.core.fs.TrashOps
+import dev.npn.core.fs.replaceByRename
 import dev.npn.core.journal.PendingOp
 import dev.npn.core.util.runCatchingCancellable
 import io.kotest.matchers.booleans.shouldBeFalse
 import io.kotest.matchers.booleans.shouldBeTrue
+import io.kotest.matchers.collections.shouldBeEmpty
+import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.nulls.shouldNotBeNull
@@ -141,19 +147,156 @@ class ImportTakeBackTest {
                 .shouldBeNull()
         }
 
-    /** An import service over this rig whose journal answers [restoreReturned] as given. */
-    private fun importsOver(restoreReturned: suspend (docId: String, relPath: String) -> Boolean) =
-        ImportService(
-            rig.fs,
+    /**
+     * A new document's import is taken back, and between the check of its file and the delete, a
+     * sync tool renames another device's file into place at that path. The file there is not the
+     * import's any more, and stays.
+     */
+    @Test
+    fun aFileASyncToolPutAtAnImportsPathBeforeItWasTakenBackStays() =
+        runTest {
+            val landing = BeforeRemovalAt("inbox/a.pdf")
+            val imports = importsOver(files = landing.over(rig.fs)) { _, _ -> false }
+            val imported =
+                imports.importBytes("alpha".encodeToByteArray(), "a.pdf").shouldBeInstanceOf<ImportResult.Imported>()
+            imported.relPath shouldBe "inbox/a.pdf"
+            val newcomer = "another device's new document".encodeToByteArray()
+            landing.next = { replaceByRename(rig.libRoot, "inbox/a.pdf", newcomer) }
+
+            imports.undoImport(imported)
+
+            landing.next shouldBe null
+            rig.fs.readBytes("inbox/a.pdf") shouldBe newcomer
+            rig.fs
+                .listAllIndexable()
+                .filter { !it.isDirectory }
+                .map { it.relPath } shouldContainExactly listOf("inbox/a.pdf")
+        }
+
+    /**
+     * An import of a trashed document's bytes whose return cannot be recorded is taken back, its
+     * copy an extra one beside the trash's. Between the check of that copy and the delete, a sync
+     * tool renames another device's file into place at that path. That file stays, and the
+     * document's row stays as it was: it does not name a file that holds other bytes.
+     */
+    @Test
+    fun aFileASyncToolPutAtAReturnsPathBeforeItWasTakenBackStays() =
+        runTest {
+            val id = trashed("a.pdf", "alpha")
+            val before = rig.db.documentDao().getByDocId(id)
+            val landing = BeforeRemovalAt("inbox/a.pdf")
+            val newcomer = "another device's new document".encodeToByteArray()
+            val imports =
+                importsOver(files = landing.over(rig.fs)) { _, relPath ->
+                    relPath shouldBe "inbox/a.pdf"
+                    landing.next = { replaceByRename(rig.libRoot, relPath, newcomer) }
+                    error("Metadata writes are disabled")
+                }
+
+            assertFailsWith<IllegalStateException> { imports.importBytes("alpha".encodeToByteArray(), "a.pdf") }
+
+            landing.next shouldBe null
+            rig.fs.readBytes("inbox/a.pdf") shouldBe newcomer
+            rig.fs
+                .listAllIndexable()
+                .filter { !it.isDirectory }
+                .map { it.relPath } shouldContainExactly listOf("inbox/a.pdf")
+            TrashOps(rig.fs).copiesOf(id) shouldHaveSize 1
+            rig.db.documentDao().getByDocId(id) shouldBe before
+        }
+
+    /**
+     * The same, but the sync tool carries another device's removal of the file at the return's path
+     * before it is taken back: there is nothing to delete, and the document's row stays as it was,
+     * in the trash, not live with its file gone.
+     */
+    @Test
+    fun aReturnsCopyASyncToolRemovedBeforeItWasTakenBackLeavesTheRowAsItWas() =
+        runTest {
+            val id = trashed("a.pdf", "alpha")
+            val before = rig.db.documentDao().getByDocId(id)
+            val landing = BeforeRemovalAt("inbox/a.pdf")
+            val imports =
+                importsOver(files = landing.over(rig.fs)) { _, relPath ->
+                    landing.next = { rig.fs.delete(relPath) }
+                    error("Metadata writes are disabled")
+                }
+
+            assertFailsWith<IllegalStateException> { imports.importBytes("alpha".encodeToByteArray(), "a.pdf") }
+
+            landing.next shouldBe null
+            rig.exists("inbox/a.pdf").shouldBeFalse()
+            TrashOps(rig.fs).copiesOf(id) shouldHaveSize 1
+            rig.db.documentDao().getByDocId(id) shouldBe before
+        }
+
+    /**
+     * A split taking back a part it imported, with the keep store on, cannot publish the part's
+     * tombstone: the part stays in the library as it was, and the store keeps no copy of it. Such a
+     * copy has no event behind it, so when the user then deletes the file outside the app, the
+     * library shows the document missing while the store holds its bytes (simulation seed 20417).
+     */
+    @Test
+    fun anImportWhoseTakeBackCannotBeRecordedKeepsNoCopy() =
+        runTest {
+            val keep = KeepStore(rig.fs, "test-installation")
+            val imports =
+                importsOver(keep = keep, recordTakenBack = { error("Metadata writes are disabled") }) { _, _ -> false }
+            val imported =
+                imports.importBytes("alpha".encodeToByteArray(), "a.pdf").shouldBeInstanceOf<ImportResult.Imported>()
+
+            assertFailsWith<IllegalStateException> { imports.undoImport(imported) }
+
+            rig.fs.sha256(imported.relPath) shouldBe imported.docId
+            rig.db
+                .documentDao()
+                .getByDocId(imported.docId)
+                .shouldNotBeNull()
+                .isLive
+                .shouldBeTrue()
+            keep.entriesOf(imported.docId).shouldBeEmpty()
+        }
+
+    /** With the keep store on, an import taken back once its tombstone stands leaves a copy there. */
+    @Test
+    fun anImportTakenBackWithTheKeepStoreOnKeepsACopy() =
+        runTest {
+            val keep = KeepStore(rig.fs, "test-installation")
+            val imports = importsOver(keep = keep) { _, _ -> false }
+            val imported =
+                imports.importBytes("alpha".encodeToByteArray(), "a.pdf").shouldBeInstanceOf<ImportResult.Imported>()
+
+            imports.undoImport(imported)
+
+            rig.exists(imported.relPath).shouldBeFalse()
+            keep.entriesOf(imported.docId) shouldHaveSize 1
+        }
+
+    /**
+     * An import service over this rig, seeing the library through [files], whose journal answers
+     * [restoreReturned] as given, records a take-back through [recordTakenBack], and keeps what it
+     * takes back in [keep] when given.
+     */
+    private fun importsOver(
+        files: LibraryFileSystem = rig.fs,
+        keep: KeepStore? = null,
+        recordTakenBack: suspend (docId: String) -> Unit = {},
+        restoreReturned: suspend (docId: String, relPath: String) -> Boolean,
+    ): ImportService {
+        val takenBack = HashSet<String>()
+        return ImportService(
+            files,
             rig.db,
             rig.deviceDb.ocrQueueDao(),
             rig.clock,
+            keep = keep,
+            keepOn = { keep != null },
             serialize = { step ->
                 step(
                     object : LockedJournal {
                         override suspend fun successorOf(docId: String): String = docId
 
-                        override suspend fun isDeleted(docId: String): Boolean = false
+                        override suspend fun isDeleted(docId: String): Boolean = docId in takenBack
 
                         override suspend fun isTrashed(docId: String): Boolean = false
 
@@ -164,11 +307,17 @@ class ImportTakeBackTest {
                             relPath: String,
                         ): Boolean = restoreReturned(docId, relPath)
 
+                        override suspend fun recordTakenBack(docId: String) {
+                            recordTakenBack(docId)
+                            takenBack += docId
+                        }
+
                         override suspend fun trashTimes(): Map<String, Long?> = emptyMap()
                     },
                 )
             },
         )
+    }
 
     /** Trash the document of [content] at [relPath], its file into the trash, as this device does; returns its id. */
     private suspend fun trashed(

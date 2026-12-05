@@ -58,7 +58,7 @@ conventions and invariants, [AGENTS.md](AGENTS.md). The user-facing overview is 
   no system JVM is required to run them.
 - Library storage that can create a file without replacing one another writer just created:
   hard links, or an exclusive rename (`renameat2` on Linux and Android, `MoveFileExW` on
-  Windows), or Android's storage access framework. A library on storage with neither is
+  Windows). A library on storage with neither is
   refused at every open, also when it was remounted since the last one.
 - OCR on desktop: the Windows installers and the Flatpak bundle Tesseract with models for
   every UI language. The other Linux packages need `tesseract-ocr` on `PATH`; without it,
@@ -71,6 +71,12 @@ conventions and invariants, [AGENTS.md](AGENTS.md). The user-facing overview is 
   The APK carries the engine for `arm64-v8a` only (the phones the app targets); an x86_64 emulator
   needs `-Pnpn.rclone.abis=x86_64` (or a list; `mise deploy` passes the device's own ABI), and `useLegacyPackaging` keeps it extractable, as
   Android runs it from the installed native library directory.
+- AI spend estimates price models from models.dev's catalog (OpenRouter from its own). The build
+  ships a committed snapshot, `core/pricing/models-dev.tsv`, which `:core:generateModelPriceSnapshot`
+  compiles in, so a build never fetches prices and every build of a commit prices alike: the
+  committed file is the pin. `./gradlew :core:updateModelPrices` refreshes it from
+  https://models.dev/api.json; review its diff like any other change. At run time a device with a
+  configured cloud endpoint refreshes its own copy weekly (a plain GET, cached in `device.db`).
 
 ## Building
 
@@ -94,6 +100,28 @@ progressive mode (`npn.toolchain`). To try something that warns, such as a depen
 with new deprecations, pass `-Pnpn.werror=false` (or set it in `~/.gradle/gradle.properties`);
 CI always builds with warnings as errors. Test source sets of the multiplatform modules opt in to
 `kotlinx.coroutines.ExperimentalCoroutinesApi`, so tests need no `@OptIn` for the test dispatchers.
+
+`./gradlew` queues every build for one of the machine's build slots before it starts: its first
+lines run `gradle/build-slot.sh`, which holds a `flock` on a slot file in
+`~/.cache/npn/gradle-slots` for as long as the build runs. A build from scratch peaks at about
+7 GB in its daemons (a Gradle daemon of up to 4 GB resident and the Kotlin daemon of up to 3 GB),
+plus up to 3.5 GB for four test JVMs of 0.65 to 0.9 GB each; a second build at once may share the
+Kotlin daemon. The daemons keep most of that for up to 15 minutes after the build has freed its
+slot. `docs/DEV_MEMORY.md` has the measurements, and the settings on the machine's side (a memory
+budget for builds through `NPN_GRADLE_SLICE`, swap, the OOM killer). Builds started in several
+worktrees, or by several agents, at once would otherwise push the machine into swap or get killed. There is one slot per 16 GiB of memory by default, a machine within 4 GiB of the next
+multiple counting as that multiple (a 32 GB machine reports about 30 GiB, and gets two);
+`NPN_GRADLE_SLOTS=<n>` sets the number and `NPN_GRADLE_SLOTS=0` turns the queue off. A light build,
+one that only runs `spotlessCheck`, `spotlessApply`, `detekt` (source-only), `checkLocalization`,
+`checkFieldTypeBranches`, a report such as `tasks` or `dependencies`, or `--dry-run`, compiles no
+module and runs no test: it takes a slot of a separate pool (`NPN_GRADLE_LIGHT_SLOTS`, default 2),
+so the pre-commit hook never waits behind a test or mutation run. A waiting build prints which
+builds hold the slots.
+`--stop`, `--status`, `--version`, CI (`CI=true`) and builds that run until stopped (`run` tasks
+such as `mise desktop`, `hotRun` as in `mise hot`, `--continuous`) never wait or hold a slot, and a
+build that runs `gradlew` itself does not wait for its own slot. The `wrapper` task puts the lines
+back when it regenerates `gradlew` (`GradlewSlotHook` in `buildSrc`, whose test checks the
+committed script has them).
 
 ### Task runner (mise)
 
@@ -138,9 +166,31 @@ fails on code that branches on a `FieldType` constant outside the few files allo
 form and the per-type UI controls, listed in `build.gradle.kts`).
 Run `mise hooks-install` once per clone to enable the hooks. The pre-commit hook checks
 formatting, source-only detekt, localization and FieldType branches, which takes seconds; it never
-formats or stages files. The pre-push hook runs the core and composeApp desktop tests without the
-library simulation's seeds (about two minutes after a change to core; `git push --no-verify` skips
-it). Commit messages are prefixed with the current branch name when needed.
+formats or stages files, and it skips Gradle when the commit stages no Kotlin, resources or build
+configuration. The pre-push hook runs the desktop tests of the modules the push changes, without
+the library simulation's seeds: core (or core-testing) runs core's, composeApp's and cli's,
+composeApp and cli their own, desktopApp its shell tests, and the build (`buildSrc/`, `gradle/`, a
+build script) all of them; docs, workflows and androidApp run none (about two minutes after a
+change to core; `git push --no-verify` skips it). Commit messages are prefixed with the current branch name when
+needed.
+
+### Command line
+
+The desktop launcher started with arguments is the command line (`cli` module; how it works in
+[docs/CLI_MODE.md](docs/CLI_MODE.md), why in [ADR 0001](docs/adr/0001-command-line.md)). It is off
+until Settings > Security > Command line turns it on, and needs no display. A command runs in the
+open app over a socket, or, while the app is closed, in the app in the background that the first
+command starts (`<launcher> --headless`); it logs to `npn.log` in the app data folder.
+
+```
+no-papers-needed status                                    # deb/rpm launcher: /opt/no-papers-needed/bin/
+./No_papers_needed-x86_64.AppImage list --json
+flatpak run io.github.jeroenev.NoPapersNeeded skill
+```
+
+From a checkout, without touching your own library, run `dev.npn.desktop.MainKt` with
+`XDG_DATA_HOME` and `XDG_CONFIG_HOME` pointing into a temp folder. Windows has no console launcher
+yet, so a command prints nothing there.
 
 ### Tests
 
@@ -152,6 +202,9 @@ it). Commit messages are prefixed with the current branch name when needed.
 Android-target host tests. See [AGENTS.md](AGENTS.md) for the full list.
 `mise mutation` measures how much of `core`'s index and app code the tests would notice going wrong
 (PIT, on demand; see [docs/MUTATION_TESTING.md](docs/MUTATION_TESTING.md)).
+Line coverage is opt-in, since Kover's instrumentation slows every test run:
+`./gradlew :composeApp:koverHtmlReportDesktop -Pnpn.coverage=true` (composeApp's report takes in
+core's); CI collects it on pushes to `main` and `develop`.
 
 Regression coverage follows the failure modes from the code audit:
 
@@ -193,6 +246,18 @@ invariants after every step, compares each replica's index with a rebuilt one at
 full sync checks that every replica shows the same library. CI runs a few seeds; a scheduled
 workflow runs more every night. [docs/SIMULATION.md](docs/SIMULATION.md) covers long runs,
 replaying a seed, adding an operation or an invariant, and what it does not model yet.
+
+Desktop reminders reach a Linux desktop as freedesktop notifications over D-Bus, through GLib's
+GDBus (`GioNotificationBus`), or through the XDG notification portal inside a Flatpak. The unit
+tests drive that logic over a fake bus; `GioNotificationBusTest` checks the real GDBus calls, opt-in
+and only on a private session bus with a stand-in service, never the desktop's own:
+
+```
+dbus-run-session -- sh -c 'python3 composeApp/src/desktopTest/dbus/fake-notification-service.py & sleep 1;
+  NPN_DBUS_NOTIFICATIONS=1 ./gradlew --no-daemon :composeApp:desktopTest --tests "*GioNotificationBusTest"'
+```
+
+The stand-in needs Python's GObject bindings (`python3-gi`).
 
 Android's host JVM has framework stubs. Its tests cannot verify a real document provider, an
 activity's retained state, URI grants, FileProvider routing or the installed app's network policy.
@@ -446,13 +511,32 @@ its token.
 
 The repo is public, so standard runners and artifact storage cost nothing.
 
-- `ci.yml` runs on every pull request and push, with no paths filter: its `build` job is the
-  check the `main` ruleset requires, so it must report on every pull request (renaming the job
-  means updating the ruleset). Every run uploads the debug APK, the AppImage and the coverage
-  report, kept a week.
-- `windows.yml` (the Windows build) and `codeql.yml` run on pull requests, pushes to `main`, and
-  weekly. `secrets.yml` scans for committed secrets.
-- `mutation.yml` (hours) and `simulation.yml` (up to half an hour) run on demand only.
+- `ci.yml` runs on every pull request and on pushes to `main` and `develop`, with no paths
+  filter: its `build` job is the check the `main` ruleset requires, so it must report on every
+  pull request (renaming the job means updating the ruleset). The work runs in parallel jobs
+  (static checks, desktop tests, the simulation's CI seeds, the Android build, Android lint, typed
+  detekt, the desktop package), and `build` only waits for them and fails unless all passed, so
+  a run takes as long as its slowest job. Every run uploads the debug APK and the AppImage, kept a
+  week; pushes also collect line coverage (`-Pnpn.coverage=true`) and upload its report, which
+  pull requests skip, since instrumented tests run slower.
+- Every workflow that runs Gradle sets it up through `.github/actions/setup-build`: the JDK, and
+  setup-gradle's default cache provider (an entry per job, sharing downloaded dependencies). Each
+  job starts from the entry its job last wrote. Only runs on `develop` write: one branch's entries
+  take about 5.2 GiB of the repository's 10 GiB of Actions cache, so a second writing branch would
+  push the first one's out. Pull requests into `develop` read its entries; runs on `main` (the
+  release commits and pull requests into it) and manual runs on other branches can read only their
+  own branch and `main`, so they start without a cache, which costs a few minutes. With the
+  `GRADLE_ENCRYPTION_KEY` repository secret (any base64 AES key, `openssl rand -base64 16`), the
+  cache also holds Gradle's configuration cache, encrypted, and a job whose build scripts did not
+  change skips configuring the build; a fork's pull request gets no secrets and configures as
+  usual. The APK's rclone engine comes
+  from that cache too (`buildRcloneAndroid` is cacheable), so Go and the NDK only build it again
+  when its rclone, NDK, API level or Go version changes. CodeQL compiles with `--no-build-cache`,
+  as it reads the code from the compiler; `release.yml` uses no cache at all.
+- `windows.yml` (the Windows build) and `codeql.yml` run on pull requests, pushes to `main` and
+  `develop`, and weekly. `secrets.yml` scans for committed secrets.
+- `mutation.yml` (hours over the default packages, minutes with `since`) and `simulation.yml` (up
+  to half an hour) run on demand only.
 - Pull requests from forks wait for a maintainer's approval before any workflow runs.
 - Only a `push` or `workflow_dispatch` run counts as CI on a commit
   (`.github/scripts/ci-status.sh`): a `pull_request` run tested the pull request merged into its
@@ -475,6 +559,11 @@ mise release 1.2.0
 That bumps `npn.version`, commits `[main] Release 1.2.0`, tags `v1.2.0` and pushes both. The first
 release has no earlier version to bump from: `mise release 0.1.0` while `npn.version` is already
 `0.1.0` tags the current commit instead, since no `v0.1.0` tag exists yet.
+
+The in-app "What's new" notes (`composeApp/src/commonMain/composeResources/files/whats-new.md`)
+pop up once after an update only on the version their title names (`# What's new in 1.2.0`), so
+a release without new notes shows nothing. Merge the next version's notes before `mise release`,
+since the bump commit may change nothing else.
 
 Everything before 1.0.0 is a beta. The version cannot say so (jpackage and MSI take plain numbers
 only), so the release workflow takes the channel from the major version: a 0.x release is published
@@ -511,6 +600,28 @@ backup: Android only installs an update signed with the same key, so losing it m
 users have to uninstall and reinstall. The committed `npn-debug.keystore` is for debug
 builds only.
 
+### Cloud sync OAuth apps
+
+rclone's shared Google Drive client is being retired during 2026, so a release signs in to Drive
+through the project's own OAuth client: a Google Cloud project with the Drive API enabled, a
+**Desktop app** OAuth client (rclone signs in through a loopback redirect on every platform) and
+the scope `https://www.googleapis.com/auth/drive.file`. The setup wizard hands rclone
+`client_id`, `client_secret` and `scope=drive.file` (`CloudOAuthApps`), so the app only sees the
+files and folders it created itself, never the rest of the user's Drive. A folder made outside the
+app (Drive's web UI, or a remote set up with rclone's shared client) is invisible to it.
+
+The client is generated into `BuildInfo` from the Gradle properties `npn.drive.clientId` and
+`npn.drive.clientSecret`, or the environment variables `NPN_DRIVE_CLIENT_ID` and
+`NPN_DRIVE_CLIENT_SECRET`; set both or neither. Neither is committed: a developer who wants it
+puts the properties in `~/.gradle/gradle.properties`, and the release workflow reads the
+repository secrets of the same names and fails without them. A build without them (a fork, a
+local or CI build) signs in through rclone's shared client with its full `drive` scope.
+
+The client secret is not a real secret: Google does not treat an installed app's secret as
+confidential, and anyone can read it out of a release. Keeping it out of the repository keeps
+forks from shipping under this project's client, its consent screen and its quota, and keeps
+secret scanning quiet.
+
 ### App icon
 
 The artwork lives in `design/branding/icon.svg` (see `design/branding/README.md`).
@@ -532,7 +643,9 @@ Library/
     journal/objects-snap-v2-<00..ff>/   # snapshots earlier builds compacted (read, never written)
     ocr/<sha256>.<deviceId>.<engine>.json # OCR sidecars, adopted across devices
     devices/<deviceId>/<installationId>.json # which installations use a device id
+    acks/<deviceId>/<n>.json            # each device's acknowledgment records (write-once chain)
     trash/                              # soft-deleted files (synced, not indexed)
+    keep/<xx>/<sha256>-<episode>.pdf    # copies of trashed documents, by hash and episode (write-once)
     tmp/                                # import staging; crash leftovers swept after a day
 ```
 
@@ -552,6 +665,11 @@ tool handles them like any other files.
 A storage-v1 segment (`journal/<deviceId>/<seq>.jsonl`), a format no released build ever wrote, is
 no longer read. The `devices/` markers tie each device id to the one installation that uses it, so a
 restored or cloned installation takes a fresh id rather than writing under another's name.
+The `acks/` records are each device's write-once chain of what it published and how far it had
+applied every other device's: the trash purge waits for them (ARCHITECTURE.md, section 6.3).
+The `keep/` store holds a copy of each document the app took from its path or put back, named by
+its hash; the purge empties it by the trash's retention, and it is written only once every device
+that opens the library reads it (ARCHITECTURE.md, section 6.3).
 
 ### Android storage
 
@@ -568,9 +686,10 @@ hash-verified staging object without replacing a concurrently synced file. If th
 filesystem lacks that primitive, the operation fails rather than risking replacement.
 Moves across mount points likewise fail without removing the source.
 
-The Storage Access Framework remains available as an advanced option
-(Settings → Library → Advanced → *Use Storage Access Framework*) for folders that have
-no path, such as cloud document providers, and every library chosen through SAF before
-the direct mode existed keeps opening that way. Cloud sync (Settings → Cloud sync) reaches
-Dropbox, Drive, OneDrive, WebDAV/Nextcloud and the rest through the bundled rclone, set up
-in the app rather than through SAF.
+A library is always a folder with a path: the Storage Access Framework no longer holds one
+(a `content://` location fails to open as a missing folder, and the user picks the folder
+again). Folders that have no path, such as cloud document providers', are reached by cloud
+sync (Settings → Cloud sync), which syncs Dropbox, Drive, OneDrive, WebDAV/Nextcloud and the
+rest through the bundled rclone. The watched import folder alone may still be a SAF tree
+(`SafWatchedFolder`): one with no path, or any while the all-files grant is missing. The
+provider qualification matrix and the fake-remote scenario suite (`mise sync-scenarios`) are in `docs/SYNC_QUALIFICATION.md`.

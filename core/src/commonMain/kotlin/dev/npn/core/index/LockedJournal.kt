@@ -1,14 +1,17 @@
 package dev.npn.core.index
 
+import dev.npn.core.fs.DocumentFacts
+
 /**
  * The journal as a step under the writer lock reads and writes it
  * ([JournalCoordinator.serialized]): an import's ([ImportService]), a delete for
  * good's removal of the bytes and the trash purge's deletes. Its calls take no lock of their own, so
- * they are for that step alone.
+ * they are for that step alone. What it says of a document is what the [dev.npn.core.fs.DeleteGate]
+ * deletes its bytes by.
  */
-internal interface LockedJournal {
+internal interface LockedJournal : DocumentFacts {
     /** The document [docId]'s bytes became, its relink chain followed to the end; [docId] when none superseded it. */
-    suspend fun successorOf(docId: String): String
+    override suspend fun successorOf(docId: String): String
 
     /**
      * Whether the journal has [docId] deleted: its latest delete is newer than any undelete. An
@@ -18,13 +21,19 @@ internal interface LockedJournal {
      * lifecycle change; a rescan showing its file again soon after the delete writes none, and
      * leaves it deleted.
      */
-    suspend fun isDeleted(docId: String): Boolean
+    override suspend fun isDeleted(docId: String): Boolean
 
     /** Whether the journal has [docId] in the trash (and not deleted). */
-    suspend fun isTrashed(docId: String): Boolean
+    override suspend fun isTrashed(docId: String): Boolean
 
     /** Whether the library shows [docId]: neither trashed, deleted, nor superseded by a relink. */
     suspend fun isCurrent(docId: String): Boolean
+
+    /**
+     * Whether an event names [docId] (its own, or a relink onto it): a document the library knows,
+     * where [isCurrent] says true of any id it never saw as well.
+     */
+    suspend fun isNamed(docId: String): Boolean = false
 
     /**
      * Record that [docId]'s bytes are in the library again, at [relPath], when the journal still has
@@ -39,9 +48,24 @@ internal interface LockedJournal {
     ): Boolean
 
     /**
+     * Record [docId] deleted for good (`doc-delete`), for an import taken back
+     * ([ImportService.undoImport]) before its file is deleted: a sync tool may have carried the file
+     * to another device meanwhile, where it is a document, and the deletion it carries there next
+     * must be one the journal says. Throws only when nothing was published.
+     */
+    suspend fun recordTakenBack(docId: String)
+
+    /**
      * For the trash purge: every document the journal knows that is deleted, or else not superseded,
      * mapped to when it was deleted for good or trashed, or to null while it is neither
      * ([dev.npn.core.journal.FoldedState.trashTimes]).
      */
     suspend fun trashTimes(): Map<String, Long?>
+
+    /**
+     * For the keep store's purge: each of [docs] mapped to when its copy stops being needed
+     * ([dev.npn.core.journal.FoldedState.keepTime]), or null to keep it. A journal that knows no such
+     * times keeps every copy.
+     */
+    suspend fun keepTimes(docs: Set<String>): Map<String, Long?> = docs.associateWith { null }
 }

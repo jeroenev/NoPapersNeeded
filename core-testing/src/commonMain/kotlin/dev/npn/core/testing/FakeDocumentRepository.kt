@@ -30,9 +30,12 @@ fun doc(
     title: String? = null,
     notes: String? = null,
     trashed: Boolean = false,
+    missing: Boolean = false,
     ocrState: OcrState = OcrState.NONE,
     ocrEngine: OcrEngineRef? = null,
     ocrSource: String? = null,
+    /** Extra field values, for keys [doc] does not name itself. */
+    fields: Map<String, String> = emptyMap(),
 ): Doc =
     Doc(
         docId = docId,
@@ -50,10 +53,11 @@ fun doc(
                 docType?.let { put(FieldKeys.DOC_TYPE, it) }
                 docDate?.let { put(FieldKeys.DOC_DATE, it) }
                 notes?.let { put(FieldKeys.NOTES, it) }
+                putAll(fields)
             },
         trashed = trashed,
         trashedOrigPath = null,
-        missing = false,
+        missing = missing,
         ocrState = ocrState,
         ocrEngine = ocrEngine,
         ocrSource = ocrSource,
@@ -101,6 +105,24 @@ class FakeDocumentRepository : DocumentRepository {
 
     override fun observeDoc(docId: String): Flow<DocListItem?> = singleDoc
 
+    /** [documents], as [observeDocuments] narrows them by id; the sort and any query are left alone. */
+    override suspend fun sortedDocuments(
+        filter: LibraryFilter,
+        sort: LibrarySort,
+    ): List<DocListItem> = documents.value.filter { filter.docIds.isEmpty() || it.doc.docId in filter.docIds }
+
+    /** Every (query, limit) [searchDocuments] was called with. */
+    val searches = mutableListOf<Pair<String, Int>>()
+
+    /** [documents] up to the limit, whatever the query: a test chooses what a search finds. */
+    override suspend fun searchDocuments(
+        query: String,
+        limit: Int,
+    ): List<DocListItem> {
+        searches += query to limit
+        return documents.value.take(limit)
+    }
+
     override fun observeReviewQueueCount(mode: ReviewMode): Flow<Int> =
         when (mode) {
             ReviewMode.UNTAGGED_ONLY -> untaggedCount
@@ -140,4 +162,15 @@ class FakeDocumentRepository : DocumentRepository {
 
     override suspend fun liveDocuments(docIds: List<String>): List<DocListItem> =
         documents.value.filter { it.doc.docId in docIds }
+
+    /** The ids of [documents], [trashed] and [missing] that start with [prefix]. */
+    override suspend fun docIdsWithPrefix(
+        prefix: String,
+        limit: Int,
+    ): List<String> =
+        (documents.value.map { it.doc.docId } + trashed.value.map { it.doc.docId } + missing.value.map { it.docId })
+            .filter { it.startsWith(prefix) }
+            .distinct()
+            .sorted()
+            .take(limit.coerceAtLeast(0))
 }

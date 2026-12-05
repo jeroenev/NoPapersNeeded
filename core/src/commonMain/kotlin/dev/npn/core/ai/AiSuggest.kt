@@ -57,6 +57,17 @@ data class AiFieldConfig(
 )
 
 /**
+ * Where a queued edit run's suggestions came from: a model ([AI]), or a structured e-invoice an
+ * email brought ([EINVOICE]), whose values wait for the user as a run that is finished from the
+ * start. Either way they go through the same Review and Apply.
+ */
+@Serializable
+enum class EditRunSource {
+    AI,
+    EINVOICE,
+}
+
+/**
  * One AI-edit run's per-document configuration: which fields to autofill ([fields]), whether to
  * also propose tag additions ([tags]) and/or tag removals ([tagRemovals]), the optional per-call
  * tag caps ([maxTags]/[maxNewTags]; null means the configured defaults), and an optional free-text
@@ -73,6 +84,8 @@ data class AiEditRequest(
     val maxTags: Int? = null,
     val maxNewTags: Int? = null,
     val customPrompt: String? = null,
+    /** What the run's suggestions come from; a run of a model's by default, as every older one is. */
+    val source: EditRunSource = EditRunSource.AI,
 ) {
     companion object {
         /**
@@ -109,6 +122,22 @@ data class AiEditSuggestion(
 }
 
 /**
+ * What one [AiSuggest.suggestEdits] call came back with. [requested] says whether a request was
+ * sent to the endpoint, and so paid for: a run's request cap counts those only. When the document
+ * gave nothing to ask about (it is gone, or a field run finds no text yet) nothing is sent and
+ * [suggestion] is empty.
+ */
+data class AiEditAnswer(
+    val suggestion: AiEditSuggestion,
+    val requested: Boolean,
+) {
+    companion object {
+        /** Nothing was sent: the document gave the endpoint nothing to answer. */
+        val NOT_REQUESTED = AiEditAnswer(AiEditSuggestion.EMPTY, requested = false)
+    }
+}
+
+/**
  * AI proposals for one document's metadata. Suggestions only: accepting one goes through the
  * normal MetadataWriter/journal path, so nothing here writes. Callers surface failures as UI
  * messages ([suggestEdits] throws on network/endpoint errors).
@@ -130,12 +159,17 @@ interface AiSuggest {
      * `yyyy-MM-dd`), dropped when off-type or equal to the document's current value, and honour
      * each field's [AiFieldMode]. A requested key the registry does not know is treated as text.
      *
-     * When the doc has no indexed text yet the result is empty for runs that requested any field
-     * ([AiEditRequest.fields] non-empty); tag-only runs can still work off the tag list even
-     * without OCR text.
+     * When the doc has no indexed text yet the result is [AiEditAnswer.NOT_REQUESTED] for runs
+     * that requested any field ([AiEditRequest.fields] non-empty); tag-only runs can still work off
+     * the tag list even without OCR text. A document that no longer exists is not asked about
+     * either.
      */
     suspend fun suggestEdits(
         docId: String,
         request: AiEditRequest,
-    ): AiEditSuggestion
+        /** The bulk run this request belongs to, for the spend ledger; null for a one-off. */
+        runId: String? = null,
+        /** What kind of work this request is, for the ledger's per-kind rows. */
+        kind: AiUsageKind = AiUsageKind.SUGGEST,
+    ): AiEditAnswer
 }

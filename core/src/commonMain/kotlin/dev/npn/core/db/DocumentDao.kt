@@ -1,6 +1,7 @@
 package dev.npn.core.db
 
 import androidx.room3.Dao
+import androidx.room3.Embedded
 import androidx.room3.Query
 import androidx.room3.RawQuery
 import androidx.room3.RoomRawQuery
@@ -18,6 +19,18 @@ internal const val LIVE_DOCUMENT = "d.trashed = 0 AND d.deleted = 0 AND d.missin
 /** Newest first by creation date, the way the library's default sort orders a list. */
 private const val NEWEST_FIRST = "COALESCE(d.createdAt, d.mtime) DESC, d.fileName COLLATE NOCASE, d.docId"
 
+private const val AI_SEARCH_FILTER =
+    "WHERE ((:lifecycle = 'live' AND $LIVE_DOCUMENT) " +
+        "OR (:lifecycle = 'trashed' AND d.trashed = 1 AND d.deleted = 0) " +
+        "OR (:lifecycle = 'missing' AND d.missing = 1 AND d.deleted = 0) " +
+        "OR (:lifecycle = 'deleted' AND d.deleted = 1)) " +
+        "AND (:fromMillis IS NULL OR COALESCE(d.createdAt, d.mtime) >= :fromMillis) " +
+        "AND (:toMillis IS NULL OR COALESCE(d.createdAt, d.mtime) < :toMillis) " +
+        "AND (:ocrState IS NULL OR d.ocrState = :ocrState) " +
+        "AND (:reviewed IS NULL OR :reviewed = " +
+        "(EXISTS (SELECT 1 FROM document_tags t WHERE t.docId = d.docId) " +
+        "AND (:markerAuthoritative = 0 OR d.reviewed = 1)))"
+
 /**
  * Where a row waits while its document holds no path in the library: its file was replaced in
  * place, or another document took the path. Under `.npn/`, so never indexed, and one per document,
@@ -26,6 +39,13 @@ private const val NEWEST_FIRST = "COALESCE(d.createdAt, d.mtime) DESC, d.fileNam
 internal fun missingSentinel(docId: String): String = MISSING_SENTINEL_PREFIX + docId
 
 private const val MISSING_SENTINEL_PREFIX = "${NpnPaths.NPN_DIR}/missing/"
+
+/** A live document with one of its DATE field values, for the reminder window. */
+data class ReminderFieldRow(
+    @Embedded val doc: DocumentEntity,
+    val fieldKey: String,
+    val fieldValue: String,
+)
 
 @Dao
 interface DocumentDao {
@@ -189,8 +209,46 @@ interface DocumentDao {
     )
     fun observeLibraryRaw(query: RoomRawQuery): Flow<List<DocumentEntity>>
 
+    /** Filter-only AI search: the database applies the cap before materializing rows. */
+    @Query("SELECT d.* FROM documents d $AI_SEARCH_FILTER ORDER BY $NEWEST_FIRST LIMIT :limit")
+    suspend fun aiSearchRows(
+        lifecycle: String,
+        fromMillis: Long?,
+        toMillis: Long?,
+        ocrState: String?,
+        reviewed: Boolean?,
+        markerAuthoritative: Boolean,
+        limit: Int,
+    ): List<DocumentEntity>
+
+    @Query("SELECT COUNT(*) FROM documents d $AI_SEARCH_FILTER")
+    suspend fun aiSearchCount(
+        lifecycle: String,
+        fromMillis: Long?,
+        toMillis: Long?,
+        ocrState: String?,
+        reviewed: Boolean?,
+        markerAuthoritative: Boolean,
+    ): Int
+
     @Query("SELECT * FROM documents d WHERE $LIVE_DOCUMENT ORDER BY $NEWEST_FIRST")
     suspend fun getAllLive(): List<DocumentEntity>
+
+    /** The watched VALUE fields of every live document, one row per date field. */
+    @Query(
+        "SELECT d.*, f.fieldKey AS fieldKey, f.fieldValue AS fieldValue " +
+            "FROM documents d INNER JOIN document_fields f ON f.docId = d.docId " +
+            "WHERE $LIVE_DOCUMENT AND f.fieldKey IN (:keys)",
+    )
+    fun observeReminderRows(keys: List<String>): Flow<List<ReminderFieldRow>>
+
+    /** [observeReminderRows] read once, for a notification check. */
+    @Query(
+        "SELECT d.*, f.fieldKey AS fieldKey, f.fieldValue AS fieldValue " +
+            "FROM documents d INNER JOIN document_fields f ON f.docId = d.docId " +
+            "WHERE $LIVE_DOCUMENT AND f.fieldKey IN (:keys)",
+    )
+    suspend fun reminderRows(keys: List<String>): List<ReminderFieldRow>
 
     /** Every row, whatever its lifecycle, for passes that must mirror trash and delete state. */
     @Query("SELECT * FROM documents")
@@ -201,6 +259,26 @@ interface DocumentDao {
 
     @Query("SELECT * FROM documents d WHERE missing = 1 AND deleted = 0 ORDER BY $NEWEST_FIRST")
     fun observeMissing(): Flow<List<DocumentEntity>>
+
+    /**
+     * The ids, in order, of the documents not deleted for good (live, trashed or missing) from [from]
+     * up to [until], [until] excluded; at most [limit] of them. A range on the key, which the primary
+     * key's index answers; a `LIKE` on it would read every row. `+deleted` keeps SQLite from reading
+     * the documents through the `deleted` index instead, which is every document not deleted.
+     */
+    @Query(
+        "SELECT docId FROM documents WHERE docId >= :from AND docId < :until AND +deleted = 0 " +
+            "ORDER BY docId LIMIT :limit",
+    )
+    suspend fun docIdsBetween(
+        from: String,
+        until: String,
+        limit: Int,
+    ): List<String>
+
+    /** The rows of documents neither trashed nor deleted whose file a rescan found gone. */
+    @Query("SELECT * FROM documents WHERE missing = 1 AND trashed = 0 AND deleted = 0")
+    suspend fun liveMissing(): List<DocumentEntity>
 
     // --- Counts ---
 
@@ -221,6 +299,63 @@ interface DocumentDao {
             "(SELECT 1 FROM document_tags t WHERE t.docId = d.docId))",
     )
     fun countUnreviewedOrUntagged(): Flow<Int>
+
+    /** One-shot [countUntagged], for a reader that reports a number instead of observing it. */
+    @Query(
+        "SELECT COUNT(*) FROM documents d WHERE $LIVE_DOCUMENT " +
+            "AND NOT EXISTS (SELECT 1 FROM document_tags t WHERE t.docId = d.docId)",
+    )
+    suspend fun countUntaggedOnce(): Int
+
+    /** One-shot [countUnreviewedOrUntagged], for a reader that reports a number instead of observing it. */
+    @Query(
+        "SELECT COUNT(*) FROM documents d WHERE $LIVE_DOCUMENT " +
+            "AND (d.reviewed = 0 OR NOT EXISTS (SELECT 1 FROM document_tags t WHERE t.docId = d.docId))",
+    )
+    suspend fun countUnreviewedOrUntaggedOnce(): Int
+
+    /** How many live documents the library shows ([LIVE_DOCUMENT]). */
+    @Query("SELECT COUNT(*) FROM documents d WHERE $LIVE_DOCUMENT")
+    suspend fun countLive(): Int
+
+    /**
+     * Lifecycle totals for the AI assistant's library_stats, each the same predicate its screen
+     * uses: [observeTrashed] lists rows in [countTrashed], [observeMissing] those in [countMissing],
+     * and a tombstoned row is [countDeleted]. A trashed row whose file is also gone counts in both
+     * trash and missing, as it appears on both screens.
+     */
+    @Query("SELECT COUNT(*) FROM documents WHERE trashed = 1 AND deleted = 0")
+    suspend fun countTrashed(): Int
+
+    @Query("SELECT COUNT(*) FROM documents WHERE missing = 1 AND deleted = 0")
+    suspend fun countMissing(): Int
+
+    @Query("SELECT COUNT(*) FROM documents WHERE deleted = 1")
+    suspend fun countDeleted(): Int
+
+    /** Live documents per [DocumentEntity.ocrState] value; a state with no documents is absent. */
+    @Query(
+        "SELECT d.ocrState AS ocrState, COUNT(*) AS count FROM documents d " +
+            "WHERE $LIVE_DOCUMENT GROUP BY d.ocrState",
+    )
+    suspend fun ocrStateCounts(): List<OcrStateCount>
+
+    /**
+     * The oldest and newest "added" time among live documents: [DocumentEntity.createdAt] when the
+     * PDF names one, else its file's mtime. The same pair the library's `added` sort orders by.
+     */
+    @Query(
+        "SELECT MIN(COALESCE(d.createdAt, d.mtime)) AS oldest, " +
+            "MAX(COALESCE(d.createdAt, d.mtime)) AS newest FROM documents d WHERE $LIVE_DOCUMENT",
+    )
+    suspend fun addedRange(): EpochRange
+
+    /** The earliest and latest document dates (the date printed on the documents) among live rows. */
+    @Query(
+        "SELECT MIN(d.docDate) AS oldest, MAX(d.docDate) AS newest FROM documents d " +
+            "WHERE $LIVE_DOCUMENT AND d.docDate IS NOT NULL AND d.docDate != ''",
+    )
+    suspend fun documentDateRange(): DateRange
 
     /**
      * Live documents not reviewed yet, or with [taggedOnly] only those among them with a tag: what

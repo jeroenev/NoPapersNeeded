@@ -1,6 +1,12 @@
 package dev.npn.app.ui.ai
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,6 +31,7 @@ import androidx.compose.material.icons.automirrored.outlined.ManageSearch
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Assessment
 import androidx.compose.material.icons.outlined.AutoFixHigh
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Description
@@ -43,6 +50,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -70,7 +78,9 @@ import dev.npn.app.ui.common.ExpandIcon
 import dev.npn.app.ui.common.TooltipIconButton
 import dev.npn.app.ui.common.expander
 import dev.npn.app.ui.common.previewKeyShortcuts
+import dev.npn.app.ui.common.reducedMotion
 import dev.npn.app.ui.common.rememberSnackbarMessages
+import dev.npn.app.ui.settings.SettingsCategoryId
 import dev.npn.core.ai.AiChatSession
 import dev.npn.core.ai.ChatTools
 import dev.npn.core.app.LibrarySession
@@ -96,15 +106,19 @@ import no_papers_needed.composeapp.generated.resources.ai_edit_with_assistant
 import no_papers_needed.composeapp.generated.resources.ai_new_chat
 import no_papers_needed.composeapp.generated.resources.ai_no_output
 import no_papers_needed.composeapp.generated.resources.ai_open_all_documents
+import no_papers_needed.composeapp.generated.resources.ai_open_settings
 import no_papers_needed.composeapp.generated.resources.ai_send
 import no_papers_needed.composeapp.generated.resources.ai_stop
 import no_papers_needed.composeapp.generated.resources.ai_tool_field_range
+import no_papers_needed.composeapp.generated.resources.ai_tool_filtered_documents
 import no_papers_needed.composeapp.generated.resources.ai_tool_listed_field_set
 import no_papers_needed.composeapp.generated.resources.ai_tool_listed_fields
 import no_papers_needed.composeapp.generated.resources.ai_tool_listed_tagged_documents
 import no_papers_needed.composeapp.generated.resources.ai_tool_listed_tags
 import no_papers_needed.composeapp.generated.resources.ai_tool_read_document
+import no_papers_needed.composeapp.generated.resources.ai_tool_read_document_history
 import no_papers_needed.composeapp.generated.resources.ai_tool_read_document_text
+import no_papers_needed.composeapp.generated.resources.ai_tool_read_library_stats
 import no_papers_needed.composeapp.generated.resources.ai_tool_searched_all_fields
 import no_papers_needed.composeapp.generated.resources.ai_tool_searched_documents
 import no_papers_needed.composeapp.generated.resources.ai_tool_searched_field
@@ -129,6 +143,8 @@ fun AiChatScreen(
     onAiEditDocs: (List<String>) -> Unit,
     /** Switches the assistant to bulk edit, with no documents handed over. */
     onBulkEdit: () -> Unit,
+    /** Opens a settings pane: the assistant's, where a missing endpoint is configured. */
+    onOpenSettings: (SettingsCategoryId) -> Unit,
     modifier: Modifier = Modifier,
     vm: AiChatViewModel = viewModel { AiChatViewModel(session, createSavedStateHandle()) },
 ) {
@@ -146,17 +162,23 @@ fun AiChatScreen(
     var confirmingClear by rememberSaveable { mutableStateOf(false) }
     var confirmingDelete by rememberSaveable { mutableStateOf<String?>(null) }
 
+    // Read here, where the composition can, so the effects below may consult it.
+    val reduceMotion = reducedMotion
     // Keep new output visible by following the bottom — but only while the user is already there,
     // so a position they scrolled to (or one restored by navigation/process death, which shows up
     // as a non-zero first visible index before the transcript loads) is never yanked away.
-    LaunchedEffect(items.size, lastLen) {
+    LaunchedEffect(items.size, lastLen, reduceMotion) {
         if (items.isEmpty()) return@LaunchedEffect
         val lastVisible =
             listState.layoutInfo.visibleItemsInfo
                 .lastOrNull()
                 ?.index
         val atBottom = lastVisible?.let { it >= items.size - 2 } ?: (listState.firstVisibleItemIndex == 0)
-        if (atBottom) listState.animateScrollToItem(items.size - 1)
+        if (atBottom) {
+            // Following new output is a convenience, not a transition to watch: with reduced motion
+            // the list lands on the new turn at once.
+            if (reduceMotion) listState.scrollToItem(items.size - 1) else listState.animateScrollToItem(items.size - 1)
+        }
     }
 
     Scaffold(
@@ -223,7 +245,7 @@ fun AiChatScreen(
                     onStop = vm::stop,
                 )
             } else {
-                ConfigureHint()
+                ConfigureHint(onOpenSettings = { onOpenSettings(SettingsCategoryId.AI) })
             }
         }
     }
@@ -413,7 +435,6 @@ private fun ChatHistoryMenu(
                         Text(
                             session.title ?: stringResource(Res.string.ai_new_chat),
                             fontWeight = if (session.id == currentSessionId) FontWeight.Bold else null,
-                            maxLines = 1,
                         )
                     },
                     onClick = {
@@ -561,7 +582,11 @@ private fun ToolRow(
                 )
             }
         }
-        AnimatedVisibility(visible = expanded && !item.running) {
+        AnimatedVisibility(
+            visible = expanded && !item.running,
+            enter = if (reducedMotion) EnterTransition.None else fadeIn() + expandVertically(),
+            exit = if (reducedMotion) ExitTransition.None else fadeOut() + shrinkVertically(),
+        ) {
             val resultText =
                 if (item.result.isEmpty()) {
                     stringResource(Res.string.ai_no_output)
@@ -634,14 +659,20 @@ private fun InputRow(
 }
 
 @Composable
-private fun ConfigureHint() {
+private fun ConfigureHint(onOpenSettings: () -> Unit) {
     Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
-        Text(
-            stringResource(Res.string.ai_configure_in_settings),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-        )
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(
+                stringResource(Res.string.ai_configure_in_settings),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+            // The sentence names where to go; this takes the user there.
+            TextButton(onClick = onOpenSettings) {
+                Text(stringResource(Res.string.ai_open_settings))
+            }
+        }
     }
 }
 
@@ -649,8 +680,10 @@ private fun toolIcon(name: String): ImageVector =
     when (name) {
         ChatTools.SEARCH_DOCUMENTS, ChatTools.SEARCH_FILENAMES -> Icons.Outlined.Search
         ChatTools.GET_DOCUMENT, ChatTools.GET_DOCUMENT_TEXT -> Icons.Outlined.Description
+        ChatTools.GET_DOCUMENT_HISTORY -> Icons.Outlined.History
         ChatTools.LIST_TAGS, ChatTools.DOCUMENTS_WITH_TAG -> Icons.AutoMirrored.Outlined.Label
         ChatTools.LIST_FIELDS, ChatTools.SEARCH_FIELDS -> Icons.AutoMirrored.Outlined.ManageSearch
+        ChatTools.LIBRARY_STATS -> Icons.Outlined.Assessment
         else -> Icons.Outlined.Info
     }
 
@@ -669,10 +702,12 @@ internal fun toolLabel(
 ): String =
     when (name) {
         ChatTools.SEARCH_DOCUMENTS -> {
-            stringResource(
-                Res.string.ai_tool_searched_documents,
-                argument(args[ChatTools.ARG_QUERY]),
-            )
+            val query = args[ChatTools.ARG_QUERY]
+            if (query.isNullOrBlank()) {
+                stringResource(Res.string.ai_tool_filtered_documents)
+            } else {
+                stringResource(Res.string.ai_tool_searched_documents, query)
+            }
         }
 
         ChatTools.SEARCH_FILENAMES -> {
@@ -713,6 +748,17 @@ internal fun toolLabel(
                 Res.string.ai_tool_read_document_text,
                 documentName(args[ChatTools.ARG_DOC_ID], docTitles),
             )
+        }
+
+        ChatTools.GET_DOCUMENT_HISTORY -> {
+            stringResource(
+                Res.string.ai_tool_read_document_history,
+                documentName(args[ChatTools.ARG_DOC_ID], docTitles),
+            )
+        }
+
+        ChatTools.LIBRARY_STATS -> {
+            stringResource(Res.string.ai_tool_read_library_stats)
         }
 
         else -> {

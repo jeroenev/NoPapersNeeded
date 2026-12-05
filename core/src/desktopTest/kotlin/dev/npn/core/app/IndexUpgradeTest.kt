@@ -16,6 +16,7 @@ import dev.npn.core.db.createFromSchema
 import dev.npn.core.db.exec
 import dev.npn.core.db.queueState
 import dev.npn.core.fs.FileMeta
+import dev.npn.core.fs.FsEvent
 import dev.npn.core.fs.LibraryFileSystem
 import dev.npn.core.index.requireDoc
 import dev.npn.core.ocr.OcrEngineId
@@ -28,12 +29,19 @@ import io.kotest.matchers.collections.shouldNotContainAnyOf
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestCoroutineScheduler
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.AfterTest
 import kotlin.test.Test
 
@@ -213,12 +221,19 @@ class IndexUpgradeTest {
                     AiEditJobEntity("job-1", requestJson = "{}", createdAt = 1, updatedAt = 1, nextAttemptAt = 0),
                 )
                 deps.deviceDb.aiEditJobDao().upsertDocs(listOf(AiEditJobDocEntity("job-1", docId, position = 0)))
-                val queued =
-                    deps.deviceDb
-                        .ocrQueueDao()
-                        .getByDocId(docId)
-                        .shouldNotBeNull()
-                deps.deviceDb.ocrQueueDao().upsert(queued.copy(attempts = 2, aiRequested = true))
+                // Let the rescan's OCR finish before seeding an owed request. Its row may
+                // otherwise already be DONE, which a rebuild is allowed to discard.
+                session.work.drainOcr()
+                deps.deviceDb.ocrQueueDao().upsert(
+                    OcrQueueEntity(
+                        docId,
+                        QueueState.PENDING.column,
+                        attempts = 2,
+                        updatedAt = 1,
+                        aiRequested = true,
+                        nextAttemptAt = Long.MAX_VALUE,
+                    ),
+                )
             }
 
             data.listFiles { file -> file.name.startsWith("index.db") }.shouldNotBeNull().forEach { it.delete() }
@@ -238,8 +253,10 @@ class IndexUpgradeTest {
                         .ocrQueueDao()
                         .getByDocId(docId)
                         .shouldNotBeNull()
+                owed.queueState shouldBe QueueState.PENDING
                 owed.attempts shouldBe 2
                 owed.aiRequested shouldBe true
+                owed.nextAttemptAt shouldBe Long.MAX_VALUE
             }
         }
 
@@ -248,6 +265,14 @@ class IndexUpgradeTest {
      * listed the library, a document with no row is one the index does not know yet, not one that is
      * gone. So this device's queued work outlives the wait, and then runs as it would have; a row for
      * a document that really is gone is still dropped.
+     *
+     * The reopened session runs on time of its own, which nothing advances, and without a folder
+     * watch, so its only rescans are its start's and the test's retry. On the test's time, the
+     * maintenance tick fires whenever the test waits in real time, and its retry of the initial
+     * rescan, or a rescan a watch event asks for, queues behind the held one. That rescan's OCR
+     * reconcile then runs beside the first one's and the drain: from a document row read before the
+     * first reconcile marked it, it adopts the stored text again and drops the queue row the drain
+     * has just settled as done, which is no longer owed anything.
      */
     @Test
     fun theQueuesWaitForTheFirstRescanOfARebuiltIndex() = queuesWaitForRescan(initialListingFails = false)
@@ -266,33 +291,16 @@ class IndexUpgradeTest {
                     model = "test-model",
                     autoOnOcr = true,
                 )
-            library.resolve("a.pdf").toFile().writeBytes(PdfFixtures.embeddedTextPdf("alpha"))
             val gone = "f".repeat(64)
-            var docId = ""
-            openSession(backgroundScope, library, data).use { session, deps ->
-                session.rescan()
-                session.work.drainOcr()
-                docId = deps.fs.sha256("a.pdf")
-                val device = deps.deviceDb
-                // Due work this device owes: a paid-for AI run cut short, an enrichment, an edit run.
-                device.ocrQueueDao().upsert(
-                    OcrQueueEntity(docId, QueueState.PENDING.column, attempts = 2, updatedAt = 1, aiRequested = true),
-                )
-                device.ocrQueueDao().cachePage(OcrPageCacheEntity(docId, OcrEngineId.AI.column, "eng", 0, "paid page"))
-                device.ocrQueueDao().upsert(OcrQueueEntity(gone, QueueState.PENDING.column, updatedAt = 1))
-                device.aiEnrichQueueDao().upsert(AiEnrichQueueEntity(docId, nextAttemptAt = 0, updatedAt = 1))
-                device.aiEditJobDao().upsertJob(
-                    AiEditJobEntity("job-1", requestJson = "{}", createdAt = 1, updatedAt = 1, nextAttemptAt = 0),
-                )
-                device.aiEditJobDao().upsertDocs(listOf(AiEditJobDocEntity("job-1", docId, position = 0)))
-            }
-
+            val docId = queueOwedWork(backgroundScope, gone)
             data.listFiles { file -> file.name.startsWith("index.db") }.orEmpty().forEach { it.delete() }
 
             val listing = HeldListing(failFirst = initialListingFails)
+            val host = Job()
             try {
+                val sessionScope = CoroutineScope(host + UnconfinedTestDispatcher(TestCoroutineScheduler()))
                 val reopened =
-                    openSession(backgroundScope, library, data, aiConfig = { endpoint }, files = listing::over)
+                    openSession(sessionScope, library, data, aiConfig = { endpoint }, files = listing::over)
                 reopened.use { session, deps ->
                     val device = deps.deviceDb
                     session.start()
@@ -336,12 +344,45 @@ class IndexUpgradeTest {
                     gateway.requestedPaths.shouldNotBeEmpty()
                     device.aiEnrichQueueDao().getByDocId(docId).shouldNotBeNull()
                     device.aiEditJobDao().docsFor("job-1").map { it.docId } shouldBe listOf(docId)
+                    // No rescan ran that the test did not account for.
+                    listing.listings.get() shouldBe if (initialListingFails) 2 else 1
                 }
             } finally {
                 listing.release()
+                host.cancel()
                 gateway.stop()
             }
         }
+
+    /**
+     * Index `a.pdf` in a session of its own, then queue the due work this device owes for it: a
+     * paid-for AI run cut short, an enrichment, an edit run, and an OCR run for [gone], a document
+     * the library does not have. Returns `a.pdf`'s docId.
+     */
+    private suspend fun queueOwedWork(
+        scope: CoroutineScope,
+        gone: String,
+    ): String {
+        library.resolve("a.pdf").toFile().writeBytes(PdfFixtures.embeddedTextPdf("alpha"))
+        var docId = ""
+        openSession(scope, library, data).use { session, deps ->
+            session.rescan()
+            session.work.drainOcr()
+            docId = deps.fs.sha256("a.pdf")
+            val device = deps.deviceDb
+            device.ocrQueueDao().upsert(
+                OcrQueueEntity(docId, QueueState.PENDING.column, attempts = 2, updatedAt = 1, aiRequested = true),
+            )
+            device.ocrQueueDao().cachePage(OcrPageCacheEntity(docId, OcrEngineId.AI.column, "eng", 0, "paid page"))
+            device.ocrQueueDao().upsert(OcrQueueEntity(gone, QueueState.PENDING.column, updatedAt = 1))
+            device.aiEnrichQueueDao().upsert(AiEnrichQueueEntity(docId, nextAttemptAt = 0, updatedAt = 1))
+            device.aiEditJobDao().upsertJob(
+                AiEditJobEntity("job-1", requestJson = "{}", createdAt = 1, updatedAt = 1, nextAttemptAt = 0),
+            )
+            device.aiEditJobDao().upsertDocs(listOf(AiEditJobDocEntity("job-1", docId, position = 0)))
+        }
+        return docId
+    }
 
     private suspend fun NpnDatabase.tableNames(): List<String> =
         useReaderConnection { connection ->
@@ -375,17 +416,21 @@ class IndexUpgradeTest {
 
 /**
  * A library filesystem whose rescan listing pauses at its gate: a rescan still listing and hashing
- * the library. With [failFirst], the first listing fails instead, and says so on [failed].
+ * the library. With [failFirst], the first listing fails instead, and says so on [failed]. [listings]
+ * counts every listing, failed ones included. It has no folder watch, so no change in the folder
+ * starts a rescan.
  */
 private class HeldListing(
     failFirst: Boolean = false,
 ) : FsGate() {
     val failed = CompletableDeferred<Unit>()
+    val listings = AtomicInteger()
     private val failure = AtomicBoolean(failFirst)
 
     fun over(fs: LibraryFileSystem): LibraryFileSystem =
         object : LibraryFileSystem by fs {
             override suspend fun listAllIndexable(): List<FileMeta> {
+                listings.incrementAndGet()
                 if (failure.getAndSet(false)) {
                     failed.complete(Unit)
                     throw IOException("Initial rescan listing failed")
@@ -393,5 +438,7 @@ private class HeldListing(
                 pause()
                 return fs.listAllIndexable()
             }
+
+            override fun watch(): Flow<FsEvent> = emptyFlow()
         }
 }

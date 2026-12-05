@@ -5,21 +5,29 @@ import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.AutoMode
 import androidx.compose.material.icons.outlined.CloudSync
 import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.Email
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.MoveToInbox
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.vector.ImageVector
+import dev.npn.app.platform.appLockRecoveryFile
+import dev.npn.app.platform.commandLineInvocation
 import dev.npn.app.platform.ocrHasLanguageSetting
-import dev.npn.app.platform.supportsSafStorage
+import dev.npn.app.platform.supportsEmailImport
 import dev.npn.app.ui.automation.AutomationSettingsPane
+import dev.npn.app.ui.diagnostics.ProblemReportState
+import dev.npn.core.mail.MailState
 import dev.npn.core.model.FieldDef
 import dev.npn.core.model.ReviewMode
 import dev.npn.core.rules.AutoMatchRule
 import kotlinx.serialization.Serializable
 import no_papers_needed.composeapp.generated.resources.Res
+import no_papers_needed.composeapp.generated.resources.accessibility_reduce_motion
+import no_papers_needed.composeapp.generated.resources.accessibility_title
 import no_papers_needed.composeapp.generated.resources.automation_ai_open
 import no_papers_needed.composeapp.generated.resources.automation_ai_title
 import no_papers_needed.composeapp.generated.resources.automation_inbox_open
@@ -35,7 +43,10 @@ import no_papers_needed.composeapp.generated.resources.common_settings_ai_auto_o
 import no_papers_needed.composeapp.generated.resources.common_settings_ai_ocr_auto
 import no_papers_needed.composeapp.generated.resources.common_settings_ai_provider
 import no_papers_needed.composeapp.generated.resources.common_settings_ai_provider_help
+import no_papers_needed.composeapp.generated.resources.common_settings_ai_spend
+import no_papers_needed.composeapp.generated.resources.common_settings_ai_spend_reset
 import no_papers_needed.composeapp.generated.resources.common_settings_ai_test
+import no_papers_needed.composeapp.generated.resources.common_settings_ai_unattended_limit
 import no_papers_needed.composeapp.generated.resources.common_settings_api_key
 import no_papers_needed.composeapp.generated.resources.common_settings_auto_matching_rules
 import no_papers_needed.composeapp.generated.resources.common_settings_category_appearance
@@ -57,6 +68,7 @@ import no_papers_needed.composeapp.generated.resources.common_settings_cloud_set
 import no_papers_needed.composeapp.generated.resources.common_settings_cloud_status
 import no_papers_needed.composeapp.generated.resources.common_settings_cloud_sync_now
 import no_papers_needed.composeapp.generated.resources.common_settings_default_view
+import no_papers_needed.composeapp.generated.resources.common_settings_devices
 import no_papers_needed.composeapp.generated.resources.common_settings_document_fields
 import no_papers_needed.composeapp.generated.resources.common_settings_enable_ai
 import no_papers_needed.composeapp.generated.resources.common_settings_enable_inbox
@@ -67,6 +79,7 @@ import no_papers_needed.composeapp.generated.resources.common_settings_language_
 import no_papers_needed.composeapp.generated.resources.common_settings_library
 import no_papers_needed.composeapp.generated.resources.common_settings_load_models
 import no_papers_needed.composeapp.generated.resources.common_settings_max_new_tags
+import no_papers_needed.composeapp.generated.resources.common_settings_max_run_requests
 import no_papers_needed.composeapp.generated.resources.common_settings_max_suggested_tags
 import no_papers_needed.composeapp.generated.resources.common_settings_model
 import no_papers_needed.composeapp.generated.resources.common_settings_ocr
@@ -75,7 +88,14 @@ import no_papers_needed.composeapp.generated.resources.common_settings_ocr_other
 import no_papers_needed.composeapp.generated.resources.common_settings_reasoning_assistant
 import no_papers_needed.composeapp.generated.resources.common_settings_reasoning_edit
 import no_papers_needed.composeapp.generated.resources.common_settings_reasoning_help
+import no_papers_needed.composeapp.generated.resources.common_settings_reminders
+import no_papers_needed.composeapp.generated.resources.common_settings_reminders_enabled
+import no_papers_needed.composeapp.generated.resources.common_settings_reminders_fields
+import no_papers_needed.composeapp.generated.resources.common_settings_reminders_lead_days
+import no_papers_needed.composeapp.generated.resources.common_settings_reminders_notify_here
 import no_papers_needed.composeapp.generated.resources.common_settings_remove_after_import
+import no_papers_needed.composeapp.generated.resources.common_settings_report_problem
+import no_papers_needed.composeapp.generated.resources.common_settings_report_problem_help
 import no_papers_needed.composeapp.generated.resources.common_settings_review_workflow
 import no_papers_needed.composeapp.generated.resources.common_settings_server_url
 import no_papers_needed.composeapp.generated.resources.common_settings_stop_watching
@@ -88,11 +108,74 @@ import no_papers_needed.composeapp.generated.resources.common_settings_support_t
 import no_papers_needed.composeapp.generated.resources.common_settings_trash
 import no_papers_needed.composeapp.generated.resources.common_settings_trash_retention_days
 import no_papers_needed.composeapp.generated.resources.common_settings_update_check
-import no_papers_needed.composeapp.generated.resources.common_settings_use_saf
+import no_papers_needed.composeapp.generated.resources.common_settings_verify_library
 import no_papers_needed.composeapp.generated.resources.common_settings_views
 import no_papers_needed.composeapp.generated.resources.common_settings_watched_folder
+import no_papers_needed.composeapp.generated.resources.common_settings_whats_new
+import no_papers_needed.composeapp.generated.resources.common_sync_health_retry
+import no_papers_needed.composeapp.generated.resources.common_sync_health_title
 import no_papers_needed.composeapp.generated.resources.detail_add_field
+import no_papers_needed.composeapp.generated.resources.einvoice_setting
+import no_papers_needed.composeapp.generated.resources.email_account
+import no_papers_needed.composeapp.generated.resources.email_add_filter
+import no_papers_needed.composeapp.generated.resources.email_allow_plain
+import no_papers_needed.composeapp.generated.resources.email_check_now
+import no_papers_needed.composeapp.generated.resources.email_clear_password
+import no_papers_needed.composeapp.generated.resources.email_enabled
+import no_papers_needed.composeapp.generated.resources.email_filter_attachment
+import no_papers_needed.composeapp.generated.resources.email_filter_from
+import no_papers_needed.composeapp.generated.resources.email_filter_subject
+import no_papers_needed.composeapp.generated.resources.email_filters
+import no_papers_needed.composeapp.generated.resources.email_folder
+import no_papers_needed.composeapp.generated.resources.email_host
+import no_papers_needed.composeapp.generated.resources.email_interval
+import no_papers_needed.composeapp.generated.resources.email_last_check
+import no_papers_needed.composeapp.generated.resources.email_last_error
+import no_papers_needed.composeapp.generated.resources.email_move_folder
+import no_papers_needed.composeapp.generated.resources.email_never_checked
+import no_papers_needed.composeapp.generated.resources.email_password
+import no_papers_needed.composeapp.generated.resources.email_port
+import no_papers_needed.composeapp.generated.resources.email_post_action
+import no_papers_needed.composeapp.generated.resources.email_post_keep
+import no_papers_needed.composeapp.generated.resources.email_post_mark_read
+import no_papers_needed.composeapp.generated.resources.email_post_move
+import no_papers_needed.composeapp.generated.resources.email_remove_filter
+import no_papers_needed.composeapp.generated.resources.email_save
+import no_papers_needed.composeapp.generated.resources.email_save_pdf
+import no_papers_needed.composeapp.generated.resources.email_security
+import no_papers_needed.composeapp.generated.resources.email_security_plain
+import no_papers_needed.composeapp.generated.resources.email_security_ssl
+import no_papers_needed.composeapp.generated.resources.email_security_starttls
+import no_papers_needed.composeapp.generated.resources.email_start_everything
+import no_papers_needed.composeapp.generated.resources.email_start_from
+import no_papers_needed.composeapp.generated.resources.email_start_last_30_days
+import no_papers_needed.composeapp.generated.resources.email_start_last_year
+import no_papers_needed.composeapp.generated.resources.email_start_new_only
+import no_papers_needed.composeapp.generated.resources.email_test
+import no_papers_needed.composeapp.generated.resources.email_title
+import no_papers_needed.composeapp.generated.resources.email_username
 import no_papers_needed.composeapp.generated.resources.onboarding_add_device
+import no_papers_needed.composeapp.generated.resources.security_app_lock
+import no_papers_needed.composeapp.generated.resources.security_app_lock_help
+import no_papers_needed.composeapp.generated.resources.security_change_pin
+import no_papers_needed.composeapp.generated.resources.security_cli_access
+import no_papers_needed.composeapp.generated.resources.security_cli_access_help
+import no_papers_needed.composeapp.generated.resources.security_cli_lock_note
+import no_papers_needed.composeapp.generated.resources.security_cli_title
+import no_papers_needed.composeapp.generated.resources.security_cli_write
+import no_papers_needed.composeapp.generated.resources.security_cli_write_help
+import no_papers_needed.composeapp.generated.resources.security_lock_after
+import no_papers_needed.composeapp.generated.resources.security_lock_fifteen_minutes
+import no_papers_needed.composeapp.generated.resources.security_lock_five_minutes
+import no_papers_needed.composeapp.generated.resources.security_lock_immediately
+import no_papers_needed.composeapp.generated.resources.security_lock_now
+import no_papers_needed.composeapp.generated.resources.security_lock_one_minute
+import no_papers_needed.composeapp.generated.resources.security_not_encrypted
+import no_papers_needed.composeapp.generated.resources.security_recovery_android
+import no_papers_needed.composeapp.generated.resources.security_recovery_desktop
+import no_papers_needed.composeapp.generated.resources.security_recovery_title
+import no_papers_needed.composeapp.generated.resources.security_set_pin
+import no_papers_needed.composeapp.generated.resources.security_title
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
@@ -105,11 +188,13 @@ import org.jetbrains.compose.resources.stringResource
 enum class SettingsCategoryId {
     LIBRARY,
     IMPORT,
+    EMAIL,
     AUTOMATION,
     DOCUMENTS,
     CLOUD_SYNC,
     AI,
     APPEARANCE,
+    SECURITY,
     ABOUT,
     ;
 
@@ -138,20 +223,44 @@ internal data class SettingsPaneState(
     val cloud: CloudSyncState = CloudSyncState(),
     /** The library's auto-match rules in run order; null until they load. */
     val rules: List<AutoMatchRule>? = null,
+    /** The library check's live state, and its last result. */
+    val verification: LibraryVerificationState = LibraryVerificationState(),
+    /** The IMAP account, last check and credential state email import shows. */
+    val mail: MailState = MailState(),
+    /** The app-lock dialog Settings has open, if any. */
+    val securityDialog: SecurityDialog? = null,
+    /** The check of the current secret [securityDialog] asks for. */
+    val securityCheck: SecurityCheck = SecurityCheck(),
+    /** A "Report a problem" bundle the About pane writes and shares. */
+    val problemReport: ProblemReportState = ProblemReportState.Idle,
 )
 
 /** What a settings pane can do: change a setting ([SettingsActions]), or open what one leads to. */
-internal interface SettingsPaneActions : SettingsActions {
+internal interface SettingsPaneActions :
+    SettingsActions,
+    ReminderSettingsActions {
     /** Pick another library folder; a document with unsaved changes is offered back first. */
     fun changeLibrary()
 
     fun openAutoMatchRules()
+
+    /** Open the spend page of one kind of AI work, by its [AiSpendKinds] key. */
+    fun openAiSpendKind(kind: String)
+
+    /** Open the devices that share the library ([DevicesScreen]). */
+    fun openDevices()
 
     /** Open another category's pane, as picking it in the list does. */
     fun openCategory(id: SettingsCategoryId)
 
     /** Open the field manager's [dialog], or change what it holds; null closes it. */
     fun openFieldDialog(dialog: FieldDialog?)
+
+    /** Open [docId]'s detail, for a conflict or check finding that still names a document. */
+    fun openDocument(docId: String)
+
+    /** Open the app-lock dialog, or close the open one with null. */
+    fun openSecurityDialog(dialog: SecurityDialog?)
 }
 
 /**
@@ -182,13 +291,13 @@ internal class SettingsCategory(
  * are all derived from it, so a new category is one entry plus one pane file.
  */
 internal val SettingsCategories: List<SettingsCategory> =
-    listOf(
+    listOfNotNull(
         SettingsCategory(
             id = SettingsCategoryId.LIBRARY,
             title = Res.string.common_settings_library,
             icon = Icons.Outlined.FolderOpen,
             keywords =
-                listOfNotNull(
+                listOf(
                     Res.string.common_settings_change_library,
                     Res.string.onboarding_add_device,
                     Res.string.common_settings_storage,
@@ -196,15 +305,14 @@ internal val SettingsCategories: List<SettingsCategory> =
                     Res.string.common_settings_storage_path_template,
                     Res.string.common_settings_advanced,
                     Res.string.common_settings_clear_thumbnail_cache,
-                    // Only Android offers the Storage Access Framework.
-                    Res.string.common_settings_use_saf.takeIf { supportsSafStorage() },
+                    Res.string.common_settings_verify_library,
+                    Res.string.common_settings_devices,
                 ),
             content = { state, actions -> LibrarySettingsPane(state, actions) },
             advancedKeywords =
-                listOfNotNull(
+                listOf(
                     Res.string.common_settings_advanced,
                     Res.string.common_settings_clear_thumbnail_cache,
-                    Res.string.common_settings_use_saf.takeIf { supportsSafStorage() },
                 ),
         ),
         SettingsCategory(
@@ -224,6 +332,58 @@ internal val SettingsCategories: List<SettingsCategory> =
                 ),
             content = { state, actions -> ImportSettingsPane(state, actions) },
         ),
+        // Email import is a desktop feature; Android has neither the IMAP client nor the keyring,
+        // so the category is absent there rather than a pane of dead controls.
+        if (supportsEmailImport()) {
+            SettingsCategory(
+                id = SettingsCategoryId.EMAIL,
+                title = Res.string.email_title,
+                icon = Icons.Outlined.Email,
+                keywords =
+                    listOf(
+                        Res.string.email_account,
+                        Res.string.email_enabled,
+                        Res.string.email_host,
+                        Res.string.email_port,
+                        Res.string.email_security,
+                        Res.string.email_security_ssl,
+                        Res.string.email_security_starttls,
+                        Res.string.email_security_plain,
+                        Res.string.email_username,
+                        Res.string.email_password,
+                        Res.string.email_folder,
+                        Res.string.email_allow_plain,
+                        Res.string.email_interval,
+                        Res.string.email_start_from,
+                        Res.string.email_start_new_only,
+                        Res.string.email_start_last_30_days,
+                        Res.string.email_start_last_year,
+                        Res.string.email_start_everything,
+                        Res.string.email_filters,
+                        Res.string.email_filter_from,
+                        Res.string.email_filter_subject,
+                        Res.string.email_filter_attachment,
+                        Res.string.email_add_filter,
+                        Res.string.email_remove_filter,
+                        Res.string.email_post_action,
+                        Res.string.email_post_keep,
+                        Res.string.email_post_mark_read,
+                        Res.string.email_post_move,
+                        Res.string.email_move_folder,
+                        Res.string.email_save_pdf,
+                        Res.string.email_save,
+                        Res.string.email_test,
+                        Res.string.email_check_now,
+                        Res.string.email_clear_password,
+                        Res.string.email_last_check,
+                        Res.string.email_never_checked,
+                        Res.string.email_last_error,
+                    ),
+                content = { state, actions -> EmailSettingsPane(state, actions) },
+            )
+        } else {
+            null
+        },
         SettingsCategory(
             id = SettingsCategoryId.AUTOMATION,
             title = Res.string.automation_title,
@@ -248,8 +408,14 @@ internal val SettingsCategories: List<SettingsCategory> =
                 listOf(
                     Res.string.common_settings_document_fields,
                     Res.string.detail_add_field,
+                    Res.string.einvoice_setting,
                     Res.string.common_settings_review_workflow,
                     Res.string.common_settings_enable_inbox,
+                    Res.string.common_settings_reminders,
+                    Res.string.common_settings_reminders_enabled,
+                    Res.string.common_settings_reminders_fields,
+                    Res.string.common_settings_reminders_lead_days,
+                    Res.string.common_settings_reminders_notify_here,
                     Res.string.common_settings_trash,
                     Res.string.common_settings_trash_retention_days,
                 ),
@@ -273,6 +439,8 @@ internal val SettingsCategories: List<SettingsCategory> =
                     Res.string.common_settings_cloud_interval,
                     Res.string.common_settings_cloud_status,
                     Res.string.common_settings_cloud_sync_now,
+                    Res.string.common_sync_health_title,
+                    Res.string.common_sync_health_retry,
                 ),
             content = { state, actions -> CloudSyncSettingsPane(state, actions) },
         ),
@@ -294,9 +462,13 @@ internal val SettingsCategories: List<SettingsCategory> =
                     Res.string.common_settings_reasoning_help,
                     Res.string.common_settings_max_suggested_tags,
                     Res.string.common_settings_max_new_tags,
+                    Res.string.common_settings_max_run_requests,
                     Res.string.common_settings_ai_auto_on_ocr,
                     Res.string.common_settings_ai_ocr_auto,
+                    Res.string.common_settings_ai_unattended_limit,
                     Res.string.common_settings_ai_test,
+                    Res.string.common_settings_ai_spend,
+                    Res.string.common_settings_ai_spend_reset,
                     // The reasoning and tag-limit controls sit behind this disclosure.
                     Res.string.common_settings_advanced,
                 ),
@@ -309,6 +481,7 @@ internal val SettingsCategories: List<SettingsCategory> =
                     Res.string.common_settings_reasoning_help,
                     Res.string.common_settings_max_suggested_tags,
                     Res.string.common_settings_max_new_tags,
+                    Res.string.common_settings_max_run_requests,
                 ),
         ),
         SettingsCategory(
@@ -321,10 +494,50 @@ internal val SettingsCategories: List<SettingsCategory> =
                     Res.string.common_settings_default_view,
                     Res.string.common_settings_grid_size_help,
                     Res.string.common_settings_landscape_columns,
+                    Res.string.accessibility_title,
+                    Res.string.accessibility_reduce_motion,
                     Res.string.common_settings_language,
                     Res.string.common_settings_language_system,
                 ),
             content = { state, actions -> AppearanceSettingsPane(state, actions) },
+        ),
+        SettingsCategory(
+            id = SettingsCategoryId.SECURITY,
+            title = Res.string.security_title,
+            icon = Icons.Outlined.Lock,
+            keywords =
+                listOf(
+                    Res.string.security_app_lock,
+                    Res.string.security_app_lock_help,
+                    Res.string.security_set_pin,
+                    Res.string.security_change_pin,
+                    Res.string.security_lock_now,
+                    Res.string.security_not_encrypted,
+                    Res.string.security_lock_after,
+                    Res.string.security_lock_immediately,
+                    Res.string.security_lock_one_minute,
+                    Res.string.security_lock_five_minutes,
+                    Res.string.security_lock_fifteen_minutes,
+                    Res.string.security_recovery_title,
+                    if (appLockRecoveryFile() != null) {
+                        Res.string.security_recovery_desktop
+                    } else {
+                        Res.string.security_recovery_android
+                    },
+                ) +
+                    if (commandLineInvocation() != null) {
+                        listOf(
+                            Res.string.security_cli_title,
+                            Res.string.security_cli_access,
+                            Res.string.security_cli_access_help,
+                            Res.string.security_cli_write,
+                            Res.string.security_cli_write_help,
+                            Res.string.security_cli_lock_note,
+                        )
+                    } else {
+                        emptyList()
+                    },
+            content = { state, actions -> SecuritySettingsPane(state, actions) },
         ),
         SettingsCategory(
             id = SettingsCategoryId.ABOUT,
@@ -337,6 +550,9 @@ internal val SettingsCategories: List<SettingsCategory> =
                     Res.string.common_settings_support_title,
                     Res.string.common_settings_support_help,
                     Res.string.common_settings_support_sponsor,
+                    Res.string.common_settings_whats_new,
+                    Res.string.common_settings_report_problem,
+                    Res.string.common_settings_report_problem_help,
                 ),
             content = { state, actions -> AboutSettingsPane(state, actions) },
         ),

@@ -2,6 +2,7 @@ package dev.npn.app.ui.nav
 
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -21,18 +22,24 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.isAltPressed
 import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isMetaPressed
+import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.npn.app.ui.common.HelpText
 import dev.npn.app.ui.common.SectionHeading
 import dev.npn.app.ui.common.keyShortcuts
+import dev.npn.app.ui.common.previewKeyShortcuts
 import dev.npn.app.ui.common.typedKeyShortcuts
 import no_papers_needed.composeapp.generated.resources.Res
 import no_papers_needed.composeapp.generated.resources.nav_shortcut_assistant_newline
 import no_papers_needed.composeapp.generated.resources.nav_shortcut_assistant_send
 import no_papers_needed.composeapp.generated.resources.nav_shortcut_back
+import no_papers_needed.composeapp.generated.resources.nav_shortcut_command_palette
 import no_papers_needed.composeapp.generated.resources.nav_shortcut_doc_find
 import no_papers_needed.composeapp.generated.resources.nav_shortcut_doc_first_last
 import no_papers_needed.composeapp.generated.resources.nav_shortcut_doc_next_doc
@@ -43,9 +50,12 @@ import no_papers_needed.composeapp.generated.resources.nav_shortcut_doc_zoom
 import no_papers_needed.composeapp.generated.resources.nav_shortcut_keys_arrows
 import no_papers_needed.composeapp.generated.resources.nav_shortcut_keys_ctrl_a
 import no_papers_needed.composeapp.generated.resources.nav_shortcut_keys_ctrl_arrows
+import no_papers_needed.composeapp.generated.resources.nav_shortcut_keys_ctrl_enter
 import no_papers_needed.composeapp.generated.resources.nav_shortcut_keys_ctrl_f
+import no_papers_needed.composeapp.generated.resources.nav_shortcut_keys_ctrl_k
 import no_papers_needed.composeapp.generated.resources.nav_shortcut_keys_ctrl_o
 import no_papers_needed.composeapp.generated.resources.nav_shortcut_keys_ctrl_s
+import no_papers_needed.composeapp.generated.resources.nav_shortcut_keys_ctrl_shift_l
 import no_papers_needed.composeapp.generated.resources.nav_shortcut_keys_delete
 import no_papers_needed.composeapp.generated.resources.nav_shortcut_keys_enter
 import no_papers_needed.composeapp.generated.resources.nav_shortcut_keys_escape
@@ -60,10 +70,14 @@ import no_papers_needed.composeapp.generated.resources.nav_shortcut_library_esca
 import no_papers_needed.composeapp.generated.resources.nav_shortcut_library_import
 import no_papers_needed.composeapp.generated.resources.nav_shortcut_library_search
 import no_papers_needed.composeapp.generated.resources.nav_shortcut_library_select_all
+import no_papers_needed.composeapp.generated.resources.nav_shortcut_lock_now
 import no_papers_needed.composeapp.generated.resources.nav_shortcut_show_list
 import no_papers_needed.composeapp.generated.resources.nav_shortcut_tip_long_press
 import no_papers_needed.composeapp.generated.resources.nav_shortcut_tip_page_counter
 import no_papers_needed.composeapp.generated.resources.nav_shortcut_tip_right_click
+import no_papers_needed.composeapp.generated.resources.nav_shortcut_triage_exit
+import no_papers_needed.composeapp.generated.resources.nav_shortcut_triage_review
+import no_papers_needed.composeapp.generated.resources.nav_shortcut_triage_skip
 import no_papers_needed.composeapp.generated.resources.nav_shortcuts
 import no_papers_needed.composeapp.generated.resources.nav_shortcuts_assistant
 import no_papers_needed.composeapp.generated.resources.nav_shortcuts_close
@@ -71,6 +85,7 @@ import no_papers_needed.composeapp.generated.resources.nav_shortcuts_document
 import no_papers_needed.composeapp.generated.resources.nav_shortcuts_everywhere
 import no_papers_needed.composeapp.generated.resources.nav_shortcuts_library
 import no_papers_needed.composeapp.generated.resources.nav_shortcuts_tips
+import no_papers_needed.composeapp.generated.resources.nav_shortcuts_triage
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
@@ -88,7 +103,7 @@ private class ShortcutGroup(
 
 /**
  * The shortcuts the screens bind, in the order a newcomer meets them. The bindings live with their
- * screens (`libraryKeys`, `DocumentKeys.kt`, the chat's input row); a key added or changed there
+ * screens (`libraryKeys`, `DocumentKeys.kt`, `TriageKeys.kt`, the chat's input row); a key added or changed there
  * belongs here too.
  */
 private val SHORTCUTS =
@@ -97,7 +112,9 @@ private val SHORTCUTS =
             Res.string.nav_shortcuts_everywhere,
             listOf(
                 Shortcut(Res.string.nav_shortcut_keys_help, Res.string.nav_shortcut_show_list),
+                Shortcut(Res.string.nav_shortcut_keys_ctrl_k, Res.string.nav_shortcut_command_palette),
                 Shortcut(Res.string.nav_shortcut_keys_escape, Res.string.nav_shortcut_back),
+                Shortcut(Res.string.nav_shortcut_keys_ctrl_shift_l, Res.string.nav_shortcut_lock_now),
             ),
         ),
         ShortcutGroup(
@@ -123,6 +140,14 @@ private val SHORTCUTS =
             ),
         ),
         ShortcutGroup(
+            Res.string.nav_shortcuts_triage,
+            listOf(
+                Shortcut(Res.string.nav_shortcut_keys_arrows, Res.string.nav_shortcut_triage_skip),
+                Shortcut(Res.string.nav_shortcut_keys_ctrl_enter, Res.string.nav_shortcut_triage_review),
+                Shortcut(Res.string.nav_shortcut_keys_escape, Res.string.nav_shortcut_triage_exit),
+            ),
+        ),
+        ShortcutGroup(
             Res.string.nav_shortcuts_assistant,
             listOf(
                 Shortcut(Res.string.nav_shortcut_keys_enter, Res.string.nav_shortcut_assistant_send),
@@ -140,32 +165,58 @@ private val TIPS =
     )
 
 /**
- * Opens the shortcut list on `?` (typed, so not while a text field takes it) or Ctrl+/. Bound once
- * around the whole shell, so the keys reach it from anywhere a screen leaves them alone.
+ * Opens the shortcut list on `?` (typed, so not while a text field takes it) or Ctrl+/, the
+ * command palette on Ctrl/Cmd+K, and locks the app on Ctrl+Shift+L ([onLockNow], null while the
+ * lock is off), these two even while a text field has focus. Bound once around the whole shell, so
+ * the keys reach it from anywhere a screen leaves them alone: on Android with a hardware keyboard
+ * too, where the desktop window's own key dispatcher does not run.
  *
  * Keys only travel up from what holds focus, and many screens focus nothing of their own (Activity,
- * Tags, a screen whose focused element was just left), so the shell is a focus target too: while
- * nothing inside it holds focus it takes focus itself ([KeepShellFocus], told through
- * [onFocusHeld]), and a screen that focuses something of its own takes it back.
+ * Tags, a screen whose focused element was just left), so while nothing inside the shell holds focus
+ * its [ShellFocusAnchor] takes it ([KeepShellFocus], told through [onFocusHeld]), and a screen that
+ * focuses something of its own takes it back.
+ *
+ * The shell itself is not focusable: Compose turns a Back or Escape key nothing consumed into a
+ * focus exit to the nearest focusable around the focused element, which would spend the first Back
+ * from a screen that focuses something (the document detail's preview) moving focus out to the
+ * shell. Desktop's Escape, and on some phones (OxygenOS) the back gesture, arrive as such a key.
  */
 internal fun Modifier.shellShortcutKeys(
-    focus: FocusRequester,
     onFocusHeld: (Boolean) -> Unit,
-    onOpen: () -> Unit,
+    onOpenShortcuts: (() -> Unit)?,
+    onPalette: () -> Unit,
+    onLockNow: (() -> Unit)? = null,
 ): Modifier =
     onFocusChanged { onFocusHeld(it.hasFocus) }
-        .focusRequester(focus)
-        .focusable()
-        .keyShortcuts { event ->
-            when (event.key) {
-                Key.Slash -> onOpen.takeIf { event.isCtrlPressed }
+        .previewKeyShortcuts { event ->
+            when {
+                event.key == Key.K && (event.isCtrlPressed || event.isMetaPressed) -> onPalette
+                event.isLockNowKey() -> onLockNow
                 else -> null
             }
-        }.typedKeyShortcuts { char -> onOpen.takeIf { char == '?' } }
+        }.keyShortcuts { event ->
+            when (event.key) {
+                Key.Slash -> if (event.isCtrlPressed) onOpenShortcuts else null
+                else -> null
+            }
+        }.typedKeyShortcuts { char -> onOpenShortcuts.takeIf { char == '?' } }
+
+/** Ctrl+Shift+L with no other modifier, the "lock now" key. */
+private fun KeyEvent.isLockNowKey(): Boolean =
+    key == Key.L && isCtrlPressed && isShiftPressed && !isAltPressed && !isMetaPressed
 
 /**
- * Gives the shell focus ([focus]) whenever nothing in it [held] it, a frame later so its node is
- * attached first (as [dev.npn.app.ui.common.FocusOnEntry] does).
+ * Where keyboard focus rests while no screen holds it: an empty focusable inside the shell beside
+ * the screens, never around them, so leaving a focused element inside a screen does not land here.
+ */
+@Composable
+internal fun ShellFocusAnchor(focus: FocusRequester) {
+    Box(Modifier.focusRequester(focus).focusable())
+}
+
+/**
+ * Gives the shell focus ([focus], its [ShellFocusAnchor]) whenever nothing in it [held] it, a frame
+ * later so its node is attached first (as [dev.npn.app.ui.common.FocusOnEntry] does).
  */
 @Composable
 internal fun KeepShellFocus(

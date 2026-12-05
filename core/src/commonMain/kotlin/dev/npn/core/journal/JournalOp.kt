@@ -4,6 +4,12 @@ import dev.npn.core.model.FieldDef
 import dev.npn.core.model.SystemProperty
 import kotlinx.serialization.json.JsonObject
 
+/** A file's size in bytes and its mtime in epoch millis, as a journal event records them. */
+internal data class FileStat(
+    val size: Long,
+    val mtimeMillis: Long,
+)
+
 /** A dot uniquely identifies a single event by its author device and per-device sequence. */
 internal data class Dot(
     val deviceId: String,
@@ -112,9 +118,19 @@ internal sealed interface JournalOp {
         }
     }
 
-    /** {"origPath": String}; doc required. */
+    /**
+     * {"origPath": String, "stat"?: {"size": Long, "mtime": Long}}; doc required.
+     *
+     * [stat] is the size and mtime of the file the trash moved out of [origPath], as the trash proved
+     * it the document's; absent when it moved none (the document's file was gone, or was another
+     * file by then). A sync tool carries a file's mtime, so another device's copy at [origPath] with
+     * that stat is the one this trash took, not yet removed there. Written only when there is one, so
+     * a trash that moved nothing encodes as it always has. Builds from before it ignore the key, and
+     * a copy of the event without it is the same event ([EventCopies]).
+     */
     data class DocTrash(
         val origPath: String,
+        val stat: FileStat? = null,
     ) : JournalOp {
         override val wire get() = WIRE
 
@@ -143,9 +159,11 @@ internal sealed interface JournalOp {
      * [DocRestore], over an older [DocTrash]. Builds that predate it refuse an object holding it,
      * as any [Unknown] op.
      *
-     * This build reads and folds it but does not write it ([WRITTEN] is false): the builds in use
-     * do not know it yet. Until a later build turns [WRITTEN] on, a deleted document whose bytes
-     * come back is shown again by the rescan that finds them, for that scan only.
+     * This build reads and folds it, and writes it once every device that may open the library
+     * reads it too: every active device's acknowledgment record lists `keep-v1`, which every build
+     * that reads this op lists ([dev.npn.core.app.KeepGate]). Until then ([WRITTEN] is false), a
+     * deleted document whose bytes come back is shown again by the rescan that finds them, for that
+     * scan only.
      */
     data object DocUndelete : JournalOp {
         override val wire get() = WIRE

@@ -3,30 +3,36 @@ package dev.npn.app
 import androidx.lifecycle.ViewModelStore
 import dev.npn.app.platform.FolderPick
 import dev.npn.app.ui.common.uiText
+import dev.npn.app.ui.diagnostics.ProblemReportState
 import dev.npn.app.ui.settings.FieldDialog
 import dev.npn.app.ui.settings.ReviewMigration
 import dev.npn.app.ui.settings.SettingsCategoryId
 import dev.npn.core.ai.AiProvider
 import dev.npn.core.ai.AiReasoningLevel
+import dev.npn.core.app.LibraryDiagnostics
 import dev.npn.core.app.StoragePathSetting
 import dev.npn.core.app.ViewType
+import dev.npn.core.diagnostics.Diagnostics
 import dev.npn.core.model.FieldDef
 import dev.npn.core.model.FieldKeys
 import dev.npn.core.model.FieldType
 import dev.npn.core.model.ReviewMode
 import dev.npn.core.rules.AutoMatchRule
+import dev.npn.core.util.NpnLog
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.string.shouldContain
+import io.kotest.matchers.string.shouldNotContain
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import no_papers_needed.composeapp.generated.resources.Res
-import no_papers_needed.composeapp.generated.resources.common_folder_access_not_kept_library
 import no_papers_needed.composeapp.generated.resources.common_folder_access_not_kept_watched
 import no_papers_needed.composeapp.generated.resources.common_folder_in_library_watched
 import no_papers_needed.composeapp.generated.resources.common_save_setting_failed
+import no_papers_needed.composeapp.generated.resources.common_settings_report_problem_failed
 import no_papers_needed.composeapp.generated.resources.common_settings_review_workflow_failed
 import no_papers_needed.composeapp.generated.resources.common_settings_thumbnail_cache_empty
 import no_papers_needed.composeapp.generated.resources.common_settings_thumbnails_cleared
@@ -74,6 +80,73 @@ class SettingsViewModelTest : MainDispatcherTest() {
             advanceUntilIdle()
 
             model.paneState.value.rules shouldBe listOf(rule)
+        }
+
+    @Test
+    fun reportingAProblemBuildsAReadyBundleAndClearsItOnceHandedOff() =
+        runTest(dispatcher) {
+            val session = FakeLibrarySession()
+            session.maintenance.diagnosticsValue = LibraryDiagnostics(liveDocuments = 3, tags = 2, journalObjects = 9)
+            val model = settingsVm(session = session, compute = dispatcher)
+            collecting(model.paneState)
+            advanceUntilIdle()
+
+            model.reportProblem()
+            advanceUntilIdle()
+
+            val ready = model.paneState.value.problemReport as ProblemReportState.Ready
+            ready.fileName shouldBe "npn-diagnostics-${BuildInfo.VERSION}.txt"
+            ready.text shouldContain "Documents: 3"
+            ready.text shouldContain "Journal objects: 9"
+            ready.issueUrl shouldContain Diagnostics.ISSUE_BASE
+
+            model.problemReportHandled()
+            advanceUntilIdle()
+            model.paneState.value.problemReport shouldBe ProblemReportState.Idle
+        }
+
+    /**
+     * A broken library is what a report is often for: counting it fails, and the bundle still
+     * comes, without the library's section and with the log that says why.
+     */
+    @Test
+    fun aLibraryThatCannotBeCountedStillGivesABundle() =
+        runTest(dispatcher) {
+            val session = FakeLibrarySession()
+            session.maintenance.failDiagnostics = { throw IllegalStateException("journal unreadable") }
+            val logged = mutableListOf<String>()
+            session.log = NpnLog { _, message, _ -> logged += message }
+            val model = settingsVm(session = session, compute = dispatcher)
+            collecting(model.paneState)
+            advanceUntilIdle()
+
+            model.reportProblem()
+            advanceUntilIdle()
+
+            val ready = model.paneState.value.problemReport as ProblemReportState.Ready
+            ready.text shouldContain "Version: ${BuildInfo.VERSION}"
+            ready.text shouldNotContain "## Library"
+            ready.text shouldContain "## Cloud sync"
+            logged shouldContainExactly listOf("Collecting the library counts for a problem report failed")
+        }
+
+    @Test
+    fun failedReportSaveShowsTheReasonAndAllowsRetry() =
+        runTest(dispatcher) {
+            val model = settingsVm(session = FakeLibrarySession(), compute = dispatcher)
+            collecting(model.paneState)
+            val messages = collecting(model.messages.map { it.text })
+            model.reportProblem()
+            advanceUntilIdle()
+
+            model.problemReportFailed(IllegalStateException("disk full"))
+            advanceUntilIdle()
+            model.paneState.value.problemReport shouldBe ProblemReportState.Idle
+            messages shouldContainExactly listOf(failure(Res.string.common_settings_report_problem_failed, "disk full"))
+
+            model.reportProblem()
+            advanceUntilIdle()
+            (model.paneState.value.problemReport is ProblemReportState.Ready) shouldBe true
         }
 
     @Test
@@ -137,18 +210,6 @@ class SettingsViewModelTest : MainDispatcherTest() {
             advanceUntilIdle()
             settings.settingsFlow.value.watchedFolder shouldBe "/home/scans"
             messages.size shouldBe 2
-        }
-
-    @Test
-    fun aLibraryFolderWhoseAccessIsNotKeptIsSaid() =
-        runTest(dispatcher) {
-            val model = settingsVm()
-            val messages = collecting(model.messages.map { it.text })
-
-            model.libraryAccessNotKept()
-            advanceUntilIdle()
-
-            messages shouldContainExactly listOf(uiText(Res.string.common_folder_access_not_kept_library))
         }
 
     @Test
@@ -406,6 +467,23 @@ class SettingsViewModelTest : MainDispatcherTest() {
     private companion object {
         const val TREE = "content://com.example.documents/tree/primary%3AInbox"
     }
+
+    /** The E-invoice fields switch shows the library's setting and writes it through the registry. */
+    @Test
+    fun theEInvoiceFieldsSwitchFollowsAndWritesTheLibrarysSetting() =
+        runTest(dispatcher) {
+            val session = FakeLibrarySession()
+            val model = settingsVm(session = session)
+            collecting(model.paneState)
+            advanceUntilIdle()
+            model.paneState.value.settings.eInvoiceFields shouldBe false
+
+            model.setEInvoiceFields(true)
+            advanceUntilIdle()
+
+            session.fieldRegistry.eInvoice.value shouldBe true
+            model.paneState.value.settings.eInvoiceFields shouldBe true
+        }
 
     @Test
     fun fieldManagerActionsReachTheRegistry() =

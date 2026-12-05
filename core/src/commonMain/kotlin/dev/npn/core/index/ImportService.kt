@@ -9,13 +9,16 @@ import dev.npn.core.db.OcrQueueEntity
 import dev.npn.core.db.fieldTypes
 import dev.npn.core.db.isLive
 import dev.npn.core.db.missingSentinel
+import dev.npn.core.fs.DeleteAuthority
+import dev.npn.core.fs.DeleteGate
 import dev.npn.core.fs.ExternalSource
 import dev.npn.core.fs.FileMeta
+import dev.npn.core.fs.KeepStore
 import dev.npn.core.fs.LibraryFileSystem
 import dev.npn.core.fs.NpnPaths
 import dev.npn.core.fs.TrashOps
 import dev.npn.core.fs.holds
-import dev.npn.core.fs.uniquifyPath
+import dev.npn.core.fs.uniquifyByHash
 import dev.npn.core.pathrules.StoragePathContext
 import dev.npn.core.pathrules.StoragePathRule
 import dev.npn.core.pathrules.StoragePathTemplate
@@ -25,9 +28,11 @@ import dev.npn.core.pathrules.resolveUniqueTarget
 import dev.npn.core.util.EpochClock
 import dev.npn.core.util.IdSource
 import dev.npn.core.util.NpnLog
+import dev.npn.core.util.Sensitive.Kind.DOCUMENT
 import dev.npn.core.util.SystemEpochClock
 import dev.npn.core.util.runCatchingCancellable
 import dev.npn.core.util.runLogged
+import dev.npn.core.util.sensitive
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 
@@ -61,6 +66,14 @@ internal class SupersededImportException :
     IllegalArgumentException("The file is an earlier version of a document in the library")
 
 /**
+ * The file holds the bytes of a document the user trashed or deleted, and the import asked not to
+ * bring such a document back (`reviveRemoved = false`): a source that reads the same mail again on
+ * its own, not a person choosing the file. Nothing is moved.
+ */
+internal class RemovedImportException :
+    IllegalArgumentException("The file is a document that was removed from the library")
+
+/**
  * Imports external PDFs or byte payloads into the library, deduplicating by content hash.
  *
  * Because [LibraryFileSystem.sha256] hashes a library-relative path (there is no stream-hash of an
@@ -92,9 +105,11 @@ internal class SupersededImportException :
  * in that same step, deleted ones only once this build writes `doc-undelete`; without that record,
  * the next fold would hide the document again. One step,
  * so no trash, rescan or other lifecycle change lands between the row turning live and the journal
- * saying so, and a record that fails takes the import back before the lock is let go. Once a
- * document is back, whatever the trash still holds of it is deleted: the trash keeps an entry for
- * as long as its document is live, so it would be a second copy for good.
+ * saying so, and a record that fails takes the import back before the lock is let go. What the
+ * trash still holds of a document brought back stays, as after a restore in place: the file the
+ * import found back at the document's path may be the copy a sync tool has yet to take away as it
+ * carries another device's trash, whose trash entry is then the library's last. The trash purge
+ * takes such entries once the return is past the retention ([dev.npn.core.app.TrashPurge]).
  */
 internal class ImportService(
     private val fs: LibraryFileSystem,
@@ -103,12 +118,18 @@ internal class ImportService(
     private val clock: EpochClock = SystemEpochClock,
     private val ruleProvider: suspend () -> StoragePathRule? = { null },
     private val serialize: suspend (suspend (LockedJournal) -> Unit) -> Unit,
-    /** Where clearing a returned document's trashed copy, best effort, reports a failure. */
+    /** Where taking back an import, best effort, reports a failure. */
     private val log: NpnLog = NpnLog.None,
     private val ids: IdSource = IdSource.Random,
+    /** The keep store, which holds an import taken back for the trash's retention while [keepOn]. */
+    private val keep: KeepStore? = null,
+    private val keepOn: () -> Boolean = { false },
 ) {
     private val documentDao get() = db.documentDao()
     private val trash = TrashOps(fs)
+
+    /** The one way an import's take-back leaves the library. */
+    private val gate = DeleteGate(fs)
 
     suspend fun importPdf(
         source: ExternalSource,
@@ -116,11 +137,17 @@ internal class ImportService(
         toDir: String = NpnPaths.DEFAULT_INBOX,
     ): ImportResult = staged(suggestedName, toDir) { tmpPath -> fs.importExternal(source, tmpPath) }
 
+    /**
+     * Import [bytes]. With [reviveRemoved] false, bytes of a document the user trashed or deleted are
+     * refused ([RemovedImportException]) instead of bringing it back: for a source that reads the
+     * same bytes again on its own (email), where the user's removal must win.
+     */
     suspend fun importBytes(
         bytes: ByteArray,
         suggestedName: String,
         toDir: String = NpnPaths.DEFAULT_INBOX,
-    ): ImportResult = staged(suggestedName, toDir) { tmpPath -> fs.writeBytesOnce(tmpPath, bytes) }
+        reviveRemoved: Boolean = true,
+    ): ImportResult = staged(suggestedName, toDir, reviveRemoved) { tmpPath -> fs.writeBytesOnce(tmpPath, bytes) }
 
     /**
      * Import what [stage] writes to a fresh staging path. The staging file is deleted after, best
@@ -132,12 +159,13 @@ internal class ImportService(
     private suspend inline fun staged(
         suggestedName: String,
         toDir: String,
+        reviveRemoved: Boolean = true,
         stage: (tmpPath: String) -> Unit,
     ): ImportResult {
         val tmpPath = NpnPaths.Temp.importPath(ids.next())
         try {
             stage(tmpPath)
-            return finishImport(tmpPath, suggestedName, toDir)
+            return finishImport(tmpPath, suggestedName, toDir, reviveRemoved)
         } finally {
             withContext(NonCancellable) {
                 runCatchingCancellable { if (fs.exists(tmpPath)) fs.delete(tmpPath) }
@@ -149,6 +177,7 @@ internal class ImportService(
         tmpPath: String,
         suggestedName: String,
         toDir: String,
+        reviveRemoved: Boolean,
     ): ImportResult {
         // The stat of the staged bytes, which only this import writes, and which the move into place
         // keeps: the row records it, not a stat of the target once moved, which by then may be of a
@@ -164,11 +193,13 @@ internal class ImportService(
         return withContext(NonCancellable) {
             var outcome: ImportResult? = null
             serialize { journal ->
+                // Asked under the lock, so no trash or restore lands between the answer and the move.
+                if (!reviveRemoved && (journal.isTrashed(hash) || journal.isDeleted(hash))) {
+                    throw RemovedImportException()
+                }
                 outcome = recordReturn(place(tmpPath, hash, staged, suggestedName, toDir, journal), journal, tmpPath)
             }
-            val result = checkNotNull(outcome)
-            if (result is ImportResult.Imported && result.broughtBack) discardTrashCopies(result.docId)
-            result
+            checkNotNull(outcome)
         }
     }
 
@@ -184,7 +215,7 @@ internal class ImportService(
         val imported = placed.result as? ImportResult.Imported ?: return placed.result
         val restored =
             runCatchingCancellable { journal.restoreReturned(imported.docId, imported.relPath) }.getOrElse { failure ->
-                log.runLogged("Taking back the import of ${imported.relPath}") { takeBack(placed, tmpPath) }
+                log.runLogged("Taking back the import of ${imported.docId}") { takeBack(placed, tmpPath) }
                 throw failure
             }
         return if (restored) imported.copy(broughtBack = true) else imported
@@ -194,21 +225,49 @@ internal class ImportService(
      * Take back an import this service just made, for a caller whose larger operation failed after
      * it: a split whose later part could not be made, or whose original could not be trashed. An
      * import writes no journal event beyond the restore of bytes the journal had hidden, so taking
-     * it back is removing the file and its rows, not a trash or a tombstone; a tombstone would hide
-     * the same bytes should they be imported again.
+     * it back is deleting the file, but only once the journal says the document is deleted for good
+     * ([LockedJournal.recordTakenBack]). The file was a document in the library from its move into
+     * place on, and a sync tool may have carried it to other devices since; they index it, and the
+     * deletion the tool carries next must not leave them a live document with its file gone, or
+     * take it from them unannounced. When the tombstone cannot be published, the file stays, and
+     * the document with it. Bytes a split made are its own (the PDF writer stamps each file's /ID
+     * with the time), so the tombstone hides nothing anyone else imports.
      *
      * Follows the document, not the path the import chose: metadata the caller wrote meanwhile can
      * have moved it (a storage-path rule), and another file can have taken the name it left. Only
      * the document's own bytes are deleted, and a document since trashed or deleted is left alone.
      * So is a document the import brought back ([ImportResult.Imported.broughtBack]): it was the
-     * user's before the import, and with its trashed copy gone its file may be the only one.
+     * user's before the import, and its file may be the only one. A document whose bytes are no
+     * longer at its path has no file to delete and gets no tombstone: its rows go, and a rescan
+     * indexes its bytes wherever another process put them.
      */
     suspend fun undoImport(imported: ImportResult.Imported) {
         if (imported.broughtBack) return
-        serialize { _ ->
+        serialize { journal ->
             val row = documentDao.getByDocId(imported.docId) ?: return@serialize
             if (row.deleted || row.trashed) return@serialize
-            if (fs.holds(row.relPath, imported.docId)) fs.delete(row.relPath)
+            val checked = fs.stat(row.relPath)
+            if (checked != null && fs.holds(row.relPath, imported.docId)) {
+                val store = keep?.takeIf { keepOn() }
+                // Taken before the tombstone: an episode no later than it.
+                val episode = clock.nowMillis()
+                // The tombstone first, as a trash publishes its event before its copy: a copy kept
+                // ahead of a tombstone that then failed would have no event behind it, and with the
+                // document's file deleted outside the app later, would hold the bytes of a document
+                // the library shows missing.
+                journal.recordTakenBack(imported.docId)
+                // Kept a while, when it can be: the purge takes it once its tombstone is past the
+                // retention. One that cannot be kept is taken back all the same, as before the store.
+                store?.let {
+                    log.runLogged(
+                        "Keeping a copy of the import taken back",
+                    ) { it.put(row.relPath, imported.docId, episode) }
+                }
+                // A sync tool can rename another file over the path between the check and the
+                // delete: the file is claimed first, and only the claimed one goes.
+                val aside = NpnPaths.Temp.recoveryPath(beside = row.relPath, nonce = ids.next())
+                gate.reapClaimed(row.relPath, aside, imported.docId, DeleteAuthority.Tombstone(journal), checked)
+            }
             forget(imported.docId)
             ocrQueueDao.delete(imported.docId)
         }
@@ -260,7 +319,8 @@ internal class ImportService(
         // deleted, missing, or live with its file gone), or a new document. The bytes stay where
         // the document's row says when they are back there already, else move to a target of
         // the import's own.
-        val target = inPlace ?: chooseImportTarget(ensurePdfName(suggestedName), toDir).also { fs.move(tmpPath, it) }
+        val target =
+            inPlace ?: chooseImportTarget(ensurePdfName(suggestedName), toDir, hash).also { fs.move(tmpPath, it) }
         var placement: Placement? = null
         try {
             placement = record(hash, target, existing, placed = staged.takeIf { inPlace == null })
@@ -295,7 +355,7 @@ internal class ImportService(
         existing: DocumentEntity?,
         placed: FileMeta?,
     ): Placement {
-        val meta = placed ?: fs.stat(target) ?: error("Imported file vanished: $target")
+        val meta = placed ?: fs.stat(target) ?: error("Imported file vanished")
         val now = clock.nowMillis()
         val imported = ImportDecision.row(hash, target, existing, meta)
         // No live row names the target ([uniqueTargetPath]); a hidden row naming it gives it up.
@@ -329,7 +389,9 @@ internal class ImportService(
             if (existing != null) documentDao.upsert(existing.onFreePath()) else forget(hash)
         }
         if (movedTo != null) {
-            log.runLogged("Taking the failed import back out of $movedTo") { fs.move(movedTo, tmpPath) }
+            log.runLogged(
+                "Taking the failed import back out of ${sensitive(movedTo, DOCUMENT)}",
+            ) { fs.move(movedTo, tmpPath) }
         }
     }
 
@@ -339,7 +401,8 @@ internal class ImportService(
      * returning one gets the row and OCR queue entry it had; its file goes only while the trash still
      * holds the bytes, and otherwise stays, the row pointing at it with the lifecycle it had: a failed
      * import never deletes the only copy of a document's bytes, and a retry or a rescan finds them
-     * back where the row says.
+     * back where the row says. A row points only at a file that holds the document's bytes: when
+     * another file took the import's place meanwhile, the row stays as it was.
      */
     private suspend fun takeBack(
         placed: Placement,
@@ -358,20 +421,32 @@ internal class ImportService(
                     previous
                 }
 
-                trash.copiesOf(docId).isNotEmpty() -> {
-                    fs.delete(placedAt)
+                // The trash keeps a copy: the one the import placed is an extra. A sync tool can
+                // rename another file over it between the check and the delete: the file is claimed
+                // first, and only the claimed one goes.
+                trash.copiesOf(docId).firstOrNull()?.let { kept ->
+                    val aside = NpnPaths.Temp.recoveryPath(beside = placedAt, nonce = ids.next())
+                    gate.reapClaimed(placedAt, aside, docId, DeleteAuthority.ExtraCopy(kept))
+                } == true -> {
                     previous
                 }
 
+                // The import's copy stays, the row naming it. Not another file the claim found there
+                // and put back, one a sync tool renamed into place: the row stays as it was. The
+                // stat is read before the hash, so a file renamed in after it fails the hash.
                 else -> {
-                    val meta = fs.stat(placedAt) ?: error("Imported file vanished: $placedAt")
-                    previous.copy(
-                        relPath = placedAt,
-                        fileName = NpnPaths.fileName(placedAt),
-                        size = meta.size,
-                        mtime = meta.mtimeMillis,
-                        missing = false,
-                    )
+                    val meta = fs.stat(placedAt)
+                    if (meta == null || !fs.holds(placedAt, docId)) {
+                        previous
+                    } else {
+                        previous.copy(
+                            relPath = placedAt,
+                            fileName = NpnPaths.fileName(placedAt),
+                            size = meta.size,
+                            mtime = meta.mtimeMillis,
+                            missing = false,
+                        )
+                    }
                 }
             }
         documentDao.upsert(row.onFreePath())
@@ -395,29 +470,17 @@ internal class ImportService(
     }
 
     /**
-     * Delete, best effort, what the trash holds of [docId], now that the document is back. Decided
-     * under the lock, and only while the document is live with its file holding its bytes: a trash
-     * of it since moved that file into the trash, as one more entry with its bytes. The entries are
-     * hashed before the lock; under it, only one that changed since, or appeared, is hashed.
+     * Where an import of the bytes [hash] names, called [cleanName], goes: by the storage path rule,
+     * else into [toDir].
      */
-    private suspend fun discardTrashCopies(docId: String) {
-        log.runLogged("Removing the trashed copy of $docId") {
-            val hashed = trash.hashCandidates(docId)
-            serialize { _ ->
-                val row = documentDao.getByDocId(docId)
-                if (row == null || !row.isLive || !fs.holdsDocument(row)) return@serialize
-                for (path in trash.copiesOf(docId, hashed)) fs.delete(path)
-            }
-        }
-    }
-
     private suspend fun chooseImportTarget(
         cleanName: String,
         toDir: String,
+        hash: String,
     ): String {
         val rule = ruleProvider()
         // A blank template expands to no path, as does any template that cannot expand.
-        if (rule?.enabled != true) return uniqueTargetPath(toDir, cleanName)
+        if (rule?.enabled != true) return uniqueTargetPath(toDir, cleanName, hash)
         val context =
             StoragePathContext(
                 fields = emptyMap(),
@@ -428,26 +491,27 @@ internal class ImportService(
             )
         val expanded = StoragePathTemplate.expand(rule.template, context).pathOrNull
         return if (expanded == null) {
-            uniqueTargetPath(toDir, cleanName)
+            uniqueTargetPath(toDir, cleanName, hash)
         } else {
-            resolveUniqueTarget(fs, documentDao, currentDocId = null, target = expanded)
+            resolveUniqueTarget(fs, documentDao, currentDocId = null, target = expanded, hash = hash)
         }
     }
 
     /**
-     * Build `dir/name.pdf`, adding " (2)", " (3)", ... before the extension until free: no file is
-     * there and no live row names it. A live row whose file went outside the app names its path until
-     * a rescan finds it missing; a hidden row gives its path up to a live document.
+     * Build `dir/name.pdf` or, when that is taken, `dir/name (7f3a).pdf`, named for the bytes [hash]
+     * ([uniquifyByHash]), so another device importing other bytes under that name before the two sync
+     * never picks the same one. Taken: a file is there or a live row names it. A live row whose file
+     * went outside the app names its path until a rescan finds it missing; a hidden row gives its
+     * path up to a live document.
      */
     private suspend fun uniqueTargetPath(
         dir: String,
         name: String,
+        hash: String,
     ): String {
         val normDir = NpnPaths.normalize(dir)
         val target = if (normDir.isEmpty()) name else "$normDir/$name"
-        return uniquifyPath(target, startIndex = 2, suffix = { " ($it)" }) { candidate ->
-            pathTaken(fs, documentDao, currentDocId = null, candidate)
-        }
+        return uniquifyByHash(target, hash) { candidate -> pathTaken(fs, documentDao, currentDocId = null, candidate) }
     }
 }
 

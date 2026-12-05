@@ -65,6 +65,29 @@ class TagDaoTest {
                 .count shouldBe 1
         }
 
+    /** Only an explicitly retained tag survives without a document, even if another tag is styled. */
+    @Test
+    fun pruneKeepsRetainedTagsAndDropsOtherUnreferencedOnes() =
+        runTest {
+            val docDao = db.documentDao()
+            val tagDao = db.tagDao()
+            val doc = "a".repeat(64)
+            docDao.upsert(documentEntity(doc))
+            tagDao.upsertAll(
+                listOf(
+                    TagEntity("created", color = "#ff0000"),
+                    TagEntity("auto", color = "#123456"),
+                    TagEntity("carried"),
+                ),
+            )
+            tagDao.setForDocuments(mapOf(doc to listOf("carried")))
+
+            tagDao.pruneUnreferenced(setOf("created"))
+
+            // The retained (created) tag survives; the unreferenced one goes, styled or not; the carried one stays.
+            tagDao.names() shouldContainExactly listOf("carried", "created")
+        }
+
     @Test
     fun setForDocumentReplacesTags() =
         runTest {

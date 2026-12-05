@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -29,29 +30,49 @@ import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberDialogState
 import androidx.compose.ui.window.rememberWindowState
 import dev.npn.app.App
+import dev.npn.app.BuildInfo
+import dev.npn.app.di.AppEnvironment
 import dev.npn.app.di.createAppEnvironment
 import dev.npn.app.ui.common.AlreadyRunningNotice
+import dev.npn.app.ui.common.CommandRunningNotice
 import dev.npn.app.ui.common.DesktopBridge
 import dev.npn.app.ui.common.ImportImage
 import dev.npn.app.ui.common.ImportRequest
+import dev.npn.cli.AppCommandLine
+import dev.npn.cli.AppStart
+import dev.npn.cli.ProcessLock
+import dev.npn.cli.runCliBlocking
 import dev.npn.core.app.DesktopLog
 import dev.npn.core.fs.ExternalSource
-import dev.npn.core.settings.PlatformDirs
+import dev.npn.core.settings.CliInstall
 import dev.npn.core.settings.SettingsRepositoryImpl
+import dev.npn.core.util.error
 import dev.npn.core.util.info
 import dev.npn.core.util.runCatchingCancellable
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import no_papers_needed.composeapp.generated.resources.Res
 import no_papers_needed.composeapp.generated.resources.common_app_name
 import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.skia.Image
+import java.awt.AWTEvent
 import java.awt.Dimension
+import java.awt.KeyEventDispatcher
+import java.awt.KeyboardFocusManager
+import java.awt.Toolkit
+import java.awt.event.AWTEventListener
+import java.awt.event.KeyEvent
+import java.awt.event.MouseEvent
+import java.awt.event.WindowAdapter
+import java.awt.event.WindowEvent
 import java.net.URI
 import java.nio.file.Files
 import java.nio.file.Path
+import kotlin.system.exitProcess
 import kotlin.time.Duration.Companion.seconds
 
 private const val EXT_PDF = ".pdf"
@@ -69,10 +90,10 @@ private const val WINDOW_ICON = "icon.png"
 /** How long closing the window waits for the library session to shut down before exiting anyway. */
 private val SESSION_CLOSE_TIMEOUT = 10.seconds
 
-private fun log(message: String) = DesktopLog.info(message)
+/** How often the desktop app checks whether it has sat idle long enough to lock. */
+private const val LOCK_IDLE_TICK_MILLIS = 5_000L
 
-/** Held by the running instance; see [SingleInstance]. Per user, so beside every library's data. */
-private fun instanceLockFile(): Path = Path.of(PlatformDirs.appDataDir(), "instance.lock")
+private fun log(message: String) = DesktopLog.info(message)
 
 /**
  * The window icon, read from the classpath rather than Compose resources: jpackage installs this
@@ -88,8 +109,69 @@ private fun windowIcon(): Painter =
         BitmapPainter(Image.makeFromEncoded(bytes).toComposeImageBitmap())
     }
 
-fun main() {
-    if (SingleInstance.claim(instanceLockFile(), ::log)) runApp() else showAlreadyRunning()
+/**
+ * With arguments, a command line ([runCliBlocking]): it loads no window class, so it runs without a
+ * display. Without, the app.
+ */
+fun main(args: Array<String>) {
+    if (args.isNotEmpty()) exitProcess(runCliBlocking(args.toList(), CliInstall.detect(BuildInfo.VERSION)))
+    installCrashHandler()
+    AppStart(log = ::log).use { start ->
+        // A short wait passes without a window: the app in the background hands the library over
+        // in a moment. A longer one is for the commands it still runs, which the app says it waits for.
+        // runBlocking: before any window or coroutine exists, the app has nothing else to do.
+        @Suppress("ForbiddenMethodCall")
+        val quick = runBlocking { start.await(QUIET_WAIT_LOOKS) }
+        when (if (quick == AppStart.Outcome.WAIT) waitForCommand(start) else quick) {
+            AppStart.Outcome.TAKEN -> runApp()
+
+            AppStart.Outcome.APP -> showAlreadyRunning()
+
+            // Cancelled: the user did not want to wait.
+            AppStart.Outcome.WAIT -> Unit
+        }
+    }
+}
+
+/** Looks, [ProcessLock.LOOK] apart, that the app waits for the library before it says it waits. */
+private const val QUIET_WAIT_LOOKS = 10
+
+/**
+ * Say that a command has the library, and wait until the app in the background has handed it
+ * over: [AppStart.Outcome.TAKEN] once the lock is the app's, [AppStart.Outcome.APP] when another app
+ * took it meanwhile, [AppStart.Outcome.WAIT] when the user gave up.
+ */
+private fun waitForCommand(
+    start: AppStart,
+    io: CoroutineDispatcher = Dispatchers.IO,
+): AppStart.Outcome {
+    var outcome = AppStart.Outcome.WAIT
+    application(exitProcessOnExit = false) {
+        val settings = remember { SettingsRepositoryImpl(DesktopLog) }
+        LaunchedEffect(Unit) {
+            outcome = withContext(io) { start.await() }
+            exitApplication()
+        }
+        DialogWindow(
+            onCloseRequest = ::exitApplication,
+            title = stringResource(Res.string.common_app_name),
+            icon = windowIcon(),
+            resizable = false,
+            state = rememberDialogState(size = DpSize(440.dp, 250.dp)),
+        ) {
+            CommandRunningNotice(settings, onCancel = ::exitApplication)
+        }
+    }
+    return outcome
+}
+
+/** Put an uncaught exception in `npn.log` before the JVM dies, then let the old handler have it. */
+private fun installCrashHandler() {
+    val previous = Thread.getDefaultUncaughtExceptionHandler()
+    Thread.setDefaultUncaughtExceptionHandler { thread, failure ->
+        DesktopLog.error("Uncaught exception on ${thread.name}", failure)
+        previous?.uncaughtException(thread, failure)
+    }
 }
 
 /** The second instance's whole life: say the app is already open, then exit. */
@@ -114,6 +196,7 @@ private fun runApp() =
         // and OCR worker in start() (called from openLibrary), so no extra background loop wiring is
         // needed here.
         val env = remember { createAppEnvironment() }
+        CommandLineHost(env)
         val scope = rememberCoroutineScope()
         var closing by remember { mutableStateOf(false) }
 
@@ -150,6 +233,52 @@ private fun runApp() =
                 onDispose(monitorMoveWorkaround::close)
             }
 
+            // The app lock's desktop half: input keeps it awake, minimizing is its background, a
+            // long enough silence locks it, and Ctrl+Shift+L locks it at once. Android gets the same
+            // rules from its activity lifecycle.
+            DisposableEffect(window, env.lock) {
+                val lock = env.lock
+                val focusManager = KeyboardFocusManager.getCurrentKeyboardFocusManager()
+                val keys =
+                    KeyEventDispatcher { event ->
+                        if (event.id != KeyEvent.KEY_PRESSED) return@KeyEventDispatcher false
+                        lock.onInteraction()
+                        if (isLockNowKey(event.keyCode, event.modifiersEx) && lock.state.value.enabled) {
+                            lock.lockNow()
+                            true
+                        } else {
+                            false
+                        }
+                    }
+                focusManager.addKeyEventDispatcher(keys)
+                // A window listener never sees pointer events Compose consumes; the toolkit listener
+                // sees every mouse event in the process, whatever component it lands on.
+                val toolkit = Toolkit.getDefaultToolkit()
+                val mouse = AWTEventListener { event -> if (event is MouseEvent) lock.onInteraction() }
+                toolkit.addAWTEventListener(
+                    mouse,
+                    AWTEvent.MOUSE_EVENT_MASK or AWTEvent.MOUSE_MOTION_EVENT_MASK or AWTEvent.MOUSE_WHEEL_EVENT_MASK,
+                )
+                val windowEvents =
+                    object : WindowAdapter() {
+                        override fun windowIconified(event: WindowEvent) = lock.onBackground()
+
+                        override fun windowDeiconified(event: WindowEvent) = lock.onForeground()
+                    }
+                window.addWindowListener(windowEvents)
+                onDispose {
+                    focusManager.removeKeyEventDispatcher(keys)
+                    toolkit.removeAWTEventListener(mouse)
+                    window.removeWindowListener(windowEvents)
+                }
+            }
+            LaunchedEffect(env.lock) {
+                while (true) {
+                    delay(LOCK_IDLE_TICK_MILLIS)
+                    env.lock.checkIdle()
+                }
+            }
+
             val dropTarget = remember { importDropTarget() }
 
             Box(
@@ -163,6 +292,21 @@ private fun runApp() =
             }
         }
     }
+
+/** The command line's way into the open library, listening only while the settings allow it. */
+@Composable
+private fun CommandLineHost(env: AppEnvironment) {
+    DisposableEffect(env) {
+        val commandLine =
+            AppCommandLine(
+                settings = env.settings,
+                session = env.session,
+                install = CliInstall.detect(BuildInfo.VERSION),
+                log = DesktopLog,
+            ).start(env.appScope)
+        onDispose { commandLine.cancel() }
+    }
+}
 
 /**
  * Drop target for PDF files and images. The shared UI imports them into the open library and says

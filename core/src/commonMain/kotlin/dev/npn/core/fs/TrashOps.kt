@@ -1,7 +1,5 @@
 package dev.npn.core.fs
 
-import dev.npn.core.util.runCatchingCancellable
-
 /**
  * Soft-delete operations backed by [LibraryFileSystem] and the `.npn/trash/` convention.
  * Moving to trash is a plain file move: the file stays in the library so it
@@ -12,6 +10,8 @@ import dev.npn.core.util.runCatchingCancellable
 internal class TrashOps(
     private val fs: LibraryFileSystem,
 ) {
+    private val gate = DeleteGate(fs)
+
     /**
      * Where the trash puts [relPath], the file of the document [sha256] trashed at [episodeMillis]:
      * [NpnPaths.trashPath], or, when that is taken (two trashes in the same millisecond), the next
@@ -32,20 +32,15 @@ internal class TrashOps(
     }
 
     /**
-     * Where a file restored to [toRelPath] goes: there, or, when that is [taken], beside it as
-     * `name (restored).pdf` (then `(restored 1)`, ...), the first such name not [taken].
+     * Where a file of the document [docId] restored to [toRelPath] goes: there, or, when that is
+     * [taken], beside it as `name (restored, 7f3a).pdf`, named for its bytes ([uniquifyByHash]), so
+     * two devices restoring different documents beside one name never pick the same one.
      */
     suspend fun restoreTarget(
         toRelPath: String,
+        docId: String,
         taken: suspend (String) -> Boolean,
-    ): String =
-        uniquifyPath(
-            toRelPath,
-            startIndex = 1,
-            firstSuffix = " (restored)",
-            suffix = { " (restored $it)" },
-            exists = taken,
-        )
+    ): String = uniquifyByHash(toRelPath, docId, label = "restored", exists = taken)
 
     /**
      * All entries currently in `.npn/trash/` (files only, never a temporary file a move into the trash
@@ -139,14 +134,16 @@ internal class TrashOps(
      *   another device's trash of a document never edited is unknown until its event arrives, which
      *   may come after the file; and a crash may have left a document's only copy here.
      *
-     * An entry whose documents are all old still goes only once its bytes hash to one of them
-     * ([holds], as [copiesOf] proves a copy). The name's 8 hex are a 32-bit prefix
-     * another document shares by chance, known here or not: an old colliding document must not
-     * destroy an unknown document's only copy. Only an entry otherwise about to go is hashed.
+     * An entry whose documents are all old still goes only once its bytes hash to one of them, and
+     * [facts] has that one in the trash or deleted for good ([DeleteGate], [DeleteAuthority.Trash]).
+     * The name's 8 hex are a 32-bit prefix another document shares by chance, known here or not: an
+     * old colliding document must not destroy an unknown document's only copy. Only an entry
+     * otherwise about to go is hashed.
      */
     suspend fun purgeOlderThan(
         cutoffMillis: Long,
         documents: Map<String, Long?>,
+        facts: DocumentFacts,
         listing: List<FileMeta>? = null,
     ) {
         val byPrefix = documents.entries.groupBy { it.key.take(NpnPaths.TRASH_HASH_PREFIX_LENGTH) }
@@ -155,12 +152,47 @@ internal class TrashOps(
             if (episode != null && episode >= cutoffMillis) continue
             val owners = NpnPaths.trashHashPrefix(meta.name)?.let(byPrefix::get).orEmpty()
             val allOld = owners.all { (_, trashed) -> trashed != null && trashed < cutoffMillis }
-            val owned =
-                allOld &&
-                    owners.any { (doc, _) ->
-                        runCatchingCancellable { fs.holds(meta.relPath, doc) }.getOrDefault(false)
-                    }
-            if (owned) fs.delete(meta.relPath)
+            if (allOld) owners.any { (doc, _) -> gate.reap(meta.relPath, doc, DeleteAuthority.Trash(facts)) }
+        }
+    }
+
+    /**
+     * A document the library shows again, restored at [atMillis], with [file] its file at its path by
+     * the stat its row stored: what [purgeRestored] keeps instead of its trash entries.
+     */
+    data class Restored(
+        val atMillis: Long,
+        val file: FileMeta,
+    )
+
+    /**
+     * Permanently delete the trash entries, of [listing] (from [listTrash]) or else as listed now,
+     * left behind by a document [restored] names, now an extra copy of its file: a restore that took
+     * the file where it was leaves them, and so does an import that brought the document back, as
+     * neither can tell a file put back from the copy a sync tool has yet to take away, whose trash
+     * entry is then the library's last. For a caller under the writer lock that has passed only
+     * restores older than the retention, which every active device has acknowledged past it: by then
+     * a deletion of that file the tool was carrying has landed.
+     *
+     * An entry goes only when its name carries an episode no later than the restore (a later one is
+     * another trash's, whose event this device may not have yet, its file still at the path for the
+     * same reason) and its bytes hash to the document while its file still holds them
+     * ([DeleteAuthority.ExtraCopy]). An entry without an episode (an older build's name) says nothing
+     * of when it was made, and stays.
+     */
+    suspend fun purgeRestored(
+        restored: Map<String, Restored>,
+        listing: List<FileMeta>? = null,
+    ) {
+        if (restored.isEmpty()) return
+        val byPrefix = restored.entries.groupBy { it.key.take(NpnPaths.TRASH_HASH_PREFIX_LENGTH) }
+        for (meta in listing ?: listTrash()) {
+            val episode = NpnPaths.trashEpisodeMillis(meta.name) ?: continue
+            val owners = NpnPaths.trashHashPrefix(meta.name)?.let(byPrefix::get).orEmpty()
+            owners.any { (doc, shown) ->
+                episode <= shown.atMillis &&
+                    gate.reap(meta.relPath, doc, DeleteAuthority.ExtraCopy(shown.file.relPath, shown.file))
+            }
         }
     }
 }

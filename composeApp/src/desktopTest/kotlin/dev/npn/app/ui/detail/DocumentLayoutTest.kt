@@ -175,6 +175,42 @@ class DocumentLayoutTest : EnglishLocaleTest() {
             }
         }
 
+    @Test
+    fun anEInvoiceMarkerShowsABadgeRatherThanAFieldRow() =
+        onUiThread {
+            scene(1280, 800, extraFields = mapOf(FieldKeys.EINVOICE to "cii")).closing {
+                render()
+                assertNotNull(text("From e-invoice"))
+                assertTrue(nodes().none { "E-invoice" in it.texts() })
+            }
+        }
+
+    @Test
+    fun anOrphanEInvoiceMarkerStillOnlyShowsABadge() =
+        onUiThread {
+            scene(1280, 800, extraFields = mapOf(FieldKeys.EINVOICE to "cii"), orphanMarker = true).closing {
+                render()
+                assertNotNull(text("From e-invoice"))
+                assertTrue(nodes().none { "eInvoice" in it.texts() || "cii" in it.texts() })
+            }
+        }
+
+    /**
+     * The compact detail shows the peek sheet over the preview, while the wide layout keeps its
+     * side-by-side panes and tabs: the two presentations are chosen by the host, not by a second
+     * editor.
+     */
+    @Test
+    fun compactDetailShowsThePeekSheetWithoutTheDetailsTab() =
+        onUiThread {
+            scene(360, 740, peekSheet = PeekSheetState()).closing {
+                render()
+                assertNotNull(text("PDF preview"))
+                assertNotNull(text("Electricity invoice 2026"))
+                assertTrue(nodes().none { "Details" in it.texts() })
+            }
+        }
+
     private fun scene(
         width: Int,
         height: Int,
@@ -182,6 +218,10 @@ class DocumentLayoutTest : EnglishLocaleTest() {
         ai: AiPanelState = AiPanelState(),
         /** The window's width class, when the test changes it; else the scene's width decides. */
         widthClass: State<WindowWidthClass>? = null,
+        extraFields: Map<String, String> = emptyMap(),
+        orphanMarker: Boolean = false,
+        /** The compact detail's peek sheet, when the scene is that presentation. */
+        peekSheet: PeekSheetState? = null,
     ): ImageComposeScene {
         val store = DocumentDrafts(FakeMetadataWriter(), CoroutineScope(Dispatchers.Unconfined))
         // An actual change, so the scene renders the save bar in its unsaved state.
@@ -199,7 +239,11 @@ class DocumentLayoutTest : EnglishLocaleTest() {
                                             loadState =
                                                 DocLoadState.Present(
                                                     listItem(
-                                                        doc("invoice", title = "Electricity invoice"),
+                                                        doc(
+                                                            "invoice",
+                                                            title = "Electricity invoice",
+                                                            fields = extraFields,
+                                                        ),
                                                         listOf("Utilities"),
                                                     ),
                                                 ),
@@ -207,11 +251,12 @@ class DocumentLayoutTest : EnglishLocaleTest() {
                                             // The panel renders fields from the registry; seed it as a
                                             // library would.
                                             fieldDefs =
-                                                FieldKeys.seedDefinitions {
-                                                    FieldKeys.SEED_LABELS.getValue(
-                                                        it,
-                                                    )
-                                                },
+                                                FieldKeys
+                                                    .seedDefinitions {
+                                                        FieldKeys.SEED_LABELS.getValue(
+                                                            it,
+                                                        )
+                                                    }.filterNot { orphanMarker && it.key == FieldKeys.EINVOICE },
                                         ),
                                     ai = ai,
                                 ),
@@ -219,6 +264,7 @@ class DocumentLayoutTest : EnglishLocaleTest() {
                             preview = { Text("PDF preview", modifier = it) },
                             onReviewNext = {},
                             hasNext = true,
+                            peekSheet = peekSheet,
                         )
                     }
                 }
@@ -266,13 +312,20 @@ class DocumentLayoutTest : EnglishLocaleTest() {
 
 /** What is on screen is under test, not the writes: every action the panel offers does nothing. */
 internal object NoWrites : DocumentWrites {
-    override fun addTag(tag: String) = Unit
+    override fun addTag(
+        tag: String,
+        onLanded: () -> Unit,
+    ) = Unit
 
-    override fun removeTag(tag: String) = Unit
+    override fun removeTag(
+        tag: String,
+        onLanded: () -> Unit,
+    ) = Unit
 
     override fun addTagWithStyle(
         tag: String,
         color: String?,
+        onLanded: () -> Unit,
     ) = Unit
 
     override fun defineField(

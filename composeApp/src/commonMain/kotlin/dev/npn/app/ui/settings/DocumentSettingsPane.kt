@@ -9,10 +9,16 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import dev.npn.app.platform.canShowReminderNotifications
+import dev.npn.app.platform.rememberNotificationSettingsAction
+import dev.npn.app.ui.common.CheckboxRow
 import dev.npn.app.ui.common.HelpText
 import dev.npn.app.ui.common.NumericField
 import dev.npn.app.ui.common.SettingsSection
 import dev.npn.app.ui.common.SwitchRow
+import dev.npn.app.ui.reminders.ReminderPermissionWarning
+import dev.npn.core.app.ReminderSettings
+import dev.npn.core.app.ReminderWindow
 import dev.npn.core.app.TrashSettings
 import dev.npn.core.model.ReviewMode
 import no_papers_needed.composeapp.generated.resources.Res
@@ -24,10 +30,22 @@ import no_papers_needed.composeapp.generated.resources.common_settings_inbox_mig
 import no_papers_needed.composeapp.generated.resources.common_settings_mark_all_reviewed
 import no_papers_needed.composeapp.generated.resources.common_settings_mark_none_reviewed
 import no_papers_needed.composeapp.generated.resources.common_settings_mark_tagged_reviewed
+import no_papers_needed.composeapp.generated.resources.common_settings_reminders
+import no_papers_needed.composeapp.generated.resources.common_settings_reminders_enabled
+import no_papers_needed.composeapp.generated.resources.common_settings_reminders_enabled_help
+import no_papers_needed.composeapp.generated.resources.common_settings_reminders_fields_help
+import no_papers_needed.composeapp.generated.resources.common_settings_reminders_lead_days
+import no_papers_needed.composeapp.generated.resources.common_settings_reminders_lead_days_help
+import no_papers_needed.composeapp.generated.resources.common_settings_reminders_no_date_fields
+import no_papers_needed.composeapp.generated.resources.common_settings_reminders_no_fields_selected
+import no_papers_needed.composeapp.generated.resources.common_settings_reminders_notify_here
+import no_papers_needed.composeapp.generated.resources.common_settings_reminders_notify_here_help
 import no_papers_needed.composeapp.generated.resources.common_settings_review_workflow
 import no_papers_needed.composeapp.generated.resources.common_settings_syncs_across_devices
 import no_papers_needed.composeapp.generated.resources.common_settings_trash
 import no_papers_needed.composeapp.generated.resources.common_settings_trash_retention_days
+import no_papers_needed.composeapp.generated.resources.einvoice_setting
+import no_papers_needed.composeapp.generated.resources.einvoice_setting_help
 import no_papers_needed.composeapp.generated.resources.library_trash_retention_zero_help
 import org.jetbrains.compose.resources.stringResource
 
@@ -50,6 +68,12 @@ internal fun DocumentSettingsPane(
             onRemove = actions::removeField,
             onMove = actions::moveField,
         )
+        SwitchRow(
+            label = stringResource(Res.string.einvoice_setting),
+            help = stringResource(Res.string.einvoice_setting_help),
+            checked = state.settings.eInvoiceFields,
+            onCheckedChange = actions::setEInvoiceFields,
+        )
     }
 
     SettingsSection(title = stringResource(Res.string.common_settings_review_workflow)) {
@@ -59,6 +83,8 @@ internal fun DocumentSettingsPane(
             onInboxWorkflow = actions::setInboxWorkflowMode,
         )
     }
+
+    RemindersSection(state, actions)
 
     SettingsSection(title = stringResource(Res.string.common_settings_trash)) {
         NumericField(
@@ -70,6 +96,72 @@ internal fun DocumentSettingsPane(
             onDone = actions::doneTypingTrashRetention,
         )
         HelpText(stringResource(Res.string.library_trash_retention_zero_help))
+        HelpText(stringResource(Res.string.common_settings_syncs_across_devices))
+    }
+}
+
+/**
+ * Reminders watch DATE fields in the library and notify each morning. Which fields and how far ahead
+ * are library data (synced through the journal), the same on every device; whether this device
+ * notifies, and what it already notified, live in `device.db`. While the platform blocks
+ * notifications here, a warning says so and opens the way to allow them; turning reminders on asks.
+ */
+@Composable
+private fun RemindersSection(
+    state: SettingsPaneState,
+    actions: SettingsPaneActions,
+) {
+    val allowNotifications = rememberNotificationSettingsAction()
+    val dateFields = state.fields.filter { it.type.isDate }
+    SettingsSection(title = stringResource(Res.string.common_settings_reminders)) {
+        SwitchRow(
+            label = stringResource(Res.string.common_settings_reminders_enabled),
+            help = stringResource(Res.string.common_settings_reminders_enabled_help),
+            checked = state.settings.reminderEnabled,
+            onCheckedChange = { enabled ->
+                actions.setRemindersEnabled(enabled)
+                if (enabled && state.settings.reminderNotifiesHere && !canShowReminderNotifications()) {
+                    allowNotifications?.invoke()
+                }
+            },
+        )
+        if (state.settings.reminderEnabled) {
+            ReminderPermissionWarning(notifies = state.settings.reminderNotifiesHere)
+            if (dateFields.isEmpty()) {
+                HelpText(stringResource(Res.string.common_settings_reminders_no_date_fields))
+            } else {
+                HelpText(stringResource(Res.string.common_settings_reminders_fields_help))
+                if (state.settings.reminderFieldKeys.isEmpty()) {
+                    HelpText(stringResource(Res.string.common_settings_reminders_no_fields_selected))
+                }
+                dateFields.forEach { field ->
+                    CheckboxRow(
+                        label = field.label,
+                        checked = field.key in state.settings.reminderFieldKeys,
+                        onCheckedChange = { selected -> actions.setReminderField(field.key, selected) },
+                    )
+                }
+            }
+            NumericField(
+                value = state.settings.reminderLeadDays,
+                onValueChange = { actions.setReminderLeadDays(it) },
+                range = ReminderSettings.LEAD_DAY_RANGE,
+                label = stringResource(Res.string.common_settings_reminders_lead_days),
+                supportingText =
+                    stringResource(
+                        Res.string.common_settings_reminders_lead_days_help,
+                        ReminderWindow.OVERDUE_DAYS,
+                    ),
+                onInvalid = { actions.setReminderLeadDays(null) },
+                onDone = actions::doneTypingReminderLead,
+            )
+            SwitchRow(
+                label = stringResource(Res.string.common_settings_reminders_notify_here),
+                help = stringResource(Res.string.common_settings_reminders_notify_here_help),
+                checked = state.settings.reminderNotifiesHere,
+                onCheckedChange = actions::setReminderNotifiesHere,
+            )
+        }
         HelpText(stringResource(Res.string.common_settings_syncs_across_devices))
     }
 }

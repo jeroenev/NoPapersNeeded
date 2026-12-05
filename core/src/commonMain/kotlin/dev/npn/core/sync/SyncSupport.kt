@@ -186,9 +186,21 @@ class SyncReportBuilder(
     var uploadedDocuments = 0
     var downloadedObjects = 0
     var uploadedObjects = 0
+
+    /** Trash entries downloaded by the local half, which the plan's downloads count. */
+    var downloadedTrash = 0
     var movedRemote = 0
     var deletedRemote = 0
     var appliedLocally = 0
+
+    /**
+     * Planned uploads ([SyncPlan.plannedUploads]) this pass settled: put up, or found up already
+     * (another device's trash entry). What the plan found less these is what is still owed.
+     */
+    var settledUploads = 0
+
+    /** Planned downloads ([SyncPlan.plannedDownloads]) this pass settled: installed, or found in place already. */
+    var settledDownloads = 0
     val conflicts = ArrayList<SyncConflict>()
     val errors = ArrayList<SyncError>()
 
@@ -200,8 +212,17 @@ class SyncReportBuilder(
         onError(path, cause)
     }
 
-    fun build(nowMillis: Long): SyncReport =
-        SyncReport(
+    fun build(
+        nowMillis: Long,
+        plan: SyncPlan? = null,
+        planCheckedAt: Long? = null,
+        documentsSynced: Boolean = true,
+    ): SyncReport {
+        // What the plan found, less what this pass settled, transferred or found done already: the
+        // rest waits for the next one. Never negative.
+        val pendingUploads = ((plan?.plannedUploads ?: 0) - settledUploads).coerceAtLeast(0)
+        val pendingDownloads = ((plan?.plannedDownloads ?: 0) - settledDownloads).coerceAtLeast(0)
+        return SyncReport(
             startedAt = startedAt,
             durationMillis = nowMillis - startedAt,
             downloadedDocuments = downloadedDocuments,
@@ -211,9 +232,14 @@ class SyncReportBuilder(
             movedRemote = movedRemote,
             deletedRemote = deletedRemote,
             appliedLocally = appliedLocally,
+            pendingUploads = pendingUploads,
+            pendingDownloads = pendingDownloads,
+            pendingCheckedAt = plan?.let { planCheckedAt },
             conflicts = conflicts.toList(),
             errors = errors.toList(),
+            documentsSynced = documentsSynced,
         )
+    }
 }
 
 /**

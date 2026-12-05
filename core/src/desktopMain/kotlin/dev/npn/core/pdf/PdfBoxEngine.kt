@@ -10,7 +10,10 @@ import org.apache.pdfbox.cos.COSString
 import org.apache.pdfbox.pdmodel.PDDocument
 import org.apache.pdfbox.pdmodel.PDPage
 import org.apache.pdfbox.pdmodel.PDPageContentStream
+import org.apache.pdfbox.pdmodel.common.PDNameTreeNode
 import org.apache.pdfbox.pdmodel.common.PDRectangle
+import org.apache.pdfbox.pdmodel.common.filespecification.PDComplexFileSpecification
+import org.apache.pdfbox.pdmodel.common.filespecification.PDEmbeddedFile
 import org.apache.pdfbox.pdmodel.graphics.image.JPEGFactory
 import org.apache.pdfbox.pdmodel.graphics.image.LosslessFactory
 import org.apache.pdfbox.pdmodel.graphics.image.PDImageXObject
@@ -19,6 +22,7 @@ import org.apache.pdfbox.text.PDFTextStripper
 import java.awt.image.BufferedImage
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
+import java.util.zip.InflaterInputStream
 import javax.imageio.ImageIO
 
 /**
@@ -31,6 +35,40 @@ internal class PdfBoxEngine(
 ) : PdfEngine {
     override suspend fun open(bytes: ByteArray): PdfDocumentHandle =
         withContext(io) { PdfBoxDocumentHandle(loadOrThrow(bytes)) }
+
+    override suspend fun <T : Any> firstEmbeddedXml(
+        bytes: ByteArray,
+        read: (EmbeddedXmlFile) -> T?,
+    ): T? =
+        withContext(io) {
+            loadOrThrow(bytes).use { doc ->
+                val tree = doc.documentCatalog.names?.embeddedFiles ?: return@use null
+                val candidates = mutableListOf<EmbeddedXmlCandidate>()
+                val seen = mutableSetOf<org.apache.pdfbox.cos.COSDictionary>()
+                var listed = 0
+
+                fun visit(
+                    node: PDNameTreeNode<PDComplexFileSpecification>,
+                    depth: Int,
+                ) {
+                    if (depth > MAX_NAME_TREE_DEPTH || !seen.add(node.cosObject)) return
+                    node.names.orEmpty().forEach { (key, spec) ->
+                        if (++listed > MAX_EMBEDDED_FILE_ENTRIES) return
+                        val name = spec.filename ?: key
+                        if (name.lowercase().endsWith(".xml")) {
+                            val relationship = spec.cosObject.getNameAsString(AF_RELATIONSHIP)
+                            candidates +=
+                                EmbeddedXmlCandidate(name, relationship) { budget ->
+                                    (spec.embeddedFileUnicode ?: spec.embeddedFile)?.readSafeXml(budget)
+                                }
+                        }
+                    }
+                    node.kids.orEmpty().forEach { visit(it, depth + 1) }
+                }
+                visit(tree, 0)
+                readFirstEmbeddedXml(candidates, read)
+            }
+        }
 
     private fun loadOrThrow(bytes: ByteArray): PDDocument =
         try {
@@ -132,5 +170,26 @@ private class PdfBoxDocumentHandle(
 
     override fun close() {
         doc.close()
+    }
+}
+
+private const val MAX_NAME_TREE_DEPTH = 32
+
+/** The PDF/A-3 file specification key naming how an attachment relates to the document. */
+private const val AF_RELATIONSHIP = "AFRelationship"
+
+/** Decode only unfiltered or Flate streams, incrementally, without PDFBox's eager filter buffers. */
+private fun PDEmbeddedFile.readSafeXml(budget: EmbeddedXmlBudget): ByteArray? {
+    val stream = cosObject
+    if (stream.getDictionaryObject(COSName.DECODE_PARMS) != null) return null
+    val filters = stream.filters
+    val filter = if (filters is COSArray && filters.size() == 1) filters.getObject(0) else filters
+    if (filter != null && filter != COSName.FLATE_DECODE && filter != COSName.FL) return null
+    return stream.createRawInputStream().use { raw ->
+        if (filter == null) {
+            budget.read(raw)
+        } else {
+            InflaterInputStream(raw).use { budget.read(it) }
+        }
     }
 }

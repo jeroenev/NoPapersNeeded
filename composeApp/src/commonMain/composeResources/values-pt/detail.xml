@@ -89,7 +89,7 @@
     <string name="detail_text_unavailable">Nenhum texto disponível.</string>
     <string name="detail_no_history">Nenhum evento no histórico ainda.</string>
     <string name="detail_history_load_failed">Não foi possível carregar o histórico: %1$s</string>
-    <string name="detail_history_secondary">%1$s · Dispositivo %2$s</string>
+    <string name="detail_history_secondary">%1$s · %2$s</string>
     <string name="detail_ocr_not_processed">Não processado</string>
     <string name="detail_ocr_queued">Na fila</string>
     <string name="detail_ocr_done">Concluído</string>
@@ -163,12 +163,10 @@
     <string name="detail_add_field_failed">Não foi possível adicionar o campo: %1$s</string>
     <string name="detail_trash_failed">Não foi possível mover o documento para a lixeira: %1$s</string>
     <string name="detail_rename_failed">Não foi possível renomear o arquivo: %1$s</string>
-    <string name="detail_rename_unsupported">Não foi possível renomear o arquivo: esta biblioteca é aberta pelo seletor de pastas do Android, que não consegue renomear arquivos.</string>
     <string name="detail_rename_taken">Não foi possível renomear o arquivo: outro arquivo na pasta já tem esse nome.</string>
     <string name="detail_rename_invalid">Não foi possível renomear o arquivo: a biblioteca não pode manter um documento com esse nome.</string>
     <string name="detail_ai_ocr_failed">Não foi possível ler o texto com o assistente: %1$s</string>
     <string name="detail_ocr_engine_failed">Não foi possível alterar a origem do texto: %1$s</string>
-    <string name="detail_tag_removed">Etiqueta “%1$s” removida.</string>
     <string name="detail_saved_changes">Alterações em “%1$s” salvas.</string>
     <string name="detail_undo_save_failed">Não foi possível desfazer as alterações: %1$s</string>
     <string name="detail_draft_invalid">Um valor não combina com o campo, então estas alterações ainda não foram salvas.</string>

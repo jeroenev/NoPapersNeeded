@@ -17,12 +17,12 @@ simulation explores those schedules on purpose instead of pinning one per exampl
 ## Running it
 
 ```
-# What CI runs (in :core:desktopTest): seeds 1..10, 250 steps each, about 35 s on a laptop.
+# What CI runs (its simulation job): seeds 1..10, 250 steps each, about 35 s on a laptop.
 ./gradlew :core:desktopTest --tests 'dev.npn.core.sim.LibrarySimulationTest*'
 
 # A long run: seeds 1..300, 400 steps each (or start elsewhere with -Dnpn.sim.firstSeed=), every
 # failing seed reported rather than the first three of each shard.
-./gradlew --max-workers=8 :core:desktopTest --tests 'dev.npn.core.sim.LibrarySimulationTest*' -Dnpn.sim.seeds=300 -Dnpn.sim.steps=400 -Dnpn.sim.maxReported=300
+./gradlew --max-workers=8 :core:desktopTest -Pnpn.test.forks=8 --tests 'dev.npn.core.sim.LibrarySimulationTest*' -Dnpn.sim.seeds=300 -Dnpn.sim.steps=400 -Dnpn.sim.maxReported=300
 
 # Replay one seed (a failure prints this line with its seed and step count).
 ./gradlew :core:desktopTest --tests 'dev.npn.core.sim.LibrarySimulationTest*' -Dnpn.sim.seed=1234 -Dnpn.sim.steps=400
@@ -30,8 +30,9 @@ simulation explores those schedules on purpose instead of pinning one per exampl
 
 The seeds are dealt round-robin over eight test classes, `LibrarySimulationTest1` to
 `LibrarySimulationTest8`, and `core/build.gradle.kts` lets `:core:desktopTest` run up to eight test
-JVMs at once (half the processors, within `--max-workers`), so a long run takes about an eighth of
-the time on a machine with the cores. Within a JVM the seeds run one after the other: a seed is one
+JVMs at once when asked (`-Pnpn.test.forks=8`, within `--max-workers`; an ordinary run takes half
+the processors, at most four), so a long run takes about an eighth of the time on a machine with
+the cores. Within a JVM the seeds run one after the other: a seed is one
 single-threaded run, and seeds sharing a JVM slow each other down far more than they share the
 machine (the JVM's own shared structures, from the coroutine library's debug ids to the stack walks
 Room does on every connection it hands out). A replay of one seed is a run of that one seed, so it
@@ -41,10 +42,32 @@ pass.
 `core/build.gradle.kts` forwards `npn.sim.seed`, `npn.sim.seeds`, `npn.sim.firstSeed`,
 `npn.sim.steps`, `npn.sim.traceDir` and `npn.sim.maxReported` (per shard) to the test JVMs, given as
 `-D` or `-P`. A replay needs only the seed and the step count, which decide everything else; a
-failure's `Replay:` line names both. A changed value reruns the test task
+failure's `Replay:` line names both, on the harness it was found with: a new operation or weight
+draws other steps from the same seed, so a seed quoted from before one replays on that commit. A
+changed value reruns the test task
 instead of reusing its cached result. With `-Dnpn.sim.traceDir=<dir>`, every seed writes its whole
 trace to `<dir>/seed-<n>.txt`, whether it fails or not. Each shard prints its seeds' real time, and
 any step that took over a second.
+
+### Profiling a seed
+
+Before changing how often the simulation checks, or what a step does, to make it faster, profile
+a seed: `-Pnpn.test.jfr=<dir>` (from the repository's root) records a Flight Recorder profile of
+each test JVM there.
+
+```
+./gradlew :core:desktopTest --tests 'dev.npn.core.sim.LibrarySimulationTest*' -Dnpn.sim.seed=7 -Dnpn.sim.steps=400 -Pnpn.test.jfr=build/jfr
+jfr view hot-methods build/jfr/<the largest recording>.jfr
+```
+
+The largest file is the shard that ran the seed. Mind what it shows: on 2026-11-29 (seed 7, 400
+steps) most of the time was not the simulation's checks but the code under test. About 60% of the
+samples in `dev.npn` code were path classification (`NpnPaths`, `JournalPaths`, mostly regular
+expressions), which `MetadataAccumulator.runReconcilePass` did four or five times per journal object
+on every reconcile pass; the quiescent steps (every 40th, which reconcile every replica) took over a
+second each. Classifying each listed path once and keeping the answer while it is listed
+(`JournalPathMemo`) took the seed from 641 CPU samples to 284 and its recording from 14 s to 10 s,
+with no step over a second; journal serialization and hashing lead the profile now.
 
 A seed decides everything the simulation chooses: the replicas and their storage, the sync tool's
 behaviour, every operation and its arguments, the latency of every filesystem call (which decides how
@@ -55,7 +78,7 @@ the same steps at the same virtual times, line for line in the trace.
 `SyncSimulationHarnessTest.aSeedReplaysTheSameVirtualTimeline` checks that.
 
 A failing run stops at its first broken invariant. Its report has the seed, the configuration (each
-replica's storage profile and mtimes, the watcher's losses, the sync tool), the faults still armed,
+replica's storage profile, the watcher's losses, the sync tool), the faults still armed,
 the last steps of the trace, the end of the session log (each entry names its replica), the failing
 replica's files with their hashes and its index's document rows, the history of a path whose file is
 not its document's, the journal events behind a document the rebuild shows otherwise, and the sync
@@ -70,10 +93,13 @@ a write-once name meeting in the sync tool, a replica deleting a journal object,
 object, and the app deleting a document's last copy (alone, after or before another process took
 the same bytes, in its trash for a document it never trashed, or while another replica holds the
 bytes at the same path) each fail the run, while the app deleting a copy another replica holds at
-another path, or a bake's temporary file, does not. Storage with no
-publication primitive refuses the library. They also check that relinked bytes count as held only
-with the relink chain's final target in the folder, that a replica joining late with an empty
-folder ends up showing what the others show, and that a seed replays the same virtual timeline.
+another path, or a bake's temporary file, does not. `DeliveryMidRemovalHarnessTest` checks, through
+the real delete gate, that a delivery mid-removal landing before a delete that unlinks the path it
+checked fails the run, while one before a claim stays, and that none lands over a document's only
+copy. Storage with no publication primitive refuses the library. They also check that relinked
+bytes count as held only with the relink chain's final target in the folder, that a replica joining
+late with an empty folder ends up showing what the others show, and that a seed replays the same
+virtual timeline.
 
 ## Long runs
 
@@ -84,19 +110,24 @@ index, journal, file system or sync code. With `first_seed` empty it takes the d
 from 1000 on, keyed on the date, so it never repeats CI's seeds 1..10 and a run on a later day
 covers fresh ones. `.github/scripts/simulation-seeds.sh` picks the seeds.
 A seed of 400 steps costs about 9.6 s on a laptop core, and the eight shards run on eight cores at
-that speed each (400 seeds took 9 minutes). A two-core hosted runner gets one test JVM, so at an
-assumed 1.5 times the laptop's cost per seed, about 15 s, the default 60 seeds of 400 steps take
-about fifteen minutes of simulation, under a 30-minute step timeout and a 40-minute job timeout. A
+that speed each (400 seeds took 9 minutes). The hosted runner (4 vCPUs) runs two test JVMs, the
+default, which measured faster there than four. With them the default 60 seeds of 400 steps took
+the test task 5m12s in one run and 9m35s in another with the same seeds and code, so runners
+differ by almost a factor of two; the step's timeout is 30 minutes and the job's 40. The seed
+script refuses a run of more than 48000 seed-steps (120 seeds of 400, about 20 minutes at the
+slower rate; one such run took 11m50s) before building anything, rather than let the timeout cut it off with no result; a
+longer run is several runs with their own `first_seed`. A
 long local run (AGENTS.md, "Commands") is faster on a machine with more cores. The workflow's `--tests`
 filter must name the shards, `dev.npn.core.sim.LibrarySimulationTest*`: the exact class name
 matches nothing since the seeds were dealt over eight classes, and Gradle fails a filter that
 matches no test. When a seed fails, the run uploads every seed's trace and the test report as an artifact
-kept 5 days. ci.yml keeps running only the CI-sized test above, as part of `:core:desktopTest`.
+kept 5 days. ci.yml keeps running only the CI-sized test above, in its own `simulation` job (its
+desktop tests job passes `-Dnpn.sim.seeds=0`, so the seeds do not run twice).
 
 ## How it works
 
 - `SyncSimulation` holds the replicas. Each one (`SyncSimulation.Member`) has its own
-  `InMemoryLibraryFileSystem` (its own storage profile and mtimes), its own `SimReplica` (an
+  `InMemoryLibraryFileSystem` (its own storage profile), its own `SimReplica` (an
   installation id, `index.db` and `device.db`, a seeded id source, a log that names it), its own
   `Simulation` (generator, background operations, invariants, rebuild oracle), and sometimes a
   watched inbox folder. A step is one replica's operation, from its `SimGenerator`, or one of the
@@ -105,6 +136,9 @@ kept 5 days. ci.yml keeps running only the CI-sized test above, as part of `:cor
   what changed in its folder since its last scan (a new file, other bytes, a deletion) as a version
   with a version vector, and sends it to every other device. A delivery lands after a seeded delay
   (mostly seconds, sometimes minutes), so deliveries arrive out of order; one in ten comes twice.
+  Some scans hold their deletions back a few minutes behind the rest (`scanDeletionsLast`), as
+  Syncthing applies a pull's deletions last: another device's trash lands as its trash entry and
+  journal object while the file at the document's path is still there.
   It is written under the tool's temporary name (`NpnPaths.isSyncTemp`: Syncthing, Nextcloud or
   Resilio, per seed) and renamed into place, so it lands whole: no tool of this kind (Syncthing,
   Nextcloud, Dropbox, Resilio) writes a file in place at its final name. A file written in place
@@ -119,6 +153,10 @@ kept 5 days. ci.yml keeps running only the CI-sized test above, as part of `:cor
   a quarter of the replicas after the first, at a step in the first half of the run) starts with an
   empty folder, which the tool fills with the latest version of every path over the same delays,
   while the app opens on it at once, as a second device set up later is.
+- About a quarter of the seeds share the library with a device on a build from before acknowledgment
+  records (`SyncConfig.olderBuild`): its installation marker is in every starting folder, and it
+  never writes a record, so every keep gate stays shut for the whole run and every trash keeps its
+  file in `.npn/trash/`, as in a library one device of which still runs 0.1.0.
 - A seed may sync its replicas through a cloud remote instead (`SyncConfig.cloud`, about three
   seeds in ten): one in-memory remote (`SimRemote`) behind each session's own cloud sync, the
   app's real `SyncEngine` and `SyncService`, as rclone is in production, and no sync tool. The seed
@@ -128,7 +166,9 @@ kept 5 days. ci.yml keeps running only the CI-sized test above, as part of `:cor
   a first pass before anything is added on it; a step is then a replica's pass run to its end, or
   one started beside whatever comes next (other passes, its own session's work, a crash), or time
   for passes under way. A full sync is rounds of a pass on every replica and settling, until a round
-  changes nothing; the remote's faults are off at rest. What a pass installs from the remote counts
+  after the replicas settled changes nothing: settling rescans, which may find a file no pass has
+  carried yet (one another process wrote on storage no watcher reports), and only the round after it
+  carries that. The remote's faults are off at rest. What a pass installs from the remote counts
   as delivered, not as the app's own write, and a copy on the remote keeps a document's last copy.
 - On request (`-Dnpn.sim.bisync=<percent>`, drawn for that share of the seeds without a cloud), the
   folder sync tool is rclone bisync through one remote instead (`SimBisync`, behind the same
@@ -146,9 +186,8 @@ kept 5 days. ci.yml keeps running only the CI-sized test above, as part of `:cor
   a round changes nothing. Two devices recording different bytes under one version vector would be
   a slip of the model, never the tool's, and fail the run rather than being settled quietly.
 - `InMemoryLibraryFileSystem` implements `LibraryFileSystem` with the semantics of
-  `JvmLibraryFileSystem`, or of `SafLibraryFileSystem` under `StorageProfile.SAF`: publication
-  without replacement by hard link or exclusive rename, `sameFile` through hard links, no document
-  relocation and no watcher on SAF, and listings with no mtimes when `SimFsOptions.mtimes` is off.
+  `JvmLibraryFileSystem`: publication without replacement by hard link or exclusive rename
+  (`StorageProfile`), and `sameFile` through hard links.
   Each call suspends at least once and sometimes waits a seeded stretch of virtual time
   (`SimLatency`). It records every journal object, snapshot, OCR sidecar and device marker the app
   creates, every file the app removes, the last changes at each path and who made them, and every
@@ -156,9 +195,33 @@ kept 5 days. ci.yml keeps running only the CI-sized test above, as part of `:cor
 - Its `external*` members are the outside world: an atomic write, a write in place in chunks over
   virtual time (`cp`, a scanner app), an overwrite in place or by rename, a touch (a new mtime over
   the same bytes), a delete, a move, a backup (which skips a file still being written) put back,
-  and sync-tool temporary files.
+  a trashed document's file copied back where it was, keeping its mtime or with a new one
+  (`EXT_PUT_BACK_TRASHED`), and sync-tool temporary files.
 - `SimFaults` fails any filesystem method once or N times, at any path or under a prefix, before
-  the call takes effect or after it landed.
+  the call takes effect or after it landed. A `SimFaults.Stall` lets one call succeed, a while of
+  virtual time late, as a network share or a slow SD card does.
+  It also arms a delivery mid-removal (`SimFaults.Landing`, the generator's
+  `DELIVERY_MID_REMOVAL`): the next time the app deletes a file, claims one away from its path, or
+  either, a sync tool renames another device's new file into place there first, after whatever check
+  the app made and before the unlink or the claim. It hooks the filesystem, not a caller, so it
+  reaches every removal at a document path: a delete for good, an import's undo or take-back, a
+  duplicate's removal, cloud sync's deletes, a bake's original another device's sync brought here,
+  and a move's claim. A run found that window only by chance before (#107, #115, #127): a delete
+  that unlinks the path it checked takes the newcomer, which the delete-authority invariant fails at
+  once, while a claim takes the newcomer aside, finds it is not the document's, and puts it back.
+  It lands only where another device writes and over a file the library can spare. So it lands at a
+  document path, never under `.npn/` (every name another device writes there, a trash entry's
+  included, holds the bytes the name says), nor at a recovery name the app put a file under here
+  (its nonce is this device's alone: a bake moves its own original aside under one, and deletes it
+  there). And it lands over bytes this folder's journal has deleted for good or relinked, has in the
+  trash while the trash or keep store here holds them too, or that another document path here
+  holds. Over a document's only file at a document path (a move's, a trashed document's file still
+  at its path, which a restore takes back, or a restored one, whose keep-store copy the purge takes
+  by the retention) it would be another device taking the document, which the outside world's
+  overwrites already do; it waits for the next removal instead. No modelled replica sent it, so it
+  is the outside world's change: what it replaces is not the app's loss, and the sync tool's next
+  scan carries it on as this device's file. The trace says where it landed; at rest it is disarmed
+  with the faults.
 - `SimNames` is the one place the outside world's names come from, derived from `NpnPaths` and
   `JournalPaths`: a sync tool's temporary name (checked against `NpnPaths.isSyncTemp`), what is a
   journal object, and what the library writes once. `LibraryFileSystemContractTest` runs one
@@ -185,15 +248,24 @@ kept 5 days. ci.yml keeps running only the CI-sized test above, as part of `:cor
   by the real `WatchedFolderImporter`) and in-memory thumbnails.
 - `SimGenerator` picks an `OpKind` by weight, from one seeded stream per replica: the app's writes
   through the facets (a user's change to a seeded field among them: relabelled or removed), rescans,
-  OCR completions, bake in place, multi-page imports and split, the
-  relink of a missing document to other bytes, auto-match rule saves, deletes and toggles (whose
+  OCR completions, bake in place (also one whose move of the original aside lands but reports a
+  failure while the app rescans back to back, so a rescan can list the original under its recovery
+  name while the bake puts it back, one whose moves into place and back are both refused, one
+  that cannot read the hash of a temporary file an earlier bake left at its path, and one whose move
+  of the baked bytes into place stalls past `WriteSettle.QUIET_MILLIS`, so the relink's own rescan
+  finds the baked file settled and the original under its recovery name),
+  multi-page imports and split (also one whose trash of the
+  original fails while the sync tool scans the replica part-way, so a part it takes back may be on
+  the other devices already), the relink of a missing document to other bytes, auto-match rule saves, deletes and toggles (whose
   field sets drive the storage-path rule, which moves documents on every replica), the watched folder
   where the replica has one (new, slowly written, known, overwritten and removed files, and sweeps,
   beside the importer each session runs with delete-after-import on or off), several operations at
   once (with external events landing while they run), an operation left running in the background,
-  time steps, every external event, faults, crashes (a hard one included), close and reopen, and
-  dropping the index. Another device's journal objects and OCR sidecars are the sync tool's to
-  deliver.
+  time steps, every external event, faults and deliveries mid-removal, crashes (a hard one
+  included), close and reopen, and dropping the index, and a restore of a trashed document whose
+  file is still at its path (`RESTORE_IN_PLACE`: one put back, or the copy the sync tool has yet to
+  take away). Another
+  device's journal objects and OCR sidecars are the sync tool's to deliver.
 
 ## Invariants
 
@@ -209,6 +281,24 @@ After every step, on every replica:
 - No operation throws such a bug either.
 - Write-once: no object the app published changes bytes, and every journal object the app wrote is
   named by its hash.
+- A delete has a fact behind it: when the app takes a folder's last copy of a document's bytes (in
+  the library's folders or its trash), that folder's journal has the document deleted for good, in
+  the trash, or superseded by a relink (`SimDeleteAuthority`). A delete that leaves another copy in
+  the folder is an extra copy's; a copy the sync tool is carrying another device's app's deletion
+  (or other bytes) of to the folder is no copy, and one it is carrying there is. Another process's
+  change on another device (a user saving over the file there) is nothing the app here can know of,
+  so the file it is about to replace still counts. An in-place restore, or an import that brought a
+  trashed document back, that removed the trash's copy while the file it kept was another device's
+  trash still on its way failed here (`InPlaceRestoreSimulationTest`). The harness tests of the
+  last-copy check across replicas, which delete as the app with no fact on purpose, turn this one off.
+- Acknowledgment records keep their rules: each one a replica publishes links to its previous
+  record's hash, vouches only for journal objects that replica published from a transaction of its
+  own, and claims another device's chain only through records whose objects are all in its folder
+  (`SimPublications`). They are write-once, and under the writing device's own name.
+- A trash records what it moved: a stat a `doc-trash` a replica publishes carries is one the app moved
+  that document's bytes into `.npn/trash/` with. (That a trash which moved a file records it is the
+  unit tests' to check: cloud sync's moves into the trash, carrying another device's trash, are the
+  app's moves too, and a trash of the same document then rightly records none.)
 - Index structure: every live row is at a document path, and a row waiting at a sentinel waits at
   its own (`missingSentinel`). OCR queue rows stay in their declared states, and neither their
   attempts nor the enrichment queue's go negative.
@@ -217,28 +307,51 @@ Across replicas, after every step:
 
 - The sync tool never meets two versions of a name the library writes once (a journal object or
   snapshot, an OCR sidecar, a device marker): two writers published different bytes under one name.
+- Nor two versions of a document name the app invented beside a taken one (`name (7f3a).pdf`,
+  `(part 1, 7f3a)`, `(restored, 7f3a)`, or the counters before them) that the app placed on both
+  devices, each holding bytes the name's token is of: such a name carries its bytes' hash, so two
+  devices never invent one name for different files. Other bytes under a token name later (a bake
+  in place) are that document's, and a name that was free (an import's own, a template's) is not
+  judged.
 - No replica deletes or moves away a journal object, nor another device's sidecar or marker.
 - No two replicas share a device id.
+- Through a cloud remote, no replica's cloud sync names the wrong document for a remote file: a
+  manifest entry whose file still has the size and mtime it recorded names the document that file
+  holds. A pass trusts such an entry without looking again, so one that names another document
+  (another device's upload landing on a document a pass had just moved there, before the pass
+  looked at the result) made that replica take the document for one the remote held, delete every
+  other copy of it there as an extra, and the replicas never converged (#98).
 - No replica blocks writes as `JOURNAL_DAMAGED`: objects are write-once and named by their hash, the
   tool delivers each whole by a rename and shows a file in transfer under its temporary name, and
   nothing deletes one, so a journal a library finds damaged is a bug.
 - A watched folder's importer deletes only a file whose bytes the library has a document of: bytes
   a file in the replica's folder holds, or bytes a relink superseded whose final target, the relink
-  chain followed to its end, a file in that folder holds.
+  chain followed to its end, a file in that folder holds. The folder asks for the proof that the
+  library holds the document last, inside the delete, after the source's own check: when only the
+  sync tool or another process took the document's bytes from the folder while that proof ran, or
+  since (which it held when it was made), and the app took none, the delete is no finding, as it
+  would be no finding a moment later. A delete with no proof, or after the app itself took the
+  bytes, is one.
 
 At rest (every `quiesceEvery` steps, and at the end), deliveries under way land, faults are
 cleared, OCR runs through and background operations end on every replica, the sync tool scans
 every device once and lets those deliveries land (it runs through the day as well; frozen, it
 would leave another device's trash unannounced, and the file still at its path would pass the
-window as one come back), and then a virtual day (`RESTORE_SETTLE_MS`) passes, so every trash is
-older than the restore settle window by the rescans
-that follow: the app records the return of a trashed document's own bytes as a restore only once
-that window has passed (`JournalCoordinator.recordRestores`), and before it a rescan shows such a
-file for that scan only. The day runs everything time brings (the 15-minute tick, the queues'
+window as one come back), every replica rescans its folder, as the app does on Android at every
+resume (on storage no watch reports on, nothing else would before the day ends), and then a virtual
+day (`RESTORE_SETTLE_MS`) passes, so every trash, and every return those rescans found, is older than
+the restore settle window by the rescans that follow: where no trash stat decides (a trash that
+moved nothing, a delete for good), the app records the return of a document's own bytes as a restore
+only once that window has passed (`JournalCoordinator.recordRestores`), counted both from the trash
+and from when the session's rescans first found the file back, and before it a rescan shows such a
+file for that scan only. A trashed document's bytes back with the stat its trash recorded stay in
+the trash, and the last rescan must report each such file (`ScanReport.filesBack`): the at-rest
+check that every settled PDF is a document allows exactly those. The day runs everything time brings (the 15-minute tick, the queues'
 backoffs, and a trash purge after any rescan the watch starts). Then 20 virtual minutes pass and
 every replica rescans. Half the time, and always at the end, that comes after a full sync, round
-after round until a round leaves every folder equal; replicas that keep changing their folders
-after six rounds do not converge, which fails the run. Then:
+after round until a round leaves every folder equal (through the cloud: until a pass round after
+settling changes nothing); replicas that keep changing their folders after six rounds (through the
+cloud, eight) do not converge, which fails the run. Then:
 
 - No replica blocks writes.
 - On each replica: every live document's file holds its hash; every live row stores its file's
@@ -246,20 +359,45 @@ after six rounds do not converge, which fails the run. Then:
   was hashed and its row given the new stat); and every settled PDF in its folder is
   a live document, a known duplicate, or bytes a relink superseded (or, while doc-undelete is not
   written, a document deleted for good). A trashed document's own bytes back at its path is no
-  exception: past the window, the rescan has recorded its restore.
+  exception: the rescan shows it, and records its restore once both windows have passed.
+- On each replica, every live document its index has as waiting for OCR has a row on its OCR queue
+  (`device.db`): the two are separate databases, and a process cut short between their writes left
+  a row waiting for a run nothing owed it, so only a rebuild ran it, and published what the rules
+  then set on its text.
+- Verify library holds: it reports nothing but documents whose files are gone from the folder (a
+  document is missing only while no file at a document path there holds its bytes), and every
+  document the library lists as missing is among them, named by its library path, never its
+  internal sentinel. A document it reports missing that the index has no row of (the journal shows
+  it, the index lost it) is never one whose last copy in the folder the app took itself. The
+  outside world and the sync tool, carrying out another device's change, are the faults this
+  allows; after a full sync, no replica's folder holds a document any replica reports missing.
 - Every file in the trash holds the bytes of the document its name names (the hash prefix
   `NpnPaths.trashPath` gives it): one holding other bytes is a file the trash took under a
   document's name, hidden from the library for good, since no rescan indexes the trash and neither
   the purge nor a restore touches it. A name without that prefix (a conflict copy) is not judged.
+  Every keep store entry (`.npn/keep/`) holds the bytes its name is the hash of. The replicas run
+  one build, so each one's records list `keep-v1` and the keep store is written once they have seen
+  each other's (`KeepGate`): a run trashes into `.npn/trash/` first and into the keep store later,
+  both kinds of entry side by side; with an older build's marker in the folder, into `.npn/trash/`
+  only.
 - No bake's original lingers: no file under a recovery name holds bytes a relink superseded while
   the live document they became has its own bytes at its path. The bake deletes its original once
   its relink stands, and the rescan one a crash (the simulation's hard crash stops a bake at any
   suspension point) or a failed delete left behind.
+- A bake keeps its original in the keep store: after a bake that relinked the document, and whose
+  original the app deleted from its recovery name, with the keep gate open before and after and no
+  fault thrown in the folder meanwhile, the keep store holds an entry of the original's bytes
+  (checked with the step's cheap invariants). An original another hand took (a folder deleted during
+  the bake) is no finding. The bake's own relink rescans, and that rescan leaves the original under
+  its recovery name to the bake (`BakeAsides`), which keeps it before it deletes it. A bake whose
+  rescan comes within the settle window of its write finds the baked file too young to hash and
+  leaves the original anyway; only the stalled bake shows a rescan that would take it.
 - **Rebuild oracle**, on each replica: a fresh replica opens over a copy of its files with empty
   databases, rescans to rest, and must show the same library (`LibraryView`, `diff`). That covers
   live documents with their path, tags, field values and reviewed flag, the documents in the trash
   with the path each was trashed from and the same metadata, the deleted state of documents both
-  indexes have, field definitions, the styles of the tags in use, review mode, storage path rule,
+  indexes have, field definitions, the styles of the tags in use and every tag no document carries
+  (a created tag, styled or not), review mode, storage path rule,
   trash retention, saved views and auto-match rules. Device-local data is left out on purpose:
   device id, queues, enrichment marks, thumbnails, OCR state and page counts, the creation date
   each document's PDF gives (`createdAt`, read from the file again), a row's stat, rows hidden as
@@ -285,14 +423,33 @@ after six rounds do not converge, which fails the run. Then:
   the bake's relink, which a failed bake discards). A bake's temporary file whose bytes a journal
   object in the folder names as a relink's target is a copy, though: a bake undone after its relink
   landed parks the document's bytes there. Any loss of the library's last copy by the app
-  is a finding, whatever happened to the bytes before or after, but in its trash (the purge, a
-  delete for good) for a document the replicas' journals, taken together, had in the trash at that
-  time, or had restored after a purge already took a copy of it: the user restored past the
-  retention, and a replica that had not seen the restore yet purges its copy by the retention too.
+  is a finding, whatever happened to the bytes before or after, but in its trash or keep store
+  (the purge, a delete for good) for a document the replicas' journals, taken together, had in the trash at that
+  time, or had restored after a purge already took a copy of it (the user restored past the
+  retention), or had restored before another process took the restored file from its path (the user
+  deleted what they had restored; once the restoring replica syncs, the tool carries that delete, or
+  the restore's move out of the trash, to the other replicas' copies): a replica that had not seen
+  the restore yet purges its copy by the retention too.
   A document whose only file the app deleted shows as missing in the live
   index and in a rebuild alike, so the rebuild oracle cannot see it.
 - After a full sync, **convergence**: every replica shows the library the first one shows, by the
   same comparison, a row only one of them remembers for a document neither shows excepted.
+- After a full sync, no replica shows a live document as missing while a folder's trash or keep
+  store holds its bytes. A restore, an Undo or an import of the same bytes on a device that had another device's
+  trash event but not yet its file move claims the file still at the document's path, which the
+  move then takes away into the trash; so does a trash whose commit failed and whose file could not
+  be put back. The rescan brings such a copy back (`StrandedTrashCopies`; the second kind after the
+  restore settle window, which the day at rest lets pass). Left in the trash, it goes with the first
+  purge on a device that had not seen the restore yet, the library's last copy.
+- After a full sync through a cloud remote, the remote's trash holds no copy of a document every
+  replica shows live. Its purge keeps an entry while the document is live, so a copy an earlier trash
+  left there (a replica that parked its file under a name of its own uploaded a second entry, and the
+  restore moved one back) would stay for good, bytes the user can neither see nor purge (#39).
+- After a full sync, every replica's keep gate waits only for a device that published no
+  acknowledgment record anywhere (a session cut short before its first, known by its marker alone):
+  every replica runs this build, and the sync carries every device's records. Cloud sync once
+  uploaded none, and the gate never opened in a cloud-synced library. With an older build's marker
+  in the folder, every gate waits for that device.
 - After a full sync, no seeded field a user relabelled or removed shows its seed's label again on
   any replica (no step writes a seed's label, so one back took a seed over the user's change).
 - Last, the log and the scope handlers once more: the rebuild oracles log into the same world, and
@@ -370,20 +527,20 @@ why next to it. Fail through `fail(...)`, which attaches the seed and the trace.
 - **Directory renames and deletions** by the sync tool: it syncs files, and folders follow them.
 - **Devices that leave**, or come back after a long time away: a replica that has joined takes part
   to the end.
-- **Partial listings** from a document provider still loading (`DocumentsContract.EXTRA_LOADING`):
-  SAF storage is on its way out, so the simulation spends nothing on what only it can do. The SAF
-  profile stays for its publication and relocation rules while the app supports it.
 - **AI** (enrichment, edit runs, chat, AI OCR): the AI endpoint is disabled.
 - **Snapshots.** The app no longer compacts the journal: it writes no snapshot and deletes no
   object, and reads the snapshots earlier builds wrote. The simulation makes none, so it does not
   exercise folding a snapshot beside the objects it replaced; `CompactionReconcileTest`,
   `OlderBuildSnapshotTest` and `UndoneCompactionTest` do.
 - **Mixed-build libraries**: another build's writes and fold, and a build newer than this one (an
-  op or a field type this build refuses), are not modelled: every replica runs this build.
-- **mtime-preserving overwrites** of the same size: with mtimes, every generated PDF has a size of
-  its own, and an overwrite in place gives the file a new mtime. Where storage reports no mtimes,
-  same-size replacements are modelled: every generated PDF has one of a few sizes, so only a hash
-  tells a replacement apart.
+  op or a field type this build refuses), are not modelled: every replica runs this build. Two of
+  0.1.0's tag writes are, as operations of their own: a style left on a name nothing carries
+  (`LEGACY_UNUSED_STYLE`) and a rename of a created tag that leaves its marker behind
+  (`LEGACY_RENAME_TAG`), which half the time this build then deletes.
+- **mtime-preserving overwrites** of the same size: every generated PDF has a size of its own, and
+  an overwrite in place gives the file a new mtime. No two files of one size are given one mtime, in
+  any replica's folder (`SimMtimes`): two of them with one stat, one renamed over the other, would be
+  such an overwrite.
 - **The app's temporary files under one name on several devices**: a bake writes
   `<document>.npnbake.tmp`, which the sync tool copies to other devices like any file, where it can
   replace the temporary file of a bake of the same document under way there. The simulation counts

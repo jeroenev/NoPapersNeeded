@@ -9,10 +9,93 @@ import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.yield
 import kotlin.test.Test
 
 class AiEditQueueFailureTest {
+    @Test
+    fun aHeldProcessRunsNoQueuedRunAndTheAppRunsItLater() =
+        runTest {
+            withQueue { rig ->
+                rig.ai.edit = suggestion()
+                val jobId = rig.enqueue("a")
+                val held = rig.newQueue(held = true)
+
+                held.processNext() shouldBe false
+                rig.ai.suggestEditsCalls shouldHaveSize 0
+
+                // The app, which holds nothing back, picks the run up where it waited.
+                rig.drainUntilSettled()
+                rig.ai.suggestEditsCalls shouldContainExactly listOf("a")
+                rig.rows(jobId).map { it.failed } shouldContainExactly listOf(false)
+            }
+        }
+
+    @Test
+    fun aCallThatFailedBeforeAnyResponseDoesNotCountAgainstTheCap() =
+        runTest {
+            withQueue { rig ->
+                // A cap that fits the run exactly: a 429 on one document must not cost it its answer.
+                rig.config = rig.config.copy(maxRunRequests = 2)
+                rig.ai.edit = suggestion()
+                var throttled = true
+                rig.ai.failWith = { docId -> if (docId == "a" && throttled) error("429 Too Many Requests") }
+                val jobId = rig.enqueue("a", "b")
+
+                rig.queue.processNext() shouldBe true
+                rig.job(jobId).shouldNotBeNull().requestsUsed shouldBe 1
+
+                throttled = false
+                rig.drainUntilSettled()
+
+                rig.rows(jobId).map { it.failed } shouldContainExactly listOf(false, false)
+                rig.job(jobId).shouldNotBeNull().requestsUsed shouldBe 2
+                rig.queue
+                    .openEditRun(jobId)
+                    .shouldNotBeNull()
+                    .failures shouldBe 0
+            }
+        }
+
+    @Test
+    fun aDocumentAnsweredWithoutARequestDoesNotCountAgainstTheCap() =
+        runTest {
+            withQueue { rig ->
+                // A field run over a document with no text yet sends nothing; the cap stays b's.
+                rig.config = rig.config.copy(maxRunRequests = 1)
+                rig.ai.edit = suggestion()
+                rig.ai.notRequested = setOf("a")
+                val jobId = rig.enqueue("a", "b", "c")
+
+                rig.drainUntilSettled()
+
+                rig.ai.suggestEditsCalls shouldContainExactly listOf("a", "b")
+                rig.job(jobId).shouldNotBeNull().requestsUsed shouldBe 1
+            }
+        }
+
+    @Test
+    fun requestsAreReservedBeforeDispatchSoACrashMidCallCannotReplenishTheBudget() =
+        runTest {
+            withQueue { rig ->
+                rig.config = rig.config.copy(maxRunRequests = 1)
+                rig.ai.edit = suggestion()
+                rig.ai.gate = CompletableDeferred()
+                val jobId = rig.enqueue("a", "b")
+
+                val step = backgroundScope.async { rig.queue.processNext() }
+                while (rig.ai.suggestEditsCalls.isEmpty()) yield()
+
+                // The call is out and the process could die now: its slot is already spent.
+                rig.job(jobId).shouldNotBeNull().requestsUsed shouldBe 1
+                rig.ai.gate?.complete(Unit)
+                step.await()
+            }
+        }
+
     @Test
     fun aWholeFailedChunkIsSystemicTheRunBacksOffAndNoDocumentIsCharged() =
         runTest {

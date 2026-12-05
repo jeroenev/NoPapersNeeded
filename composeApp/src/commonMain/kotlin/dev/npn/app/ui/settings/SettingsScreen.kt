@@ -36,6 +36,8 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -54,6 +56,7 @@ import dev.npn.app.ui.common.rememberSnackbarMessages
 import dev.npn.app.ui.common.rememberStorageAccess
 import dev.npn.app.ui.detail.LocalDocumentDrafts
 import dev.npn.core.app.LibrarySession
+import dev.npn.core.security.AppLock
 import dev.npn.core.settings.SettingsRepository
 import kotlinx.coroutines.CoroutineScope
 import no_papers_needed.composeapp.generated.resources.Res
@@ -94,9 +97,11 @@ private val PaneGroupSpacing: Dp = 24.dp
  * document with unsaved changes would go with it, so the user is sent back to it first
  * ([onResumeDraft]) rather than shown the picker.
  */
+@Suppress("LongParameterList") // A screen entrypoint's navigation callbacks are distinct intents, wired once here.
 @Composable
 fun SettingsScreen(
     settings: SettingsRepository,
+    appLock: AppLock,
     session: LibrarySession,
     outliving: CoroutineScope,
     category: SettingsCategoryId?,
@@ -104,10 +109,21 @@ fun SettingsScreen(
     onBack: () -> Unit,
     onOpenLibrary: (location: String) -> Unit,
     onResumeDraft: (docId: String) -> Unit,
+    onOpenDocument: (docId: String) -> Unit,
     onAutoMatchRules: () -> Unit,
+    onAiSpendKind: (kind: String) -> Unit,
     revealAdvanced: Boolean = false,
+    onDevices: () -> Unit = {},
     vm: SettingsViewModel =
-        viewModel { SettingsViewModel(settings, session, saved = createSavedStateHandle(), outliving = outliving) },
+        viewModel {
+            SettingsViewModel(
+                settings,
+                session,
+                lock = appLock,
+                saved = createSavedStateHandle(),
+                outliving = outliving,
+            )
+        },
 ) {
     val paneState by vm.paneState.collectAsStateWithLifecycle()
 
@@ -117,16 +133,14 @@ fun SettingsScreen(
     var draftToResume by rememberSaveable { mutableStateOf<String?>(null) }
     val pickLibrary =
         rememberLibraryFolderPicker(
-            useSaf = paneState.settings.snapshot.useSafStorage,
             onPick = onOpenLibrary,
             onUnusable = vm::folderNotOnDevice,
-            onTemporaryAccess = vm::libraryAccessNotKept,
         )
-    // A folder on device storage needs Android's all-files grant, which a cloud or SAF library never
-    // asked for: ask before the picker rather than let the folder fail to open. Once granted, the
-    // picker the user was after opens by itself.
+    // A folder on device storage needs Android's all-files grant, which a cloud library never asked
+    // for: ask before the picker rather than let the folder fail to open. Once granted, the picker
+    // the user was after opens by itself.
     val storage = rememberStorageAccess()
-    val needsGrant = !paneState.settings.snapshot.useSafStorage && !storage.usable
+    val needsGrant = !storage.usable
     var askGrant by rememberSaveable { mutableStateOf(false) }
     var pickWhenGranted by rememberSaveable { mutableStateOf(false) }
     SideEffect {
@@ -154,17 +168,28 @@ fun SettingsScreen(
     // calling whichever callbacks the latest composition passed.
     val currentChangeLibrary by rememberUpdatedState(onChangeLibrary)
     val currentAutoMatchRules by rememberUpdatedState(onAutoMatchRules)
+    val currentAiSpendKind by rememberUpdatedState(onAiSpendKind)
+    val currentDevices by rememberUpdatedState(onDevices)
     val currentSelect by rememberUpdatedState(select)
+    val currentOpenDocument by rememberUpdatedState(onOpenDocument)
     val paneActions =
         remember(vm) {
-            object : SettingsPaneActions, SettingsActions by vm {
+            object : SettingsPaneActions, SettingsActions by vm, ReminderSettingsActions by vm {
                 override fun changeLibrary() = currentChangeLibrary()
 
                 override fun openAutoMatchRules() = currentAutoMatchRules()
 
+                override fun openAiSpendKind(kind: String) = currentAiSpendKind(kind)
+
+                override fun openDevices() = currentDevices()
+
                 override fun openCategory(id: SettingsCategoryId) = currentSelect(id, false)
 
                 override fun openFieldDialog(dialog: FieldDialog?) = vm.openFieldDialog(dialog)
+
+                override fun openDocument(docId: String) = currentOpenDocument(docId)
+
+                override fun openSecurityDialog(dialog: SecurityDialog?) = vm.openSecurityDialog(dialog)
             }
         }
 
@@ -331,7 +356,7 @@ private fun SettingsTopBar(
     if (onBack != null) {
         BackTopBar(title = title, onBack = onBack)
     } else {
-        TopAppBar(title = { Text(text = title) })
+        TopAppBar(title = { Text(text = title, modifier = Modifier.semantics { heading() }) })
     }
 }
 

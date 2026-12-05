@@ -13,6 +13,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
+import dev.npn.core.db.FtsQuery
 
 /**
  * One segment of text with an associated highlight flag. Produced by parsing FTS5 snippet
@@ -31,8 +32,8 @@ data class HighlightSegment(
  */
 fun parseFtsSnippet(
     snippet: String,
-    startMarker: String = "\u0001",
-    endMarker: String = "\u0002",
+    startMarker: String = FtsQuery.SNIPPET_START,
+    endMarker: String = FtsQuery.SNIPPET_END,
 ): List<HighlightSegment> {
     val segments = mutableListOf<HighlightSegment>()
     var remaining = snippet

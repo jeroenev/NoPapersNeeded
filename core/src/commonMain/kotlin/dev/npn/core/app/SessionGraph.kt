@@ -1,14 +1,23 @@
 package dev.npn.core.app
 
 import dev.npn.core.ai.AiFacadeImpl
+import dev.npn.core.ai.AiPriceBook
+import dev.npn.core.ai.AiPrices
+import dev.npn.core.ai.RoomAiLedger
 import dev.npn.core.ai.UnattendedAiPolicy
 import dev.npn.core.app.aiedit.AiAutoEnricher
 import dev.npn.core.app.aiedit.AiEditQueue
+import dev.npn.core.fs.DocumentFacts
+import dev.npn.core.fs.KeepStore
 import dev.npn.core.fs.TrashOps
+import dev.npn.core.fs.holds
+import dev.npn.core.index.AckRecords
+import dev.npn.core.index.AuthoredObjects
 import dev.npn.core.index.DuplicateResolver
 import dev.npn.core.index.ImportService
 import dev.npn.core.index.Indexer
 import dev.npn.core.index.JournalCoordinator
+import dev.npn.core.index.PendingIntents
 import dev.npn.core.index.ScanReport
 import dev.npn.core.index.SplitService
 import dev.npn.core.journal.PendingOp
@@ -31,6 +40,7 @@ import dev.npn.core.work.drainedQueue
 import dev.npn.core.xmp.BakeService
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.first
 
 /**
  * Every part of one open session, each built once, in dependency order, over the journal
@@ -51,6 +61,38 @@ internal class SessionGraph(
     private val db = deps.db
     private val log = deps.log
 
+    /** The journal actors this installation published, which history labels "This device". */
+    private val localActors = LocalJournalActors(deps.deviceDb.keyValueDao())
+
+    /** Every paid AI request this device makes for this library is recorded here; never synced. */
+    private val aiLedger = RoomAiLedger(deps.deviceDb.aiUsageDao())
+
+    /**
+     * What a model costs: catalog prices this device keeps fresh where the host fetches them
+     * ([SessionDeps.priceSource]), else the build's snapshot.
+     */
+    private val aiPrices: AiPrices =
+        deps.priceSource?.let { source ->
+            AiPriceBook(
+                store = deps.deviceDb.keyValueDao(),
+                source = source,
+                clock = deps.clock,
+                scope = lifetime.scope,
+                log = log,
+                ownWrite = { lifetime.owned(it) },
+            )
+        } ?: AiPrices.Snapshot
+
+    val aiSpend: AiSpendFacade =
+        AiSpendFacadeImpl(
+            fts = db.ftsDao(),
+            dao = deps.deviceDb.aiUsageDao(),
+            ledger = aiLedger,
+            prices = aiPrices,
+            configProvider = deps.settings.aiConfig,
+            clock = deps.clock,
+        )
+
     /**
      * Opened by the session's first rescan. Each drain treats a document without a row as gone and
      * drops this device's work for it, but until then an index may not know the library's documents
@@ -62,17 +104,28 @@ internal class SessionGraph(
      * Chat, suggestions and the AI OCR engine: one facade, so the vision calls share the cached
      * endpoint client with chat and edits.
      */
+    val reviewConfig: ReviewConfigFacade = JournalReviewConfig(coordinator, db.documentDao(), lifetime)
+
     val ai =
         AiFacadeImpl(
             db,
             chats = deps.deviceDb.keyValueDao(),
             ownWrite = { lifetime.owned(it) },
             clock = deps.clock,
+            reviewModeProvider = { reviewConfig.reviewMode.first() },
+            ledger = aiLedger,
+            prices = aiPrices,
+            log = log,
             configProvider = deps.settings.aiConfig,
         ).also { lifetime.releaseOnClose(it::close) }
 
     /** What this device may spend on the endpoint unattended, for enrichment and OCR alike. */
-    private val policy = UnattendedAiPolicy(deps.settings.aiConfig)
+    private val policy =
+        UnattendedAiPolicy(
+            spentLast30Days = { aiLedger.totals(deps.clock.nowMillis() - AI_SPEND_WINDOW_MS) },
+            held = deps.settings.holdUnattendedAi,
+            readConfig = deps.settings.aiConfig,
+        )
 
     /**
      * The one cooldown of [ai]'s endpoint, shared by every queue that calls it (automatic enrichment
@@ -80,11 +133,11 @@ internal class SessionGraph(
      */
     private val endpointHealth = EndpointHealth()
 
-    val documents: DocumentRepository = DocumentRepositoryImpl(db, mapping = deps.computation)
+    val documents: DocumentRepository =
+        DocumentRepositoryImpl(db, mapping = deps.computation, origins = localActors::origins)
     val tags: TagRepository = TagRepositoryImpl(db.tagDao())
     val savedViews = SavedViewRepositoryImpl(coordinator, lifetime)
-    val fieldRegistry: FieldRegistry = FieldRegistryImpl(db, coordinator, lifetime)
-    val reviewConfig: ReviewConfigFacade = JournalReviewConfig(coordinator, db.documentDao(), lifetime)
+    val fieldRegistry = FieldRegistryImpl(db, coordinator, lifetime)
     val storagePath = JournalStoragePath(coordinator, lifetime)
 
     private val pathRules =
@@ -119,8 +172,70 @@ internal class SessionGraph(
     private val trash = TrashOps(deps.fs)
     val trashRetention = JournalTrashRetention(coordinator, lifetime)
 
+    /** The library's reminder dates and the daily check built on them; the device's claims in `device.db`. */
+    val reminders =
+        JournalReminders(
+            coordinator = coordinator,
+            indexDb = db,
+            notifications = deps.deviceDb.reminderNotificationDao(),
+            deviceKv = deps.deviceDb.keyValueDao(),
+            lifetime = lifetime,
+            clock = deps.clock,
+            log = log,
+        )
+
+    /**
+     * This library's devices' acknowledgment records: this installation writes its own after each
+     * background rescan, and the purge waits for every active device's.
+     */
+    val ackRecords =
+        AckRecords(
+            fs = deps.fs,
+            db = db,
+            authored = AuthoredObjects(deps.deviceDb.keyValueDao()),
+            clock = deps.clock,
+            deviceId = deviceId,
+            installationId = deps.installationId,
+            ids = deps.ids,
+        )
+
+    /** The keep store: copies of the documents the app took from their path or put back. */
+    val keepStore = KeepStore(deps.fs, deps.installationId, deps.ids)
+
+    /** Whether every device reads the keep store, so this one may write it; read after each background rescan. */
+    val keepGate =
+        KeepGate(ackRecords, coordinator::setting, deps.clock).also { gate ->
+            // A build that lists keep-v1 reads doc-undelete too: once every device does, it is written.
+            coordinator.undeleteRead = { gate.open }
+        }
+
+    /** This device's durable intents: what a crash cut short, settled before each background rescan. */
+    val intents =
+        PendingIntents(
+            deps.deviceDb.pendingOpDao(),
+            deps.fs,
+            keepStore,
+            keepOn = { keepGate.open },
+            clock = deps.clock,
+            log = log,
+            ids = deps.ids,
+        )
+
+    /** The devices that share the library, and their retirement. */
+    val devices = JournalDevices(coordinator, ackRecords, lifetime, deps.clock, deviceId, keepGate)
+
     /** The trash auto-purge by [trashRetention], run after each watch-triggered rescan. */
-    val trashPurge = TrashPurge(coordinator, db, trash, trashRetention, deps.clock, log)
+    val trashPurge =
+        TrashPurge(
+            coordinator,
+            db,
+            trash,
+            trashRetention,
+            deps.clock,
+            log,
+            CausalPurge(ackRecords, coordinator::setting, deps.clock),
+            keepStore,
+        )
 
     val writer =
         MetadataWriterImpl(
@@ -142,6 +257,10 @@ internal class SessionGraph(
             bakes,
             clock = deps.clock,
             followUp = writer::followUpRelocation,
+            keep = keepStore,
+            keepOn = { keepGate.open },
+            operations = intents,
+            ids = deps.ids,
         )
 
     /** Automatic AI enrichment: unattended, so it writes through [writer] without review. */
@@ -224,6 +343,20 @@ internal class SessionGraph(
             onStaleFile = { staleFiles.trySend(Unit) },
         )
 
+    /**
+     * What the journal says of a document, each answer read under the writer lock: for a delete a
+     * step outside it makes by a fact that never goes back, such as a bake's original once its relink
+     * stands ([dev.npn.core.fs.DeleteGate]).
+     */
+    private val journalFacts =
+        object : DocumentFacts {
+            override suspend fun isDeleted(docId: String): Boolean = coordinator.serialized { it.isDeleted(docId) }
+
+            override suspend fun isTrashed(docId: String): Boolean = coordinator.serialized { it.isTrashed(docId) }
+
+            override suspend fun successorOf(docId: String): String = coordinator.serialized { it.successorOf(docId) }
+        }
+
     val content =
         DocContentFacadeImpl(
             lifetime,
@@ -237,7 +370,19 @@ internal class SessionGraph(
                 documentDao = db.documentDao(),
                 renderGate = renderGate,
             ),
-            BakeService(deps.fs, deps.xmpIO, log, deps.ids),
+            BakeService(
+                deps.fs,
+                deps.xmpIO,
+                log,
+                deps.ids,
+                indexer.bakeAsides,
+                ::shownWithoutItsFile,
+                journalFacts,
+                keep = keepStore,
+                keepOn = { keepGate.open },
+                operations = intents,
+                clock = deps.clock,
+            ),
             coordinator,
             relinkBake = bakeRelink::relink,
             renderGate,
@@ -252,9 +397,11 @@ internal class SessionGraph(
             ocrQueueDao = deps.deviceDb.ocrQueueDao(),
             clock = deps.clock,
             ruleProvider = storagePath::rule,
-            serialize = { coordinator.serialized(it) },
+            serialize = { coordinator.serialized(block = it) },
             log = log,
             ids = deps.ids,
+            keep = keepStore,
+            keepOn = { keepGate.open },
         )
 
     /** Bulk AI edits handed to the background; their writes wait for a human review. */
@@ -274,6 +421,7 @@ internal class SessionGraph(
                 onEnqueued = onEnqueued,
                 ownWrite = { lifetime.owned(it) },
                 newJobId = deps.ids::next,
+                held = deps.settings.holdUnattendedAi,
             )
         }, step = AiEditQueue::processNext)
 
@@ -291,6 +439,7 @@ internal class SessionGraph(
             writer = writer,
             content = content,
             worker = ocrWorker,
+            spend = aiSpend,
             clock = deps.clock,
         )
 
@@ -298,15 +447,19 @@ internal class SessionGraph(
         MaintenanceFacadeImpl(
             lifetime = lifetime,
             db = db,
+            deviceDb = deps.deviceDb,
+            fs = deps.fs,
             duplicates =
                 DuplicateResolver(
                     fs = deps.fs,
                     documentDao = db.documentDao(),
                     duplicateDao = db.duplicateDao(),
+                    ids = deps.ids,
                     serialize = { step -> coordinator.serialized { step() } },
                 ),
             coordinator = coordinator,
             splitter = SplitService(deps.fs, deps.pdfEngine, imports, db.documentDao(), log),
+            verifier = LibraryVerifier(deps.fs, deps.clock, log),
             writer = writer,
             lifecycle = lifecycle,
             rescanned = { rescans.trySend(it) },
@@ -363,6 +516,22 @@ internal class SessionGraph(
                 )
             }
         }
+
+    /**
+     * Whether the library shows the document [docId] while no file at its row's path holds its bytes
+     * (its row is missing, or names a path another file took): a bake's leftover temporary file
+     * holding them may be its only copy ([BakeService]). A hash with no row counts only when an event
+     * names it (the journal calls any id it never saw current): another device's bake whose relink
+     * arrived first, not a failed bake's output that no relink names.
+     */
+    private suspend fun shownWithoutItsFile(docId: String): Boolean {
+        val row = db.documentDao().getByDocId(docId)
+        if (row != null && (row.trashed || row.deleted)) return false
+        // No row yet: another device's bake, whose relink arrived before a rescan gave its output a
+        // row, is still a document the journal names, and these bytes may be its only copy here.
+        val shown = coordinator.serialized { it.isCurrent(docId) && (row != null || it.isNamed(docId)) }
+        return shown && (row == null || !deps.fs.holds(row.relPath, docId))
+    }
 
     /** What a sync pass asks of the session: the journal's answers, a fold, a rescan. */
     private inner class SessionSyncHooks : SyncHooks {

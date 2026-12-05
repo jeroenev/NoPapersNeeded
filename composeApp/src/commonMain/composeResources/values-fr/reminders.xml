@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="reminders_upcoming">À venir</string>
+    <string name="reminders_upcoming_count">À venir · %1$d</string>
+    <string name="reminders_upcoming_title">À venir</string>
+    <string name="reminders_group_overdue">En retard</string>
+    <string name="reminders_group_today">Aujourd’hui</string>
+    <plurals name="reminders_group_soon">
+        <item quantity="one">Demain</item>
+        <item quantity="other">%1$d prochains jours</item>
+    </plurals>
+    <string name="reminders_group_later">Plus tard</string>
+    <string name="reminders_empty_title">Rien à venir</string>
+    <string name="reminders_empty_subtitle">Les documents avec une date de rappel apparaissent ici.</string>
+    <string name="reminders_disabled_title">Les rappels sont désactivés</string>
+    <string name="reminders_disabled_subtitle">Choisissez des dates de rappel dans Paramètres → Documents.</string>
+    <string name="reminders_no_fields_title">Aucune date de rappel</string>
+    <string name="reminders_no_fields_subtitle">Choisissez un champ de date dans Paramètres → Documents.</string>
+    <string name="reminders_row_meta">%1$s · %2$s</string>
+    <string name="reminders_notification_channel">Rappels</string>
+    <string name="reminders_notification_title">Rappel : %1$s</string>
+    <string name="reminders_notification_body">%1$s arrive à échéance le %2$s.</string>
+    <string name="reminders_notification_overdue">%1$s était à échéance le %2$s.</string>
+    <string name="reminders_notification_hidden_title">Rappel</string>
+    <plurals name="reminders_notification_hidden_body">
+        <item quantity="one">Un document arrive à échéance. Ouvrez No Papers Needed pour le voir.</item>
+        <item quantity="other">Des documents arrivent à échéance. Ouvrez No Papers Needed pour les voir.</item>
+    </plurals>
+    <plurals name="reminders_notification_summary">
+        <item quantity="one">%1$d rappel</item>
+        <item quantity="other">%1$d rappels</item>
+    </plurals>
+    <string name="reminders_notifications_blocked">Les notifications sont bloquées sur cet appareil, les rappels ne peuvent donc pas s’afficher.</string>
+    <string name="reminders_notifications_allow">Autoriser</string>
+    <string name="reminders_mark_done">Marquer comme fait</string>
+    <string name="reminders_marked_done">« %1$s » marqué comme fait.</string>
+    <string name="reminders_mark_done_failed">Impossible de marquer le rappel comme fait : %1$s</string>
+
+    <string name="common_settings_reminders">Rappels</string>
+    <string name="common_settings_reminders_enabled">Activer les rappels</string>
+    <string name="common_settings_reminders_enabled_help">Vous prévenir des documents dont les dates approchent.</string>
+    <string name="common_settings_reminders_fields">Dates de rappel</string>
+    <string name="common_settings_reminders_fields_help">Choisissez les champs de date à surveiller.</string>
+    <string name="common_settings_reminders_no_date_fields">Ajoutez un champ DATE pour utiliser les rappels.</string>
+    <string name="common_settings_reminders_lead_days">Prévenir jours à l’avance</string>
+    <string name="common_settings_reminders_lead_days_help">Les dates passées depuis au plus ce nombre de jours sont encore notifiées. À venir affiche les dates en retard pendant %1$d jours, ou ce nombre de jours s’il est plus long.</string>
+    <string name="common_settings_reminders_notify_here">Notifier sur cet appareil</string>
+    <string name="common_settings_reminders_notify_here_help">Les rappels arrivent chaque matin. Les autres appareils gardent leur propre choix.</string>
+    <string name="common_settings_reminders_no_fields_selected">Choisissez un champ de date pour recevoir des rappels.</string>
+</resources>

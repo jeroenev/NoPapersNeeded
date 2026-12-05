@@ -9,6 +9,9 @@ import dev.npn.core.app.SplitOutcome
 import dev.npn.core.app.TrashReceipt
 import dev.npn.core.fs.NpnPaths
 import dev.npn.core.fs.sha256Bytes
+import dev.npn.core.index.WriteSettle
+import dev.npn.core.journal.PendingOp
+import dev.npn.core.journal.TagRetention
 import dev.npn.core.model.FieldDef
 import dev.npn.core.model.FieldKeys
 import dev.npn.core.model.FieldType
@@ -17,7 +20,9 @@ import dev.npn.core.rules.AutoMatchRule
 import dev.npn.core.rules.MatchAlgorithm
 import dev.npn.core.rules.RuleField
 import dev.npn.core.watch.WatchedFolderImporter
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlin.random.Random
 
@@ -34,6 +39,11 @@ enum class OpKind(
     IMPORT_HIDDEN(3),
     TRASH(6),
     RESTORE(2),
+
+    // A restore of a trashed document whose file is still at its path here: one put back, or the
+    // copy the sync tool has yet to take away, another device's trash having landed as its trash
+    // entry and journal object first (a scan whose deletions land last).
+    RESTORE_IN_PLACE(2),
     UNDO_TRASH(2),
     DELETE_FOR_GOOD(2),
     EMPTY_TRASH(1),
@@ -42,6 +52,12 @@ enum class OpKind(
     SET_FIELD(6),
     ADD_TAG(4),
     REMOVE_TAG(3),
+    CREATE_EMPTY_TAG(2),
+    DELETE_EMPTY_TAG(2),
+    RENAME_TAG(2),
+    MERGE_TAG(2),
+    LEGACY_UNUSED_STYLE(3),
+    LEGACY_RENAME_TAG(1),
     DEFINE_FIELD(1),
     CUSTOMIZE_SEEDED_FIELD(1),
     LIBRARY_SETTING(2),
@@ -53,8 +69,13 @@ enum class OpKind(
     // The app's content operations: bake in place, multi-page imports and split, and the relink of
     // a missing document to other bytes.
     BAKE(4),
+    BAKE_RESCANNED(1),
+    BAKE_RESTORE_REFUSED(1),
+    BAKE_LEFTOVER_UNREADABLE(1),
+    BAKE_STALLED(1),
     IMPORT_MULTIPAGE(3),
     SPLIT(4),
+    SPLIT_SEEN_FAILING(1),
     RELINK_MISSING(2),
 
     // The auto-match rules, whose field sets drive the storage-path rule, which moves documents on
@@ -91,7 +112,12 @@ enum class OpKind(
     EXT_MOVE(2),
     EXT_BACKUP(1),
     EXT_RESTORE_BACKUP(1),
+    EXT_PUT_BACK_TRASHED(1),
     EXT_SYNC_TEMP(2),
+
+    // A sync tool's delivery of another device's file at the path the app next removes a file
+    // from, between its check of the file and the delete or claim (SimFaults.Landing).
+    DELIVERY_MID_REMOVAL(3),
 
     // Storage failures, and the process's own end: a crash cancels its scope, a hard crash kills it.
     FAULT(3),
@@ -168,6 +194,8 @@ internal class SimGenerator(
     private val watched: SimWatchedFolder?,
     /** Whether the watched folder's importer deletes what it imported. */
     private val deleteAfterImport: Boolean,
+    /** The folder sync tool scanning this replica's folder now, or null where none syncs it. */
+    private val syncScan: (() -> Int)? = null,
 ) {
     private var nextLabel = labelBase
     private val receipts = ArrayList<TrashReceipt>()
@@ -210,6 +238,7 @@ internal class SimGenerator(
             OpKind.IMPORT_HIDDEN -> (s.trashed + s.deleted).pickOrNull()?.let { doc -> importBytes("hidden", doc) }
             OpKind.TRASH -> s.live.pickOrNull()?.let(::trash)
             OpKind.RESTORE -> s.trashed.pickOrNull()?.let(::restore)
+            OpKind.RESTORE_IN_PLACE -> trashedInPlace(sim.fs, s).pickOrNull()?.let(::restore)
             OpKind.UNDO_TRASH -> undoTrash()
             OpKind.DELETE_FOR_GOOD -> s.trashed.pickOrNull()?.let(::deleteForGood)
             OpKind.EMPTY_TRASH -> s.trashed.takeIf { it.isNotEmpty() }?.let(::emptyTrash)
@@ -218,6 +247,12 @@ internal class SimGenerator(
             OpKind.SET_FIELD -> s.live.pickOrNull()?.let { setField(it, s.fields) }
             OpKind.ADD_TAG -> s.live.pickOrNull()?.let(::addTag)
             OpKind.REMOVE_TAG -> s.live.pickOrNull()?.let { removeTag(it, s.tags) }
+            OpKind.CREATE_EMPTY_TAG -> emptyTag(random, sim, s, create = true)
+            OpKind.DELETE_EMPTY_TAG -> emptyTag(random, sim, s, create = false)
+            OpKind.RENAME_TAG -> retag(random, sim, s, merge = false)
+            OpKind.MERGE_TAG -> retag(random, sim, s, merge = true)
+            OpKind.LEGACY_UNUSED_STYLE -> legacyUnusedStyle(random)
+            OpKind.LEGACY_RENAME_TAG -> legacyRenameTag(random)
             OpKind.DEFINE_FIELD -> defineField()
             OpKind.CUSTOMIZE_SEEDED_FIELD -> customizeSeededField(s)
             OpKind.LIBRARY_SETTING -> librarySetting()
@@ -225,9 +260,14 @@ internal class SimGenerator(
             OpKind.SAVED_VIEW -> savedView(s)
             OpKind.RESCAN -> rescan()
             OpKind.OCR_COMPLETE -> ocrComplete()
-            OpKind.BAKE -> s.live.pickOrNull()?.let(::bake)
+            OpKind.BAKE -> s.live.pickOrNull()?.let { bakeKeepingOriginal(sim, it, bake(it)) }
+            OpKind.BAKE_RESCANNED -> s.live.pickOrNull()?.let { bakeRescanned(sim, it, bake(it)) }
+            OpKind.BAKE_RESTORE_REFUSED -> s.live.pickOrNull()?.let { bakeRestoreRefused(sim, it, bake(it)) }
+            OpKind.BAKE_LEFTOVER_UNREADABLE -> s.live.pickOrNull()?.let { bakeLeftoverUnreadable(sim, it, bake(it)) }
+            OpKind.BAKE_STALLED -> s.live.pickOrNull()?.let { bakeStalled(random, sim, it, bake(it)) }
             OpKind.IMPORT_MULTIPAGE -> importMultipage()
             OpKind.SPLIT -> splitAny(s)
+            OpKind.SPLIT_SEEN_FAILING -> splitAny(s)?.let { splitSeenFailing(random, sim, syncScan, it) }
             OpKind.RELINK_MISSING -> relinkMissing(s)
             OpKind.RULE_SAVE -> saveRule()
             OpKind.RULE_DELETE -> ruleAct("delete") { session, id -> session.rules.delete(id) }
@@ -251,8 +291,10 @@ internal class SimGenerator(
             OpKind.EXT_MOVE -> s.live.pickOrNull()?.let(::extMove)
             OpKind.EXT_BACKUP -> extBackup()
             OpKind.EXT_RESTORE_BACKUP -> backups.pickOrNull()?.let(::extRestore)
+            OpKind.EXT_PUT_BACK_TRASHED -> s.trashed.pickOrNull()?.let { putBackTrashed(sim.fs, it, random) }
             OpKind.EXT_SYNC_TEMP -> extSyncTemp(s)
             OpKind.FAULT -> fault()
+            OpKind.DELIVERY_MID_REMOVAL -> deliveryMidRemoval()
             OpKind.CRASH -> Planned.Control("crash and reopen") { sim.crashAndReopen() }
             OpKind.HARD_CRASH -> Planned.Control("hard crash (killed) and reopen") { sim.hardCrashAndReopen() }
             OpKind.CLOSE_REOPEN -> Planned.Control("close and reopen") { sim.closeAndReopen() }
@@ -271,12 +313,6 @@ internal class SimGenerator(
             .pickOrNull()
             ?.let { watchedDrop(sim.known.getValue(it)) }
 
-    private fun rescan() =
-        Planned.Act("rescan") { session ->
-            val report = session.rescan()
-            "added ${report.added}, retry ${report.retryAfterMillis}"
-        }
-
     private fun dropIndex() =
         Planned.Control("drop index.db and reopen") { sim.dropIndexAndReopen(crash = random.chance(50)) }
 
@@ -285,12 +321,11 @@ internal class SimGenerator(
     private fun newPdf(pages: Int = 1): ByteArray {
         val n = nextLabel++
         val label = "doc-$n"
-        // Half carry a text layer; the rest are scans only OCR can read. Where storage reports no
-        // mtimes, all share a few sizes, so a replacement often has the size of the file it replaces
-        // and only a hash tells it apart. Elsewhere each has a size of its own: two files written in
-        // the same virtual millisecond, one then renamed over the other, would have one stat, and an
-        // mtime-preserving overwrite of the same size is out of scope (docs/SIMULATION.md).
-        val size = if (sim.config.mtimes) SIZE_BASE + n else SIZE_BASE + random.nextInt(SHARED_SIZES)
+        // Half carry a text layer; the rest are scans only OCR can read. Each has a size of its own,
+        // and no two files of one size get one mtime (SimMtimes): two such files, one renamed over the
+        // other, would have one stat, an mtime-preserving overwrite of the same size, which is out of
+        // scope (docs/SIMULATION.md).
+        val size = SIZE_BASE + n
         val text = if (random.chance(50)) "text of $label ${random.pick(WORDS)}" else null
         val bytes = SimPdf.bytes(label, text, size, pages = pages)
         sim.known[sha256Bytes(bytes)] = bytes
@@ -640,7 +675,7 @@ internal class SimGenerator(
     private fun bake(doc: SimDoc) =
         Planned.Act("bake ${doc.short()} in place") { session ->
             when (val outcome = session.content.bakeInPlace(doc.docId)) {
-                BakeOutcome.Baked -> "baked"
+                BakeOutcome.Baked -> BAKED
                 is BakeOutcome.Failed -> "failed: ${outcome.reason}"
             }
         }
@@ -752,7 +787,7 @@ internal class SimGenerator(
         session: LibrarySessionImpl,
         folder: SimWatchedFolder,
     ) = WatchedFolderImporter(
-        ingest = session,
+        ingest = folder.proving(session),
         folder = folder,
         deleteAfterImport = { deleteAfterImport },
         log = sim.replica.log,
@@ -816,33 +851,46 @@ internal class SimGenerator(
         }
     }
 
+    /**
+     * Arm a sync tool's delivery of a new file, another device's, at the path of the app's next
+     * delete, claim, or either: whatever removes a file there, a delete for good, an import taken
+     * back, a duplicate's removal, cloud sync's deletes or a bake's original, it lands after the check.
+     */
+    private fun deliveryMidRemoval(): Planned.Control {
+        val landing = SimFaults.Landing(random.pick(listOf(FsMethod.DELETE, FsMethod.CLAIM, null)), newPdf())
+        return Planned.Control("arm $landing", instant = true) {
+            sim.fs.faults.arm(landing)
+            "armed"
+        }
+    }
+
     // ---- helpers --------------------------------------------------------------------------------
 
     private fun pickName(): String = if (random.chance(60)) random.pick(NAMES) else "doc-${random.nextInt(NAMED)}.pdf"
 
-    private fun pathIn(
-        dir: String,
-        name: String,
-    ) = if (dir.isEmpty()) name else "$dir/$name"
-
     private fun <T> List<T>.pickOrNull(): T? = if (isEmpty()) null else this[random.nextInt(size)]
-
-    private fun hash(bytes: ByteArray) = sha256Bytes(bytes).take(ID)
-
-    private fun SimDoc.short() = "${docId.take(ID)}@'$relPath'"
-
-    private fun ImportOutcome.describe(): String =
-        when (this) {
-            is ImportOutcome.Imported -> "imported ${docId.take(ID)} at '$relPath'"
-            is ImportOutcome.Duplicate -> "duplicate of ${existingDocId.take(ID)} at '$existingPath'"
-            is ImportOutcome.Failed -> "failed: $reason"
-        }
 }
+
+// [SimGenerator]'s helpers that need none of its state.
+private fun pathIn(
+    dir: String,
+    name: String,
+) = if (dir.isEmpty()) name else "$dir/$name"
+
+private fun hash(bytes: ByteArray) = sha256Bytes(bytes).take(ID)
+
+private fun SimDoc.short() = "${docId.take(ID)}@'$relPath'"
+
+private fun ImportOutcome.describe(): String =
+    when (this) {
+        is ImportOutcome.Imported -> "imported ${docId.take(ID)} at '$relPath'"
+        is ImportOutcome.Duplicate -> "duplicate of ${existingDocId.take(ID)} at '$existingPath'"
+        is ImportOutcome.Failed -> "failed: $reason"
+    }
 
 // [SimGenerator]'s limits, and the names, words and kinds it draws from.
 private const val ATTEMPTS = 20
 private const val SIZE_BASE = 400
-private const val SHARED_SIZES = 3
 private const val ID = 8
 private const val CLEAR_PERCENT = 20
 private const val SHORT_MAX_MILLIS = 6_000L
@@ -852,10 +900,18 @@ private const val DAY_MILLIS = 25L * 60L * 60L * 1000L
 private const val CHUNKS = 6
 private const val CHUNK_INTERVAL_MILLIS = 2_500L
 private const val FAULT_TIMES = 4
+private const val BAKED = "baked"
+
+/** How much longer than a rescan's settle window a stalled bake's move may take. */
+private const val STALL_MAX_EXTRA_MILLIS = 5_000L
 private const val OCR_BURST = 4
 private const val CONCURRENCY = 3
 private const val DURING = 2
 private const val DURING_MILLIS = 600L
+
+/** How many times, and within how many virtual millis of its start, the sync tool scans during a failing split. */
+private const val SPLIT_SCANS = 2
+private const val SPLIT_SCAN_MILLIS = 1_500L
 private const val RETENTION_MAX_DAYS = 60
 private const val LABELS = 5
 
@@ -910,10 +966,19 @@ private val DURING_KINDS =
         OpKind.EXT_DELETE,
         OpKind.EXT_MOVE,
         OpKind.EXT_RESTORE_BACKUP,
+        OpKind.EXT_PUT_BACK_TRASHED,
         OpKind.EXT_SYNC_TEMP,
         OpKind.FAULT,
+        OpKind.DELIVERY_MID_REMOVAL,
         OpKind.OCR_COMPLETE,
     )
+
+/** The trashed documents of [s] whose bytes are at their path in [fs]. */
+private fun trashedInPlace(
+    fs: InMemoryLibraryFileSystem,
+    s: Snapshot,
+): List<SimDoc> = s.trashed.filter { fs.bytesAt(it.relPath)?.let(::sha256Bytes) == it.docId }
+
 private val CONCURRENT_KINDS =
     listOf(
         OpKind.IMPORT_NEW,
@@ -921,6 +986,7 @@ private val CONCURRENT_KINDS =
         OpKind.IMPORT_HIDDEN,
         OpKind.TRASH,
         OpKind.RESTORE,
+        OpKind.RESTORE_IN_PLACE,
         OpKind.UNDO_TRASH,
         OpKind.DELETE_FOR_GOOD,
         OpKind.EMPTY_TRASH,
@@ -947,3 +1013,299 @@ private val WATCHED_KINDS =
         OpKind.WATCHED_REMOVE,
         OpKind.WATCHED_SWEEP,
     )
+
+private fun rescan() =
+    Planned.Act("rescan") { session ->
+        val report = session.rescan()
+        "added ${report.added}, retry ${report.retryAfterMillis}"
+    }
+
+private val EMPTY_TAGS = List(3) { "empty-$it" }
+
+/**
+ * [bake] of [doc], after which its original is in the keep store when the bake relinked it and the
+ * app deleted the original from its recovery name, while the keep gate stood open and no fault was
+ * thrown in the folder: the bake keeps its original there before it deletes it. An original another
+ * hand took (a folder deleted meanwhile, the sync tool carrying such a delete) is no finding. One
+ * missing goes to [Simulation.unkeptOriginals], which the step's checks report.
+ */
+private fun bakeKeepingOriginal(
+    sim: Simulation,
+    doc: SimDoc,
+    bake: Planned.Act,
+): Planned.Act =
+    Planned.Act(bake.text) { session ->
+        val fs = sim.fs
+        val fired = fs.faults.fired
+        val taken = fs.losses.recordsOf(doc.docId).size
+        val gateOpen = session.keepGate.open
+        val outcome = bake.body(session)
+        val undisturbed = gateOpen && session.keepGate.open && fs.faults.fired == fired
+        if (outcome == BAKED && undisturbed) {
+            val reaped =
+                fs.losses.recordsOf(doc.docId).drop(taken).any {
+                    it.loss == Loss.APP && NpnPaths.Temp.isRecovery(it.path)
+                }
+            val state = sim.replica.indexDb.fold()
+            val relinked = state.resolveDocId(doc.docId) != doc.docId
+            val kept = fs.allFiles().keys.any { NpnPaths.Keep.parse(it)?.first == doc.docId }
+            if (reaped && relinked && !kept) sim.unkeptOriginals += doc.docId
+        }
+        outcome
+    }
+
+/**
+ * [bake] of [doc] on storage that stalls: the move of its baked bytes into place takes longer than a
+ * rescan waits for a file to settle ([WriteSettle.QUIET_MILLIS]), as on a network share or a slow
+ * SD card. The relink's own rescan then finds the baked file settled at the document's path, and the
+ * original under its recovery name, which is the bake's to keep in the keep store and delete
+ * ([bakeKeepingOriginal] checks that it did).
+ */
+private fun bakeStalled(
+    random: Random,
+    sim: Simulation,
+    doc: SimDoc,
+    bake: Planned.Act,
+): Planned.Group {
+    val millis = WriteSettle.QUIET_MILLIS + random.nextLong(1, STALL_MAX_EXTRA_MILLIS)
+    val stall = SimFaults.Stall(FsMethod.MOVE, doc.relPath, millis)
+    val slow =
+        Planned.Control("arm $stall", instant = true) {
+            sim.fs.faults.arm(stall)
+            "armed"
+        }
+    return Planned.Group(listOf(bakeKeepingOriginal(sim, doc, bake)), listOf(0L to slow))
+}
+
+/**
+ * [bake] of [doc] whose move of the baked bytes into place fails, and so does the move of the
+ * original back from its recovery name: the bake fails with the original kept there, which the
+ * next rescan indexes, and the storage's refusal is the reason it reports.
+ */
+private fun bakeRestoreRefused(
+    sim: Simulation,
+    doc: SimDoc,
+    bake: Planned.Act,
+): Planned.Group {
+    // Both moves land at the document's path; the move aside, to a recovery name, does not.
+    val rule = SimFaults.Rule(FsMethod.MOVE, doc.relPath, SimFaults.Point.BEFORE, times = 2)
+    val fault =
+        Planned.Control("arm fault $rule", instant = true) {
+            sim.fs.faults.arm(rule)
+            "armed"
+        }
+    return Planned.Group(listOf(bake), listOf(0L to fault))
+}
+
+/**
+ * [bake] of [doc] while a bake's temporary file left at its path, if any, cannot be read once: it
+ * may be the only copy of a document the library shows (a bake undone after its relink landed parks
+ * the baked bytes there), so the bake keeps it rather than delete what it cannot tell apart.
+ */
+private fun bakeLeftoverUnreadable(
+    sim: Simulation,
+    doc: SimDoc,
+    bake: Planned.Act,
+): Planned.Group {
+    val rule = SimFaults.Rule(FsMethod.SHA256, NpnPaths.Temp.bakePath(doc.relPath), SimFaults.Point.BEFORE, times = 1)
+    val fault =
+        Planned.Control("arm fault $rule", instant = true) {
+            sim.fs.faults.arm(rule)
+            "armed"
+        }
+    return Planned.Group(listOf(bake), listOf(0L to fault))
+}
+
+/**
+ * [bake] of [doc], whose move of the original aside lands but reports a failure, so the bake puts
+ * it back, while the app rescans back to back, as its watcher does after another change in the
+ * folder: a rescan that lists the original under its recovery name sees the document there, and
+ * must leave the file to the bake rather than move it on to the document's path meanwhile.
+ */
+private fun bakeRescanned(
+    sim: Simulation,
+    doc: SimDoc,
+    bake: Planned.Act,
+): Planned.Group {
+    val folder = NpnPaths.parentDir(doc.relPath)
+    val aside = (if (folder.isEmpty()) "" else "$folder/") + NpnPaths.Temp.RECOVERY_PREFIX
+    val rule = SimFaults.Rule(FsMethod.MOVE, aside, SimFaults.Point.AFTER, times = 1)
+    val fault =
+        Planned.Control("arm fault $rule", instant = true) {
+            sim.fs.faults.arm(rule)
+            "armed"
+        }
+    val baking = CompletableDeferred<Unit>()
+    val baked =
+        Planned.Act(bake.text) { session ->
+            try {
+                bake.body(session)
+            } finally {
+                baking.complete(Unit)
+            }
+        }
+    val rescans =
+        Planned.Act("rescan until the bake ends") { session ->
+            var count = 0
+            while (!baking.isCompleted) {
+                session.rescan()
+                count++
+            }
+            "$count rescan(s)"
+        }
+    return Planned.Group(listOf(baked, rescans), listOf(0L to fault))
+}
+
+/**
+ * [split], whose last step, the trash of its original, fails, so it takes its parts back, while the
+ * sync tool scans the replica part-way through ([scan]; null where none syncs it, and no step): a
+ * part it carries to the other devices before the split takes it back is a document there.
+ */
+private fun splitSeenFailing(
+    random: Random,
+    sim: Simulation,
+    scan: (() -> Int)?,
+    split: Planned.Act,
+): Planned.Group? {
+    if (scan == null) return null
+    val rule = SimFaults.Rule(FsMethod.MOVE, NpnPaths.TRASH_DIR, SimFaults.Point.BEFORE, times = 1)
+    val fault =
+        Planned.Control("arm fault $rule", instant = true) {
+            sim.fs.faults.arm(rule)
+            "armed"
+        }
+    val scans =
+        List(SPLIT_SCANS) {
+            random.nextLong(0, SPLIT_SCAN_MILLIS) to
+                Planned.Control("sync: scan this device", instant = true) { "${scan()} path(s) changed" }
+        }
+    return Planned.Group(listOf(split), listOf(0L to fault) + scans)
+}
+
+/**
+ * Create or delete a tag no document needs to carry. A create sometimes names a tag documents
+ * carry, which it must refuse, writing nothing: the tag stays one only while they carry it. That is
+ * checked as [retag] does, when a live document carried the tag and still does after the write, and
+ * the tag had no marker of its own.
+ */
+private fun emptyTag(
+    random: Random,
+    sim: Simulation,
+    s: Snapshot,
+    create: Boolean,
+): Planned.Act {
+    val tag = if (create && s.tags.isNotEmpty() && random.chance(25)) random.pick(s.tags) else random.pick(EMPTY_TAGS)
+    // A created tag needs no style: its marker keeps it.
+    val color = "#123456".takeIf { random.nextBoolean() }
+    return Planned.Act(
+        "${if (create) "create" else "delete"} empty tag $tag${color?.let { " ($it)" }.orEmpty()}",
+    ) { session ->
+        if (create) {
+            val keptBefore = session.keptTag(tag)
+            val carriersBefore = liveCarriers(sim, tag)
+            val outcome = session.tagAdmin.createTag(tag, color = color)
+            val stillCarried = carriersBefore.intersect(liveCarriers(sim, tag)).isNotEmpty()
+            check(keptBefore || !stillCarried || !session.keptTag(tag)) {
+                "creating $tag, which documents carry, made it a kept tag"
+            }
+            "$outcome"
+        } else {
+            session.tagAdmin.deleteTag(tag)
+            "deleted $tag"
+        }
+    }
+}
+
+/**
+ * A released build (0.1.0) renaming a created tag: it writes the rename alone, leaving the marker
+ * and the style under the old name. The old name must not come back as an empty tag. Half the
+ * time this device then deletes the renamed tag, which must take it out of the list: the marker
+ * that keeps it is still the old name's.
+ */
+private fun legacyRenameTag(random: Random): Planned.Act {
+    val n = random.nextInt(3)
+    val from = "legacy-created-$n"
+    val to = "legacy-renamed-$n"
+    val delete = random.nextBoolean()
+    return Planned.Act(
+        "legacy rename of created tag $from -> $to${if (delete) ", then delete $to" else ""}",
+    ) { session ->
+        suspend fun listed(tag: String) =
+            session.tags
+                .observeTags()
+                .first()
+                .any { it.name == tag }
+        // A rename this op made earlier left its marker under $from: creating $from must not take it.
+        val listedBefore = listed(to)
+        session.tagAdmin.createTag(from, color = "#654321")
+        check(!listedBefore || listed(to)) { "creating $from again took the marker that kept $to" }
+        session.coordinator.commitAndApply(listOf(PendingOp.tagRename(from, to)))
+        val tags = session.tags.observeTags().first()
+        check(tags.none { it.name == from && it.count == 0 }) { "legacy rename left $from behind as an empty tag" }
+        check(tags.any { it.name == to }) { "legacy rename lost the created tag $to" }
+        if (delete) {
+            session.tagAdmin.deleteTag(to)
+            check(!listed(to)) { "deleting $to, which a legacy rename made, left it in the tag list" }
+        }
+        "renamed $from"
+    }
+}
+
+/**
+ * Rename or merge a tag, documents carry it or not, onto a name documents may already carry.
+ * A created tag merged into one documents carry stays a tag only while they do: the target is
+ * not kept by the source's marker. That is checked when a live document carried the target and
+ * still does after the write, and the target had no marker of its own.
+ */
+private fun retag(
+    random: Random,
+    sim: Simulation,
+    s: Snapshot,
+    merge: Boolean,
+): Planned.Act? {
+    fun List<String>.pickOrNull(): String? = if (isEmpty()) null else this[random.nextInt(size)]
+    val from = (s.tags + EMPTY_TAGS).distinct().pickOrNull() ?: return null
+    val to = (if (merge) s.tags + EMPTY_TAGS else TAGS + EMPTY_TAGS).filter { it != from }.pickOrNull() ?: return null
+    val verb = if (merge) "merge" else "rename"
+    return Planned.Act("$verb tag $from -> $to") { session ->
+        val keptBefore = session.keptTag(to)
+        val carriersBefore = liveCarriers(sim, to)
+        if (merge) session.tagAdmin.mergeTag(from, to) else session.tagAdmin.renameTag(from, to)
+        val stillCarried = carriersBefore.intersect(liveCarriers(sim, to)).isNotEmpty()
+        check(keptBefore || !stillCarried || !session.keptTag(to)) {
+            "$verb of $from made $to, which documents carry, a kept tag"
+        }
+        "done"
+    }
+}
+
+/** The live documents [sim]'s index shows carrying [tag] (a name of [TAGS] or [EMPTY_TAGS]). */
+private suspend fun liveCarriers(
+    sim: Simulation,
+    tag: String,
+): Set<String> =
+    sim.replica.indexDb
+        .rows(
+            "SELECT dt.docId FROM document_tags dt JOIN documents d ON d.docId = dt.docId " +
+                "WHERE dt.tag = '$tag' AND d.trashed = 0 AND d.deleted = 0 AND d.missing = 0",
+        ).mapTo(HashSet()) { it[0]!! }
+
+/** Whether [tag] carries the explicitly-created marker in [this] session's fold. */
+private fun LibrarySessionImpl.keptTag(tag: String): Boolean = coordinator.setting(TagRetention.key(tag)) == "1"
+
+// A released build can leave this style after deleting or renaming its last document's tag.
+private fun legacyUnusedStyle(random: Random): Planned.Act {
+    val tag = "legacy-unused-${random.nextInt(3)}"
+    return Planned.Act("legacy unused style $tag") { session ->
+        session.tagAdmin.setTagStyle(tag, "#123456", null)
+        check(
+            session.tags
+                .observeTags()
+                .first()
+                .none { it.name == tag },
+        ) {
+            "legacy unused style resurrected $tag"
+        }
+        "styled $tag"
+    }
+}

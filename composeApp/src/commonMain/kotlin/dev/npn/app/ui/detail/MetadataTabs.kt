@@ -29,16 +29,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.npn.app.ui.common.ConfirmDialog
 import dev.npn.app.ui.common.EmptyState
 import dev.npn.app.ui.common.HelpText
 import dev.npn.app.ui.common.ReviewedBadge
 import dev.npn.app.ui.common.SectionHeading
+import dev.npn.app.ui.common.StatusBadge
 import dev.npn.app.ui.common.TagEditor
 import dev.npn.app.ui.common.TestTags
 import dev.npn.app.ui.common.formatEpochDate
 import dev.npn.core.app.DocListItem
+import dev.npn.core.model.FieldKeys
 import dev.npn.core.model.ReviewMode
 import dev.npn.core.model.reviewMarkerIsAuthoritative
 import no_papers_needed.composeapp.generated.resources.Res
@@ -56,6 +59,7 @@ import no_papers_needed.composeapp.generated.resources.detail_tab_history
 import no_papers_needed.composeapp.generated.resources.detail_tab_preview
 import no_papers_needed.composeapp.generated.resources.detail_tab_text
 import no_papers_needed.composeapp.generated.resources.detail_tags
+import no_papers_needed.composeapp.generated.resources.einvoice_badge
 import no_papers_needed.composeapp.generated.resources.ux_discard
 import no_papers_needed.composeapp.generated.resources.ux_discard_prompt
 import org.jetbrains.compose.resources.stringResource
@@ -121,7 +125,10 @@ internal fun MetadataTabs(
                                 PanelTab.TEXT -> stringResource(Res.string.detail_tab_text)
                                 PanelTab.HISTORY -> stringResource(Res.string.detail_tab_history)
                             },
+                            // A Material3 Tab is a fixed 48dp container that ignores its label's
+                            // height: wrapping here would draw a second line over the panel.
                             maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     },
                 )
@@ -227,6 +234,13 @@ private fun DetailsTab(
             enabled = !writeBlocked,
             onReviewedChange = actions::setReviewed,
         )
+        if (FieldKeys.EINVOICE in doc.fields) {
+            StatusBadge(
+                label = stringResource(Res.string.einvoice_badge),
+                background = MaterialTheme.colorScheme.secondaryContainer,
+                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+            )
+        }
         FieldsSection(
             doc = doc,
             refused = refused,

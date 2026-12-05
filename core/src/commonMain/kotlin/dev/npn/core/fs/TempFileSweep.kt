@@ -1,7 +1,9 @@
 package dev.npn.core.fs
 
 import dev.npn.core.util.NpnLog
+import dev.npn.core.util.Sensitive.Kind.DOCUMENT
 import dev.npn.core.util.runLogged
+import dev.npn.core.util.sensitive
 
 /**
  * Deletes the app's temporary files ([NpnPaths.Temp]) that a crash or a killed process left in the
@@ -44,7 +46,7 @@ internal class TempFileSweep(
     ) {
         val cutoff = nowMillis - STALE_AFTER_MS
         val byPath by lazy { listing.associateBy { it.relPath } }
-        for (meta in listing.filter { !it.isDirectory && it.mtimeMillis in 1 until cutoff }) {
+        for (meta in listing.filter { !it.isDirectory && it.mtimeMillis < cutoff }) {
             // A name the library cannot address is none of its temporary files.
             if (!NpnPaths.isSafe(meta.relPath)) continue
             val deletable =
@@ -54,16 +56,17 @@ internal class TempFileSweep(
                     NpnPaths.Temp.Kind.BAKE -> spareBake(meta, byPath)
 
                     NpnPaths.Temp.Kind.WRITE,
-                    NpnPaths.Temp.Kind.MOVE,
                     NpnPaths.Temp.Kind.RELOCATION,
                     NpnPaths.Temp.Kind.IMPORT,
                     NpnPaths.Temp.Kind.MARKER_STAGING,
                     NpnPaths.Temp.Kind.JOURNAL_STAGING,
+                    // A copy: the keep store stages what it copies, never the file it was taken from.
+                    NpnPaths.Temp.Kind.KEEP_STAGING,
                     -> true
                 }
             if (deletable) {
                 log.runLogged(
-                    "Deleting the stale temporary file ${meta.relPath}",
+                    "Deleting the stale temporary file ${sensitive(meta.relPath, DOCUMENT)}",
                 ) { fs.delete(meta.relPath) }
             }
         }
@@ -80,7 +83,9 @@ internal class TempFileSweep(
     ): Boolean {
         val document = NpnPaths.Temp.bakedDocument(bake.relPath)?.let(byPath::get) ?: return false
         if (document.isDirectory || document.size != bake.size) return false
-        return log.runLogged("Comparing ${bake.relPath} with ${document.relPath}") {
+        return log.runLogged(
+            "Comparing ${sensitive(bake.relPath, DOCUMENT)} with ${sensitive(document.relPath, DOCUMENT)}",
+        ) {
             fs.sha256(bake.relPath) == fs.sha256(document.relPath)
         } == true
     }

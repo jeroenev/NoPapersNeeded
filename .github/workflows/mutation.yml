@@ -2,8 +2,12 @@ name: Mutation testing
 
 # PIT over core's index and app packages (docs/MUTATION_TESTING.md). A run takes far
 # longer than the per-commit checks, so it runs on demand only, never from ci.yml or a schedule:
-# PIT writes its report only at the end, so a run the step's time-box cuts short shows nothing. The HTML report is the result; it
-# is kept for a week.
+# PIT writes its report only at the end, so a run the step's time-box cuts short shows nothing.
+#
+# `since` mutates only the classes of core changed since a ref, which takes minutes, for feedback on
+# a change. A run over the default packages is the measurement: its report (`mutation-report`) is
+# kept 30 days, and the run's summary compares its score with the last such run's; the run fails
+# when a package's score dropped. Other runs upload `mutation-report-partial` and compare nothing.
 on:
   workflow_dispatch:
     inputs:
@@ -11,9 +15,18 @@ on:
         description: "Comma-separated packages to mutate instead of the default (e.g. dev.npn.core.index)"
         required: false
         default: ""
+      since:
+        description: "Mutate only the classes of core changed since this ref (e.g. origin/develop)"
+        required: false
+        default: ""
+      classes:
+        description: "Comma-separated PIT class globs to mutate instead (e.g. dev.npn.core.index.Indexer*)"
+        required: false
+        default: ""
 
 permissions:
   contents: read
+  actions: read # the comparison downloads the last full run's report
 
 concurrency:
   group: mutation-${{ github.workflow }}-${{ github.ref }}
@@ -24,34 +37,52 @@ jobs:
     name: Mutation testing (core)
     runs-on: ubuntu-latest
     timeout-minutes: 180
+    env:
+      PACKAGES: ${{ inputs.packages }}
+      SINCE: ${{ inputs.since }}
+      CLASSES: ${{ inputs.classes }}
+      FULL: ${{ inputs.packages == '' && inputs.since == '' && inputs.classes == '' }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Set up JDK
-        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
-          distribution: temurin
-          java-version-file: .java-version
+          fetch-depth: 0 # `since` diffs against another ref
 
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+      - name: Set up the build
+        uses: ./.github/actions/setup-build
         with:
-          cache-provider: basic
+          cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
 
-      # The hosted runner has two cores and about 7 GB: one test process per core, each with up to
-      # 768 MB of heap beside Gradle's. Cut off before the job's limit, so the report still uploads.
+      # The hosted runner (a public repository's ubuntu-latest) has 4 vCPUs and 16 GB. Two test
+      # processes, each with up to 768 MB of heap beside Gradle's: memory would allow four, but the
+      # simulation's test JVMs ran no faster four to a runner than two (simulation.yml); measure
+      # before raising it. Cut off before the job's limit, so the report still uploads.
       - name: Mutation tests
         timeout-minutes: 165
-        env:
-          PACKAGES: ${{ inputs.packages }}
-        run: ./gradlew :core:mutationTest -Pnpn.mutation.threads=2 ${PACKAGES:+"-Pnpn.mutation.packages=$PACKAGES"}
+        run: >-
+          ./gradlew :core:mutationTest -Pnpn.mutation.threads=2
+          ${PACKAGES:+"-Pnpn.mutation.packages=$PACKAGES"}
+          ${SINCE:+"-Pnpn.mutation.since=$SINCE"}
+          ${CLASSES:+"-Pnpn.mutation.classes=$CLASSES"}
 
       - name: Upload the mutation report
         if: success() || failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: mutation-report
+          name: ${{ env.FULL == 'true' && 'mutation-report' || 'mutation-report-partial' }}
           path: core/build/reports/pitest
           if-no-files-found: ignore
-          retention-days: 7
+          retention-days: 30
+
+      - name: Compare with the last full run
+        if: success() && env.FULL == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -o pipefail # a dropped score fails the step, not just tee
+          baseline="$RUNNER_TEMP/mutation-baseline"
+          bash .github/scripts/mutation-baseline.sh "$baseline"
+          if [ -f "$baseline/mutations.xml" ]; then
+            ./gradlew -q :core:compareMutationScore "-Pnpn.mutation.baseline=$baseline/mutations.xml" \
+              | tee -a "$GITHUB_STEP_SUMMARY"
+          fi

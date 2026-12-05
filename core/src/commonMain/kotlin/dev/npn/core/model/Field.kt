@@ -150,10 +150,54 @@ object FieldKeys {
     const val DOC_TYPE = "docType"
     const val DOC_DATE = "docDate"
     const val NOTES = "notes"
+
+    /** Added with the e-invoice fields (seed version 3); see [EInvoiceData.documentFields]. */
+    const val INVOICE_NUMBER = "invoiceNumber"
+    const val INVOICE_TOTAL = "invoiceTotal"
+    const val INVOICE_CURRENCY = "invoiceCurrency"
+    const val INVOICE_DUE_DATE = "invoiceDueDate"
+    const val INVOICE_BUYER = "invoiceBuyer"
+    const val PAYMENT_REFERENCE = "paymentReference"
+    const val IBAN = "iban"
+
+    /**
+     * Marker set when a document's metadata came from an embedded structured e-invoice. It is a
+     * registered field rather than a system property so an older build still opens the library: an
+     * unknown `field-set` key is an orphan value there, while an unknown property would refuse it.
+     */
+    const val EINVOICE = "eInvoice"
+
+    /**
+     * The Message-ID of the email a document is the PDF of (seed version 4): how an email read again
+     * is known, whatever bytes its PDF is made of this time. A registered field, for the reason
+     * [EINVOICE] is, but one the app keeps for itself ([HIDDEN]).
+     */
+    const val EMAIL_MESSAGE_ID = "emailMessageId"
+
+    /**
+     * Fields the app writes for itself and nobody reads: not listed in the registry, shown on a
+     * document, searched, offered to a model or carried to a split's parts. Hidden by key, so a
+     * build that does not know this list still reads their definitions as ordinary fields.
+     */
+    val HIDDEN: Set<String> = setOf(EMAIL_MESSAGE_ID)
+
     val WELL_KNOWN: Set<String> = setOf(TITLE, CORRESPONDENT, DOC_TYPE, DOC_DATE, NOTES)
 
     /** Fields that a split does not carry onto its parts: they describe the whole, not each piece. */
-    val NOT_INHERITED_ON_SPLIT: Set<String> = setOf(TITLE, NOTES)
+    val NOT_INHERITED_ON_SPLIT: Set<String> =
+        setOf(
+            TITLE,
+            NOTES,
+            INVOICE_NUMBER,
+            INVOICE_TOTAL,
+            INVOICE_CURRENCY,
+            INVOICE_DUE_DATE,
+            INVOICE_BUYER,
+            PAYMENT_REFERENCE,
+            IBAN,
+            EINVOICE,
+            EMAIL_MESSAGE_ID,
+        )
 
     /** Synced setting holding the [SEED_VERSION] the library's well-known definitions were seeded at. */
     const val SEEDED_SETTING = "fieldsSeeded"
@@ -161,8 +205,30 @@ object FieldKeys {
     /**
      * Raised whenever [seedDefinitions] gains something a library seeded earlier should get too
      * ([upgradeSeeded]). 1: the five definitions. 2: title's [FieldDef.perDocument] and the hints.
+     * 3: the e-invoice fields and their marker, which earlier builds seeded into every library. They
+     * are the library's E-invoice fields setting now ([eInvoiceDefinitions]): a library is seeded at
+     * 3 without them, and one seeded with them keeps them. 4: the email Message-ID.
      */
-    const val SEED_VERSION = 2
+    const val SEED_VERSION = 4
+
+    /**
+     * The keys of [eInvoiceDefinitions]. A library that registers any of them and never decided on
+     * the E-invoice fields setting has them from an earlier seed, and counts as having it on.
+     */
+    val EINVOICE_FIELDS: Set<String> =
+        setOf(
+            INVOICE_NUMBER,
+            INVOICE_TOTAL,
+            INVOICE_CURRENCY,
+            INVOICE_DUE_DATE,
+            INVOICE_BUYER,
+            PAYMENT_REFERENCE,
+            IBAN,
+            EINVOICE,
+        )
+
+    /** Seeded fields introduced at [SEED_VERSION] 4; [upgradeSeeded] adds them to older libraries. */
+    private val ADDED_IN_VERSION_4: Set<String> = setOf(EMAIL_MESSAGE_ID)
 
     private val invalidKeyChars = Regex("[^A-Za-z0-9_]")
     private val whitespace = Regex("\\s+")
@@ -235,26 +301,128 @@ object FieldKeys {
             // Not AI-enabled on purpose: automatic enrichment must not start generating prose into
             // the user's notes on every OCR completion, which is exactly today's behaviour.
             FieldDef(NOTES, labels(NOTES), FieldType.LONG_TEXT, showByDefault = true, aiEnabled = false, position = 4),
+        ) + emailDefinitions(labels)
+
+    /** What email import records about the email a document came from; [HIDDEN] from everyone. */
+    private fun emailDefinitions(labels: (String) -> String): List<FieldDef> =
+        listOf(
+            FieldDef(
+                EMAIL_MESSAGE_ID,
+                labels(EMAIL_MESSAGE_ID),
+                FieldType.TEXT,
+                showByDefault = false,
+                aiEnabled = false,
+                // Right after the five: the e-invoice fields that sat between are a setting now.
+                position = 5,
+                perDocument = true,
+            ),
         )
 
     /**
-     * What a library seeded at an earlier [SEED_VERSION] gains from [seeds]: each definition still
+     * The fields an embedded structured e-invoice fills ([dev.npn.core.einvoice.EInvoiceData]), which
+     * the library's E-invoice fields setting adds. Deliberately not AI-enabled: a seller's own
+     * numbers are not a model's guess. All are hidden until a value lands, and the last is only the
+     * badge marker. Their positions follow the five seeds; a library places them after its own.
+     */
+    fun eInvoiceDefinitions(labels: (String) -> String = { it }): List<FieldDef> =
+        listOf(
+            FieldDef(
+                INVOICE_NUMBER,
+                labels(INVOICE_NUMBER),
+                FieldType.TEXT,
+                showByDefault = false,
+                aiEnabled = false,
+                position = 5,
+                perDocument = true,
+            ),
+            FieldDef(
+                INVOICE_TOTAL,
+                labels(INVOICE_TOTAL),
+                FieldType.DECIMAL,
+                showByDefault = false,
+                aiEnabled = false,
+                position = 6,
+            ),
+            FieldDef(
+                INVOICE_CURRENCY,
+                labels(INVOICE_CURRENCY),
+                FieldType.TEXT,
+                showByDefault = false,
+                aiEnabled = false,
+                position = 7,
+            ),
+            FieldDef(
+                INVOICE_DUE_DATE,
+                labels(INVOICE_DUE_DATE),
+                FieldType.DATE,
+                showByDefault = false,
+                aiEnabled = false,
+                position = 8,
+            ),
+            FieldDef(
+                INVOICE_BUYER,
+                labels(INVOICE_BUYER),
+                FieldType.TEXT,
+                showByDefault = false,
+                aiEnabled = false,
+                position = 9,
+                perDocument = true,
+            ),
+            FieldDef(
+                PAYMENT_REFERENCE,
+                labels(PAYMENT_REFERENCE),
+                FieldType.TEXT,
+                showByDefault = false,
+                aiEnabled = false,
+                position = 10,
+                perDocument = true,
+            ),
+            FieldDef(
+                IBAN,
+                labels(IBAN),
+                FieldType.TEXT,
+                showByDefault = false,
+                aiEnabled = false,
+                position = 11,
+                perDocument = true,
+            ),
+            // The badge marker: a value, not a field the panel lists (FieldsSection hides it).
+            FieldDef(
+                EINVOICE,
+                labels(EINVOICE),
+                FieldType.TEXT,
+                showByDefault = false,
+                aiEnabled = false,
+                position = 12,
+                perDocument = true,
+            ),
+        )
+
+    /**
+     * What a library seeded at an earlier [fromVersion] gains from [seeds]: each definition still
      * registered under a seeded key takes the seed's [FieldDef.perDocument], and its hint where it has
-     * none. Everything else the library decided stays: a label, type, flag or position changed since,
-     * a hint of its own, and a deleted definition, which stays deleted. Only the changed definitions
-     * are returned.
+     * none; definitions introduced at a later seed version than [fromVersion] (4) and missing from
+     * [current] are added, because a library seeded before them never had the chance to delete them.
+     * Version 3 adds nothing: its e-invoice fields became the library's E-invoice fields setting.
+     * Everything else the library decided stays: a label, type, flag or position changed since, a hint
+     * of its own, and a definition seeded before [fromVersion] that was deleted, which stays deleted.
+     * Only the changed definitions are returned.
      */
     fun upgradeSeeded(
         current: List<FieldDef>,
         seeds: List<FieldDef>,
+        fromVersion: Int,
     ): List<FieldDef> {
         val seedsByKey = seeds.associateBy { it.key }
+        val present = current.mapTo(HashSet()) { it.key.lowercase() }
+        val introduced = if (fromVersion < 4) ADDED_IN_VERSION_4 else emptySet()
+        val added = seeds.filter { it.key in introduced && it.key.lowercase() !in present }
         return current.mapNotNull { def ->
             val seed = seedsByKey[def.key] ?: return@mapNotNull null
             def
                 .copy(perDocument = def.perDocument || seed.perDocument, hint = def.hint ?: seed.hint)
                 .takeIf { it != def }
-        }
+        } + added
     }
 
     /**
@@ -279,5 +447,14 @@ object FieldKeys {
             DOC_TYPE to "Document type",
             DOC_DATE to "Document date",
             NOTES to "Notes",
+            INVOICE_NUMBER to "Invoice number",
+            INVOICE_TOTAL to "Invoice total",
+            INVOICE_CURRENCY to "Currency",
+            INVOICE_DUE_DATE to "Due date",
+            INVOICE_BUYER to "Invoice buyer",
+            PAYMENT_REFERENCE to "Payment reference",
+            IBAN to "IBAN",
+            EINVOICE to "E-invoice",
+            EMAIL_MESSAGE_ID to "Email Message-ID",
         )
 }

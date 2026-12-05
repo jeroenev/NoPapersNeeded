@@ -5,12 +5,15 @@ import androidx.lifecycle.viewModelScope
 import dev.npn.core.index.MetadataWriteBlocked
 import dev.npn.core.util.NpnLog
 import dev.npn.core.util.runCatchingCancellable
+import dev.npn.core.util.sensitive
 import dev.npn.core.util.warn
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.PluralStringResource
@@ -30,9 +33,10 @@ class BulkFailure(
  * The one-shot user-facing messages a [MessagesViewModel] sends its screen.
  *
  * Messages go through one unbounded channel: each is delivered exactly once, in the order sent, to
- * the one collector the screen runs. A message sent while no screen collects (between lifecycles,
- * during navigation) waits for the next collector instead of being dropped, however many pile up,
- * and two sent together both show, one after the other.
+ * the one collector the screen runs, which takes the next only once the one before has shown. A
+ * message sent while no screen collects (between lifecycles, during navigation) waits for the next
+ * collector instead of being dropped, however many pile up, and two sent together both show, one
+ * after the other. An Undo sent supersedes the one before it ([UiMessage.Action.undo]).
  *
  * Its own class so that a helper a viewmodel delegates to, built before the viewmodel, reports
  * through the same messages (see the [MessagesViewModel] constructor taking one).
@@ -43,6 +47,9 @@ class MessageSink(
 ) {
     private val channel = Channel<UiMessage>(Channel.UNLIMITED)
 
+    /** The latest Undo sent, which the next one supersedes ([UiMessage.Action.undo]). */
+    private val lastUndo = MutableStateFlow<UiMessage.Action?>(null)
+
     /** The messages to show; collect it from one place only, normally [SnackbarMessages]. */
     val messages: Flow<UiMessage> = channel.receiveAsFlow()
 
@@ -51,6 +58,7 @@ class MessageSink(
         text: UiText,
         action: UiMessage.Action? = null,
     ) {
+        if (action?.undo == true) lastUndo.getAndUpdate { action }?.superseded?.value = true
         channel.trySend(UiMessage(text, action))
     }
 
@@ -76,7 +84,7 @@ fun newViewModelScope(): CoroutineScope = CoroutineScope(SupervisorJob() + Dispa
  * Base for view models that surface one-shot user-facing messages ([MessageSink]), shown by
  * [SnackbarMessages].
  *
- * Write operations are journal appends and file moves, so they can genuinely fail (SAF I/O errors,
+ * Write operations are journal appends and file moves, so they can genuinely fail (I/O errors,
  * full disk, permissions). Fire-and-forget writes must go through [launchReporting] so a failure
  * is reported to the user instead of silently swallowed, or crashing the app.
  */
@@ -132,19 +140,22 @@ open class MessagesViewModel : ViewModel {
     /**
      * Run [op] for each of [items] in turn, carrying on past the ones that fail, and report the
      * failures as [failed] says: the reason when one failed, the count when several did. Each
-     * failure's cause goes to [log]. Returns the items that failed, for a caller that keeps them
-     * (selected, say) for a retry.
+     * failure's cause goes to [log], with the item as [describe] renders it: by default a
+     * placeholder, as items are often user data (tag names); a caller whose items render safely
+     * passes `{ it }`. Returns the items that failed, for a caller that keeps them (selected, say)
+     * for a retry.
      */
     protected suspend fun <T> forEachReporting(
         items: Collection<T>,
         failed: BulkFailure,
+        describe: (T) -> Any? = { sensitive(it) },
         op: suspend (T) -> Unit,
     ): Set<T> {
         val failures = LinkedHashMap<T, Throwable>()
         for (item in items) {
             runCatchingCancellable { op(item) }.onFailure { failures[item] = it }
         }
-        failures.forEach { (item, cause) -> log.warn("A bulk action failed for $item", cause) }
+        failures.forEach { (subject, cause) -> log.warn("A bulk action failed for ${describe(subject)}", cause) }
         when (failures.size) {
             0 -> Unit
             1 -> message(uiText(failed.one, failures.values.single().reasonText()))

@@ -6,13 +6,24 @@ import dev.npn.core.ocr.OcrEngineRef
 
 /**
  * One change in a document's history: when it was made ([timeMillis], the wall time of the device
- * that made it), on which device, and what it was. Records come in the journal's causal order.
+ * that made it), where it came from, and what it was. Records come in the journal's causal order.
  */
 data class DocumentHistoryRecord(
     val timeMillis: Long,
-    val deviceId: String,
+    val origin: HistoryOrigin,
     val entry: HistoryEntry,
 )
+
+/**
+ * Who made a history change, as the user may learn it: this installation, one this library syncs
+ * with, or [UNKNOWN] for a change older than this installation's record of its own writes
+ * ([LocalJournalActors]), which may be either. The journal's raw device ids stay in `core`.
+ */
+enum class HistoryOrigin {
+    THIS_DEVICE,
+    ANOTHER_DEVICE,
+    UNKNOWN,
+}
 
 /**
  * What one history record changed, as the domain names it. Built from the journal in core, so a

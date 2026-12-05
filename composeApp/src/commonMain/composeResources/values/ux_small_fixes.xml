@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- A tag the user creates on the Tags screen, which no document carries yet. -->
+    <string name="common_tags_create_failed">Could not create the tag: %1$s</string>
+    <string name="common_tags_create_exists">A tag named &quot;%1$s&quot; already exists.</string>
+
+    <!-- Who made a change in a document's history. -->
+    <string name="detail_history_this_device">This device</string>
+    <string name="detail_history_another_device">Another device</string>
+    <!-- A change older than this device's record of its own writes, which may be either device's. -->
+    <string name="detail_history_unknown_origin">Origin not recorded</string>
+
+    <!-- Activity: queued work that cannot progress until something is fixed, one row per problem. -->
+    <plurals name="queue_block_ai_unconfigured">
+        <item quantity="one">Auto-organize has no assistant connected, so %1$d document waits.</item>
+        <item quantity="other">Auto-organize has no assistant connected, so %1$d documents wait.</item>
+    </plurals>
+    <string name="queue_block_ai_fix">Connect the assistant</string>
+    <string name="queue_problem_storage_access">This library needs permission to access this device’s storage.</string>
+
+    <!-- The assistant screen's hint that it needs an endpoint. -->
+    <string name="ai_open_settings">Open assistant settings</string>
+</resources>

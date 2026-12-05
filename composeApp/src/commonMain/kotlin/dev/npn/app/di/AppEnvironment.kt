@@ -2,8 +2,10 @@ package dev.npn.app.di
 
 import dev.npn.app.platform.OcrModels
 import dev.npn.core.app.LibrarySession
+import dev.npn.core.security.AppLock
 import dev.npn.core.settings.SettingsRepository
 import dev.npn.core.sync.CloudSetup
+import dev.npn.core.util.NpnLog
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.StateFlow
 
@@ -16,6 +18,16 @@ interface AppEnvironment {
     val settings: SettingsRepository
     val appScope: CoroutineScope
 
+    /**
+     * The app lock: access control over every screen, not encryption of the library. It is
+     * process-wide so an activity recreated for a configuration change keeps its state, and a cold
+     * start shows it locked when the setting is on.
+     */
+    val lock: AppLock
+
+    /** Where app-level work that nobody awaits reports a failure. */
+    val log: NpnLog
+
     /** Currently opened library, null until onboarding completes (or while switching). */
     val session: StateFlow<LibrarySession?>
 
@@ -24,8 +36,8 @@ interface AppEnvironment {
 
     /**
      * Open (or switch to) the library at [location] and persist it as the configured library.
-     * Desktop: absolute folder path. Android: a device-storage path, or a SAF tree uri whose
-     * persistable permission the caller has already taken.
+     * An absolute folder path: on Android a device-storage path, or a cloud library's working copy
+     * in the app's own storage.
      *
      * Throws when the library cannot be opened or [location] cannot be persisted, a
      * [LibraryUnavailableException] when the platform knows why. A failed switch goes back to the

@@ -8,7 +8,7 @@ this first. The other documents each own one thing and this one does not repeat 
 | AGENTS.md | Build and test commands, conventions, detekt, and the short list of invariants you must not break. |
 | CONTEXT.md | The domain glossary: what Field, Edit Run, Review, facet and so on mean here. |
 | DEVELOPMENT.md | Design background, packaging and release mechanics, the library folder layout on disk. |
-| `docs/` | Longer notes on one topic each: `SIMULATION.md` (the deterministic simulation of the core), `MUTATION_TESTING.md` (reading a PIT report), `AI_TOOL_DATA_GAPS.md` (library data the assistant's tools do not expose). The directory is otherwise ignored by git, for local working notes; a document meant for the repository is listed in `.gitignore`'s exceptions. |
+| `docs/` | Longer notes on one topic each: `SIMULATION.md` (the deterministic simulation of the core), `MUTATION_TESTING.md` (reading a PIT report), `SYNC_QUALIFICATION.md` (the cloud sync scenario suite, provider matrix and restore walkthrough), `AI_TOOL_DATA_GAPS.md` (library data the assistant's tools do not expose). The directory is otherwise ignored by git, for local working notes; a document meant for the repository is listed in `.gitignore`'s exceptions. |
 
 The document has four layers. Sections 1 to 3 are the map: what the system is and where the code
 lives. Sections 4 and 5 are how it runs: lifecycle, concurrency, and the paths data takes. Section 6
@@ -29,7 +29,7 @@ Four kinds of state, and who owns each:
 | `.npn/journal/` | Every metadata change as an immutable, content-addressed transaction. Tags, fields, settings, trash, relinks. | Truth for metadata | In the library | Yes |
 | `.npn/ocr/` and `.npn/devices/` | OCR sidecars keyed by document hash and writer; device-identity markers. Write-once. | Truth | In the library | Yes |
 | `index.db` | The Room index: the journal folded onto the documents the folder holds, plus FTS. Disposable; a dropped index rebuilds from the folder. | Cache | Device-local, outside the library | Never |
-| `device.db` | What only this device knows and nothing could rebuild: its journal device id, the OCR and AI queues, enrichment marks, chats. Real migrations only. | Truth, device-owned | Device-local, beside the index | Never |
+| `device.db` | What only this device knows and nothing could rebuild: its journal device id, the journal actors it published under (history's "This device"), the OCR and AI queues, enrichment marks, chats, whether it shows reminder notifications and which it already showed, how far it read each mail folder, its AI spend ledger, and the library's cloud remote with what the cloud sync knows of it. Real migrations only. | Truth, device-owned | Device-local, beside the index | Never |
 | Thumbnails | Rendered pages. | Cache | Device-local | Never |
 
 Merge rules are fixed: tags are an OR-set; single-value fields, system properties, settings, field
@@ -41,7 +41,8 @@ The code is one Kotlin Multiplatform build with two platform shells:
 ```
 androidApp ─┐
             ├─ composeApp   shared Compose UI + viewmodels + app wiring   (dev.npn.app.*)
-desktopApp ─┘        │
+desktopApp ─┤        │
+            └─ cli   │      the desktop command line, over core alone     (dev.npn.cli)
                      ▼
                    core      domain, journal, index, fs, pdf, ocr, ai      (dev.npn.core.*)
                      │
@@ -58,7 +59,8 @@ desktopApp ─┘        │
 | `core-testing` | `dev.npn.core.testing` | Fakes of `core`'s facets and the `Doc`/`DocListItem` builders, shared by the tests of `core` and `composeApp`. Only test source sets depend on it. |
 | `composeApp` | `dev.npn.app.*` | Shared Compose Multiplatform UI, viewmodels, dependency wiring, string resources in six languages. |
 | `androidApp` | `dev.npn` | Android entrypoint: `MainActivity`, `NpnApplication`, the ML Kit scanner, share-sheet import, WorkManager jobs. |
-| `desktopApp` | `dev.npn.desktop` | Desktop entrypoint, single-instance lock, packaging. |
+| `cli` | `dev.npn.cli` | The desktop command line: its commands over `core`'s facets, the socket the running app listens on, the app in the background that opens the library while the app is closed, the agent skill it prints, and the locks they share. No UI dependency. |
+| `desktopApp` | `dev.npn.desktop` | Desktop entrypoint (the app, or the command line when started with arguments), packaging. |
 | `buildSrc` | | Build logic: convention plugins, packaging tasks, the localization and field-type guards. |
 | `baselineprofile` | | Generates the Android baseline profile on a device; never in CI. |
 
@@ -75,10 +77,10 @@ The KMP modules name their JVM target `desktop`. Source sets:
 
 Platform implementations live in the same package as their interface, under `androidMain` or
 `desktopMain`: `core.fs.LibraryFileSystem`, `core.pdf.PdfEngine`, `core.ocr.OcrEngine`,
-`core.db.NpnDatabase`. Android picks its filesystem from the persisted location string
-(`core.settings.LibraryLocations`): a plain path opens the shared direct filesystem, which is the
-default and what Syncthing interoperability relies on; a `content://` tree URI opens
-`SafLibraryFileSystem`, the advanced option for cloud document providers.
+`core.db.NpnDatabase`. A library is always a plain path, on Android too: it opens the shared direct
+filesystem (`JvmLibraryFileSystem`), which is what Syncthing interoperability relies on; a cloud
+provider's folder is reached through cloud sync instead. Only a watched folder can be a
+`content://` tree URI (`SafWatchedFolder`).
 
 ## 3. Core package map
 
@@ -101,9 +103,11 @@ One line per package. The rules each package enforces are in section 6.
 | `core.work` | `QueueDrainer`, `drainedQueue`, `QueueRetryPolicy`, `EndpointHealth`. |
 | `core.ai` | The AI layer: `AiChat.kt`, `AiSuggest.kt`, `AiConfig.kt`, `UnattendedAiPolicy.kt`; `AiFacadeImpl`, `KoogChatAgent`, `LibraryAiTools`, `ChatHistoryWindow`, `AiRuntime`, `AiRuntimeCache`, `AiSelfTest`, `AiModelCatalog`, `ProviderClientFactory`. |
 | `core.settings` | This device's own settings and directories, never per library: `Settings.kt` (`SettingsRepository`, `SettingsSnapshot`, `SettingsCodec`, `SettingsKeys`, `LegacyLibrarySettings`, `GridSizing`), `SessionSettings`, `AppDirs`, `LibraryLocations`, `PlatformDirs`. |
+| `core.security` | The app lock: `AppLock` (the lock/unlock state machine, timeout and retry backoff), `AppLockSettings` and `LockCredential` (the salted hash a settings file holds), `LockCrypto` (PBKDF2-HMAC-SHA256, shared by the JVM targets). Access control over the app, never encryption of the library. |
 | `core.sync` | Cloud sync of the library folder through a bundled rclone (section 5.6). `SyncTransport`/`RemoteStore` are the transfer seam; `RcloneTransport` (`jvmSharedMain`) owns one long-lived `rclone rcd` engine per launch configuration (`RcloneDaemon`: loopback RC, random credentials passed in its environment (never its command line), app-private config, a cancelled call closing its connection, final `close` plus a JVM shutdown hook; `RcloneCli` is the stateless `rc --loopback` fallback), so a pass never spawns a process per file and the browser sign-in can span calls. It also exposes `CloudSetup`, the in-app provider wizard: a curated catalog (`RcloneCatalog`) rendered from `config/providers` metadata, driven through rclone's non-interactive `config/create` state machine with `config/oauthstatus` for the sign-in, and `operations/list`/`operations/mkdir` for the folder picker, with no per-provider Kotlin. `SyncEngine` runs one pass: `DocumentResolver`, `SyncPlanner` (pure), `LocalApplier`, `RemotePusher`, `MetadataTransfer`. `SyncService` is the session's `SyncFacade`, and keeps the library's own `CloudSyncConfig` (remote, schedule) in its `device.db`, so each library on a device has a remote of its own; `SyncHooks` is what a pass asks of the session. Credentials stay in the app-private rclone config (Android: no-backup files), and every setup names its remote afresh (`<type>-<hex>`), which disconnecting deletes. Expected failures are typed (`SyncFailure`, `ConflictKind`, `EngineProblem`, `SetupFailure`) and mapped to strings in `composeApp`; rclone's own text travels only as a detail. Android ships the engine as `jniLibs/<abi>/librclone.so` (cross-compiled with Go and the NDK), desktop packages in their app resources, `rclone/` (`bundledRcloneBinary`). |
 | `core.update` | The update check: `AppVersions`, `LatestReleaseSource`, `GitHubLatestRelease`. |
-| `core.util` | `runCatchingCancellable`, `Throwable.reason()`, `EpochClock`, `NpnLog` and `runLogged`, `NpnJson`. |
+| `core.diagnostics` | The user-initiated diagnostics bundle: `DiagnosticsReport` (counts, platform, sync health, AI provider/model), `Diagnostics.render` and its redaction, and the prefilled issue URL. Never document content, names, paths, addresses or keys; the log tail is scrubbed. |
+| `core.util` | `runCatchingCancellable`, `Throwable.reason()`, `EpochClock`, `NpnLog`, `runLogged`, `RotatingLogFile`, `NpnJson`. |
 
 Why two things sit where they do:
 
@@ -350,10 +354,9 @@ truth; the user just never picks it.
   concurrent: verifying, publishing, the manifest and the report take one file at a time. Remote
   moves and deletes stay in plan order; a run of consecutive uploads goes at once.
 - A document's remote name follows the library's: where the indexer put the file (its journaled
-  `storagePath`, or the name it gave a document whose intent another holds). A library that cannot
-  move documents itself (`supportsDocumentRelocation` false) takes the remote's name instead. Without
-  an intent, the side that renamed it since the last pass wins (`ManifestEntry.localPath`), and a name
-  made unique on the remote is the library's name too. Paths collide case-insensitively.
+  `storagePath`, or the name it gave a document whose intent another holds). Without an intent,
+  the side that renamed it since the last pass wins (`ManifestEntry.localPath`), and a name made
+  unique on the remote is the library's name too. Paths collide case-insensitively.
 - Trash and delete for good are the journal's decisions, read from the fold (`JournalDocView`),
   not from index rows that may lag it. The pass mirrors them onto the remote, and a replica applies
   the same move to its own file, as a folder syncer would deliver it, only once the remote holds no
@@ -369,16 +372,59 @@ truth; the user just never picks it.
 - The remote's trash is purged by the local trash's rule (`TrashOps.purgeOlderThan`, section 6.3):
   an entry goes once every document its name could stand for left the library longer ago than the
   retention by the journal's trash times, and it was identified as one of them; never by mtime, and
-  never one no document accounts for.
+  never one no document accounts for. A trash keeps one entry there: a replica mirroring it parks
+  its file under the name of the entry the remote already holds, and puts up no entry of a document
+  it shows live. An entry of a document this replica holds live, while the remote holds it live
+  too, is a copy an earlier trash left, and goes at once.
 - A missing remote file is unknown, never a deletion; a remote PDF that could not be identified is
   left alone on both sides until it can be. Nothing is deleted or replaced to settle a conflict:
-  occupied targets are reported (`ConflictKind`) and uniquified. Every remote move and delete is
-  guarded by a fresh `stat` against the size and mtime the plan was made from, every local move and
-  delete by the file's hash, and a failed guard is a reported conflict, not an action.
+  occupied targets are reported (`ConflictKind`) and the copy named for its bytes (section 6.1).
+  Every remote move and delete is guarded by a fresh `stat` against the size and mtime the plan
+  was made from, every local move and delete by the file's hash, and a failed guard is a reported
+  conflict, not an action.
 - Known limit: renames are settled one at a time, each waiting while its name is taken, so two
   documents that swapped names (or a chain of renames) can stay apart: replicas then show the same
   documents under other file names. The library simulation compares cloud replicas without paths
   for now (`KnownIssues.CLOUD_NAMES_MAY_DIFFER`).
+- The settings screen reads the pass as `SyncHealth` (`SyncService.health`, derived from the live
+  status and the last pass's `SyncRunSummary`): the last success and its date, the
+  consecutive-failure streak, the typed last failure, and the pending uploads/downloads the last
+  plan found and did not settle. A planned transfer is settled once its file is across or found
+  there already (another device's trash entry, a document already in place), so nothing done is
+  left owed. A pass succeeds (`SyncRunSummary.synced`) only when it ran to its end and mirrored
+  documents: one that could not pull every journal object of another device's mirrors nothing, and
+  counts toward the streak like a failure. The headline says "in sync" only by `SyncHealth.healthy`
+  (that pass, nothing to look at, nothing owed). There is no promise of the next pass's time:
+  Android's background worker runs on its own schedule. The streak and last success, like the
+  pending counts, are persisted in the `sync.lastRun` record in `device.db`; a pass that ended
+  before planning carries the previous plan's counts, so a failure never claims there is nothing
+  left. These counts are "as of the last check", never a live remote reading. A conflict is explained by its `ConflictKind`
+  with the document's title where the library still shows it and the remote path the pass saw.
+
+### 5.7 Library verification
+
+`MaintenanceFacade.verifyLibrary` is the read-only check behind Library settings' "Verify library".
+The journal says which documents should have a file (`JournalCoordinator.syncView` with
+`everyNamed`: every document the fold names and shows), the index's rows only where each is: a document whose row the
+index lost is still expected, at its storage path. `LibraryVerifier` checks each (a listed regular
+file, the stored size, and a SHA-256 equal to the document id) and the journal object store (each
+object's bytes, a recognized conflict copy's included, against the hash its name carries). It
+reports missing/unreadable/size/hash problems, a document the library already lists as missing as
+its own kind (`DOCUMENT_KNOWN_MISSING`: a loss, so the report is not clean, named by its library
+path, never its internal sentinel), a misnamed file in one of this build's object buckets as
+orphaned, and an applied object that is gone with an event no other object holds as missing (as
+reconcile judges it; a newer build's store is no damage). It then checks the keep store, which a
+restore reads (each entry's bytes against the hash its name carries, `KEEP_HASH_MISMATCH`; a PDF in
+it named as no entry, `KEEP_ORPHANED`; an entry the purge took during the walk is no finding, nor
+is a staging copy, which carries the kept document's mtime and is the temp sweep's), and the
+acknowledgment records (each `<device>/<n>.json` must read, decode and be the record its name says,
+else `ACK_INVALID`, as `AckRecords` would pass it over). The walk holds no lock and takes minutes,
+so a document problem is reported only once it holds against a fresh read of the document and a
+fresh listing. It never writes, repairs or deletes, never puts document bytes in its report, skips
+symlinks with the library walk, and is cancellable with progress (between files, not within one).
+A listing it cannot do is one `STORE_UNREADABLE` finding, not a problem per item. The settings
+screen runs it as the session's own work (`startVerification`, `verification`), so it outlives the
+screen, and its result waits until dismissed.
 
 ## 6. Rules by concept
 
@@ -410,6 +456,15 @@ the short list of these that a change must never break; this section is the comp
   its bytes takes that file and leaves the one it was at: the sync tool is usually still bringing
   that copy's deletion from the device that moved it, and a device whose intent is still the other
   path could delete the intended copy at the same time for the same reason, losing both.
+- A name the app invents beside a taken one carries the first four hex digits of the SHA-256 of
+  the bytes it will hold (`withNameToken`, `uniquifyByHash`): an import's `scan (7f3a).pdf`, a
+  split part's `doc (part 1, 7f3a).pdf` (always, as two devices splitting one document make other
+  bytes), a restore's `name (restored, 7f3a).pdf`, a storage-path template's second document, and
+  cloud sync's copies. A counter is unique only in this device's folder, so two devices that have
+  not synced would pick one `(2)` for different files, which the sync tool settles as a conflict
+  copy no rescan indexes; by hash, different bytes get different names and the same bytes agree.
+  A free name, the user's or a template's, stays as it is; when even the token is taken (two
+  documents' hashes starting alike) a counter follows it.
 - A file a user moved outside the app is journaled as the document's new `storagePath`
   (`ExternalDocumentMoves`), once this device saw it settled at its old path under the intent it
   still holds. A file at a path a `storagePath` event already named for the document, winning or
@@ -417,9 +472,6 @@ the short list of these that a change must never break; this section is the comp
   mirror of some device's move, and journaling it would set an older place against the newest
   intent, so two devices would move the document back and forth for good. The cost: a file a user
   moves back to a place the journal named before goes to its intended path again.
-- Storage that cannot move a document (SAF, `supportsDocumentRelocation` false) refuses a rename
-  or move with `RelocationOutcome.UNSUPPORTED` and writes nothing; a rule's location is still
-  journaled there, once, for a replica that can carry it out.
 
 ### 6.2 Import and duplicates
 
@@ -442,6 +494,24 @@ Kept by `ImportService`:
 - A file is moved, trashed or deleted as a document's only while it holds the document's bytes by
   the same proof (`holdsDocument`) or a hash; another file at the document's path is left for the
   next rescan.
+- Every delete of a file holding a document's bytes goes through `DeleteGate.reap`, by a
+  `DeleteAuthority` it checks when it acts: the journal has the document deleted for good
+  (`Tombstone`: a delete for good, an import taken back, cloud sync's copy of one), in the trash
+  (`Trash`: the purge), or superseded by a relink (`Superseded`: a bake's original); or another
+  file, verified, holds the same bytes (`ExtraCopy`: a duplicate's removal, the trash copies a
+  restore in place or an import's return left, once the purge's retention has passed). The facts come from `LockedJournal` under the writer lock, or a fold the caller
+  holds (`FoldedState.facts`). These deletes at names other processes and sync tools also write
+  claim the file first (`DeleteGate.reapClaimed`: an exclusive rename to a recovery name beside
+  it, then the claimed file checked and deleted), so a file a sync tool renames into place between
+  the check and the delete is never the one deleted (seed 20196): a document's file on a delete for
+  good, an import taken back, or cloud sync's delete of a deleted or superseded document at its
+  path; a duplicate's copy; the copy a failed return's import left beside the trash's; and a bake's
+  original a rescan finds under a recovery name. Trash and keep-store entries are deleted where
+  they lie, as a recovery name there would be no entry of any document. A sync
+  tool carries a delete to every device, so a delete a device inferred from its own view alone is
+  how a library loses its last copy; the simulation fails any delete of a folder's last copy of a
+  document that its journal gives no fact for. Temporary files that hold no document are not
+  deleted through it.
 
 ### 6.3 Trash, restore and delete for good
 
@@ -451,10 +521,21 @@ Kept by `DocLifecycleImpl` (its plans in `LifecyclePlan`), `TrashOps`, `JournalC
 - `doc-trash`/`doc-restore` and `doc-delete`/`doc-undelete` are last-writer-wins pairs by HLC; an
   undelete also takes the document out of the trash.
 - Trash, restore and delete for good read the row, check the file and move it under the writer lock,
-  in one step with their journal write, so no rescan or storage-path move lands in between.
+  in one step with their journal write, so no rescan or storage-path move lands in between. A
+  refused commit puts the file back, and so does a move that took the file and then failed: a
+  trash's file left in the trash with no event is a document missing with its bytes in an entry
+  newer than any restore, which nothing brings back.
 - A trash moves the file at the document's path only while it is the document's own (stored size
   and mtime, else its hash). A file written over it since the last rescan stays, and the trash is
-  recorded as for a document whose file is gone.
+  recorded as for a document whose file is gone. One written over between that check and the move
+  goes back once moved; when a process writing it in place has made a file at the path again by
+  then, it goes beside it under a recovery name (`NpnPaths.Temp.recoveryPath`), never staying in
+  the trash under the document's name, where no restore or purge takes it.
+- A trash that moved a file records its size and mtime in the `doc-trash` event (`stat`, a payload
+  key older builds ignore), by the stat that proved it the document's at its trash path; one that
+  moved none records none. A sync tool carries mtimes, so another device's file at the trashed path
+  with that stat is the copy the trash took, not yet removed there; a rescan decides a return by it
+  (section 6.4).
 - Restore and delete for good take a trash entry as the document's only when it hashes to the
   document: the hash prefix in its name (`NpnPaths.trashPath`) only narrows the search
   (`TrashOps.copiesOf`). A restore lists and hashes the entries before the lock and, under it,
@@ -463,7 +544,9 @@ Kept by `DocLifecycleImpl` (its plans in `LifecyclePlan`), `TrashOps`, `JournalC
 - A delete for good acts on a document in the trash only; one restored meanwhile, here, on another
   device or by an import, is left alone. It deletes the bytes (copies in the trash, and a file at
   its path that holds them) after its tombstone is published, hashed before the lock and deleted
-  under it only while unchanged and while the journal still has the document deleted. A file it
+  under it only while unchanged and while the journal still has the document deleted. The file at
+  its path leaves by a claim (`DeleteGate.reapClaimed`), as a trash's does: a sync tool can rename
+  another device's file into place between the check and the delete (seed 20196). A file it
   cannot remove leaves the document deleted and is reported (`PermanentDeleteOutcome.FILE_LEFT`).
 - Restoring or emptying the whole trash (`restoreDocs`, `deleteDocsPermanently`) lists it once.
 - Undo of a trash (`undoTrash`, with the `TrashReceipt`s `trashDoc` returned) restores a document
@@ -476,13 +559,98 @@ Kept by `DocLifecycleImpl` (its plans in `LifecyclePlan`), `TrashOps`, `JournalC
   sentinel, named after the path it was trashed from, with no stat (`FoldProjection.trashedRow`);
   a restore records the stat of the trash entry it moves, so the restored file vouches for it.
 - Restore records its final destination: the path the document was trashed from (or the inbox under
-  its file name when that is no document path), or a `(restored)` name beside it when a file is
+  its file name when that is no document path), or a `(restored, 7f3a)` name beside it when a file is
   there now or another live row names it.
+- A restore that finds the document's bytes at its path already takes that file where it is, and
+  leaves the trash's copies: the file may be one put back with the stat its trash recorded, or the
+  copy a sync tool has yet to take away as it carries another device's trash (Syncthing applies a
+  pull's deletions last, after the trash entry and the journal object), and nothing tells the two
+  apart. In the second case the tool deletes the file next, and the trash's copy is the library's
+  last, which the rescan brings back (below). The purge takes such copies once the restore is older
+  than the retention, acknowledged as below, while the file still holds the bytes at its path by its
+  row's stat (`TrashOps.purgeRestored`, `DeleteAuthority.ExtraCopy`): only an entry whose episode is
+  no later than the restore, as a later one is a trash whose event has not arrived; an entry with
+  no episode stays. An import of a trashed document's bytes brings it back the same way
+  (`ImportService`): it finds the file at its path, or places its own, and leaves the trash's copies
+  to the purge.
+- A restore on a device that had another device's trash event but not yet its file move finds no
+  copy in the trash and keeps the file still at the document's path; the move then lands, taking
+  that file away and leaving the bytes in the trash. So does an Undo, or an import of the same bytes.
+  A rescan that leaves a document the journal shows as missing brings such a copy back
+  (`StrandedTrashCopies`), to its intended path or a `(restored, 7f3a)` name beside it, and scans again:
+  only a copy that hashes to the document and whose name's trash episode
+  (`NpnPaths.trashEpisodeMillis`) is no later than the restore that took it out of the trash last.
+  A later episode is a trash the journal does not have: one whose event has not arrived yet, or one
+  that never published it (its commit failed and its file could not be put back, or a crash cut it
+  short). Such a copy comes back only once its episode is a day old (`RESTORE_SETTLE_MS`) and the
+  session's rescans have found it so, with no trash in the journal, for a day as well, as a return
+  is counted (section 6.4): a trash's event travels with its file move. An entry with no episode
+  says nothing and stays. Left there, a copy would go with the first purge on a device that had not
+  seen the restore yet, the library's last copy.
 - The trash auto-purge runs after a watch-triggered rescan. It lists the trash before the writer
   lock and deletes an entry under it, in batches, once every document its name's hash prefix ties it
   to was trashed or deleted longer ago than the retention, by the journal and the rows as they
   stand there. The retention is the library's (`TrashRetentionFacade`, a synced setting); one this
-  build cannot read purges nothing. An entry it cannot tie to such a document stays, however old.
+  build cannot read purges nothing. An entry it cannot tie to such a document, or to one restored
+  in place (above), stays, however old.
+- And only once every active device has acknowledged past the retention (`CausalPurge`): a device
+  writes acknowledgment records (`AckRecords`, `.npn/acks/<deviceId>/<n>.json`, a write-once chain,
+  each linking to the hash of the one before) that vouch for exactly the journal objects it
+  published (`AuthoredObjects`, noted in `device.db` before each object is published, as no object
+  says which device wrote it), and say how far it had applied every other device's chain. A trash
+  at T counts once each active device has a record written at T + retention or later whose chain's
+  objects are all applied here: any restore it made before that record is folded here, and one
+  after is a restore past the retention. Active: it writes records, is not retired (the synced
+  setting `device.retired.<deviceId>`), and wrote one within 90 days. A build that writes none is
+  unknown, and goes by the retention alone. A device writes its first record at once, then at most
+  daily when something changed and at least weekly. Cloud sync carries the records both ways, as it
+  does the markers; its remote trash still goes by the retention alone. Settings > Library > Devices (`DevicesFacade`) lists them, with Retire.
+- The keep store (`KeepStore`, `.npn/keep/<xx>/<sha256>-<episode>.pdf`) holds a copy of the bytes
+  the app takes from a document's path, named by their hash and by the episode, the time of the
+  event that kept them, taken before that event: published as a journal object is (a staged copy,
+  verified, published without replacement, with the original's mtime), so an entry never holds
+  other bytes than its name's. The purge takes an entry only for an event at least as late as its
+  episode, so a later trash's entry, on a device whose event has not arrived here yet, is never
+  taken for an earlier one's. An entry is a copy, never a state.
+  It is written only once every device that may open the library reads it (`KeepGate`, the
+  `keep-v1` capability in every active device's latest record; a device known by its installation
+  marker alone, a build from before records, holds it shut until it is updated or retired, and the
+  Devices screen says so). Then:
+  - a trash publishes its event first, with the stat of the file it proved the document's, and only
+    then copies that file into the store and deletes it (`LifecycleChange.afterPublish`). Cut short
+    in between, the file stays at its path with the recorded stat: in the trash, its file back;
+  - a restore with no trash entry here copies the document out of the store, verified, and moves
+    that copy into place before its events stand, as it would a trash entry: another device's purge
+    that has not seen the restore may take the store's copy, and a sync tool carry that delete here
+    the moment the events are out; a rescan brings back a restored document whose file is gone (`StrandedTrashCopies`, its
+    first source), as the journal shows it and the store holds it; never one not restored, so a
+    file the user deleted outside the app stays deleted;
+  - a delete for good takes the store's copy with the rest; a bake's original and an import taken
+    back (a split's rollback) are kept there too before they are deleted.
+
+  Every build reads it whatever the gate says. The purge takes an entry by the trash's rule
+  (`FoldedState.keepTime`): a trashed or deleted document's once that is past the retention and
+  acknowledged, a superseded one's once its relink is, one the library shows once its last restore
+  is and while its file holds its bytes at its path. Cloud sync does not carry it (each device keeps
+  its own), and `.npn/trash/` entries stay a source for restores and are purged as before.
+  An entry's name carries its episode (`<sha256>-<episode>.pdf`, the time taken before the event
+  that kept it), and the purge takes one only for an event at least as late: one name shared by
+  every episode would let a device's purge take the copy another device has just kept for a trash
+  whose event has not arrived. A trash's file leaves its path by a claim (`DeleteGate.reapClaimed`:
+  an exclusive rename to a recovery name beside it, then the claimed file checked by the stat it
+  was proved with while that is unchanged, else by its hash), so a file a sync tool puts there after
+  the check is never the one deleted; a claimed file that is not the document's, or that the
+  provider will not delete, goes back to its path.
+- Durable intents (`PendingIntents`, `device.db`'s `pending_ops`): a trash into the keep store and
+  a bake note themselves before their first file change and close the note after their last. Before
+  every rescan, what a crash or a failure left open is settled by what the journal says: a trash
+  whose event stands has its file finished into the keep store, one whose event never stood leaves
+  it; a bake whose relink stands has its original kept and deleted, one without gets its original
+  back at its path when that is free. A bake whose copy of its original into the keep store fails
+  (it throws, or the store does not take it, as when a sync tool carries another device's sweep of
+  the staging copy back) leaves the original aside and its note open, so the next rescan keeps it
+  then; until one does, no rescan deletes it as a superseded original. A note of an operation still
+  under way is left alone.
 
 ### 6.4 Rescan, settling and resurrection
 
@@ -492,28 +660,41 @@ Kept by `Indexer` (its decisions in `RescanDecision` and `FoldLifecycle`), `Writ
 - A rescan hashes a PDF only once its bytes have settled (`WriteSettle`). Files written in place
   are deferred and picked up by a follow-up rescan, whichever rescan deferred them; a relink or a
   bake hands the report of the rescan it ran to the session, which follows it up as its own.
-- A stat proves a file's bytes only with a real mtime (`FileMeta.hasStoredStat`, the one place every
+- A stat (size and mtime) proves a file's bytes through `FileMeta.hasStoredStat`, the one place every
   proof by stat goes through: the rescan's fast path, an import's duplicate check, `holdsDocument`,
-  the trash and duplicate removal). Where storage reports no mtimes (a SAF provider giving 0), a file
-  of the same size may be other bytes, so it is hashed: such a library hashes every PDF at every
-  rescan.
+  the trash and duplicate removal.
 - `OcrPipeline` re-checks the hash of the bytes it read before publishing a sidecar, so a partial
   file never gets a document identity. A read that finds other bytes asks for a follow-up rescan
   and leaves its run queued, uncharged; a second one in a row counts as a failure.
 - A rescan skips a file it cannot read rather than failing, and treats a failed read as not held.
 - When the bytes of a trashed or deleted document come back, the return must be recorded in the
   journal, or the next fold hides the document again. An import records it at once (section 6.2).
-  A rescan that finds the file back writes it once the event that hid the document is a day old
-  (`RESTORE_SETTLE_MS`), as the scan's last step; sooner, the file may be one a sync tool has not
-  taken away yet, and the rescan shows it for that scan only. A failed write is logged and left to
-  the next rescan.
+  A trash that moved the document's file records that file's size and mtime (`doc-trash`'s `stat`,
+  which the fold keeps as `FoldedState.trashStat`), and a rescan goes by it (`FoldLifecycle.resolve`):
+  - the bytes back with that stat (mtimes within 2 s) are, as far as any device can tell, the copy a
+    sync tool has yet to take away, since sync tools carry mtimes; or a put-back that kept the mtime
+    (a file manager's copy, a backup). The document stays in the trash however long they stay,
+    reported in `ScanReport.filesBack` (the Trash screen says its file is back), and a restore takes
+    that file where it is (`DocLifecycleImpl.restore`);
+  - the bytes back with another mtime are no such copy: a deliberate return, written at once.
+
+  Without a recorded stat (a trash that moved nothing, one an older build wrote, a delete for good),
+  a rescan that finds the file back writes it once the event that hid the document is a day old
+  (`RESTORE_SETTLE_MS`) and the session's rescans have found the file back, scan after scan, for a
+  day as well, as the scan's last step; sooner, the file may be one a sync tool has not taken away
+  yet, and the rescan shows it for that scan only. The second day counts from this device's own
+  sighting because a device that trashes and syncs a day later delivers its event and its file move
+  after the first day has passed, in either order. A new session starts that count again. A failed
+  write is logged and left to the next rescan.
 - The file wins only with the document's own bytes: the rescan must know the hash of the file at
   the document's path, or at the path it was trashed from when no other row holds that, and the
   hash must be the document's. Another file under the same name, or a file still being written,
   brings nothing back.
-- `doc-undelete` is newer than the other lifecycle ops. This build reads and folds it but does not
-  write it (`JournalOp.DocUndelete.WRITTEN` is false; the coordinator's `writeUndelete` defaults
-  from it), so a build from before the op never meets one. Until it is turned on, a deleted
+- `doc-undelete` is newer than the other lifecycle ops. This build reads and folds it, and writes
+  it only once every device that may open the library reads it: the same gate as the keep store's
+  (`KeepGate`; the coordinator's `undeleteRead`), as every build that lists `keep-v1` reads the op.
+  `JournalOp.DocUndelete.WRITTEN` stays false, so a build from before the op never meets one while
+  such a device is active. Until the gate opens, a deleted
   document's return records nothing: an import of its bytes stands until a fold hides it again, a
   rescan shows its file for that scan only, and a delete for good that still removes the bytes
   leaves such an import's file in place, since the coordinator remembers, for the session, which
@@ -533,10 +714,13 @@ Kept by `BakeService`, `BakeRelink`, `DocContentFacadeImpl` and `FoldedState`:
   (`Indexer.removeSupersededOriginals`): a file under a recovery name whose bytes a relink
   superseded, while the document they became is in the library with its bytes at its path, and
   only while the file still holds those bytes. Never another file of them, and never the
-  successor's, so no last copy of a document goes. Between the original's move aside and the
-  baked bytes' move in, the path is free for a moment; whoever takes it then, the bake's undo
-  leaves that file alone and the original under its recovery name (an accepted race, logged as a
-  warning). Bakes run one at a time, each whole, under the session's `BakeLock`; every bake of a
+  successor's, so no last copy of a document goes; and never one a bake of the session still holds
+  (`BakeAsides`), which the bake's own relink rescan would otherwise delete before the bake keeps it
+  in the keep store, nor one an open bake intent names (`PendingIntents.bakeAsides`), whose keep
+  into the store is still owed. Between the original's move aside and the baked bytes' move in, the path is
+  free for a moment; whoever takes it then, the bake's undo leaves that file alone and the original
+  under its recovery name (an accepted race, logged as a warning). Bakes run one at a time, each
+  whole, under the session's `BakeLock`; every bake of a
   path writes the same temporary file, and its relink must name the bytes it installed. A trash or delete for
   good holds that lock too, so it waits for a bake and then acts on the document the bake made
   (`changeLifecycle` follows the relink).
@@ -574,10 +758,10 @@ crash left behind, on any installation, is the rescan's `TempFileSweep`'s to del
 (a hash check reads the page cache, and a name can reach the disk before the bytes it names), then
 hash-checked and published without replacement, its directory forced after: a hard link, or where the filesystem has none (Android shared
 storage, exFAT) an exclusive rename (`renameat2(RENAME_NOREPLACE)` on Linux and Android,
-`MoveFileExW` without `MOVEFILE_REPLACE_EXISTING` on Windows), or on SAF a rename checked by name
-and hash afterwards, in a bucket whose directories carry exactly their names. A filesystem with
-neither primitive throws `VerifiedPublicationUnavailableException`, and the library refuses to open
-rather than write anything. `stageAndPublishVerifiedObject`, beside `ContentAddressedJournalWriter`,
+`MoveFileExW` without `MOVEFILE_REPLACE_EXISTING` on Windows), in a bucket whose directories carry
+exactly their names. A filesystem with neither primitive throws
+`VerifiedPublicationUnavailableException`, and the library refuses to open rather than write
+anything. `stageAndPublishVerifiedObject`, beside `ContentAddressedJournalWriter`,
 is the one helper for it.
 
 **Nothing is deleted; snapshots are read, never written.** The app never deletes a journal object
@@ -628,7 +812,7 @@ library holds one write-once marker per installation that used it,
 fresh id costs nothing, as the old id's sidecars are adopted as another device's. Publishing that
 marker uses the journal's primitive, and once it is there every open publishes and deletes a
 throwaway object under `.npn/tmp` the same way, which is how an unsupported filesystem is found out
-at every open (SAF skips the probe: `LibraryFileSystem.publicationMayBeLost`).
+at every open.
 
 ### 6.7 Fold and projection
 
@@ -697,12 +881,23 @@ Kept by `FoldedState`, `MetadataAccumulator`, `FoldProjection`, `Indexer`:
   and the others get the result through the journal. A rule that arrives after a document's text was
   read reaches it only when a rule is saved or enabled, and a rule edited later does not rewrite
   what its earlier version filled in.
+- A tag the user creates on the Tags screen, which no document carries yet, is kept by a per-tag
+  setting (`LibrarySettingKeys.KEPT_TAG_PREFIX`, `TagRetention`), not by a style: the fold's
+  `retainedTags` keeps its row while the projection prunes every other tag nothing carries. A
+  delete clears the marker; a rename moves it, a merge into a tag documents carry drops it, and the
+  fold carries a marker along a 0.1.0 rename that left it behind, so a delete or rename clears
+  every marker that keeps the name (`retentionKeysOf`), the old name's too. Creating a name that is
+  already a tag is refused (`TagCreateFailure.ALREADY_EXISTS`) with nothing written. A document
+  carries a name as the fold has it or as the index shows it (`TagDao.isCarried`): a rescan shows a
+  deleted document whose file is back before its return is recorded, with its tags.
 - A storage-path template that cannot expand says why with a `StoragePathError`; its context always
   carries the registry's field types, which decide which fields take a date pattern.
 - A watched inbox folder at or inside the library (`liesInLibrary`) is never swept, and Settings
   refuses one when picked. Delete-after-import removes a source only while it still holds the bytes
   imported: while it has the size and mtime it was listed with, or, from a provider that listed no
-  mtime, while it hashes to the document.
+  mtime, while it hashes to the document. And only once the library is proved to hold the
+  document, asked last inside `WatchedFolder.delete`, after the source's own check and right before
+  it goes: a library file that went before then leaves the source as the document's last copy.
 
 ### 6.10 OCR sidecars, versions and engine selection
 
@@ -753,6 +948,53 @@ Kept by `FoldedState`, `MetadataAccumulator`, `FoldProjection`, `Indexer`:
 - The AI edit queue is the pattern for deferrable work a human must confirm: persist the request
   and its subjects, buy the expensive part on a drain, store the answer verbatim, surface it on the
   processing queue. `AiAutoEnricher` is the pattern for work that writes unattended.
+
+### 6.13 App lock
+
+Kept by `core.security` (`AppLock`, `LockCrypto`), `SettingsCodec` and `composeApp`'s
+`ui/lock`:
+
+- The lock is access control over the app's UI, **not encryption**: the library folder stays
+  plain files, readable by anything that can open them, and the Settings copy says so. It is a
+  device setting (`SettingsSnapshot.appLock`), never journal data: another device opening the
+  same library has its own lock.
+- Only a salted PBKDF2-HMAC-SHA256 hash (`LockCredential`) is stored, with its iteration count
+  and a random per-credential salt; the secret itself is never persisted, logged or put in saved
+  state (`LockScreen` keeps it in an unsaved `remember`, and `LockViewModel` only receives it for
+  one check). `LockCrypto.verify` compares in constant time.
+- `AppLock` starts locked whenever the setting is on, which is what a cold start shows. Returning
+  from the background locks once the elapsed time reaches the chosen `LockTimeout`
+  (`IMMEDIATELY` = any return). On Android, `LockLifecycle` (`composeApp` `platform`) turns the
+  activity's lifecycle into the lock's: every real `onStop` records when the app was left, and
+  `onStart` checks the time away. A stop for an activity the app started and expects back (a
+  picker, the share sheet, printing; `LockActivityHandoff`) is not exempt: it gets a bounded grace,
+  `max(timeout, 3 min)`, so leaving for Home from there still locks once that has passed. Back,
+  a stop with the screen off, and the screen going off later (an `ACTION_SCREEN_OFF` receiver)
+  end the grace. A configuration change is not background. While the lock is on, the window
+  keeps `FLAG_SECURE`, locked or not, so the Recents thumbnail never shows the library. Desktop,
+  whose minimize events many window managers never send, locks after the chosen interval without
+  keyboard or pointer input, and treats a minimized window as background too; it offers no
+  `IMMEDIATELY` (`LockTimeout.choices`) and defaults to five minutes.
+- Locking removes the app's content rather than covering it (`LockGate`), so nothing behind it is
+  read out, focused or reachable by a shortcut; a `SaveableStateHolder` keeps what the content
+  saved, so an unlock returns to the same document, dialog and scroll position. Imports shared
+  into a locked app run, but their result toast waits for the unlock, as a duplicate count says
+  what the library holds. Ctrl+Shift+L and Settings → Security lock the app at once.
+- Wrong secrets back off (`LockBackoff`: three free attempts, then 5 s, 15 s, 1 min, 5 min). The
+  count and the retry time (`LockAttempts`) are stored beside the setting, so a restart does not
+  reset them; a stored or running wait is held to what its count earns, so a clock set back, or
+  Android's clock starting over at a reboot, cannot stretch it. The whole state is one
+  `StateFlow`, so the shell can read it while the hash runs off the main thread. Turning the lock
+  off, changing its PIN or its timeout asks for the current PIN first (or the device's own unlock
+  on Android), through the same `AppLock` check and backoff as the lock screen. Enabling the lock
+  or setting a new secret does not lock the app that made the change; disabling it clears the hash.
+- The user cannot be locked out for good. Android's `AppLockAuthenticator` offers
+  `androidx.biometric` with `DEVICE_CREDENTIAL`, so the device's own unlock always works, and the
+  app PIN remains an alternative. On desktop, closing the app and deleting the `appLock*` entries
+  from `settings.properties` (or the file) while it is closed removes the lock; the Security pane
+  and the lock screen name the path.
+- No journal op and no `device.db` change: an older build simply has no lock and opens the same
+  library.
 
 ## 7. UI architecture (`composeApp`)
 
@@ -833,8 +1075,9 @@ Android's `LaunchImports`).
 ### 7.3 Screens
 
 One package per screen under `app/ui/`: `library/`, `detail/`, `tags/`, `rules/`, `settings/`,
-`trash/`, `queue/`, `onboarding/`, `ai/`, `update/`, `nav/`, `common/`, `theme/`. Viewmodels sit
-beside their screen.
+`trash/`, `queue/`, `onboarding/`, `ai/`, `update/`, `whatsnew/`, `nav/`, `common/`, `theme/`.
+Viewmodels sit beside their screen. `whatsnew/` shows the bundled `composeResources/files/whats-new.md`
+once per version; `settings/` owns the About pane's diagnostics report through `SettingsViewModel`.
 
 - Leaf composables take state plus an actions interface, never a viewmodel: a screen hands its
   viewmodel down as a small interface it implements (`LibraryActions`, `DocumentWrites`,
@@ -846,7 +1089,8 @@ beside their screen.
 - Shared pieces live in `ui/common`, one per UI concept: the form blocks (`SettingsSection`,
   `SwitchRow`, `HelpText`, `Dropdown`, `ExpanderRow`), `SuggestField` (the one autocomplete),
   `TypedTextField`, `rememberNumberInput`, `BackTopBar`, `TooltipIconButton`, `TopBarActions`,
-  `ActionMenuItems`, `keyShortcuts` (the one way a screen binds keys), `EmptyState`, `TagEditor`,
+  `ActionMenuItems`, `keyShortcuts` (the one way a screen binds keys), `FocusOnEntry`, `FocusRing`,
+  `ReducedMotion` (the one reduced-motion answer), `EmptyState`, `TagEditor`,
   `TagFormDialog`, `TagPickDialog`, `DocThumbnail`, `ConfirmDialog`, `LoadingIndicator`,
   `UiLanguage`, `WhileSubscribedTimeout`.
 
@@ -854,7 +1098,10 @@ beside their screen.
 
 One-shot messages have one path. A `MessagesViewModel` sends `UiMessage`s into an unbounded channel
 with `message` or `launchReporting`; `forEachReporting` and `countReporting` report bulk writes; the
-screen's one `SnackbarMessages` shows them one at a time, in order. A message's `UiText` names a
+screen's one `SnackbarMessages` takes them one at a time, as each gets its turn, and shows them in
+order, so what has not shown yet stays with the viewmodel when the screen goes. An Undo
+(`undoAction`) is the one exception: a newer one supersedes the Undo still offered, so Undo always
+acts on the latest write. A message's `UiText` names a
 whole-sentence resource and its arguments and is resolved in the composition's resource environment,
 so it follows the app's language. Never raise a snackbar from a composable.
 
@@ -866,7 +1113,11 @@ navigates once. A `TopLevelDestination` is on the rail on wide layouts and in th
 More sheet on compact ones; its label is the window title, and other screens name theirs in
 `windowTitle`. The assistant is one shell item (`AssistantDestination`) over two routes, the chat
 and bulk edit, with a segmented control between them. Activity (`Route.Queue`) carries the shell's
-one background-work indicator. On desktop `?` and Ctrl+/ open the keyboard shortcut list
+one background-work indicator; work blocked on a fix (Auto-organize with no assistant) is not
+counted as running, and Activity shows it as one problem row per `WorkBlock`. The command palette
+(`ui/palette`, Ctrl/Cmd+K) is an overlay `MainNav` hosts over every screen: its viewmodel lives in
+the library's store, searches through `DocumentRepository.searchDocuments` (bounded), runs a choice
+through the screens' own navigation and facades, and reports on the shell's snackbar. On desktop `?` and Ctrl+/ open the keyboard shortcut list
 (`ShortcutsDialog.kt`), which names the keys the screens bind: a key added to a screen goes there too.
 
 ### 7.6 Resources
@@ -883,8 +1134,12 @@ when a process death cut that import short, see `LaunchImports`); `NpnWork` (Wor
 periodic watched-folder sweep, rescan and queue drains, and the one-time drain of what a share import
 queued). The debug build is a separate package, `io.github.jeroenev.NoPapersNeeded.debug`.
 
-**`desktopApp`** runs one instance per user: `SingleInstance` holds a lock file in the app data
-directory, and a second launch only says so and exits. Closing the window closes the session,
+**`desktopApp`** runs one instance per user: `ProcessLock` (in `cli`) holds a lock file in the app
+data directory, and a second launch only says so and exits. Started with arguments, the launcher is
+the command line instead (`cli`, docs/CLI_MODE.md): it loads no window class, and hands the command
+over a Unix domain socket to the running app, or to the app in the background (`HeadlessHost`) the
+first command starts while the app is closed. The app takes the lock through `AppStart`, which asks
+the app in the background to hand the library over. Closing the window closes the session,
 bounded by a timeout; `closeThenExit` exits even when the close fails, and logs it. `DesktopBridge`
 (in `composeApp`) carries the window's two ties to the shared UI: the title the screens publish and
 files dropped on the window, which `AppViewModel` imports like any other import. Packaging is in
@@ -899,7 +1154,8 @@ DEVELOPMENT.md.
 | `core/src/desktopTest/.../sim` | The library simulation (docs/SIMULATION.md): two to four replicas of one library, real sessions over in-memory folders with a seeded sync tool between them, on virtual time, checked against invariants, a rebuild of each replica's index and each other. CI runs ten seeds in `:core:desktopTest`; `simulation.yml` runs a long run of fresh seeds on demand. |
 | `core/src/androidHostTest` | Tests of `androidMain`-only code that needs no framework implementation. |
 | `composeApp/src/commonTest` | Viewmodel tests over `core-testing`'s fakes, asserting on `UiText`. |
-| `desktopApp/src/test`, `buildSrc/src/test` | The single-instance lock; the build guards. |
+| `cli/src/test` | The command line end to end over a real library in a temp folder: every command, the read-only guards (no read command changes a byte of the library; every write command is refused in read-only mode), the socket to a running app, the app in the background (in this process, and as a process of its own that the app takes the library from), the locks, and the skill against its committed copies (`NPN_SKILL_GOLDEN=1` rewrites them). |
+| `desktopApp/src/test`, `buildSrc/src/test` | The desktop shell; the build guards. |
 
 Rigs and seams in `core/src/desktopTest`: `AppSessionRig` (`AppTestSupport.kt`) opens a real session
 over a temp directory through `jvmSessionDeps`; `IndexTestSupport` builds an index without a session;

@@ -1,7 +1,11 @@
 package dev.npn.app.ui.nav
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -27,14 +31,26 @@ import dev.npn.app.platform.offersKeyboardShortcutList
 import dev.npn.app.ui.ai.AiChatScreen
 import dev.npn.app.ui.ai.AiEditReviewScreen
 import dev.npn.app.ui.ai.AiEditScreen
+import dev.npn.app.ui.common.OpenDocumentRequests
 import dev.npn.app.ui.common.PublishWindowTitle
-import dev.npn.app.ui.common.ViewModelStoreLease
+import dev.npn.app.ui.common.SnackbarMessages
+import dev.npn.app.ui.common.reducedMotion
 import dev.npn.app.ui.detail.BrowseContext
 import dev.npn.app.ui.detail.DocDetailScreen
 import dev.npn.app.ui.detail.WithDraftResumeBanner
+import dev.npn.app.ui.library.LibraryHandoffs
 import dev.npn.app.ui.library.LibraryScreen
+import dev.npn.app.ui.lock.LocalAppLock
+import dev.npn.app.ui.palette.CommandPaletteActions
+import dev.npn.app.ui.palette.CommandPaletteHost
+import dev.npn.app.ui.palette.CommandPaletteViewModel
+import dev.npn.app.ui.palette.PaletteNavigation
 import dev.npn.app.ui.queue.QueueScreen
+import dev.npn.app.ui.reminders.ReminderChecks
+import dev.npn.app.ui.reminders.UpcomingScreen
 import dev.npn.app.ui.rules.AutoMatchRulesScreen
+import dev.npn.app.ui.settings.AiSpendKindScreen
+import dev.npn.app.ui.settings.DevicesScreen
 import dev.npn.app.ui.settings.SettingsCategoryId
 import dev.npn.app.ui.settings.SettingsScreen
 import dev.npn.app.ui.tags.TagManagementScreen
@@ -42,12 +58,16 @@ import dev.npn.app.ui.trash.TrashScreen
 import dev.npn.app.ui.update.WithUpdateBanner
 import dev.npn.core.app.LibraryFilter
 import dev.npn.core.app.LibrarySession
+import dev.npn.core.app.SavedView
 import dev.npn.core.index.WriteBlock
 import dev.npn.core.settings.SettingsRepository
 import dev.npn.core.sync.SyncStatus
 import no_papers_needed.composeapp.generated.resources.Res
 import no_papers_needed.composeapp.generated.resources.common_app_name
 import no_papers_needed.composeapp.generated.resources.common_rules_title
+import no_papers_needed.composeapp.generated.resources.common_settings_ai_spend
+import no_papers_needed.composeapp.generated.resources.common_settings_devices
+import no_papers_needed.composeapp.generated.resources.reminders_upcoming_title
 import org.jetbrains.compose.resources.stringResource
 
 /**
@@ -55,7 +75,8 @@ import org.jetbrains.compose.resources.stringResource
  * banners that sit above every screen. [queue] is the shell's Activity indicator; [snackbar] is the
  * shell's own, for what is reported outside any one screen. [writeBlock] is why the library refuses
  * writes now, if it does, and [writeBlockActions] the ways out of it. Where the platform offers it,
- * `?` and Ctrl+/ open the keyboard shortcut list from anywhere in the shell.
+ * `?` and Ctrl+/ open the keyboard shortcut list from anywhere in the shell, and Ctrl/Cmd+K (or the
+ * rail's search button) opens the command palette.
  */
 @Composable
 internal fun MainNav(
@@ -69,6 +90,10 @@ internal fun MainNav(
     snackbar: SnackbarHostState,
     onOpenLibrary: (location: String) -> Unit,
     writeBlockActions: WriteBlockActions,
+    palette: CommandPaletteViewModel =
+        viewModel(viewModelStoreOwner = library.viewModels) {
+            CommandPaletteViewModel(session, settings, ShellPaletteNavigation(library))
+        },
 ) {
     val nav = library.nav
     val entry by nav.currentBackStackEntryAsState()
@@ -78,11 +103,37 @@ internal fun MainNav(
 
     PublishWindowTitle(windowTitle(destination, topLevel, assistant))
     val syncStatus by remember(session) { session.sync.status }.collectAsStateWithLifecycle(SyncStatus())
+    val libraryLocation = remember(session) { settings.settings.value.libraryLocation }
+    libraryLocation?.let { location ->
+        // With the app lock on, a notification names nothing in the library.
+        ReminderChecks(session, location) { settings.settings.value.appLock.enabled }
+    }
+    LaunchedEffect(session, nav) {
+        OpenDocumentRequests.upcoming.arrivals.collect { location ->
+            if (location == libraryLocation) nav.navigate(Route.Upcoming) { launchSingleTop = true }
+        }
+    }
+    LaunchedEffect(session, nav) {
+        OpenDocumentRequests.documents.arrivals.collect { request ->
+            if (!request.belongsTo(libraryLocation)) return@collect
+            nav.openDoc(
+                request.docId,
+                library.browse,
+                options = {
+                    popUpTo(Route.Library)
+                    launchSingleTop = true
+                },
+            )
+        }
+    }
     var shortcutsOpen by rememberSaveable { mutableStateOf(false) }
     val openShortcuts: (() -> Unit)? = if (offersKeyboardShortcutList()) ({ shortcutsOpen = true }) else null
     val shellFocus = remember { FocusRequester() }
+    // Ctrl+Shift+L, bound here as well as by the desktop window, so a hardware keyboard on Android has it.
+    val appLock = LocalAppLock.current
+    val lockState by appLock.state.collectAsStateWithLifecycle()
+    val lockNow: (() -> Unit)? = if (lockState.enabled) appLock::lockNow else null
     var shellFocusHeld by remember { mutableStateOf(false) }
-    if (openShortcuts != null) KeepShellFocus(shellFocus, shellFocusHeld)
     WithUpdateBanner(settings, snackbar) {
         WithWriteBlockBanner(writeBlock, writeBlockActions) {
             WithCloudSyncBanner(
@@ -90,27 +141,55 @@ internal fun MainNav(
                 onOpenSettings = { nav.navigate(Route.Settings(SettingsCategoryId.CLOUD_SYNC.routeKey)) },
             ) {
                 WithDraftResumeBanner(snackbar, onOpen = { docId -> nav.resumeDraft(docId, library.browse) }) {
-                    NavigationShell(
-                        current = topLevel,
-                        assistantCurrent = assistant,
-                        aiConfigured = aiConfigured,
-                        queue = queue,
-                        onNavigate = { dest -> nav.navigateTopLevel(dest) },
-                        // The item opens the chat; bulk edit is one segment away on its screen.
-                        onAssistant = { if (!assistant) nav.navigateAi(Route.AiChat, restoreState = true) },
-                        onShortcuts = openShortcuts,
-                        modifier =
-                            openShortcuts?.let { open ->
-                                Modifier.shellShortcutKeys(shellFocus, { shellFocusHeld = it }, open)
-                            } ?: Modifier,
-                    ) {
-                        LibraryViewModelHost(library) {
-                            MainNavHost(
-                                settings = settings,
-                                session = session,
-                                library = library,
+                    LibraryViewModelHost(library) {
+                        // The palette's viewmodel lives in the library's own store, so its recents
+                        // and query survive a recreated window.
+                        val paletteNavigation = remember(library) { ShellPaletteNavigation(library) }
+                        SideEffect { palette.bindNavigation(paletteNavigation) }
+                        val paletteState by palette.state.collectAsStateWithLifecycle()
+                        // Not while the palette's own window is open: the two must not fight over
+                        // focus as the dialog appears.
+                        KeepShellFocus(shellFocus, shellFocusHeld || paletteState.open)
+                        // The palette reports on the shell's own snackbar, not a second one over it.
+                        SnackbarMessages(palette.messages, snackbar)
+                        Box(Modifier.fillMaxSize()) {
+                            NavigationShell(
+                                current = topLevel,
+                                assistantCurrent = assistant,
                                 aiConfigured = aiConfigured,
-                                onOpenLibrary = onOpenLibrary,
+                                queue = queue,
+                                onNavigate = { dest -> nav.navigateTopLevel(dest) },
+                                // The item opens the chat; bulk edit is one segment away on its screen.
+                                onAssistant = { if (!assistant) nav.navigateAi(Route.AiChat, restoreState = true) },
+                                onPalette = palette::open,
+                                onShortcuts = openShortcuts,
+                                modifier =
+                                    Modifier.shellShortcutKeys(
+                                        { shellFocusHeld = it },
+                                        openShortcuts,
+                                        palette::toggle,
+                                        lockNow,
+                                    ),
+                            ) {
+                                ShellFocusAnchor(shellFocus)
+                                MainNavHost(
+                                    settings = settings,
+                                    session = session,
+                                    library = library,
+                                    aiConfigured = aiConfigured,
+                                    onOpenLibrary = onOpenLibrary,
+                                )
+                            }
+                            val paletteActions: CommandPaletteActions = palette
+                            CommandPaletteHost(
+                                session = session,
+                                aiConfigured = aiConfigured,
+                                state = paletteState,
+                                actions = paletteActions,
+                                requests = palette.requests,
+                                onSetSources = palette::setSources,
+                                onImportFiles = palette::importFiles,
+                                onImportScan = palette::importScan,
                             )
                         }
                     }
@@ -153,6 +232,12 @@ private fun windowTitle(
             destination?.hasRoute<Route.DocDetail>() == true -> return null
 
             destination?.hasRoute<Route.AutoMatchRules>() == true -> Res.string.common_rules_title
+
+            destination?.hasRoute<Route.AiSpendKind>() == true -> Res.string.common_settings_ai_spend
+
+            destination?.hasRoute<Route.Devices>() == true -> Res.string.common_settings_devices
+
+            destination?.hasRoute<Route.Upcoming>() == true -> Res.string.reminders_upcoming_title
 
             // The review of a background bulk edit is the assistant's, opened from Activity.
             assistant || destination?.hasRoute<Route.AiEditReview>() == true -> AssistantDestination.label
@@ -218,6 +303,64 @@ private fun NavHostController.openAiEdit(
     navigateAi(Route.AiEdit)
 }
 
+/**
+ * What a palette result does: the same navigation and hand-offs the screens use, so the palette
+ * never reimplements a screen's behaviour. A saved view and the review preset are handed to the
+ * library's viewmodel, which applies them exactly as picking them on that screen does.
+ */
+internal class ShellPaletteNavigation(
+    private val library: LibraryUi,
+) : PaletteNavigation {
+    private val nav = library.nav
+    private val browse = library.browse
+
+    override fun openDocument(docId: String) {
+        // Library first, so Back from the document returns to it rather than to wherever the
+        // palette was opened from.
+        nav.dropAiEdit()
+        nav.openDoc(docId, browse) {
+            popUpTo(Route.Library) { saveState = true }
+            launchSingleTop = true
+        }
+    }
+
+    override fun openLibrary(filter: LibraryFilter) {
+        library.libraryFilter.set(filter)
+        nav.navigateTopLevel(TopLevelDestination.LIBRARY)
+    }
+
+    override fun openSavedView(view: SavedView) {
+        library.savedView.set(view)
+        nav.navigateTopLevel(TopLevelDestination.LIBRARY)
+    }
+
+    override fun openReviewQueue() {
+        library.reviewQueue.set(Unit)
+        nav.navigateTopLevel(TopLevelDestination.LIBRARY)
+    }
+
+    override fun openTags() {
+        nav.navigateTopLevel(TopLevelDestination.TAGS)
+    }
+
+    override fun openSettings(
+        category: SettingsCategoryId?,
+        revealAdvanced: Boolean,
+    ) {
+        nav.dropAiEdit()
+        nav.navigate(Route.Settings(category?.routeKey, revealAdvanced)) {
+            popUpTo(Route.Library) { saveState = true }
+            launchSingleTop = true
+        }
+    }
+
+    override fun openAssistant() {
+        if (nav.currentBackStackEntry?.destination?.isAssistant() != true) {
+            nav.navigateAi(Route.AiChat, restoreState = true)
+        }
+    }
+}
+
 @Composable
 private fun MainNavHost(
     settings: SettingsRepository,
@@ -228,7 +371,19 @@ private fun MainNavHost(
 ) {
     val nav = library.nav
     val browse = library.browse
-    NavHost(navController = nav, startDestination = Route.Library) {
+    // Android's default navigation is a 700ms cross-fade, and a back swipe shrinks the page. With
+    // reduced motion the destination is shown at once; otherwise the navigation library's own
+    // defaults stand (desktop does not animate at all).
+    val reduced = reducedMotion
+    val transitions = remember(reduced) { PageTransitions(reduced) }
+    NavHost(
+        navController = nav,
+        startDestination = Route.Library,
+        enterTransition = transitions.enter,
+        exitTransition = transitions.exit,
+        predictivePopEnterTransition = transitions.predictivePopEnter,
+        predictivePopExitTransition = transitions.predictivePopExit,
+    ) {
         composable<Route.Library> { entry ->
             LibraryScreen(
                 session = session,
@@ -242,21 +397,29 @@ private fun MainNavHost(
                     } else {
                         null
                     },
-                filterHandoff = library.libraryFilter,
+                handoffs =
+                    remember(library) {
+                        LibraryHandoffs(library.libraryFilter, library.savedView, library.reviewQueue)
+                    },
                 onOpenSettings = { id -> nav.from(entry) { navigate(Route.Settings(id.routeKey)) } },
+                onOpenUpcoming = { nav.from(entry) { navigate(Route.Upcoming) } },
                 documents = library.documents,
+            )
+        }
+        composable<Route.Upcoming> { entry ->
+            UpcomingScreen(
+                session = session,
+                onBack = { nav.from(entry) { popBackStack() } },
+                onOpenDoc = { docId -> nav.from(entry) { openDoc(docId, browse) } },
             )
         }
         composable<Route.DocDetail> { entry ->
             val route = entry.toRoute<Route.DocDetail>()
-            // Held for as long as this entry is on the back stack; shared with the library's side
-            // panel when it shows the same document, so expanding the panel continues where it was.
-            val document = viewModel { ViewModelStoreLease(library.documents) }
             DocDetailScreen(
                 docId = route.docId,
                 session = session,
                 settings = settings,
-                viewModels = document.of(route.docId),
+                documentStores = library.documents,
                 browse = browse,
                 onBack = { nav.from(entry) { popBackStack() } },
                 onNavigateToDoc = { targetId ->
@@ -284,13 +447,12 @@ private fun MainNavHost(
         composable<Route.Queue> { entry ->
             QueueScreen(
                 session = session,
+                settings = settings,
                 // A queued document is a real document; open it on its own, the way the resume banner
                 // does, so Back from detail returns to Activity.
                 onOpenDoc = { docId -> nav.from(entry) { openDoc(docId, browse) } },
                 onOpenEditRun = { jobId -> nav.from(entry) { navigate(Route.AiEditReview(jobId)) } },
-                onOpenCloudSettings = {
-                    nav.from(entry) { navigate(Route.Settings(SettingsCategoryId.CLOUD_SYNC.routeKey)) }
-                },
+                onOpenSettings = { id -> nav.from(entry) { navigate(Route.Settings(id.routeKey)) } },
             )
         }
         settingsRoutes(nav, settings, session, library, onOpenLibrary)
@@ -311,6 +473,7 @@ private fun NavGraphBuilder.settingsRoutes(
         val route = entry.toRoute<Route.Settings>()
         SettingsScreen(
             settings = settings,
+            appLock = LocalAppLock.current,
             session = session,
             outliving = library.outliving,
             category = SettingsCategoryId.fromRouteKey(route.category),
@@ -319,7 +482,23 @@ private fun NavGraphBuilder.settingsRoutes(
             onBack = { nav.from(entry) { popBackStack() } },
             onOpenLibrary = onOpenLibrary,
             onResumeDraft = { docId -> nav.from(entry) { resumeDraft(docId, browse) } },
+            onOpenDocument = { docId -> nav.from(entry) { openDoc(docId, browse) } },
             onAutoMatchRules = { nav.from(entry) { navigate(Route.AutoMatchRules) } },
+            onAiSpendKind = { kind -> nav.from(entry) { navigate(Route.AiSpendKind(kind)) } },
+            onDevices = { nav.from(entry) { navigate(Route.Devices) } },
+        )
+    }
+    composable<Route.Devices> { entry ->
+        DevicesScreen(
+            session = session,
+            onBack = { nav.from(entry) { popBackStack() } },
+        )
+    }
+    composable<Route.AiSpendKind> { entry ->
+        AiSpendKindScreen(
+            session = session,
+            kind = entry.toRoute<Route.AiSpendKind>().kind,
+            onBack = { nav.from(entry) { popBackStack() } },
         )
     }
     composable<Route.AutoMatchRules> { entry ->
@@ -356,6 +535,7 @@ private fun NavGraphBuilder.aiRoutes(
             },
             onAiEditDocs = { docIds -> nav.from(entry) { openAiEdit(library, docIds) } },
             onBulkEdit = { nav.from(entry) { openAiEdit(library) } },
+            onOpenSettings = { id -> nav.from(entry) { navigate(Route.Settings(id.routeKey)) } },
         )
     }
     composable<Route.AiEdit> { entry ->

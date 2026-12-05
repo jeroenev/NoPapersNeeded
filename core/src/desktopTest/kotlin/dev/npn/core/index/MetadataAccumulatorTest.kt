@@ -95,7 +95,8 @@ class MetadataAccumulatorTest {
     /**
      * An applied object whose mtime moved with its bytes unchanged (a backup tool, a `touch`): its stat
      * proves nothing, so the pass reads it, and finds the events it holds already there. Nothing is
-     * lost or added, and the pass after it reads nothing.
+     * lost or added, and the pass after it reads nothing. Re-recording an applied source can replace
+     * its events, so that pass folds again in full rather than extend the fold it was given.
      */
     @Test
     fun aTouchedObjectLosesNothingAndIsNotReadAgain() =
@@ -109,6 +110,8 @@ class MetadataAccumulatorTest {
 
             val touched = rig.accumulator.reconcile(state)
 
+            touched.sourcesRead shouldBe 1
+            touched.incremental.shouldBeFalse()
             touched.state
                 .shouldNotBeNull()
                 .effectiveTags(doc) shouldContainExactly setOf("kept")

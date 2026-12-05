@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="email_reason_message_unreadable">un e-mail n’a pas pu être lu</string>
+    <plurals name="email_left_in_mailbox">
+        <item quantity="one">%1$d e-mail n’a pas pu être importé et est resté dans la boîte aux lettres.</item>
+        <item quantity="other">%1$d e-mails n’ont pas pu être importés et sont restés dans la boîte aux lettres.</item>
+    </plurals>
+    <string name="email_retry_passed_over">Réessayer</string>
+</resources>

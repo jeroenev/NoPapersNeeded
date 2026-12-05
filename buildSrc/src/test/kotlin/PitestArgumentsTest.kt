@@ -54,6 +54,39 @@ class PitestArgumentsTest {
     }
 
     @Test
+    fun classGlobsReplaceThePackages() {
+        val line =
+            commandLine(
+                arguments().copy(targetClassGlobs = listOf("dev.npn.core.index.Indexer*", "dev.npn.core.app.Session*")),
+            )
+        assertTrue("--targetClasses=dev.npn.core.index.Indexer*,dev.npn.core.app.Session*" in line, line.toString())
+        assertFailsWith<IllegalArgumentException> { arguments().copy(targetClassGlobs = listOf("*")) }
+        assertFailsWith<IllegalArgumentException> { arguments().copy(targetClassGlobs = listOf("Indexer*")) }
+    }
+
+    @Test
+    fun aChangedMainSourceStandsForItsClasses() {
+        val globs =
+            ChangedClassGlobs.of(
+                listOf(
+                    "core/src/commonMain/kotlin/dev/npn/core/index/Indexer.kt",
+                    "core/src/desktopMain/kotlin/dev/npn/core/fs/LocalFs.kt",
+                    "core/src/jvmSharedMain/kotlin/dev/npn/core/pdf/Pages.kt",
+                    // Tests, the Android target, other modules and non-Kotlin files are not mutated.
+                    "core/src/desktopTest/kotlin/dev/npn/core/index/IndexerTest.kt",
+                    "core/src/androidMain/kotlin/dev/npn/core/fs/SafFs.kt",
+                    "composeApp/src/commonMain/kotlin/dev/npn/app/App.kt",
+                    "core/schemas/x.json",
+                ),
+            )
+
+        assertEquals(
+            listOf("dev.npn.core.fs.LocalFs*", "dev.npn.core.index.Indexer*", "dev.npn.core.pdf.Pages*"),
+            globs,
+        )
+    }
+
+    @Test
     fun refusesWhatWouldMutateNothingOrEverything() {
         listOf(
             emptyList(),

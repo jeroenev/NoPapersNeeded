@@ -2,7 +2,9 @@ package dev.npn.core.app
 
 import dev.npn.core.db.isLive
 import dev.npn.core.db.missingSentinel
+import dev.npn.core.fs.BeforeRemovalAt
 import dev.npn.core.fs.NpnPaths
+import dev.npn.core.fs.replaceByRename
 import dev.npn.core.index.WatchedFileSystem
 import dev.npn.core.index.indexTest
 import dev.npn.core.journal.PendingOp
@@ -288,6 +290,82 @@ class PermanentDeleteTest {
                 .shouldNotBeNull()
                 .deleted
                 .shouldBeTrue()
+        }
+
+    /**
+     * The document's file is still at its path (another device's trash, its file move not synced
+     * yet), and the delete for good proves it the document's. Then, before that file goes, a sync
+     * tool renames another device's new document into place over it (seed 20196). The file there is
+     * not the deleted document's any more, and stays.
+     */
+    @Test
+    fun aFileASyncToolPutAtThePathAfterItWasProvedStays() =
+        runTest {
+            val landing = BeforeRemovalAt("inbox/invoice.pdf")
+            AppSessionRig.create(backgroundScope, files = landing::over).use { rig ->
+                rig.writePdf("inbox/invoice.pdf", PdfFixtures.embeddedTextPdf("deleted for good"))
+                val id = trashedInPlace(rig, "inbox/invoice.pdf")
+                val newcomer = PdfFixtures.embeddedTextPdf("another device's new document")
+                landing.next = { replaceByRename(rig.libRoot, "inbox/invoice.pdf", newcomer) }
+
+                rig.session.docLifecycle.deleteDocPermanently(id)
+
+                landing.next shouldBe null
+                rig.fs.readBytes("inbox/invoice.pdf") shouldBe newcomer
+                rig.fs
+                    .listAllIndexable()
+                    .filter { !it.isDirectory }
+                    .map { it.relPath } shouldBe listOf("inbox/invoice.pdf")
+                rig.db
+                    .documentDao()
+                    .getByDocId(id)
+                    .shouldNotBeNull()
+                    .deleted
+                    .shouldBeTrue()
+            }
+        }
+
+    /**
+     * As above, but the sync tool carries another device's removal of the file instead, between the
+     * proof and the claim. Nothing of the document is left to remove, so it went.
+     */
+    @Test
+    fun aFileGoneBeforeItWasClaimedCountsAsGone() =
+        runTest {
+            val landing = BeforeRemovalAt("inbox/invoice.pdf")
+            AppSessionRig.create(backgroundScope, files = landing::over).use { rig ->
+                rig.writePdf("inbox/invoice.pdf", PdfFixtures.embeddedTextPdf("deleted for good, here and there"))
+                val id = trashedInPlace(rig, "inbox/invoice.pdf")
+                landing.next = { Files.delete(rig.libRoot.resolve("inbox/invoice.pdf")) }
+
+                rig.session.docLifecycle.deleteDocPermanently(id) shouldBe PermanentDeleteOutcome.DELETED
+
+                landing.next shouldBe null
+                rig.fs
+                    .listAllIndexable()
+                    .filter { !it.isDirectory }
+                    .shouldBeEmpty()
+            }
+        }
+
+    /**
+     * The provider refuses to delete the file at the document's path, which the delete claimed under
+     * a recovery name. The file goes back to its path, where it was, and is reported as left.
+     */
+    @Test
+    fun aClaimedFileTheProviderWouldNotDeleteGoesBack() =
+        appSessionTest(files = FileSystemFaults().apply { refuseDeletesUnder = "inbox/" }::over) { rig ->
+            val bytes = PdfFixtures.embeddedTextPdf("deleted for good, its file refused")
+            rig.writePdf("inbox/invoice.pdf", bytes)
+            val id = trashedInPlace(rig, "inbox/invoice.pdf")
+
+            rig.session.docLifecycle.deleteDocPermanently(id) shouldBe PermanentDeleteOutcome.FILE_LEFT
+
+            rig.fs
+                .listAllIndexable()
+                .filter { !it.isDirectory }
+                .map { it.relPath } shouldBe listOf("inbox/invoice.pdf")
+            rig.fs.readBytes("inbox/invoice.pdf") shouldBe bytes
         }
 
     /**

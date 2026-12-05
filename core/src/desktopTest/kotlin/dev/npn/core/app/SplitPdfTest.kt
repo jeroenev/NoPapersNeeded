@@ -4,6 +4,7 @@ import dev.npn.core.db.DocumentEntity
 import dev.npn.core.db.FieldKeyCount
 import dev.npn.core.db.isLive
 import dev.npn.core.fs.NpnPaths
+import dev.npn.core.fs.withNameToken
 import dev.npn.core.index.SplitFailure
 import dev.npn.core.index.requireDoc
 import dev.npn.core.model.FieldDef
@@ -50,7 +51,7 @@ class SplitPdfTest {
             }
             rig.session.documents
                 .requireDoc(done.partDocIds[0])
-                .doc.fileName shouldBe "contract (part 1).pdf"
+                .doc.fileName shouldBe withNameToken("contract.pdf", done.partDocIds[0], label = "part 1")
 
             // Original is trashed, not deleted.
             val trashed =
@@ -115,8 +116,8 @@ class SplitPdfTest {
         }
 
     /**
-     * Another app wrote a different PDF over the document's file since the last rescan (SAF has no
-     * watcher). That file is not split as the document: its pages would get the document's metadata.
+     * Another app wrote a different PDF over the document's file since the last rescan (before the
+     * watcher reported it). That file is not split as the document: its pages would get the document's metadata.
      */
     @Test
     fun aDocumentWhoseFileWasReplacedIsNotSplit() =
@@ -253,7 +254,7 @@ class SplitPdfTest {
             val done = split.shouldBeInstanceOf<SplitOutcome.Done>()
 
             val part = rig.session.documents.requireDoc(done.partDocIds[0])
-            part.doc.fileName shouldBe "Scan (part 1).pdf"
+            part.doc.fileName shouldBe withNameToken("Scan.pdf", done.partDocIds[0], label = "part 1")
         }
 
     @Test
@@ -332,7 +333,7 @@ private suspend fun AppSessionRig.metadataOf(docId: String): Pair<List<String>, 
     db.tagDao().tagsForDocument(docId) to
         db.documentFieldDao().valuesOf(docId)
 
-/** Make every move into the trash fail, as a refused SAF move would: the trash folder is a file. */
+/** Make every move into the trash fail: the trash folder is a file. */
 private fun AppSessionRig.blockTrash() {
     val trash = libRoot.resolve(NpnPaths.TRASH_DIR)
     trash.toFile().deleteRecursively()

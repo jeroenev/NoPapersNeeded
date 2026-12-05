@@ -77,6 +77,21 @@ interface MetadataWriter {
 
 /** Vocabulary-level tag administration, affecting every document holding a tag. */
 interface TagAdmin {
+    /**
+     * Bring [name] into the vocabulary with no document carrying it: the Tags screen's "new tag".
+     * A per-tag marker keeps it in the tag list at zero documents until deleted; a rename carries
+     * the marker along. [color] and [icon] are optional: the marker keeps the tag, not a style.
+     *
+     * A name that is already a tag (a document carries it, or it was created) is refused with
+     * nothing written: neither restyled nor made a tag that outlives its documents. [name] must not
+     * be blank.
+     */
+    suspend fun createTag(
+        name: String,
+        color: String? = null,
+        icon: String? = null,
+    ): TagCreateOutcome
+
     suspend fun renameTag(
         from: String,
         to: String,
@@ -94,6 +109,22 @@ interface TagAdmin {
         color: String?,
         icon: String?,
     )
+}
+
+/** What [TagAdmin.createTag] did. */
+sealed interface TagCreateOutcome {
+    /** The tag is in the vocabulary, kept until deleted. */
+    data object Created : TagCreateOutcome
+
+    data class Failed(
+        val reason: TagCreateFailure,
+    ) : TagCreateOutcome
+}
+
+/** Why [TagAdmin.createTag] wrote nothing. */
+enum class TagCreateFailure {
+    /** The name is already a tag: a document that is not deleted carries it, or it was created. */
+    ALREADY_EXISTS,
 }
 
 /** A document's existence and location: trash lifecycle plus file rename/move. */
@@ -136,8 +167,8 @@ interface DocLifecycle {
 
     /**
      * Give the document's file [newFileName] in its folder: its new location is journaled and the file
-     * follows it. A name without a `.pdf` extension gets one. On storage that cannot move a document,
-     * onto a name another file has, or to a path the library could not index, nothing is written.
+     * follows it. A name without a `.pdf` extension gets one. Onto a name another file has, or to a
+     * path the library could not index, nothing is written.
      */
     suspend fun renameFile(
         docId: String,
@@ -164,12 +195,6 @@ enum class RelocationOutcome {
 
     /** The new location is not one the library could hold a document at, so nothing was written. */
     INVALID_NAME,
-
-    /**
-     * This library's storage cannot move a document's file (a folder opened through Android's folder
-     * picker), so nothing was written.
-     */
-    UNSUPPORTED,
 }
 
 /**

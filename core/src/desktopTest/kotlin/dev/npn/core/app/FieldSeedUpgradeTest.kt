@@ -146,6 +146,76 @@ class FieldSeedUpgradeTest {
             coordinator.setting(FieldKeys.SEEDED_SETTING) shouldBe FieldKeys.SEED_VERSION.toString()
         }
 
+    /**
+     * The e-invoice fields are the library's own choice now ([FieldRegistry.setEInvoiceFields]):
+     * a library seeded at 2 comes up to the current version without them.
+     */
+    @Test
+    fun aLibrarySeededAtTwoDoesNotGainTheEInvoiceFields() =
+        runTest {
+            val coordinator = rig.coordinator()
+            coordinator.refreshState()
+            coordinator.seedFieldRegistryIfNeeded(FieldKeys.seedDefinitions(), version = 2)
+
+            coordinator.seedFieldRegistryIfNeeded(FieldKeys.seedDefinitions())
+
+            registry().keys shouldBe seeds.keys
+            FieldKeys.EINVOICE_FIELDS.forEach { registry().containsKey(it) shouldBe false }
+            coordinator.setting(FieldKeys.SEEDED_SETTING) shouldBe FieldKeys.SEED_VERSION.toString()
+        }
+
+    /** The user's own library is at three: it gains the email Message-ID, and nothing else changes. */
+    @Test
+    fun aLibrarySeededAtThreeGainsTheEmailMessageIdOnce() =
+        runTest {
+            val coordinator = rig.coordinator()
+            coordinator.refreshState()
+            val v3Seeds = FieldKeys.seedDefinitions().filterNot { it.key == FieldKeys.EMAIL_MESSAGE_ID }
+            coordinator.seedFieldRegistryIfNeeded(v3Seeds, version = 3)
+
+            coordinator.seedFieldRegistryIfNeeded(FieldKeys.seedDefinitions())
+
+            registry() shouldBe seeds
+            coordinator.setting(FieldKeys.SEEDED_SETTING) shouldBe "4"
+            val objects = journalObjects()
+            rig.coordinator().apply { refreshState() }.seedFieldRegistryIfNeeded(FieldKeys.seedDefinitions())
+            journalObjects() shouldBe objects
+        }
+
+    /**
+     * What an earlier build seeded at 3: the five, and the e-invoice fields with them. None of it is
+     * taken away; the upgrade to 4 adds only the email Message-ID.
+     */
+    private val earlierThreeSeeds =
+        FieldKeys.seedDefinitions().filterNot { it.key == FieldKeys.EMAIL_MESSAGE_ID } +
+            FieldKeys.eInvoiceDefinitions()
+
+    @Test
+    fun aLibrarySeededAtThreeWithTheEInvoiceFieldsKeepsThem() =
+        runTest {
+            val coordinator = rig.coordinator()
+            coordinator.refreshState()
+            coordinator.seedFieldRegistryIfNeeded(earlierThreeSeeds, version = 3)
+
+            rig.coordinator().apply { refreshState() }.seedFieldRegistryIfNeeded(FieldKeys.seedDefinitions())
+
+            registry() shouldBe
+                earlierThreeSeeds.associateBy { it.key } + seeds.filterKeys { it == FieldKeys.EMAIL_MESSAGE_ID }
+        }
+
+    @Test
+    fun aLibrarySeededAtThreeKeepsADeletedEInvoiceFieldDeleted() =
+        runTest {
+            val coordinator = rig.coordinator()
+            coordinator.refreshState()
+            coordinator.seedFieldRegistryIfNeeded(earlierThreeSeeds, version = 3)
+            coordinator.commitAndApply(listOf(PendingOp.fieldDefRemove(FieldKeys.INVOICE_NUMBER)))
+
+            coordinator.seedFieldRegistryIfNeeded(FieldKeys.seedDefinitions())
+
+            registry().containsKey(FieldKeys.INVOICE_NUMBER) shouldBe false
+        }
+
     private companion object {
         const val MINUTE = 60_000L
     }

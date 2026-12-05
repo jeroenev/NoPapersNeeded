@@ -79,6 +79,15 @@ tasks.register("compileDeviceTests") {
     )
 }
 
+// gradlew runs every build through gradle/build-slot.sh, which queues it for one of the machine's
+// build slots (GradlewSlotHook); a regenerated gradlew gets those lines back.
+tasks.named<Wrapper>("wrapper") {
+    val gradlew = scriptFile
+    doLast {
+        gradlew.writeText(GradlewSlotHook.addTo(gradlew.readText()))
+    }
+}
+
 // Static analysis, the `detekt` and `detektTyped` runs, for every project (see npn.detekt).
 allprojects {
     apply(plugin = "npn.detekt")

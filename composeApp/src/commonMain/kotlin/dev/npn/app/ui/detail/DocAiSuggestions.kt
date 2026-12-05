@@ -107,7 +107,7 @@ internal class DocAiSuggestions(
                     failed = Res.string.detail_suggest_tags_failed,
                     nothing = Res.string.common_no_ai_tag_suggestions,
                     isEmpty = List<TagSuggestion>::isEmpty,
-                ) { ai.suggestEdits(docId, AiEditRequest(tags = true)).addTags }
+                ) { ai.suggestEdits(docId, AiEditRequest(tags = true)).suggestion.addTags }
             _tags.value = AiTagState(suggestions = suggestions.orEmpty())
         }
     }
@@ -169,7 +169,7 @@ internal class DocAiSuggestions(
                     // second-guess what is there, unlike the automatic pass which only fills gaps.
                     val fields =
                         fieldRegistry.current().filter { it.aiEnabled }.map { AiFieldConfig(it.key, AiFieldMode.ALL) }
-                    ai.suggestEdits(docId, AiEditRequest(fields = fields)).metadata
+                    ai.suggestEdits(docId, AiEditRequest(fields = fields)).suggestion.metadata
                 }
             _metadata.value = AiMetadataState(suggestion = suggestion ?: FieldSuggestion.EMPTY)
         }

@@ -4,6 +4,7 @@ import dev.npn.core.ai.AiConfig
 import dev.npn.core.db.DeviceDatabase
 import dev.npn.core.db.NpnDatabase
 import dev.npn.core.fs.FileMeta
+import dev.npn.core.fs.KeepStore
 import dev.npn.core.fs.LibraryFileSystem
 import dev.npn.core.fs.NpnPaths
 import dev.npn.core.fs.TrashOps
@@ -114,14 +115,29 @@ internal class AppSessionRig private constructor(
         }
     }
 
-    suspend fun close() {
+    private suspend fun closeSessions() {
         otherSessions.forEach { it.close() }
         otherDeps.forEach { it.closeDb() }
         session.close()
         db.close()
         deviceDb.close()
+    }
+
+    suspend fun close() {
+        closeSessions()
         libRoot.toFile().deleteRecursively()
         dbDir.deleteRecursively()
+    }
+
+    /** Reopen the same library and device database after an interrupted session. */
+    suspend fun restart(
+        syncTransport: SyncTransport,
+        installationId: String,
+    ): AppSessionRig {
+        closeSessions()
+        val base =
+            testSessionDeps(scope, libRoot, File(dbDir, "first"), installationId, clock, syncTransport = syncTransport)
+        return AppSessionRig(libRoot, dbDir, base, clock, scope, openSession(base, JournalOp.DocUndelete.WRITTEN))
     }
 
     companion object {
@@ -221,6 +237,7 @@ internal fun IndexRig.docLifecycle(
     coordinator: JournalCoordinator,
     files: LibraryFileSystem = fs,
     lifetime: SessionLifetime = SessionLifetime(CoroutineScope(Dispatchers.Unconfined)),
+    keepOn: Boolean = false,
 ): DocLifecycleImpl =
     DocLifecycleImpl(
         lifetime,
@@ -231,6 +248,8 @@ internal fun IndexRig.docLifecycle(
         NpnLog.None,
         BakeLock(),
         clock,
+        keep = KeepStore(files, "test-installation"),
+        keepOn = { keepOn },
     )
 
 /** The tags of [docId] among [items]. */

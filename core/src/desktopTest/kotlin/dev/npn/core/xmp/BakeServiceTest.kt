@@ -1,5 +1,6 @@
 package dev.npn.core.xmp
 
+import dev.npn.core.fs.DocumentFacts
 import dev.npn.core.fs.JvmLibraryFileSystem
 import dev.npn.core.fs.LibraryFileSystem
 import dev.npn.core.fs.NpnPaths
@@ -84,12 +85,14 @@ class BakeServiceTest {
             var relinkOld: String? = null
             var relinkNew: String? = null
             val data = xmp(tags = listOf("filed", "acme"), reviewed = "true")
+            val relinks = Relinks()
 
             val newSha =
-                BakeService(fs, io)
+                BakeService(fs, io, facts = relinks)
                     .bakeInPlace("doc.pdf", oldSha, data) { old, new ->
                         relinkOld = old
                         relinkNew = new
+                        relinks.successors[old] = new
                     }.shouldNotBeNull()
 
             // Relink called with correct shas.
@@ -366,13 +369,52 @@ class BakeServiceTest {
             val recovery = fs.listAllUnder("").single { it.name.startsWith("npn-recovery-") }
             fs.readBytes(recovery.relPath) shouldBe original
             fs.sha256(recovery.relPath) shouldBe oldSha
-            // Saved under a name the next rescan indexes: put right, so a warning that says where.
+            // Saved under a name the next rescan indexes: put right, so a warning. It names no path:
+            // the log reaches the diagnostics bundle.
             log.entries.none { it.level == NpnLog.Level.ERROR }.shouldBeTrue()
             log.entries
                 .any {
-                    it.level == NpnLog.Level.WARN && recovery.relPath in it.message &&
-                        it.error is BakeDisplacedException
+                    it.level == NpnLog.Level.WARN && "the original is at <document>" in it.message &&
+                        recovery.relPath !in it.message && it.error is BakeDisplacedException
                 }.shouldBeTrue()
+        }
+
+    /**
+     * The move aside lands and reports a failure, the original goes back, and only then does another
+     * process (a sync tool carrying another device's bake of the same document) replace the file at
+     * the path. The restore did its part: what took the original afterwards is another hand's, so a
+     * refused bake with no error, not "the original is on disk nowhere" (seed 4230002, 400 steps).
+     */
+    @Test
+    fun aFileReplacedAfterTheOriginalWentBackIsNoError() =
+        runTest {
+            fs.writeBytesOnce("doc.pdf", fixturePdf())
+            val oldSha = fs.sha256("doc.pdf")
+            val other = "another device's bake of the document".encodeToByteArray()
+            val log = RecordingLog()
+            val racing =
+                object : LibraryFileSystem by fs {
+                    override suspend fun move(
+                        fromRelPath: String,
+                        toRelPath: String,
+                    ) {
+                        fs.move(fromRelPath, toRelPath)
+                        if (NpnPaths.Temp.isRecovery(toRelPath)) throw IOException("moved, then reported a failure")
+                        if (NpnPaths.Temp.isRecovery(fromRelPath) && toRelPath == "doc.pdf") {
+                            fs.delete("doc.pdf")
+                            fs.writeBytesOnce("doc.pdf", other)
+                        }
+                    }
+                }
+
+            assertFailsWith<IOException> {
+                BakeService(racing, io, log).bakeInPlace("doc.pdf", oldSha, xmp(tags = listOf("t"))) { _, _ -> }
+            }
+
+            fs.readBytes("doc.pdf") shouldBe other
+            log.entries.none { it.level == NpnLog.Level.ERROR }.shouldBeTrue()
+            // The path holds neither version now, so the baked bytes stay, a leftover.
+            fs.exists(NpnPaths.Temp.bakePath("doc.pdf")).shouldBeTrue()
         }
 
     /** The rename landed, but the provider reported a failure: undone, the document is back as it was. */
@@ -417,9 +459,13 @@ class BakeServiceTest {
             relinkCalled.shouldBeFalse()
             val kept = listOf("doc.pdf", NpnPaths.Temp.bakePath("doc.pdf")).filter { holdsAVersion(it, oldSha) }
             kept.shouldNotBeEmpty()
-            // The log says where to find it; a warning, as the original is saved under a recovery
-            // name the next rescan indexes.
-            log.entries.any { it.level == NpnLog.Level.WARN && kept.all(it.message::contains) }.shouldBeTrue()
+            // A warning, as the original is saved under a recovery name the next rescan indexes; it
+            // names no path, as the log reaches the diagnostics bundle.
+            log.entries
+                .any {
+                    it.level == NpnLog.Level.WARN && "the original is at <document>" in it.message &&
+                        kept.none(it.message::contains)
+                }.shouldBeTrue()
             log.entries.none { it.level == NpnLog.Level.ERROR }.shouldBeTrue()
             val recovery = fs.listAllUnder("").single { it.name.startsWith(NpnPaths.Temp.RECOVERY_PREFIX) }
             fs.sha256(recovery.relPath) shouldBe oldSha
@@ -468,11 +514,17 @@ class BakeServiceTest {
                     val oldSha = fs.sha256(doc)
                     val cancelling = CancelledDuring(fs, doc, step, suspendAfterCancel)
                     var relink: Pair<String, String>? = null
+                    val relinks = Relinks()
 
                     val bake =
                         launch {
-                            BakeService(cancelling, io).bakeInPlace(doc, oldSha, xmp(tags = listOf("t"))) { old, new ->
+                            BakeService(
+                                cancelling,
+                                io,
+                                facts = relinks,
+                            ).bakeInPlace(doc, oldSha, xmp(tags = listOf("t"))) { old, new ->
                                 relink = old to new
+                                relinks.successors[old] = new
                             }
                         }
                     cancelling.job = bake
@@ -621,4 +673,18 @@ class BakeServiceTest {
             if (suspendAfterCancel) yield()
         }
     }
+}
+
+/**
+ * A journal that has the relinks the bakes under test emit, as the session's has once a bake's relink
+ * stands: what the bake deletes its original by ([dev.npn.core.fs.DeleteGate]).
+ */
+private class Relinks : DocumentFacts {
+    val successors = HashMap<String, String>()
+
+    override suspend fun isDeleted(docId: String) = false
+
+    override suspend fun isTrashed(docId: String) = false
+
+    override suspend fun successorOf(docId: String) = successors[docId] ?: docId
 }

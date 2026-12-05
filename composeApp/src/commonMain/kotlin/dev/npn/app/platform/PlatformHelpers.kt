@@ -30,10 +30,10 @@ expect fun platformFileToExternalSource(file: PlatformFile): ExternalSource
 
 /**
  * How a picked folder is handed to the app. [DIRECT] is a plain filesystem path the app reads and
- * writes itself: the only mode on desktop and the default on Android, where it is what lets a sync
- * tool such as Syncthing share the folder. [SAF] is Android's Storage Access Framework tree uri,
- * kept as an advanced option for folders that have no path (cloud document providers) and for
- * libraries opened that way before the direct mode existed.
+ * writes itself: the only mode on desktop, and on Android every library's, which is what lets a sync
+ * tool such as Syncthing share the folder. [SAF] is Android's Storage Access Framework tree uri, for
+ * a watched folder only: one with no path (a cloud document provider's), or any while the app lacks
+ * the all-files grant.
  */
 enum class FolderAccess { DIRECT, SAF }
 
@@ -68,17 +68,17 @@ expect fun persistDirectoryAccess(
 ): FolderPick
 
 /**
- * Whether the platform offers [FolderAccess.SAF] at all (Android). Gates the advanced
- * "Use Storage Access Framework" setting and the onboarding escape hatch.
- */
-expect fun supportsSafStorage(): Boolean
-
-/**
  * Whether OCR takes a language setting. Desktop's Tesseract needs to be told which languages to
  * recognise; Android's MLKit Latin recogniser reads every Latin-script language without one, so
  * Android hides the picker.
  */
 expect fun ocrHasLanguageSetting(): Boolean
+
+/**
+ * Whether this platform offers email import (IMAP). Desktop does; Android does not, so the settings
+ * category is absent there rather than a dead control.
+ */
+expect fun supportsEmailImport(): Boolean
 
 /**
  * The folder the platform recommends for a new library, or null when it has no opinion. Android
@@ -118,6 +118,13 @@ expect fun acceptsFileDrops(): Boolean
 expect fun checksForUpdates(): Boolean
 
 /**
+ * Whether the platform currently wants animations: false when the user turned them off
+ * (Android's "Remove animations" setting, which zeroes the animator duration scale). The app's own
+ * reduced-motion setting adds to this; see [dev.npn.core.settings.reducesMotion].
+ */
+expect fun systemAnimationsEnabled(): Boolean
+
+/**
  * Create a new library folder named [name] inside [parentLocation] (a [FolderAccess.DIRECT]
  * location) and return its location string, or null on failure. Creating an existing directory
  * succeeds, so the recommended default folder is opened through this too.
@@ -136,3 +143,31 @@ expect suspend fun sharePdfBytes(
     bytes: ByteArray,
     io: CoroutineDispatcher = Dispatchers.IO,
 )
+
+/**
+ * Put [text] on the system clipboard, for a report the user asked to keep or pass on. Throws when
+ * the platform refuses; the caller reports that instead of claiming the copy landed.
+ */
+expect suspend fun copyToClipboard(text: String)
+
+/**
+ * The file that holds this device's settings, for the app lock's recovery copy: a forgotten PIN is
+ * reset by deleting the app-lock entries (or the file) while the app is closed. Null where the
+ * settings are not a plain file the user can reach (Android), whose recovery is the device's own
+ * unlock or clearing the app's data.
+ */
+expect fun appLockRecoveryFile(): String?
+
+/**
+ * How the user starts this install's command line (`flatpak run …`, the AppImage's path, the
+ * launcher), or null where the platform has no command line to offer (Android, and Windows for now).
+ */
+expect fun commandLineInvocation(): String?
+
+/**
+ * Whether text is typed on an on-screen keyboard (a phone) rather than a physical one (desktop).
+ * The app lock's secret field takes focus on entry only without one (on a phone the device prompt
+ * comes first, and a focused field would raise the keyboard behind it), and only with one does the
+ * PIN setup offer a choice between the number pad and a keyboard with letters.
+ */
+expect fun usesOnScreenKeyboard(): Boolean

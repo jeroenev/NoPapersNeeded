@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="detail_peek_show_details">Details tonen</string>
+    <string name="detail_peek_hide_details">Details verbergen</string>
+    <string name="detail_peek_expanded">Uitgevouwen</string>
+    <string name="detail_peek_collapsed">Samengevouwen</string>
+</resources>

@@ -1,0 +1,450 @@
+diff --git a/core/build.gradle.kts b/core/build.gradle.kts
+index 2f1a9dad..0db0ae9c 100644
+--- a/core/build.gradle.kts
++++ b/core/build.gradle.kts
+@@ -148,6 +148,9 @@ val simulationProperties =
+         "npn.sim.traceDir",
+         "npn.sim.maxReported",
+         "npn.sim.bisync",
++        "npn.sim.profile",
++        "npn.sim.quiesceEvery",
++        "npn.sim.repeat",
+     )
+ tasks.withType<Test>().configureEach {
+     simulationProperties.forEach { key ->
+@@ -177,6 +180,11 @@ val testRecordings = providers.gradleProperty("npn.test.jfr").map { rootDir.reso
+ tasks.withType<Test>().matching { it.name == "desktopTest" }.configureEach {
+     maxParallelForks = testForks.get().coerceIn(1, 8)
+     maxHeapSize = "512m"
++    // Prototype (docs/SIMULATION_SPEED.md): extra test JVM flags, space-separated, to A/B them.
++    providers.gradleProperty("npn.test.jvmFlags").orNull?.let { flags ->
++        jvmArgs(flags.split(' ').filter { it.isNotBlank() })
++    }
++    providers.gradleProperty("npn.test.heap").orNull?.let { maxHeapSize = it }
+     testRecordings.orNull?.let { dir ->
+         dir.mkdirs()
+         jvmArgs("-XX:StartFlightRecording=settings=profile,filename=${dir.absolutePath}/")
+diff --git a/core/src/desktopTest/kotlin/dev/npn/core/sim/LibrarySim.kt b/core/src/desktopTest/kotlin/dev/npn/core/sim/LibrarySim.kt
+index 9e5f037e..bd0432ef 100644
+--- a/core/src/desktopTest/kotlin/dev/npn/core/sim/LibrarySim.kt
++++ b/core/src/desktopTest/kotlin/dev/npn/core/sim/LibrarySim.kt
+@@ -319,6 +319,7 @@ internal class SimWorld(
+ 
+     /** Let [millis] of virtual time pass, running everything due on the way. */
+     fun advance(millis: Long) {
++        SimProfile.count("scheduler advances")
+         scheduler.advanceTimeBy(millis)
+         scheduler.runCurrent()
+     }
+diff --git a/core/src/desktopTest/kotlin/dev/npn/core/sim/LibrarySimulationTest.kt b/core/src/desktopTest/kotlin/dev/npn/core/sim/LibrarySimulationTest.kt
+index 642facde..b50359c3 100644
+--- a/core/src/desktopTest/kotlin/dev/npn/core/sim/LibrarySimulationTest.kt
++++ b/core/src/desktopTest/kotlin/dev/npn/core/sim/LibrarySimulationTest.kt
+@@ -42,7 +42,16 @@ abstract class LibrarySimulationShard(
+                     val count = System.getProperty("npn.sim.seeds")?.toInt() ?: CI_SEEDS
+                     (first until first + count).toList()
+                 }
+-        val mine = seeds.filterIndexed { index, _ -> index % SHARDS == shard - 1 }
++        // Prototype (docs/SIMULATION_SPEED.md): each seed n times over, to measure the JVM's warm-up.
++        val repeat = System.getProperty("npn.sim.repeat")?.toInt() ?: 1
++        val mine =
++            seeds
++                .filterIndexed {
++                    index,
++                    _,
++                    ->
++                    index % SHARDS == shard - 1
++                }.flatMap { seed -> List(repeat) { seed } }
+         if (mine.isEmpty()) {
+             println("Shard $shard of $SHARDS: none of the ${seeds.size} seed(s) falls to it")
+             return
+@@ -53,9 +62,11 @@ abstract class LibrarySimulationShard(
+         val maxReported = System.getProperty("npn.sim.maxReported")?.toInt() ?: MAX_REPORTED
+         for (seed in mine) {
+             val started = System.nanoTime()
++            val cpuStarted = SimProfile.cpuNow()
+             val failure = runCatching { runSeed(SimConfig.forSeed(seed, steps)) }.exceptionOrNull()
+             timings +=
+                 "seed $seed: ${(System.nanoTime() - started) / NANOS_PER_MILLI} ms" +
++                " (${(SimProfile.cpuNow() - cpuStarted) / NANOS_PER_MILLI} cpu-ms)" +
+                 if (failure != null) " (stopped)" else ""
+             if (failure != null && failure !is SimFailure) throw failure
+             val stopped: SimFailure? = failure
+@@ -68,6 +79,7 @@ abstract class LibrarySimulationShard(
+             if (failures.size >= maxReported) break
+         }
+         println("Shard $shard of $SHARDS, simulation time per seed:\n" + timings.joinToString("\n"))
++        if (SimProfile.enabled) println("Shard $shard profile:\n" + SimProfile.report())
+         // Seeds that stopped at a reported finding (KnownIssues.knownFailures), so a long run shows how often.
+         if (known.isNotEmpty()) {
+             println("${known.size} of ${mine.size} seed(s) stopped at a known finding:\n" + known.joinToString("\n"))
+diff --git a/core/src/desktopTest/kotlin/dev/npn/core/sim/SimOps.kt b/core/src/desktopTest/kotlin/dev/npn/core/sim/SimOps.kt
+index 6cad9f18..aecfd6ef 100644
+--- a/core/src/desktopTest/kotlin/dev/npn/core/sim/SimOps.kt
++++ b/core/src/desktopTest/kotlin/dev/npn/core/sim/SimOps.kt
+@@ -212,10 +212,19 @@ internal class SimGenerator(
+      */
+     private var sweepLock = Mutex()
+ 
++    /** The kind [next] last planned, for the profile ([SimProfile]). */
++    var lastKind: OpKind = OpKind.IMPORT_NEW
++        private set
++
+     fun next(snapshot: Snapshot): Planned {
+         repeat(ATTEMPTS) {
+-            plan(pickKind(), snapshot)?.let { planned -> return planned }
++            val kind = pickKind()
++            plan(kind, snapshot)?.let { planned ->
++                lastKind = kind
++                return planned
++            }
+         }
++        lastKind = OpKind.IMPORT_NEW
+         return importNew()
+     }
+ 
+diff --git a/core/src/desktopTest/kotlin/dev/npn/core/sim/SimProfile.kt b/core/src/desktopTest/kotlin/dev/npn/core/sim/SimProfile.kt
+new file mode 100644
+index 00000000..0b4e57c0
+--- /dev/null
++++ b/core/src/desktopTest/kotlin/dev/npn/core/sim/SimProfile.kt
+@@ -0,0 +1,78 @@
++package dev.npn.core.sim
++
++/**
++ * Where a simulation run spends its real time, by phase (docs/SIMULATION_SPEED.md): wall time
++ * accumulated per named phase across the seeds a test JVM runs, printed by the shard when
++ * `-Dnpn.sim.profile=true`. Real time only, so nothing here reaches the trace or a seed's choices.
++ * Phases nest: a phase's time includes its children's.
++ */
++internal object SimProfile {
++    val enabled: Boolean = System.getProperty("npn.sim.profile") == "true"
++
++    private class Acc {
++        var nanos = 0L
++        var cpu = 0L
++        var count = 0L
++    }
++
++    private val threads =
++        java.lang.management.ManagementFactory
++            .getThreadMXBean()
++
++    fun cpuNow(): Long = threads.currentThreadCpuTime
++
++    private val phases = LinkedHashMap<String, Acc>()
++    private val counters = LinkedHashMap<String, Long>()
++
++    inline fun <T> time(
++        phase: String,
++        block: () -> T,
++    ): T {
++        if (!enabled) return block()
++        val started = System.nanoTime()
++        val cpuStarted = cpuNow()
++        try {
++            return block()
++        } finally {
++            add(phase, System.nanoTime() - started, cpuNow() - cpuStarted)
++        }
++    }
++
++    fun add(
++        phase: String,
++        nanos: Long,
++        cpu: Long,
++    ) {
++        val acc = phases.getOrPut(phase) { Acc() }
++        acc.nanos += nanos
++        acc.cpu += cpu
++        acc.count++
++    }
++
++    fun count(
++        counter: String,
++        by: Long = 1,
++    ) {
++        if (enabled) counters[counter] = (counters[counter] ?: 0L) + by
++    }
++
++    fun report(): String {
++        if (!enabled) return ""
++        val lines =
++            phases.entries
++                .sortedBy { it.key }
++                .joinToString("\n") { (name, acc) ->
++                    "PROFILE %-58s %10.1f ms %10.1f cpu-ms %8d calls %9.3f ms/call".format(
++                        name,
++                        acc.nanos / NANOS_PER_MS,
++                        acc.cpu / NANOS_PER_MS,
++                        acc.count,
++                        acc.nanos / NANOS_PER_MS / acc.count,
++                    )
++                }
++        val counts = counters.entries.joinToString("\n") { (name, n) -> "PROFILE-COUNT %-52s %12d".format(name, n) }
++        return lines + "\n" + counts
++    }
++
++    private const val NANOS_PER_MS = 1_000_000.0
++}
+diff --git a/core/src/desktopTest/kotlin/dev/npn/core/sim/SimReplicas.kt b/core/src/desktopTest/kotlin/dev/npn/core/sim/SimReplicas.kt
+index 1f183e73..785c66fe 100644
+--- a/core/src/desktopTest/kotlin/dev/npn/core/sim/SimReplicas.kt
++++ b/core/src/desktopTest/kotlin/dev/npn/core/sim/SimReplicas.kt
+@@ -375,20 +375,40 @@ internal class SyncSimulation(
+             for (step in 1..config.steps) {
+                 world.step = step
+                 val started = System.nanoTime()
+-                members.filter { !it.joined && it.joinsAt == step }.forEach { join(it, step) }
++                SimProfile.time("1 join") {
++                    members.filter { !it.joined && it.joinsAt == step }.forEach { join(it, step) }
++                }
+                 if (random.chance(SYNC_PERCENT)) {
+-                    syncStep(step)
++                    SimProfile.time(if (remote != null) "2 cloud step" else "2 sync step") { syncStep(step) }
+                 } else {
+-                    random.pick(present).sim.step(step)
++                    SimProfile.time("3 replica step") { random.pick(present).sim.step(step) }
++                }
++                SimProfile.time("4 afterStep") { afterStep(step) }
++                SimProfile.time("5 checkAcross") { checkAcross() }
++                if (step % config.quiesceEvery == 0) {
++                    val full = random.chance(FULL_SYNC_PERCENT)
++                    SimProfile.time(if (full) "6 quiesce full" else "6 quiesce partial") { quiesce(full = full) }
++                }
++                if (SimProfile.enabled) {
++                    SimProfile.add(
++                        "8 steps %03d-%03d".format(
++                            (step - 1) / 100 * 100 + 1,
++                            (step - 1) / 100 * 100 + 100,
++                        ),
++                        System.nanoTime() - started,
++                        0,
++                    )
+                 }
+-                afterStep(step)
+-                checkAcross()
+-                if (step % config.quiesceEvery == 0) quiesce(full = random.chance(FULL_SYNC_PERCENT))
+                 val took = (System.nanoTime() - started) / NANOS_PER_MILLI
+                 // Real time, so kept out of the trace a replay compares: where a slow seed spends its time.
+                 if (took > SLOW_STEP_MILLIS) println("seed ${config.seed}: step $step took ${took}ms of real time")
+             }
+-            quiesce(full = true)
++            SimProfile.time("6 quiesce final") { quiesce(full = true) }
++            SimProfile.count(
++                "library live docs at end (sum over replicas)",
++                present.sumOf { it.sim.liveCount() }.toLong(),
++            )
++            SimProfile.count("seeds")
+         } finally {
+             // With -Dnpn.sim.traceDir=<dir>, every run leaves its whole trace there, failing or not.
+             System.getProperty(TRACE_DIR_PROPERTY)?.let { dir ->
+@@ -682,21 +702,24 @@ internal class SyncSimulation(
+             finishCloudPasses()
+             cloud.faultsOn = false
+             try {
+-                passRestoreWindow()
+-                if (full) cloudFlush() else present.forEach { it.sim.settle() }
+-                checkAtRest(full)
++                SimProfile.time("6q passRestoreWindow") { passRestoreWindow() }
++                SimProfile.time(if (full) "6q cloudFlush" else "6q settle") {
++                    if (full) cloudFlush() else present.forEach { it.sim.settle() }
++                }
++                SimProfile.time("6q checkAtRest") { checkAtRest(full) }
+             } finally {
+                 cloud.faultsOn = true
+             }
+             return
+         }
+         tool.finishInFlight()
+-        passRestoreWindow()
++        SimProfile.time("6q passRestoreWindow") { passRestoreWindow() }
+         if (full) {
+             var rounds = 0
+             while (true) {
+-                val moved = tool.flush()
+-                present.forEach { it.sim.settle() }
++                SimProfile.count("full sync rounds")
++                val moved = SimProfile.time("6q flush") { tool.flush() }
++                SimProfile.time("6q settle") { present.forEach { it.sim.settle() } }
+                 tool.finishInFlight()
+                 val differences = tool.differences()
+                 trace += "   == sync round ${rounds + 1}: $moved path(s) moved, " +
+@@ -713,9 +736,9 @@ internal class SyncSimulation(
+                 }
+             }
+         } else {
+-            present.forEach { it.sim.settle() }
++            SimProfile.time("6q settle") { present.forEach { it.sim.settle() } }
+         }
+-        checkAtRest(full)
++        SimProfile.time("6q checkAtRest") { checkAtRest(full) }
+     }
+ 
+     private fun checkAtRest(full: Boolean) {
+@@ -726,11 +749,11 @@ internal class SyncSimulation(
+         }
+         val views = present.associateWith { it.sim.checkAtRest() }
+         present.forEach(::checkOwnNames)
+-        checkLastCopies()
++        SimProfile.time("6r checkLastCopies") { checkLastCopies() }
+         if (full) {
+             keepGatesWaitingOnRecords(world, members.map { it.fs }, present.map { it.name to it.replica }, sync)
+                 ?.let { (name, why) -> fail(present.first { it.name == name }, why) }
+-            checkConvergence(views)
++            SimProfile.time("6r checkConvergence") { checkConvergence(views) }
+             remote?.let { liveInRemoteTrash(it, views.values) }?.let { fail(members[0], it) }
+             verifiedMissingButHeld(present.map { it.name to it.sim }, present.map { it.fs })?.let { (name, why) ->
+                 fail(present.first { it.name == name }, why)
+@@ -754,23 +777,25 @@ internal class SyncSimulation(
+      * changes nothing it is compared on.
+      */
+     private fun passRestoreWindow() {
+-        present.forEach { it.sim.letThrough() }
++        SimProfile.time("6p letThrough") { present.forEach { it.sim.letThrough() } }
+         // The sync tool runs through the day as well: what each device changed reaches the others
+         // before the window passes. Frozen for the day, it would leave another device's trash
+         // unannounced, and the file still at its path would pass the window as one come back.
+-        if (remote != null) {
+-            cloudRound(0)
+-        } else {
+-            present.forEach { tool.scan(it.index) }
+-            tool.finishInFlight()
++        SimProfile.time("6p sync once") {
++            if (remote != null) {
++                cloudRound(0)
++            } else {
++                present.forEach { tool.scan(it.index) }
++                tool.finishInFlight()
++            }
+         }
+         // Each replica looks at its folder as the day begins, as the app does on Android at every
+         // resume and a watch does when files land. A file a watcher dropped the event of is rescanned
+         // by nothing else, and a trashed document's own bytes found back there first by the rescan after
+         // the day started the restore window then: it had not passed by the checks, and the file was
+         // neither a live document nor a known duplicate (seed 4101227 at 44dee63c).
+-        present.forEach { it.sim.rescanAtRest("rescan as the day at rest begins") }
+-        world.advance(JournalCoordinator.RESTORE_SETTLE_MS)
++        SimProfile.time("6p rescans") { present.forEach { it.sim.rescanAtRest("rescan as the day at rest begins") } }
++        SimProfile.time("6p advance the day") { world.advance(JournalCoordinator.RESTORE_SETTLE_MS) }
+         trace += "   == past the restore settle window at t=${world.scheduler.currentTime}"
+     }
+ 
+diff --git a/core/src/desktopTest/kotlin/dev/npn/core/sim/Simulation.kt b/core/src/desktopTest/kotlin/dev/npn/core/sim/Simulation.kt
+index d6795084..a4895732 100644
+--- a/core/src/desktopTest/kotlin/dev/npn/core/sim/Simulation.kt
++++ b/core/src/desktopTest/kotlin/dev/npn/core/sim/Simulation.kt
+@@ -66,6 +66,8 @@ data class SimConfig(
+                 profile = StorageProfile.draw(random),
+                 watchDropRate = if (random.chance(30)) 0.2 else 0.0,
+                 watchOverflowRate = if (random.chance(20)) 0.05 else 0.0,
++                // Prototype (docs/SIMULATION_SPEED.md): how often the run comes to rest.
++                quiesceEvery = System.getProperty("npn.sim.quiesceEvery")?.toInt() ?: 40,
+             )
+         }
+ 
+@@ -156,13 +158,30 @@ internal class Simulation(
+ 
+     /** One step: the generator's next, its outcome traced, and the cheap invariants. */
+     fun step(step: Int) {
+-        val planned = generator.next(snapshot())
+-        val outcome = execute(planned)
++        val snap = SimProfile.time("3a snapshot") { snapshot() }
++        val planned = SimProfile.time("3b plan") { generator.next(snap) }
++        val outcome = SimProfile.time("3c op ${generator.lastKind}") { execute(planned) }
+         trace += "#$step t=${world.scheduler.currentTime} $label${planned.text} -> $outcome"
+         harvest()
+-        checkCheap()
++        SimProfile.time("3d checkCheap") { checkCheap() }
+     }
+ 
++    /** How many live documents the replica's index shows, for the profile. */
++    fun liveCount(): Int =
++        if (replica.session ==
++            null
++        ) {
++            0
++        } else {
++            world.read("live count") {
++                replica.indexDb
++                    .rows(
++                        "SELECT COUNT(*) FROM documents WHERE trashed = 0 AND deleted = 0 AND missing = 0",
++                    ).single()[0]!!
++                    .toInt()
++            }
++        }
++
+     /** A hard crash: the killed process's background operations are dropped, never awaited; then reopen. */
+     fun hardCrashAndReopen(): String {
+         if (!replica.hardCrash()) return "no instant between transactions; not crashed"
+@@ -446,12 +465,19 @@ internal class Simulation(
+      */
+     fun checkAtRest(): LibraryView {
+         checkCheap()
+-        val live = world.read("live view") { LibraryView.read(session, replica.indexDb) }
+-        checkFilesHoldTheirHashes(live)
+-        checkTrashEntries()
+-        world.read("the fold") { lingeringOriginals(fs, replica.indexDb.fold(), live) }?.let { fail(it) }
+-        checkRowStats()
+-        world.read("the OCR queue") { pendingOcrNotQueued(replica.indexDb, replica.deviceDb) }?.let { fail(it) }
++        val live =
++            SimProfile.time(
++                "7a live view",
++            ) { world.read("live view") { LibraryView.read(session, replica.indexDb) } }
++        SimProfile.time("7b filesHoldHashes") { checkFilesHoldTheirHashes(live) }
++        SimProfile.time("7c trashEntries") { checkTrashEntries() }
++        SimProfile.time("7d lingering (fold)") {
++            world.read("the fold") { lingeringOriginals(fs, replica.indexDb.fold(), live) }?.let { fail(it) }
++        }
++        SimProfile.time("7e rowStats+ocr") {
++            checkRowStats()
++            world.read("the OCR queue") { pendingOcrNotQueued(replica.indexDb, replica.deviceDb) }?.let { fail(it) }
++        }
+         // Every operation ended, and the rescans settled what a crash or a failure cut short.
+         world.read("open intents") { session.intents.all() }.takeIf { it.isNotEmpty() }?.let { open ->
+             fail(
+@@ -462,8 +488,8 @@ internal class Simulation(
+                 }}",
+             )
+         }
+-        checkVerification(live)
+-        rebuildOracle(live)
++        SimProfile.time("7f verification") { checkVerification(live) }
++        SimProfile.time("7g rebuildOracle") { rebuildOracle(live) }
+         replica.ocr.closeGate()
+         trace += "   -- ${label}quiescent: ${live.live.size} live, ${live.hidden.size} hidden"
+         return live
+@@ -679,14 +705,18 @@ internal class Simulation(
+         // folder has one of, and no page of it ever waits on a gate.
+         val oracle = SimReplica(world, "oracle-installation", copy, GatedOcrEngine(installed = false))
+         try {
+-            runCatching { oracle.open() }.exceptionOrNull()?.let {
+-                fail(
+-                    "the rebuild could not open the library: ${it.reason()}",
+-                )
++            SimProfile.time("7g1 oracle open") {
++                runCatching { oracle.open() }.exceptionOrNull()?.let {
++                    fail(
++                        "the rebuild could not open the library: ${it.reason()}",
++                    )
++                }
+             }
+             val opened = oracle.session!!
+-            world.read("rebuild's initial rescan") { opened.awaitInitialRescan() }
+-            world.advance(AFTER_RESCAN_MILLIS)
++            SimProfile.time("7g2 oracle initial rescan") {
++                world.read("rebuild's initial rescan") { opened.awaitInitialRescan() }
++                world.advance(AFTER_RESCAN_MILLIS)
++            }
+             checkRebuildPublished(oracle, copy)
+             val rebuilt = world.read("rebuilt view") { LibraryView.read(opened, oracle.indexDb) }
+             // A row hidden by a file that went missing, or a tombstone of a document deleted for good,
+@@ -724,7 +754,7 @@ internal class Simulation(
+                 )
+             }
+         } finally {
+-            oracle.dispose()
++            SimProfile.time("7g9 oracle dispose") { oracle.dispose() }
+         }
+     }
+ 

@@ -3,7 +3,10 @@ package dev.npn.core.app.aiedit
 import dev.npn.core.ai.AiConfig
 import dev.npn.core.ai.AiEditRequest
 import dev.npn.core.ai.AiEditSuggestion
+import dev.npn.core.ai.AiRunBudget
 import dev.npn.core.ai.AiSuggest
+import dev.npn.core.ai.EditRunSource
+import dev.npn.core.ai.FieldSuggestion
 import dev.npn.core.app.DocContentFacade
 import dev.npn.core.app.DocListItem
 import dev.npn.core.app.DocumentRepository
@@ -172,6 +175,9 @@ internal class AiEditQueue(
     /** Runs the queue's writes as work the session owns, so closing it waits for them. */
     private val ownWrite: suspend (suspend () -> Unit) -> Unit = { it() },
     private val newJobId: () -> String = ::randomJobId,
+    /** Whether this process runs no queued run: they wait for the app
+     * ([dev.npn.core.settings.SessionSettings.holdUnattendedAi]). */
+    private val held: Boolean = false,
 ) : AiEditQueueFacade {
     private val projector = ReviewProjector(content, fieldRegistry, tags)
     private val runner = SuggestionRunner(ai)
@@ -222,6 +228,40 @@ internal class AiEditQueue(
         )
     }
 
+    /**
+     * Hold [values] read from [docId]'s embedded e-invoice for the user's review, as a run of the one
+     * document that is finished from the start: there is no model to ask, so the drain never takes
+     * it, and it waits on the processing queue for the same Review and Apply as a bulk edit.
+     */
+    suspend fun holdForReview(
+        docId: String,
+        values: Map<String, String>,
+    ): String {
+        val jobId = newJobId()
+        ownWrite {
+            val now = clock.nowMillis()
+            val suggestion = AiEditSuggestion(metadata = FieldSuggestion(values))
+            dao.insertRun(
+                AiEditJobEntity(
+                    jobId = jobId,
+                    requestJson = json.encodeToString(AiEditRequest(source = EditRunSource.EINVOICE)),
+                    createdAt = now,
+                    updatedAt = now,
+                    nextAttemptAt = now,
+                ),
+                listOf(
+                    AiEditJobDocEntity(
+                        jobId = jobId,
+                        docId = docId,
+                        position = 0,
+                        suggestionJson = json.encodeToString(suggestion),
+                    ),
+                ),
+            )
+        }
+        return jobId
+    }
+
     override suspend fun openEditRun(jobId: String): EditRunReview? {
         val rows = dao.docsFor(jobId).takeIf { it.isNotEmpty() } ?: return null
         // Strictly finished runs only: applying deletes the run, so opening one that is still
@@ -267,10 +307,11 @@ internal class AiEditQueue(
 
     /**
      * The run to work on now, or null when there is nothing to do: the endpoint is unconfigured,
-     * a systemic failure is still being waited out, or no run has a document left to suggest.
+     * this process spends nothing on AI ([held]), a systemic failure is still being waited out, or
+     * no run has a document left to suggest.
      */
     private suspend fun dueJob(): AiEditJobEntity? {
-        if (!readConfig().configured) return null
+        if (held || !readConfig().configured) return null
         val now = clock.nowMillis()
         if (health.coolingDown(now)) return null
         return dao.nextDueJob(now)
@@ -288,7 +329,35 @@ internal class AiEditQueue(
         val (live, gone) = pending.partition { it.docId in items }
         if (gone.isNotEmpty()) dao.deleteDocs(job.jobId, gone.map { it.docId })
         if (live.isEmpty()) return dropIfEmptied(job)
-        return recordChunk(job, live, runner.suggest(live.map { it.docId }, request) { _, suggestion -> suggestion })
+        val config = readConfig()
+        // Reserved in the run's row before anything is sent, so a process that dies mid-call has
+        // already spent the slots; the write-back below gives back those of calls that failed
+        // unanswered, since the cap counts paid calls only.
+        val reserved = minOf(live.size, (config.maxRunRequests - job.requestsUsed).coerceAtLeast(0))
+        if (reserved > 0 && dao.reserveRequests(job.jobId, reserved) == 0) return true
+        val budget = AiRunBudget(reserved)
+        val asked =
+            runner.suggest(
+                live.map { it.docId },
+                request,
+                runId = job.jobId,
+                budget = budget,
+            ) { _, suggestion -> suggestion }
+        val paidJob = job.copy(requestsUsed = job.requestsUsed + budget.usedRequests())
+        // Documents the cap left unasked are given up on exactly like documents the endpoint kept
+        // rejecting: the run can then become reviewable, and its failure count says how many were
+        // not asked. Nothing silently disappears from the job.
+        val askedIndexes = asked.outcomes.mapTo(HashSet()) { it.index }
+        val skipped =
+            live
+                .filterIndexed { index, _ -> index !in askedIndexes }
+                .map { it.copy(failed = true, lastError = CAP_REACHED) }
+        return recordChunk(
+            job = paidJob,
+            rows = asked.outcomes.map { live[it.index] },
+            outcomes = asked.outcomes.map { it.outcome },
+            skipped = skipped,
+        )
     }
 
     /**
@@ -299,15 +368,17 @@ internal class AiEditQueue(
         job: AiEditJobEntity,
         rows: List<AiEditJobDocEntity>,
         outcomes: List<Result<AiEditSuggestion>>,
+        skipped: List<AiEditJobDocEntity> = emptyList(),
     ): Boolean {
-        val allFailed = outcomes.all { it.isFailure }
+        val allFailed = outcomes.isNotEmpty() && outcomes.all { it.isFailure }
         // Read a total failure as an outage only while the job still has budget for that reading;
         // past it the documents are charged, or a run whose last document is poison never ends.
+        // A cap-skipped document is charged at once: waiting would not buy it a call.
         val charged =
             if (allFailed && job.attempts < MAX_JOB_ATTEMPTS) {
-                emptyList()
+                skipped
             } else {
-                rows.mapIndexed { index, row -> row.recording(outcomes[index]) }
+                rows.mapIndexed { index, row -> row.recording(outcomes[index]) } + skipped
             }
         val now = clock.nowMillis()
         if (allFailed) {
@@ -401,6 +472,9 @@ internal class AiEditQueue(
          * run within an afternoon.
          */
         internal const val MAX_JOB_ATTEMPTS = 5
+
+        /** Diagnostic on a document the run's request cap left unasked; never shown as copy. */
+        private const val CAP_REACHED = "per-run request cap reached"
     }
 }
 

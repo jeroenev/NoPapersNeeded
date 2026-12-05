@@ -54,9 +54,10 @@ class WatchedFolderSweepTest {
         override suspend fun delete(
             file: WatchedFolderFile,
             docId: String,
+            libraryHolds: suspend () -> Boolean,
         ): Boolean {
             deleteFailure?.let { throw it }
-            return true
+            return libraryHolds()
         }
 
         override fun changes(): Flow<Unit> = events
@@ -80,6 +81,11 @@ class WatchedFolderSweepTest {
             imports++
             return import(suggestedName)
         }
+
+        override suspend fun importPdfBytes(
+            bytes: ByteArray,
+            suggestedName: String,
+        ): ImportOutcome = error("not used")
 
         override suspend fun importImagesAsPdf(
             images: List<ByteArray>,
@@ -181,7 +187,7 @@ class WatchedFolderSweepTest {
 
             importer.scanOnce().imported shouldBe 1
 
-            log.entries.single().message shouldBe "Deleting scan.pdf from the watched folder after import failed"
+            log.entries.single().message shouldBe "Deleting <document> from the watched folder after import failed"
         }
 
     @Test

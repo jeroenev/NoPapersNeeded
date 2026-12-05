@@ -8,31 +8,33 @@ import dev.npn.app.ui.common.BulkFailure
 import dev.npn.app.ui.common.ImportRequest
 import dev.npn.app.ui.common.MessagesViewModel
 import dev.npn.app.ui.common.UiMessage
-import dev.npn.app.ui.common.UiText
 import dev.npn.app.ui.common.WhileSubscribedTimeout
 import dev.npn.app.ui.common.activeSearchToken
 import dev.npn.app.ui.common.asUiText
 import dev.npn.app.ui.common.colorsByName
 import dev.npn.app.ui.common.completeActiveSearchToken
 import dev.npn.app.ui.common.importBatch
+import dev.npn.app.ui.common.importScanned
 import dev.npn.app.ui.common.offerSearchTip
 import dev.npn.app.ui.common.restored
 import dev.npn.app.ui.common.saveUiState
 import dev.npn.app.ui.common.text
 import dev.npn.app.ui.common.uiState
 import dev.npn.app.ui.common.uiText
+import dev.npn.app.ui.common.undoAction
 import dev.npn.core.app.DocListItem
-import dev.npn.core.app.ImportOutcome
 import dev.npn.core.app.LibraryFilter
 import dev.npn.core.app.LibrarySession
 import dev.npn.core.app.LibrarySort
 import dev.npn.core.app.OcrStatus
+import dev.npn.core.app.ReminderBucket
 import dev.npn.core.app.SavedView
 import dev.npn.core.app.SortField
 import dev.npn.core.app.TagInfo
 import dev.npn.core.app.TrashReceipt
 import dev.npn.core.app.ViewType
 import dev.npn.core.app.WorkStage
+import dev.npn.core.app.effectiveReviewed
 import dev.npn.core.app.reviewQueueFilter
 import dev.npn.core.app.textFieldValues
 import dev.npn.core.fs.ExternalSource
@@ -70,10 +72,7 @@ import kotlinx.serialization.builtins.serializer
 import no_papers_needed.composeapp.generated.resources.Res
 import no_papers_needed.composeapp.generated.resources.common_restore_documents_failed
 import no_papers_needed.composeapp.generated.resources.common_save_setting_failed
-import no_papers_needed.composeapp.generated.resources.common_scan_already_in_library
-import no_papers_needed.composeapp.generated.resources.common_scan_capture_failed
 import no_papers_needed.composeapp.generated.resources.common_scan_import_failed
-import no_papers_needed.composeapp.generated.resources.common_scan_imported
 import no_papers_needed.composeapp.generated.resources.detail_add_tag_failed
 import no_papers_needed.composeapp.generated.resources.detail_remove_tag_failed
 import no_papers_needed.composeapp.generated.resources.detail_trash_failed
@@ -85,7 +84,6 @@ import no_papers_needed.composeapp.generated.resources.library_review_failed
 import no_papers_needed.composeapp.generated.resources.library_save_view_failed
 import no_papers_needed.composeapp.generated.resources.library_show
 import no_papers_needed.composeapp.generated.resources.library_trash_failed
-import no_papers_needed.composeapp.generated.resources.library_undo
 import no_papers_needed.composeapp.generated.resources.library_view_deleted
 import org.jetbrains.compose.resources.StringResource
 import kotlin.uuid.ExperimentalUuidApi
@@ -148,6 +146,10 @@ internal data class LibraryContentState(
     val fields: List<FieldDef> = emptyList(),
     val gridColumnWidth: Int = GridSizing.DEFAULT_COLUMN_WIDTH,
     val landscapeListColumns: Boolean = false,
+    /** Whether this library's reminders are on, which shows the Upcoming entry. */
+    val remindersEnabled: Boolean = false,
+    /** Reminders due now (overdue or today), for the Upcoming entry's count. */
+    val upcomingCount: Int = 0,
     /** The "Getting started" card, null while it is not shown. */
     val gettingStarted: GettingStarted? = null,
 )
@@ -187,7 +189,7 @@ internal data class LibraryBanners(
  * What the library list asks of its viewmodel, so the list composables take this and never the
  * viewmodel itself. Implemented by [LibraryViewModel]; each member's contract is documented there.
  */
-interface LibraryActions {
+interface LibraryActions : TriageActions {
     fun onQueryChange(text: String)
 
     fun acceptSuggestion(text: String)
@@ -238,6 +240,9 @@ interface LibraryActions {
     fun toggleSavedViewPin(view: SavedView)
 
     fun deleteSavedView(view: SavedView)
+
+    /** Open the Inbox triage mode over the documents the current filter and sort show. */
+    fun startTriage()
 }
 
 /** The part of [LibraryContentState] that changes as the user types and the results arrive. */
@@ -332,6 +337,77 @@ class LibraryViewModel(
     val dialog: StateFlow<LibraryDialog?> = _dialog.flow
 
     fun openDialog(dialog: LibraryDialog?) = _dialog.set(dialog)
+
+    /** The Inbox triage session open over the library, or null when the list is showing. */
+    private val _triage = MutableStateFlow<TriageState?>(null)
+    val triage: StateFlow<TriageState?> = _triage.asStateFlow()
+
+    /**
+     * Open triage on the current result set, starting on the previewed document when it is in the
+     * set and on the first otherwise. The set is captured once so next/previous and the progress
+     * line do not shift while a document marked reviewed leaves the live results; the documents
+     * themselves keep being read live from their own viewmodels.
+     */
+    override fun startTriage() {
+        val items = documents.value?.items.orEmpty()
+        val mode = reviewMode.value
+        if (items.isEmpty() || !mode.reviewMarkerIsAuthoritative) return
+        val ids = items.map { it.doc.docId }
+        val current = _preview.value?.takeIf { it in ids } ?: ids.first()
+        // A dialog open over the list belongs to the list; triage takes the screen.
+        _dialog.set(null)
+        _triage.value =
+            TriageState(
+                currentId = current,
+                order = ids,
+                known = items.associateBy { it.doc.docId },
+                unreviewed = items.filterNot { it.effectiveReviewed(mode) }.map { it.doc.docId }.toSet(),
+            )
+    }
+
+    override fun exitTriage() {
+        _triage.value = null
+    }
+
+    override fun triageNext() = moveTriage(1)
+
+    override fun triagePrevious() = moveTriage(-1)
+
+    private fun moveTriage(delta: Int) {
+        val state = _triage.value ?: return
+        val index = state.order.indexOf(state.currentId).takeIf { it >= 0 } ?: return
+        val next = state.order.getOrNull(index + delta) ?: return
+        _triage.value = state.copy(currentId = next)
+    }
+
+    /**
+     * The document's draft and reviewed marker landed: count it reviewed and move on to the next
+     * unreviewed document, or leave the mode when none is left. A save from an earlier session is
+     * ignored. A save that lands after a move counts its document but cannot advance the document now
+     * on screen.
+     */
+    override fun triageReviewedAndAdvance(
+        sessionId: Any,
+        docId: String,
+    ) {
+        val state = _triage.value ?: return
+        if (state.sessionId !== sessionId) return
+        val reviewed = state.reviewed + docId
+        // A save that lands after the user moved on still counts the document it wrote, but it
+        // never advances or counts the document now on screen.
+        if (state.currentId != docId) {
+            _triage.value = state.copy(reviewed = reviewed)
+            return
+        }
+        val counted = state.copy(reviewed = reviewed)
+        _triage.value = counted.nextUnreviewed?.let { counted.copy(currentId = it) }
+    }
+
+    override fun triageReviewUndone(docId: String) {
+        val state = _triage.value ?: return
+        if (docId !in state.order) return
+        _triage.value = state.copy(unreviewed = state.unreviewed + docId, reviewed = state.reviewed - docId)
+    }
 
     init {
         viewModelScope.launch {
@@ -469,6 +545,13 @@ class LibraryViewModel(
             ::LibraryBanners,
         ).stateIn(viewModelScope, WhileSubscribedTimeout, LibraryBanners())
 
+    /** Whether reminders are on and how many are due now, for the library's Upcoming entry. */
+    private val reminderSummary: Flow<Pair<Boolean, Int>> =
+        combine(session.reminders.settings, session.reminders.observeUpcoming()) { settings, items ->
+            settings.isActive to
+                items.count { it.bucket == ReminderBucket.OVERDUE || it.bucket == ReminderBucket.TODAY }
+        }
+
     /** What decorates the documents and lays them out, apart from the results themselves. */
     private val presentation: StateFlow<LibraryContentState> =
         combine(
@@ -476,7 +559,8 @@ class LibraryViewModel(
             tags.map { it.colorsByName() },
             savedViewRepository.observeSavedViews(),
             layout,
-        ) { fieldOptions, tagColors, savedViews, (gridColumnWidth, landscapeListColumns) ->
+            reminderSummary,
+        ) { fieldOptions, tagColors, savedViews, (gridColumnWidth, landscapeListColumns), reminders ->
             LibraryContentState(
                 tagColors = tagColors,
                 savedViews = savedViews,
@@ -485,6 +569,8 @@ class LibraryViewModel(
                 fields = fieldOptions.fields,
                 gridColumnWidth = gridColumnWidth,
                 landscapeListColumns = landscapeListColumns,
+                remindersEnabled = reminders.first,
+                upcomingCount = reminders.second,
             )
         }.stateIn(viewModelScope, WhileSubscribedTimeout, initialContent)
 
@@ -697,12 +783,17 @@ class LibraryViewModel(
         trashing =
             viewModelScope.launch {
                 val trashed = mutableListOf<TrashReceipt>()
-                val failed = forEachReporting(ids, TrashFailed) { id -> docLifecycle.trashDoc(id)?.let(trashed::add) }
+                val failed =
+                    forEachReporting(
+                        ids,
+                        TrashFailed,
+                        describe = { it },
+                    ) { id -> docLifecycle.trashDoc(id)?.let(trashed::add) }
                 deselect(ids - failed)
                 if (trashed.isNotEmpty()) {
                     message(
                         uiText(Res.plurals.library_moved_to_trash, trashed.size, trashed.size),
-                        UiMessage.Action(uiText(Res.string.library_undo)) { undoTrash(trashed) },
+                        undoAction { undoTrash(trashed) },
                     )
                 }
             }
@@ -771,28 +862,8 @@ class LibraryViewModel(
         }
 
     /** What a platform scan came to: import the PDF, say the scanner failed, or stay quiet. */
-    override fun importScan(result: ScanResult) {
-        when (result) {
-            is ScanResult.Scanned -> {
-                launchReporting(Res.string.common_scan_import_failed) {
-                    message(scanOutcomeMessage(ingest.importPdf(result.pdf.source, result.pdf.suggestedName)))
-                }
-            }
-
-            ScanResult.Failed -> {
-                message(uiText(Res.string.common_scan_capture_failed))
-            }
-
-            ScanResult.Cancelled -> {}
-        }
-    }
-
-    private fun scanOutcomeMessage(outcome: ImportOutcome): UiText =
-        when (outcome) {
-            is ImportOutcome.Imported -> uiText(Res.string.common_scan_imported)
-            is ImportOutcome.Duplicate -> uiText(Res.string.common_scan_already_in_library)
-            is ImportOutcome.Failed -> uiText(Res.string.common_scan_import_failed, outcome.reason.text())
-        }
+    override fun importScan(result: ScanResult) =
+        launchReporting(Res.string.common_scan_import_failed) { ingest.importScanned(result, ::message) }
 
     // Names arrive trimmed: TextInputDialog, which every name is typed into, trims what it confirms.
 
@@ -826,7 +897,7 @@ class LibraryViewModel(
             savedViewRepository.delete(view.id)
             message(
                 uiText(Res.string.library_view_deleted, view.name),
-                UiMessage.Action(uiText(Res.string.library_undo)) {
+                undoAction {
                     viewModelScope.launch {
                         reporting(Res.string.library_save_view_failed) { savedViewRepository.save(view) }
                     }

@@ -2,14 +2,19 @@ package dev.npn.app.platform
 
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toComposeImageBitmap
+import dev.npn.app.BuildInfo
 import dev.npn.core.fs.ExternalSource
 import dev.npn.core.fs.LocalLibraryFolders
+import dev.npn.core.settings.CliInstall
 import dev.npn.core.settings.PlatformDirs
+import dev.npn.core.settings.SettingsRepositoryImpl
 import io.github.vinceglb.filekit.PlatformFile
 import io.github.vinceglb.filekit.absolutePath
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
 import org.jetbrains.skia.Image
+import java.awt.Toolkit
+import java.awt.datatransfer.StringSelection
 import java.io.File
 import java.nio.file.Paths
 
@@ -40,9 +45,20 @@ actual fun persistDirectoryAccess(
         FolderAccess.SAF -> FolderPick.Unusable
     }
 
-actual fun supportsSafStorage(): Boolean = false
+/**
+ * Desktop has no system-level animation preference of its own: the app's Appearance setting is the
+ * only way to reduce motion there.
+ */
+actual fun systemAnimationsEnabled(): Boolean = true
 
 actual fun ocrHasLanguageSetting(): Boolean = true
+
+/**
+ * Email import needs a keyring for the password: the secret service on Linux, the Credential
+ * Manager on Windows. Other desktops get no dead pane.
+ */
+actual fun supportsEmailImport(): Boolean =
+    System.getProperty("os.name").lowercase().let { it.contains("linux") || it.startsWith("windows") }
 
 /**
  * `NoPapersNeeded` in the user's documents folder (XDG's, on Linux): where file managers and sync
@@ -108,3 +124,18 @@ actual suspend fun sharePdfBytes(
 ) {
     error("Sharing is not supported on desktop; export via the save-file dialog instead.")
 }
+
+actual suspend fun copyToClipboard(text: String) {
+    val selection = StringSelection(text)
+    Toolkit.getDefaultToolkit().systemClipboard.setContents(selection, selection)
+}
+
+/** The settings file a forgotten PIN is reset from, while the app is closed. */
+actual fun appLockRecoveryFile(): String? = SettingsRepositoryImpl.defaultFile().path
+
+/** How the user starts this install's command line, read from how this process was started. */
+private val invocation: String? by lazy { CliInstall.invocation(BuildInfo.VERSION) }
+
+actual fun commandLineInvocation(): String? = invocation
+
+actual fun usesOnScreenKeyboard(): Boolean = false

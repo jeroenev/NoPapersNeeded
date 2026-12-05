@@ -3,11 +3,17 @@ package dev.npn.core.settings
 import dev.npn.core.ai.AiConfig
 import dev.npn.core.ai.AiProvider
 import dev.npn.core.ai.AiReasoningLevel
+import dev.npn.core.ai.AiRunCap
+import dev.npn.core.ai.AiSpendLimit
 import dev.npn.core.ai.AiTagging
 import dev.npn.core.app.LibrarySort
 import dev.npn.core.app.SortField
 import dev.npn.core.app.ViewType
 import dev.npn.core.ocr.OcrLanguages
+import dev.npn.core.security.AppLockSettings
+import dev.npn.core.security.LockAttempts
+import dev.npn.core.security.LockCredential
+import dev.npn.core.security.LockTimeout
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -33,14 +39,15 @@ data class SettingsSnapshot(
     val librarySort: LibrarySort = LibrarySort(),
     val gridColumnWidth: Int = GridSizing.DEFAULT_COLUMN_WIDTH,
     val landscapeListColumns: Boolean = false,
+    /**
+     * The user asked for less motion: the app's non-essential transitions (paging, expanding a
+     * transcript row, scrolling a list into view) happen at once instead of animating. The
+     * platform's own animation setting reduces motion as well, without changing this one
+     * ([dev.npn.core.settings.reducesMotion]).
+     */
+    val reducedMotion: Boolean = false,
     val watchedFolder: String? = null,
     val watchedFolderDeleteAfterImport: Boolean = false,
-    /**
-     * Android only: pick library and watched folders through the Storage Access Framework instead
-     * of as plain device-storage paths. Affects only what the *next* folder choice persists; an
-     * already opened library keeps the mode its location string encodes ([LibraryLocations]).
-     */
-    val useSafStorage: Boolean = false,
     val aiEnabled: Boolean = false,
     val aiProvider: AiProvider = AiProvider.OPENAI,
     val aiBaseUrl: String = "",
@@ -50,19 +57,76 @@ data class SettingsSnapshot(
     val aiReasoningEdit: AiReasoningLevel = AiReasoningLevel.LOW,
     val aiMaxTagsPerDoc: Int = AiTagging.DEFAULT_TAGS_PER_DOC,
     val aiMaxNewTagsPerDoc: Int = AiTagging.DEFAULT_NEW_TAGS_PER_DOC,
+    /** The most model calls one bulk AI run may make; see [dev.npn.core.ai.AiRunCap]. */
+    val aiMaxRunRequests: Int = AiRunCap.DEFAULT,
     val aiAutoOnOcr: Boolean = false,
     val aiOcrAuto: Boolean = false,
+    /** Whole US dollars over 30 days that pause automatic AI; 0 is no limit ([dev.npn.core.ai.AiSpendLimit]). */
+    val aiUnattendedLimitUsd: Int = AiSpendLimit.DEFAULT_USD,
     /** Look up the latest published release once per start and offer it when newer. */
     val updateCheckEnabled: Boolean = true,
     /** A release version the user dismissed the update notice for; it is not offered again. */
     val dismissedUpdateVersion: String? = null,
+    /**
+     * The app version whose "What's new" this device has shown. Null on a fresh install, which
+     * records the current version without showing notes; a later change shows them once.
+     */
+    val lastSeenVersion: String? = null,
     /** The user closed the library's "Getting started" card; it stays away on this device. */
     val gettingStartedDismissed: Boolean = false,
     /** The user has searched the library on this device: the card ticks it off and the search tip stays away. */
     val searchTried: Boolean = false,
     /** The tip to search a word of a page just read was shown once on this device. */
     val searchTipShown: Boolean = false,
+    /**
+     * This device's app lock: whether it is on, after how long in the background it asks again,
+     * and the salted hash of the unlock secret. It never holds the secret itself.
+     */
+    val appLock: AppLockSettings = AppLockSettings(),
+    /**
+     * The wrong unlock secrets counted since the last unlock, so a restart does not reset the
+     * backoff. Kept with the lock, and gone with it: turning the lock off or deleting its entries
+     * clears them.
+     */
+    val appLockAttempts: LockAttempts = LockAttempts(),
+    /**
+     * Whether the command line may reach this device's library, and whether it may change it. A
+     * device's own decision, like the lock: never journal data, so another device opening the same
+     * library decides for itself. Only desktop has a command line to offer.
+     */
+    val cliAccess: CliAccess = CliAccess.OFF,
 )
+
+/**
+ * What the app's command line may do on this device. A consent switch and a guard against
+ * accidents, not a security boundary: a program running as the user reads the library folder
+ * without it.
+ */
+enum class CliAccess {
+    /** No command reaches the library. */
+    OFF,
+
+    /** Commands read the library; none changes a document, its metadata or a library setting. */
+    READ_ONLY,
+
+    /** Commands may also change the library, through the same facets the app's screens use. */
+    READ_WRITE,
+    ;
+
+    val enabled: Boolean get() = this != OFF
+    val writes: Boolean get() = this == READ_WRITE
+
+    /** Whether this allows more than [other]: reading where it allows nothing, changes where it reads only. */
+    fun exceeds(other: CliAccess): Boolean = rank > other.rank
+
+    private val rank: Int
+        get() =
+            when (this) {
+                OFF -> 0
+                READ_ONLY -> 1
+                READ_WRITE -> 2
+            }
+}
 
 /**
  * Project the AI-related settings into the domain [AiConfig] the facade consumes.
@@ -84,8 +148,10 @@ fun SettingsSnapshot.toAiConfig(systemLanguage: String? = null): AiConfig =
         reasoningEdit = aiReasoningEdit,
         maxTagsPerDoc = aiMaxTagsPerDoc,
         maxNewTagsPerDoc = aiMaxNewTagsPerDoc,
+        maxRunRequests = aiMaxRunRequests,
         autoOnOcr = aiAutoOnOcr,
         ocrAuto = aiOcrAuto,
+        unattendedLimitUsd = aiUnattendedLimitUsd,
         appLanguage = appLanguage ?: systemLanguage,
     )
 
@@ -197,8 +263,9 @@ object SettingsCodec {
      * before persisting and after loading, so neither callers nor stored files can hold an
      * out-of-range value. New per-setting rules go here, not at the call sites.
      */
-    fun normalise(snapshot: SettingsSnapshot): SettingsSnapshot =
-        snapshot.copy(
+    fun normalise(snapshot: SettingsSnapshot): SettingsSnapshot {
+        val appLock = snapshot.appLock.normalised()
+        return snapshot.copy(
             libraryLocation = snapshot.libraryLocation?.ifEmpty { null },
             appLanguage = snapshot.appLanguage?.ifEmpty { null },
             ocrLanguage =
@@ -211,7 +278,18 @@ object SettingsCodec {
                 snapshot.gridColumnWidth.coerceIn(GridSizing.MIN_COLUMN_WIDTH, GridSizing.MAX_COLUMN_WIDTH),
             aiMaxTagsPerDoc = snapshot.aiMaxTagsPerDoc.coerceIn(AiTagging.RANGE),
             aiMaxNewTagsPerDoc = snapshot.aiMaxNewTagsPerDoc.coerceIn(AiTagging.NEW_TAGS_RANGE),
+            appLock = appLock,
+            // Wrong secrets count against a lock that is on; with the lock off there are none.
+            appLockAttempts =
+                if (appLock.enabled) {
+                    snapshot.appLockAttempts.copy(failures = snapshot.appLockAttempts.failures.coerceAtLeast(0))
+                } else {
+                    LockAttempts()
+                },
+            aiMaxRunRequests = snapshot.aiMaxRunRequests.coerceIn(AiRunCap.RANGE),
+            aiUnattendedLimitUsd = snapshot.aiUnattendedLimitUsd.coerceIn(AiSpendLimit.RANGE),
         )
+    }
 
     /**
      * Build a normalised [SettingsSnapshot] from stored values, filling defaults for absent keys.
@@ -240,11 +318,11 @@ object SettingsCodec {
                 gridColumnWidth = reader.int(SettingsKeys.GRID_COLUMN_WIDTH) ?: DEFAULTS.gridColumnWidth,
                 landscapeListColumns =
                     reader.boolean(SettingsKeys.LANDSCAPE_LIST_COLUMNS) ?: DEFAULTS.landscapeListColumns,
+                reducedMotion = reader.flag(SettingsKeys.REDUCED_MOTION, DEFAULTS.reducedMotion),
                 watchedFolder = reader.string(SettingsKeys.WATCHED_FOLDER),
                 watchedFolderDeleteAfterImport =
                     reader.boolean(SettingsKeys.WATCHED_FOLDER_DELETE_AFTER_IMPORT)
                         ?: DEFAULTS.watchedFolderDeleteAfterImport,
-                useSafStorage = reader.boolean(SettingsKeys.USE_SAF_STORAGE) ?: DEFAULTS.useSafStorage,
                 aiEnabled = reader.boolean(SettingsKeys.AI_ENABLED) ?: DEFAULTS.aiEnabled,
                 aiProvider =
                     enumOrNull<AiProvider>(reader.string(SettingsKeys.AI_PROVIDER))
@@ -256,17 +334,44 @@ object SettingsCodec {
                     enumOr(reader.string(SettingsKeys.AI_REASONING_ASSISTANT), AiReasoningLevel.DEFAULT),
                 aiReasoningEdit =
                     enumOr(reader.string(SettingsKeys.AI_REASONING_EDIT), AiReasoningLevel.LOW),
-                aiMaxTagsPerDoc = reader.int(SettingsKeys.AI_MAX_TAGS_PER_DOC) ?: DEFAULTS.aiMaxTagsPerDoc,
-                aiMaxNewTagsPerDoc = reader.int(SettingsKeys.AI_MAX_NEW_TAGS_PER_DOC) ?: DEFAULTS.aiMaxNewTagsPerDoc,
+                aiMaxTagsPerDoc = reader.number(SettingsKeys.AI_MAX_TAGS_PER_DOC, DEFAULTS.aiMaxTagsPerDoc),
+                aiMaxNewTagsPerDoc = reader.number(SettingsKeys.AI_MAX_NEW_TAGS_PER_DOC, DEFAULTS.aiMaxNewTagsPerDoc),
+                aiMaxRunRequests = reader.number(SettingsKeys.AI_MAX_RUN_REQUESTS, DEFAULTS.aiMaxRunRequests),
                 aiAutoOnOcr = reader.boolean(SettingsKeys.AI_AUTO_ON_OCR) ?: DEFAULTS.aiAutoOnOcr,
                 aiOcrAuto = reader.boolean(SettingsKeys.AI_OCR_AUTO) ?: DEFAULTS.aiOcrAuto,
-                updateCheckEnabled = reader.boolean(SettingsKeys.UPDATE_CHECK_ENABLED) ?: DEFAULTS.updateCheckEnabled,
+                aiUnattendedLimitUsd =
+                    reader.number(
+                        SettingsKeys.AI_UNATTENDED_LIMIT_USD,
+                        DEFAULTS.aiUnattendedLimitUsd,
+                    ),
+                updateCheckEnabled =
+                    reader.boolean(
+                        SettingsKeys.UPDATE_CHECK_ENABLED,
+                    ) ?: DEFAULTS.updateCheckEnabled,
                 dismissedUpdateVersion = reader.string(SettingsKeys.DISMISSED_UPDATE_VERSION),
+                lastSeenVersion = reader.string(SettingsKeys.LAST_SEEN_VERSION),
                 gettingStartedDismissed =
                     reader.flag(SettingsKeys.GETTING_STARTED_DISMISSED, DEFAULTS.gettingStartedDismissed),
                 searchTried = reader.flag(SettingsKeys.SEARCH_TRIED, DEFAULTS.searchTried),
                 searchTipShown = reader.flag(SettingsKeys.SEARCH_TIP_SHOWN, DEFAULTS.searchTipShown),
+                appLock = appLock(reader),
+                appLockAttempts = appLockAttempts(reader),
+                cliAccess = enumOr(reader.string(SettingsKeys.CLI_ACCESS), DEFAULTS.cliAccess),
             ),
+        )
+
+    private fun appLock(reader: Reader): AppLockSettings =
+        AppLockSettings(
+            enabled = reader.boolean(SettingsKeys.APP_LOCK_ENABLED) ?: false,
+            timeout = LockTimeout.fromWire(reader.string(SettingsKeys.APP_LOCK_TIMEOUT)),
+            credential = LockCredential.decode(reader.string(SettingsKeys.APP_LOCK_CREDENTIAL)),
+            numeric = reader.boolean(SettingsKeys.APP_LOCK_NUMERIC) ?: false,
+        )
+
+    private fun appLockAttempts(reader: Reader): LockAttempts =
+        LockAttempts(
+            failures = reader.int(SettingsKeys.APP_LOCK_FAILURES) ?: 0,
+            retryAtMillis = reader.string(SettingsKeys.APP_LOCK_RETRY_AT)?.toLongOrNull(),
         )
 
     /**
@@ -289,9 +394,9 @@ object SettingsCodec {
         writer.putBoolean(SettingsKeys.LIBRARY_SORT_ASCENDING, s.librarySort.ascending)
         writer.putInt(SettingsKeys.GRID_COLUMN_WIDTH, s.gridColumnWidth)
         writer.putBoolean(SettingsKeys.LANDSCAPE_LIST_COLUMNS, s.landscapeListColumns)
+        writer.putBoolean(SettingsKeys.REDUCED_MOTION, s.reducedMotion)
         writer.putOptional(SettingsKeys.WATCHED_FOLDER, s.watchedFolder)
         writer.putBoolean(SettingsKeys.WATCHED_FOLDER_DELETE_AFTER_IMPORT, s.watchedFolderDeleteAfterImport)
-        writer.putBoolean(SettingsKeys.USE_SAF_STORAGE, s.useSafStorage)
         writer.putBoolean(SettingsKeys.AI_ENABLED, s.aiEnabled)
         writer.putString(SettingsKeys.AI_PROVIDER, s.aiProvider.name)
         writer.putString(SettingsKeys.AI_BASE_URL, s.aiBaseUrl)
@@ -301,13 +406,23 @@ object SettingsCodec {
         writer.putString(SettingsKeys.AI_REASONING_EDIT, s.aiReasoningEdit.name)
         writer.putInt(SettingsKeys.AI_MAX_TAGS_PER_DOC, s.aiMaxTagsPerDoc)
         writer.putInt(SettingsKeys.AI_MAX_NEW_TAGS_PER_DOC, s.aiMaxNewTagsPerDoc)
+        writer.putInt(SettingsKeys.AI_MAX_RUN_REQUESTS, s.aiMaxRunRequests)
         writer.putBoolean(SettingsKeys.AI_AUTO_ON_OCR, s.aiAutoOnOcr)
         writer.putBoolean(SettingsKeys.AI_OCR_AUTO, s.aiOcrAuto)
+        writer.putInt(SettingsKeys.AI_UNATTENDED_LIMIT_USD, s.aiUnattendedLimitUsd)
         writer.putBoolean(SettingsKeys.UPDATE_CHECK_ENABLED, s.updateCheckEnabled)
         writer.putOptional(SettingsKeys.DISMISSED_UPDATE_VERSION, s.dismissedUpdateVersion)
+        writer.putOptional(SettingsKeys.LAST_SEEN_VERSION, s.lastSeenVersion)
         writer.putBoolean(SettingsKeys.GETTING_STARTED_DISMISSED, s.gettingStartedDismissed)
         writer.putBoolean(SettingsKeys.SEARCH_TRIED, s.searchTried)
         writer.putBoolean(SettingsKeys.SEARCH_TIP_SHOWN, s.searchTipShown)
+        writer.putBoolean(SettingsKeys.APP_LOCK_ENABLED, s.appLock.enabled)
+        writer.putString(SettingsKeys.APP_LOCK_TIMEOUT, s.appLock.timeout.name)
+        writer.putOptional(SettingsKeys.APP_LOCK_CREDENTIAL, s.appLock.credential?.encode())
+        writer.putBoolean(SettingsKeys.APP_LOCK_NUMERIC, s.appLock.numeric)
+        writer.putInt(SettingsKeys.APP_LOCK_FAILURES, s.appLockAttempts.failures)
+        writer.putOptional(SettingsKeys.APP_LOCK_RETRY_AT, s.appLockAttempts.retryAtMillis?.toString())
+        writer.putString(SettingsKeys.CLI_ACCESS, s.cliAccess.name)
     }
 
     /**
@@ -330,6 +445,12 @@ object SettingsCodec {
      */
     private fun legacyOcrLanguage(reader: Reader): String? =
         reader.string(SettingsKeys.LEGACY_OCR_LANGUAGE)?.takeUnless { it == OcrLanguages.ENGLISH }
+
+    /** A stored number, or [default] when absent. */
+    private fun Reader.number(
+        key: String,
+        default: Int,
+    ): Int = int(key) ?: default
 
     /** A stored flag, or [default] when absent. */
     private fun Reader.flag(
@@ -377,10 +498,10 @@ internal object SettingsKeys {
     const val LIBRARY_SORT_ASCENDING = "librarySortAscending"
     const val GRID_COLUMN_WIDTH = "gridColumnWidth"
     const val LANDSCAPE_LIST_COLUMNS = "landscapeListColumns"
+    const val REDUCED_MOTION = "reducedMotion"
     const val INSTALLATION_ID = "installationId"
     const val WATCHED_FOLDER = "watchedFolder"
     const val WATCHED_FOLDER_DELETE_AFTER_IMPORT = "watchedFolderDeleteAfterImport"
-    const val USE_SAF_STORAGE = "useSafStorage"
 
     // Library behaviour, now in each library's journal; only read to adopt them (legacyLibrarySettings).
     const val STORAGE_PATH_TEMPLATE = "storagePathTemplate"
@@ -397,13 +518,30 @@ internal object SettingsKeys {
     const val AI_REASONING_EDIT = "aiReasoningEdit"
     const val AI_MAX_TAGS_PER_DOC = "aiMaxTagsPerDoc"
     const val AI_MAX_NEW_TAGS_PER_DOC = "aiMaxNewTagsPerDoc"
+    const val AI_MAX_RUN_REQUESTS = "aiMaxRunRequests"
     const val AI_AUTO_ON_OCR = "aiAutoOnOcr"
     const val AI_OCR_AUTO = "aiOcrAuto"
+    const val AI_UNATTENDED_LIMIT_USD = "aiUnattendedLimitUsd"
     const val UPDATE_CHECK_ENABLED = "updateCheckEnabled"
     const val DISMISSED_UPDATE_VERSION = "dismissedUpdateVersion"
+    const val LAST_SEEN_VERSION = "lastSeenVersion"
     const val GETTING_STARTED_DISMISSED = "gettingStartedDismissed"
     const val SEARCH_TRIED = "searchTried"
     const val SEARCH_TIP_SHOWN = "searchTipShown"
+
+    // The app lock. The credential is a salted hash, never the secret.
+    const val APP_LOCK_ENABLED = "appLockEnabled"
+    const val APP_LOCK_TIMEOUT = "appLockTimeout"
+    const val APP_LOCK_CREDENTIAL = "appLockCredential"
+    const val APP_LOCK_NUMERIC = "appLockNumeric"
+
+    // Wrong unlock secrets since the last unlock, and when the next attempt is accepted (the lock's
+    // monotonic clock, as a decimal string).
+    const val APP_LOCK_FAILURES = "appLockFailures"
+    const val APP_LOCK_RETRY_AT = "appLockRetryAt"
+
+    /** What the command line may do: a [CliAccess] name. */
+    const val CLI_ACCESS = "cliAccess"
 }
 
 /** Bounds for the user-adjustable grid cell width (dp). */
@@ -412,3 +550,14 @@ object GridSizing {
     const val MAX_COLUMN_WIDTH = 480
     const val DEFAULT_COLUMN_WIDTH = 160
 }
+
+/**
+ * Whether the app should reduce motion: the user asked for it in Settings, or the platform turns its
+ * animations off ("Remove animations" on Android, which zeroes the animator duration scale and reads
+ * as `ValueAnimator.areAnimatorsEnabled()` there). Both are reasons to skip a non-essential
+ * transition, so the app's choice only ever adds to the platform's.
+ */
+fun reducesMotion(
+    preference: Boolean,
+    systemAnimationsEnabled: Boolean,
+): Boolean = preference || !systemAnimationsEnabled

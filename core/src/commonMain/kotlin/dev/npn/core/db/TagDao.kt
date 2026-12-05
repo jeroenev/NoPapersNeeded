@@ -39,18 +39,24 @@ interface TagDao {
     @Query(TAGS_WITH_LIVE_COUNTS)
     suspend fun allWithLiveCounts(): List<TagWithCount>
 
+    /** Prune names without a document or an explicit creation marker. */
+    @Query("SELECT name FROM tags WHERE name NOT IN (SELECT dt.tag $CARRIED)")
+    suspend fun unreferencedNames(): List<String>
+
+    @Query("DELETE FROM tags WHERE name IN (:names)")
+    suspend fun deleteNames(names: List<String>)
+
+    suspend fun pruneUnreferenced(retained: Set<String>) {
+        unreferencedNames().filterNot { it in retained }.chunked(BIND_CHUNK).forEach { deleteNames(it) }
+    }
+
     /**
-     * Remove tag rows that no non-deleted document references. Tags exist only through use: when
-     * the last document drops a tag (untag, rename, merge, permanent delete) it vanishes from the
-     * tag list; re-adding the name later brings it back (with its journal-kept style, if any).
-     * Trashed documents keep their tags alive so restoring is lossless.
+     * Whether a document this index has not deleted carries [tag], which keeps it listed
+     * ([unreferencedNames]): one the journal deletes is among them while a rescan shows its file
+     * back and before its return is recorded.
      */
-    @Query(
-        "DELETE FROM tags WHERE name NOT IN (" +
-            "SELECT dt.tag FROM document_tags dt " +
-            "JOIN documents d ON d.docId = dt.docId WHERE d.deleted = 0)",
-    )
-    suspend fun pruneUnreferenced()
+    @Query("SELECT EXISTS(SELECT 1 $CARRIED AND dt.tag = :tag)")
+    suspend fun isCarried(tag: String): Boolean
 
     /** Doc ids currently tagged with [tag]. */
     @Query("SELECT docId FROM document_tags WHERE tag = :tag")
@@ -95,5 +101,8 @@ private const val TAGS_WITH_LIVE_COUNTS =
         "LEFT JOIN documents d ON d.docId = dt.docId " +
         "AND $LIVE_DOCUMENT " +
         "GROUP BY t.name, t.color, t.icon ORDER BY t.name"
+
+/** The tags of every document not deleted (`dt`): what keeps a name listed. */
+private const val CARRIED = "FROM document_tags dt JOIN documents d ON d.docId = dt.docId WHERE d.deleted = 0"
 
 private const val TAGS_FOR_DOCUMENT = "SELECT tag FROM document_tags WHERE docId = :docId ORDER BY tag"
