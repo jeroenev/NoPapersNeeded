@@ -11,6 +11,7 @@ import dev.npn.app.BuildInfo
 import dev.npn.app.EnglishLocaleTest
 import dev.npn.app.FakeLibrarySession
 import dev.npn.app.FakeSettingsRepository
+import dev.npn.app.FreshFakes
 import dev.npn.app.settingsVm
 import dev.npn.app.ui.click
 import dev.npn.app.ui.closing
@@ -142,7 +143,7 @@ class SettingsScreenTest : EnglishLocaleTest() {
         onUiThread {
             var widthClass by mutableStateOf(WindowWidthClass.WIDE)
             val opened = mutableListOf<Pair<SettingsCategoryId, Boolean>>()
-            val vm = settingsVm()
+            val vm = FreshFakes().settingsVm()
             val drafts = DocumentDrafts(FakeMetadataWriter(), CoroutineScope(Dispatchers.Unconfined))
             hostedScene(WIDTH, HEIGHT) {
                 CompositionLocalProvider(

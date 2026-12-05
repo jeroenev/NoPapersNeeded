@@ -1,7 +1,6 @@
 package dev.npn.app.ui.ai
 
-import dev.npn.app.FakeLibrarySession
-import dev.npn.app.MainDispatcherTest
+import dev.npn.app.FakeSessionTest
 import dev.npn.app.collecting
 import dev.npn.app.failure
 import dev.npn.app.ui.common.UiMessage
@@ -26,9 +25,7 @@ import no_papers_needed.composeapp.generated.resources.*
 import kotlin.test.Test
 
 /** The Undo an Apply offers: it puts back exactly what the Apply wrote, and only that. */
-class AiEditUndoTest : MainDispatcherTest() {
-    private val session = FakeLibrarySession()
-
+class AiEditUndoTest : FakeSessionTest() {
     /** A page in Review over [rows]; the run answers [outcomes] to the Applies in turn. */
     private fun TestScope.reviewing(
         vararg rows: ReviewDoc,
@@ -40,7 +37,7 @@ class AiEditUndoTest : MainDispatcherTest() {
                 batch = review(*rows)
                 this.outcomes += outcomes
             }
-        val model = shown(vm(run, session))
+        val model = shown(vm(run))
         model.start()
         advanceUntilIdle()
         return model

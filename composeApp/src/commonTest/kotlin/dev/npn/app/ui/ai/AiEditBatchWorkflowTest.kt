@@ -1,7 +1,7 @@
 package dev.npn.app.ui.ai
 
 import dev.npn.app.FakeLibrarySession
-import dev.npn.app.MainDispatcherTest
+import dev.npn.app.FakeSessionTest
 import dev.npn.app.collecting
 import dev.npn.app.recreatable
 import dev.npn.core.app.aiedit.ApplyOutcome
@@ -15,7 +15,7 @@ import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 
 /** Done → next batch, and back to the setup form between batches. */
-class AiEditBatchWorkflowTest : MainDispatcherTest() {
+class AiEditBatchWorkflowTest : FakeSessionTest() {
     /**
      * A restored process opens AI edit on the run the user had configured, over the documents
      * handed to it (whose hand-off is gone). What a batch already spent is not kept: the run is a

@@ -1,6 +1,6 @@
 package dev.npn.app.ui.ai
 
-import dev.npn.app.MainDispatcherTest
+import dev.npn.app.FakeSessionTest
 import dev.npn.app.collecting
 import dev.npn.app.ui.common.reasonText
 import dev.npn.app.ui.common.uiText
@@ -17,7 +17,7 @@ import no_papers_needed.composeapp.generated.resources.*
 import kotlin.test.Test
 
 /** Start → Suggesting → Review: how a batch's progress and answer show on the page. */
-class AiEditSuggestionTest : MainDispatcherTest() {
+class AiEditSuggestionTest : FakeSessionTest() {
     @Test
     fun theRunsProgressIsTheSuggestingPhase() =
         runTest(dispatcher) {

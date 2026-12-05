@@ -32,9 +32,9 @@ import dev.npn.core.util.MonotonicClock
 import kotlinx.coroutines.CoroutineScope
 
 /** A Settings viewmodel that counts the library folder and any folder under it as in the library. */
-internal fun settingsVm(
-    settings: FakeSettingsRepository = FakeSettingsRepository(),
-    session: FakeLibrarySession = FakeLibrarySession(),
+internal fun SessionFakes.settingsVm(
+    settings: FakeSettingsRepository = this.settings,
+    session: FakeLibrarySession = this.session,
     saved: SavedStateHandle = SavedStateHandle(),
     outliving: CoroutineScope? = null,
     copy: suspend (String) -> Unit = ::copyToClipboard,

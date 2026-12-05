@@ -20,18 +20,21 @@ import kotlin.test.Test
  * Whoever picks up the unlocked app must not be able to turn the lock off or replace its PIN:
  * Settings changes a lock that is on only after the current PIN (or the device's own unlock).
  */
-class SettingsAppLockTest : MainDispatcherTest() {
+class SettingsAppLockTest : FakeSessionTest() {
     private val pin = "2468"
     private val credential =
         LockCrypto.create(pin, iterations = LockCrypto.MIN_ITERATIONS, salt = ByteArray(LockCrypto.SALT_BYTES))
     private val lockSettings =
         AppLockSettings(enabled = true, timeout = LockTimeout.FIVE_MINUTES, credential = credential)
-    private val settings = FakeSettingsRepository().apply { updateSettings { it.copy(appLock = lockSettings) } }
+
+    init {
+        settings.updateSettings { it.copy(appLock = lockSettings) }
+    }
+
     private val lock =
         AppLock(lockSettings, MonotonicClock { 0L }).also { it.unlockWithSecret(pin) shouldBe UnlockResult.Success }
 
-    private fun TestScope.vm() =
-        settingsVm(settings, lock = lock, lockDispatcher = dispatcher).also { collecting(it.paneState) }
+    private fun TestScope.vm() = settingsVm(lock = lock, lockDispatcher = dispatcher).also { collecting(it.paneState) }
 
     @Test
     fun turningTheLockOffAsksForTheCurrentPin() =

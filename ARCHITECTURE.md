@@ -1081,8 +1081,10 @@ once per version; `settings/` owns the About pane's diagnostics report through `
 
 - A screen may hand its viewmodel to the composables it is built from. A leaf composable that
   several viewmodels share, or that a test renders on its own, takes state plus an actions
-  interface the viewmodels implement (`DocumentWrites`, `DocumentActions`, `MetadataActions`,
-  `SettingsActions`, `ReviewController`).
+  interface the viewmodels implement: `DocumentActions`, `DocumentWrites`, `MetadataActions` and
+  `AiSuggestionActions` (detail), `ReviewController` (AI edit review), `SettingsActions`,
+  `SettingsPaneActions`, `ReminderSettingsActions`, `CloudSetupActions` and `ProblemReportActions`
+  (settings and diagnostics), `LockActions`, `WriteBlockActions` and `CommandPaletteActions`.
 - `DocumentView` is the one wiring of a document to its `DocDetailViewModel`; the detail screen and
   the library's side panel frame it with their own chrome and share it.
 - Wide-or-compact comes from `LocalWindowWidthClass`, never a screen's own check.

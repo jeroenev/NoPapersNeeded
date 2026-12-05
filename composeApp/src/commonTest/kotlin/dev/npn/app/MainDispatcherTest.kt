@@ -28,9 +28,23 @@ open class MainDispatcherTest {
     }
 }
 
+/** The fake library [session] and device [settings] a viewmodel fixture builds over unless told otherwise. */
+interface SessionFakes {
+    val session: FakeLibrarySession
+    val settings: FakeSettingsRepository
+}
+
+/** Fresh fakes, for a test that cannot extend [FakeSessionTest]. */
+class FreshFakes : SessionFakes {
+    override val session = FakeLibrarySession()
+    override val settings = FakeSettingsRepository()
+}
+
 /** A viewmodel test over a fake library [session] and device [settings], fresh for each test. */
 @Suppress("AbstractClassCanBeConcreteClass") // A base for test classes only, never one the runner should pick up.
-abstract class FakeSessionTest : MainDispatcherTest() {
-    protected val session = FakeLibrarySession()
-    protected val settings = FakeSettingsRepository()
+abstract class FakeSessionTest :
+    MainDispatcherTest(),
+    SessionFakes {
+    final override val session = FakeLibrarySession()
+    final override val settings = FakeSettingsRepository()
 }

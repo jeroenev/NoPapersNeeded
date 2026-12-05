@@ -285,12 +285,14 @@ class ParseEditSuggestionTest {
     /** Whether a suggested title is kept depends on the field's mode and whether the document has one. */
     @Test
     fun aFieldsModeDecidesWhetherItsValueMayReplaceTheCurrentOne() {
+        val suggested = FieldSuggestion(mapOf(FieldKeys.TITLE to "New title"))
         val cases =
             listOf(
-                Triple("unfilled mode drops the value when one is present", AiFieldMode.UNFILLED, "Old title") to null,
+                Triple("unfilled mode drops the value when one is present", AiFieldMode.UNFILLED, "Old title") to
+                    FieldSuggestion.EMPTY,
                 Triple("unfilled mode keeps the value when the current one is blank", AiFieldMode.UNFILLED, null) to
-                    "New title",
-                Triple("all mode allows an overwrite suggestion", AiFieldMode.ALL, "Old title") to "New title",
+                    suggested,
+                Triple("all mode allows an overwrite suggestion", AiFieldMode.ALL, "Old title") to suggested,
             )
         for ((case, expected) in cases) {
             val (name, mode, current) = case
@@ -299,7 +301,7 @@ class ParseEditSuggestionTest {
                     """{"fields": {"title": "New title"}}""",
                     currentFields = listOfNotNull(current?.let { FieldKeys.TITLE to it }).toMap(),
                     fields = listOf(spec(FieldKeys.TITLE, mode)),
-                ).metadata[FieldKeys.TITLE] shouldBe expected
+                ).metadata shouldBe expected
             }
         }
     }

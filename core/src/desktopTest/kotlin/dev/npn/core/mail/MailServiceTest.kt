@@ -483,6 +483,25 @@ class MailServiceTest {
             assertEquals(MailFailureReason.AUTHENTICATION_FAILED, fixture.service.state.value.problem)
         }
 
+    /** A connection test closes what it opened; one that cannot open says why and has nothing to close. */
+    @Test
+    fun aConnectionTestClosesItsConnectionAndTypesAnOpenThatFailed() =
+        runTest {
+            val transport = FakeTransport()
+            val fixture = fixture(transport = transport)
+            assertEquals(MailTestOutcome.Ok, fixture.service.testConnection(testAccount, null, false))
+            assertEquals(1, transport.opens)
+            assertEquals(1, transport.closes)
+
+            transport.openFailure = MailFailureReason.AUTHENTICATION_FAILED
+            assertEquals(
+                MailTestOutcome.Failed(MailFailureReason.AUTHENTICATION_FAILED),
+                fixture.service.testConnection(testAccount, null, false),
+            )
+            assertEquals(2, transport.opens)
+            assertEquals(1, transport.closes)
+        }
+
     @Test
     fun aCheckThatImportedAnnouncesItsDocuments() =
         runTest {

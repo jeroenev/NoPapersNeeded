@@ -3,6 +3,7 @@ package dev.npn.app.ui.ai
 import androidx.lifecycle.SavedStateHandle
 import dev.npn.app.FakeLibrarySession
 import dev.npn.app.FakeSettingsRepository
+import dev.npn.app.SessionFakes
 import dev.npn.app.collecting
 import dev.npn.core.ai.AiEditRequest
 import dev.npn.core.app.DocListItem
@@ -173,10 +174,10 @@ internal fun TestScope.shown(model: AiEditViewModel): AiEditViewModel =
  * The task defaults to [EditTask.CUSTOM], the everything-on preset, because a page with no task
  * chosen deliberately configures nothing. Preset behaviour has its own suite in [AiEditTaskTest].
  */
-internal fun vm(
+internal fun SessionFakes.vm(
     run: FakeAiEditRun = FakeAiEditRun(),
-    session: FakeLibrarySession = FakeLibrarySession(),
-    settings: FakeSettingsRepository = FakeSettingsRepository(),
+    session: FakeLibrarySession = this.session,
+    settings: FakeSettingsRepository = this.settings,
     selection: List<String> = emptyList(),
     background: Boolean? = false,
     task: EditTask? = EditTask.CUSTOM,
