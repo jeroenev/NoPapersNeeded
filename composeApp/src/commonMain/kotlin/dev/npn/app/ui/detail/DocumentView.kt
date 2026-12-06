@@ -76,7 +76,7 @@ internal fun DocumentView(
     val drafts = LocalDocumentDrafts.current
     val notices = drafts.notices
 
-    // Not a parameter's default: a viewmodel built here starts at shownPage.
+    @Suppress("ViewModelInjection") // Not a parameter's default: a viewmodel built here starts at shownPage.
     val vm =
         viewModel(viewModelStoreOwner = viewModels) {
             DocDetailViewModel(

@@ -24,12 +24,10 @@ complexity:
     ignoreSimpleWhenEntries: true
   TooManyFunctions:
     allowedFunctionsPerFile: 20
-    # A viewmodel's public functions are its screen's actions, and a screen hands it to the
-    # composables it is built from. At 20 the cap forced an actions interface nothing else
-    # implemented, only so ignoreOverridden would stop counting them (LibraryActions and
-    # TriageActions, for LibraryViewModel's 36). Headroom above that, so the next action does not
-    # force a split.
-    allowedFunctionsPerClass: 40
+    # The cap holds for core's classes too, where a growing class is the risk. A viewmodel whose
+    # public functions are its screen's actions may pass it with a suppression that says so, rather
+    # than an actions interface nothing else implements only so ignoreOverridden stops counting them.
+    allowedFunctionsPerClass: 20
     # An actions interface a test fakes lists every public function of the viewmodel implementing
     # it (ignorePrivate does not shrink it), and it is not split into sub-interfaces nothing else
     # implements. Headroom above the largest unsuppressed one (18).
@@ -216,13 +214,12 @@ config:
 
 # The Compose ruleset, loaded by the typed run only.
 Compose:
-  # A screen may hand its viewmodel to the composables it is built from, and build one where it
-  # needs a starting state a parameter's default cannot give. Only a leaf composable that several
-  # viewmodels share, or that a test renders on its own, takes state and an actions interface.
+  # A screen may hand its viewmodel to the composables it is built from. Only a leaf composable that
+  # several viewmodels share, or that a test renders on its own, takes state and an actions interface.
   ViewModelForwarding:
     active: false
-  ViewModelInjection:
-    active: false
+  # ViewModelInjection stays on: a composable gets its viewmodel as a parameter's default. One built
+  # in the body, for a starting state no default can give, is suppressed with that reason.
   CompositionLocalAllowlist:
     # Deliberate implicit dependencies: the window's width class, decided once at the root, the
     # document scanner the platform entry point provides, and the library's one store of unsaved

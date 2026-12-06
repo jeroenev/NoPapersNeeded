@@ -190,6 +190,7 @@ private data class SavedLibraryView(
 )
 
 @OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
+@Suppress("TooManyFunctions") // Its public functions are the library and triage screens' actions, one per user intent.
 class LibraryViewModel(
     session: LibrarySession,
     private val settings: SettingsRepository,

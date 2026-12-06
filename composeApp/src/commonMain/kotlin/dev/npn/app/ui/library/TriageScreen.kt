@@ -107,7 +107,7 @@ internal fun TriageScreen(
     // An Undo of "Mark reviewed & next" puts its document back among those left to review.
     LaunchedEffect(drafts, library) { drafts.reviewUndone.collect(library::triageReviewUndone) }
 
-    // Built here so it starts from the row the library already has.
+    @Suppress("ViewModelInjection") // Built here so it starts from the row the library already has.
     val vm =
         viewModel(viewModelStoreOwner = viewModels) {
             DocDetailViewModel(item.doc.docId, session, settings, initialItem = item, notices = drafts.notices)

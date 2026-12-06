@@ -238,8 +238,10 @@ in `docs/adr/` (`docs/agents/domain.md`).
   `Dropdown`, `ExpanderRow`, `SuggestField`, `BackTopBar`, `TooltipIconButton`, ...); keys bind
   only through `keyShortcuts`/`previewKeyShortcuts`. A screen may hand its viewmodel to the
   composables it is built from; a leaf composable that several viewmodels share, or that a test
-  renders on its own, takes state and an actions interface. Wide-or-compact comes from
-  `LocalWindowWidthClass`.
+  renders on its own, takes state and an actions interface. A composable gets its viewmodel as a
+  parameter's default (`vm: X = viewModel { … }`); building one in the body, for a starting state
+  no default can give, takes a `ViewModelInjection` suppression saying so. Wide-or-compact comes
+  from `LocalWindowWidthClass`.
 - Facets follow ARCHITECTURE.md's contract: main-safe, expected failures as a typed outcome with an
   error enum (mapped to a string resource in `composeApp`, never English from `core`), throws only
   for bugs and misuse. Sole exception: the AI endpoint's failures (`AiChat.ask`,
