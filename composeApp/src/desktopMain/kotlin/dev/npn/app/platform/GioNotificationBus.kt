@@ -258,7 +258,7 @@ internal class GioNotificationBus private constructor(
                 parameters: Pointer,
                 userData: Pointer?,
             ) {
-                runCatching { handle(parameters) }
+                val _ = runCatching { handle(parameters) }
             }
         }
 

@@ -152,7 +152,9 @@ internal class TrashOps(
             if (episode != null && episode >= cutoffMillis) continue
             val owners = NpnPaths.trashHashPrefix(meta.name)?.let(byPrefix::get).orEmpty()
             val allOld = owners.all { (_, trashed) -> trashed != null && trashed < cutoffMillis }
-            if (allOld) owners.any { (doc, _) -> gate.reap(meta.relPath, doc, DeleteAuthority.Trash(facts)) }
+            if (allOld) {
+                val _ = owners.any { (doc, _) -> gate.reap(meta.relPath, doc, DeleteAuthority.Trash(facts)) }
+            }
         }
     }
 
@@ -189,10 +191,11 @@ internal class TrashOps(
         for (meta in listing ?: listTrash()) {
             val episode = NpnPaths.trashEpisodeMillis(meta.name) ?: continue
             val owners = NpnPaths.trashHashPrefix(meta.name)?.let(byPrefix::get).orEmpty()
-            owners.any { (doc, shown) ->
-                episode <= shown.atMillis &&
-                    gate.reap(meta.relPath, doc, DeleteAuthority.ExtraCopy(shown.file.relPath, shown.file))
-            }
+            val _ =
+                owners.any { (doc, shown) ->
+                    episode <= shown.atMillis &&
+                        gate.reap(meta.relPath, doc, DeleteAuthority.ExtraCopy(shown.file.relPath, shown.file))
+                }
         }
     }
 }

@@ -344,7 +344,7 @@ class RcloneDaemon(
         /** Stops the process, escalating to SIGKILL if it lingers, then joins its drains. */
         fun stop() {
             // Throws while the JVM is already shutting down, when the hook is about to run anyway.
-            runCatching { Runtime.getRuntime().removeShutdownHook(shutdownHook) }
+            val _ = runCatching { Runtime.getRuntime().removeShutdownHook(shutdownHook) }
             process.destroy()
             if (!process.waitFor(SHUTDOWN_TIMEOUT_MS, TimeUnit.MILLISECONDS)) {
                 process.destroyForcibly()

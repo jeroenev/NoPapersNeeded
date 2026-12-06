@@ -355,7 +355,7 @@ private fun BrowserSignIn(
     LaunchedEffect(url) {
         if (url != null && url != opened) {
             opened = url
-            runCatching { uriHandler.openUri(url) }
+            val _ = runCatching { uriHandler.openUri(url) }
         }
     }
     Column(verticalArrangement = Arrangement.spacedBy(StepSpacing)) {
@@ -377,7 +377,7 @@ private fun BrowserSignIn(
             SelectionContainer { Text(text = url, style = MaterialTheme.typography.bodySmall) }
             SettingsActionRow(
                 label = stringResource(Res.string.common_settings_cloud_sign_in_open),
-                onClick = { runCatching { uriHandler.openUri(url) } },
+                onClick = { val _ = runCatching { uriHandler.openUri(url) } },
             )
         }
         SettingsActionRow(label = stringResource(Res.string.common_settings_cloud_sign_in_cancel), onClick = onCancel)

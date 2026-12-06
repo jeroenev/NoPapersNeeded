@@ -14,6 +14,6 @@ import androidx.compose.ui.focus.FocusRequester
 fun FocusOnEntry(requester: FocusRequester) {
     LaunchedEffect(requester) {
         withFrameNanos { }
-        runCatching { requester.requestFocus() }
+        val _ = runCatching { requester.requestFocus() }
     }
 }

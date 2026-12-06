@@ -59,7 +59,7 @@ private fun UpdateBanner(
         containerColor = MaterialTheme.colorScheme.secondaryContainer,
         contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
     ) {
-        TextButton(onClick = { runCatching { uriHandler.openUri(release.url) } }) {
+        TextButton(onClick = { val _ = runCatching { uriHandler.openUri(release.url) } }) {
             Text(stringResource(Res.string.ux_update_download))
         }
         TextButton(onClick = onDismiss) { Text(stringResource(Res.string.library_dismiss)) }

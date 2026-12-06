@@ -190,15 +190,16 @@ internal class MaintenanceFacadeImpl(
             // Metadata already copied onto them, and the paths the rules chose, stay in the journal
             // under their hashes, unused: a retry makes other bytes (the PDF writer stamps each
             // file's /ID with the time).
-            runCatchingCancellable {
-                copyMetadataToParts(docId, made)
-                // Null for an original trashed or deleted meanwhile: it is out of the library, as
-                // the split wants it, so the split is done.
-                lifecycle.trashDoc(docId)
-            }.getOrElse {
-                log.warn("Finishing the split of $docId failed; taking its parts back", it)
-                return SplitOutcome.Failed(SplitFailure.NOT_COMPLETED)
-            }
+            val _ =
+                runCatchingCancellable {
+                    copyMetadataToParts(docId, made)
+                    // Null for an original trashed or deleted meanwhile: it is out of the library, as
+                    // the split wants it, so the split is done.
+                    lifecycle.trashDoc(docId)
+                }.getOrElse {
+                    log.warn("Finishing the split of $docId failed; taking its parts back", it)
+                    return SplitOutcome.Failed(SplitFailure.NOT_COMPLETED)
+                }
             finished = true
         } finally {
             @Suppress("SuspendFunInFinallySection") // rollBack runs in NonCancellable itself.

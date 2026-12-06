@@ -58,7 +58,7 @@ internal fun AboutSettingsPane(
         HelpText(stringResource(Res.string.common_settings_support_help))
         SettingsActionRow(
             label = stringResource(Res.string.common_settings_support_sponsor),
-            onClick = { runCatching { uriHandler.openUri(SPONSORS_URL) } },
+            onClick = { val _ = runCatching { uriHandler.openUri(SPONSORS_URL) } },
         )
     }
     SettingsSection(title = null) {

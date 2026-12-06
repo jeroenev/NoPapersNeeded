@@ -184,7 +184,9 @@ internal fun OcrTextTab(
     }
     // Ctrl+F while on another tab lands here after the tab switch; request focus once attached.
     LaunchedEffect(focusRequest) {
-        if (focusRequest > 0) runCatching { focusRequester.requestFocus() }
+        if (focusRequest > 0) {
+            val _ = runCatching { focusRequester.requestFocus() }
+        }
     }
 }
 

@@ -176,7 +176,7 @@ internal fun KeepShellFocus(
     LaunchedEffect(held) {
         if (held) return@LaunchedEffect
         withFrameNanos { }
-        runCatching { focus.requestFocus() }
+        val _ = runCatching { focus.requestFocus() }
     }
 }
 

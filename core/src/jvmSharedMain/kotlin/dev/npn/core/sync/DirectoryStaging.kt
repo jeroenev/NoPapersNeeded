@@ -78,7 +78,12 @@ class DirectoryStaging(
         withContext(io) {
             if (!Files.isDirectory(dir)) return@withContext
             Files.list(dir).use { children ->
-                children.filter { it.name.startsWith(PREFIX) }.forEach { runCatching { Files.deleteIfExists(it) } }
+                children
+                    .filter {
+                        it.name.startsWith(
+                            PREFIX,
+                        )
+                    }.forEach { val _ = runCatching { Files.deleteIfExists(it) } }
             }
         }
     }

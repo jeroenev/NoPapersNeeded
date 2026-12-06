@@ -93,7 +93,7 @@ internal class FreedesktopNotifier(
         // Only the latest few can still be on screen; older clicks are not worth keeping.
         val oldestFirst = opens.keys.iterator()
         while (opens.size > KEPT_NOTIFICATIONS) {
-            oldestFirst.next()
+            val _ = oldestFirst.next()
             oldestFirst.remove()
         }
     }

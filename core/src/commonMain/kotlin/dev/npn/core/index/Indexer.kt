@@ -339,7 +339,7 @@ internal class Indexer(
         val owed = openBakeAsides()
         val successors = documentDao.getByDocIds(originals.map { it.third }.distinct()).associateBy { it.docId }
         for ((meta, hash, successor) in originals.filter { it.first.relPath !in owed }) {
-            successors[successor]?.takeIf { it.isLive && contentAt[it.relPath] == successor } ?: continue
+            val _ = successors[successor]?.takeIf { it.isLive && contentAt[it.relPath] == successor } ?: continue
             log.runLogged("Removing ${sensitive(meta.relPath, DOCUMENT)}, the original of a baked document") {
                 // Claimed first: a sync tool carries recovery names too, and can rename another
                 // file over this one between the check and the delete.

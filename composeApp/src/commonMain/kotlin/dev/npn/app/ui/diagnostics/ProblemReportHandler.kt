@@ -73,7 +73,7 @@ internal fun ProblemReportHandler(
                         savedPath = file.toString()
                         issueUrl = ready.issueUrl
                         copied = false
-                        runCatching { uriHandler.openUri(ready.issueUrl) }
+                        val _ = runCatching { uriHandler.openUri(ready.issueUrl) }
                     }.onFailure { actions.problemReportFailed(it) }
             }
         }
@@ -123,7 +123,7 @@ internal fun ProblemReportHandler(
                 if (supportsSharing()) {
                     TextButton(
                         onClick = {
-                            issueUrl?.let { url -> runCatching { uriHandler.openUri(url) } }
+                            issueUrl?.let { url -> val _ = runCatching { uriHandler.openUri(url) } }
                         },
                     ) { Text(stringResource(Res.string.common_settings_open_issue)) }
                 } else {
@@ -143,7 +143,7 @@ internal fun ProblemReportHandler(
                 if (!supportsSharing()) {
                     TextButton(
                         onClick = {
-                            issueUrl?.let { url -> runCatching { uriHandler.openUri(url) } }
+                            issueUrl?.let { url -> val _ = runCatching { uriHandler.openUri(url) } }
                         },
                     ) { Text(stringResource(Res.string.common_settings_open_issue)) }
                 }

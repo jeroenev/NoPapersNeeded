@@ -28,6 +28,10 @@ tasks.withType<KotlinCompilationTask<*>>().configureEach {
     compilerOptions.allWarningsAsErrors.set(warningsAsErrors)
     // Fixes for language bugs take effect now instead of after a deprecation cycle.
     compilerOptions.progressiveMode.set(true)
+    // Kotlin 2.5 reports a discarded result of a function marked must-use. Main code marks a
+    // deliberate discard with `val _ =`; tests are left out, where the discards are UI tests
+    // performing a semantics action whose "handled" Boolean they do not read.
+    if (name.contains("Test")) compilerOptions.freeCompilerArgs.add("-Xreturn-value-checker=disable")
 }
 
 pluginManager.withPlugin("org.jetbrains.kotlin.multiplatform") {
