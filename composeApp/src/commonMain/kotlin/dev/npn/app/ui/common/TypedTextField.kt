@@ -23,6 +23,7 @@ import androidx.compose.ui.text.input.VisualTransformation
  * a change made elsewhere (a reset, a pick from a list) is.
  */
 @Composable
+@Suppress("DEPRECATION") // Deprecated in Compose 1.13; moving to SecureTextField is #146.
 fun TypedTextField(
     value: String,
     onValueChange: (String) -> Unit,

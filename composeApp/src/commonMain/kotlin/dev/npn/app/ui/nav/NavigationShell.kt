@@ -300,9 +300,8 @@ private fun MoreSheetRow(
                     role = Role.Tab,
                     onClick = onClick,
                 ),
-        headlineContent = { Text(label) },
         leadingContent = { Icon(imageVector = icon, contentDescription = null) },
-    )
+    ) { Text(label) }
 }
 
 @Composable

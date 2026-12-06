@@ -16,7 +16,13 @@ class NpnBuildLevels private constructor(
     /** The bytecode level every module emits; Android shares it, so it stays below [jdk]. */
     val jvmTarget: String = catalog.version("jvm-target")
 
-    val compileSdk: Int = catalog.version("android-compileSdk").toInt()
+    private val compileSdkLevel = catalog.version("android-compileSdk").split('.')
+
+    /** The Android API level compiled against; `37.1` in the catalog is API 37, minor level 1. */
+    val compileSdk: Int = compileSdkLevel[0].toInt()
+
+    /** The minor API level, which some libraries require (Compose 1.13 needs 37.1); null for none. */
+    val compileSdkMinor: Int? = compileSdkLevel.getOrNull(1)?.toInt()
 
     val minSdk: Int = catalog.version("android-minSdk").toInt()
 

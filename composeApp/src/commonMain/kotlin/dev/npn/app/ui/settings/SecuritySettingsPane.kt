@@ -190,6 +190,7 @@ internal fun CurrentSecretDialog(
     ) {
         Column {
             HelpText(help)
+            @Suppress("DEPRECATION") // Deprecated in Compose 1.13; moving to SecureTextField is #146.
             OutlinedTextField(
                 value = secret,
                 onValueChange = { secret = it },
@@ -301,6 +302,7 @@ internal fun SecurityDialogContent(
         confirmEnabled = pin.isNotEmpty() && confirmation.isNotEmpty(),
     ) {
         Column {
+            @Suppress("DEPRECATION") // Deprecated in Compose 1.13; moving to SecureTextField is #146.
             OutlinedTextField(
                 value = pin,
                 onValueChange = {
@@ -320,6 +322,7 @@ internal fun SecurityDialogContent(
                     color = androidx.compose.material3.MaterialTheme.colorScheme.error,
                 )
             }
+            @Suppress("DEPRECATION") // Deprecated in Compose 1.13; moving to SecureTextField is #146.
             OutlinedTextField(
                 value = confirmation,
                 onValueChange = {

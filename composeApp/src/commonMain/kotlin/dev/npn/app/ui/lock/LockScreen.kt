@@ -134,6 +134,7 @@ fun LockScreen(
                 style = MaterialTheme.typography.bodyMedium,
                 textAlign = TextAlign.Center,
             )
+            @Suppress("DEPRECATION") // Deprecated in Compose 1.13; moving to SecureTextField is #146.
             OutlinedTextField(
                 value = secret,
                 onValueChange = { secret = it },

@@ -374,6 +374,7 @@ private fun AiApiKeyField(
     onSetApiKey: (String) -> Unit,
     onDone: () -> Unit,
 ) {
+    @Suppress("DEPRECATION") // Deprecated in Compose 1.13; moving to SecureTextField is #146.
     TypedTextField(
         value = apiKey,
         onValueChange = onSetApiKey,

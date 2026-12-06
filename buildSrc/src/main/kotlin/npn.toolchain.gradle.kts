@@ -67,7 +67,7 @@ pluginManager.withPlugin("org.jetbrains.kotlin.jvm") {
 listOf("com.android.application", "com.android.test").forEach { android ->
     pluginManager.withPlugin(android) {
         val extension = extensions.getByType<CommonExtension>()
-        extension.compileSdk = levels.compileSdk
+        extension.compileSdk { version = release(levels.compileSdk) { minorApiLevel = levels.compileSdkMinor } }
         extension.defaultConfig.minSdk = levels.minSdk
         extension.defaultConfig.testInstrumentationRunner = testRunner
         extension.lint.lintConfig = rootProject.file("config/lint/lint.xml")

@@ -427,6 +427,7 @@ private fun TextField(
     password: Boolean = false,
     placeholder: String? = null,
 ) {
+    @Suppress("DEPRECATION") // Deprecated in Compose 1.13; moving to SecureTextField is #146.
     OutlinedTextField(
         value = value,
         onValueChange = onChange,

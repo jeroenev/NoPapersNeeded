@@ -11,7 +11,7 @@ jdk = "25"
 # The bytecode every module targets. Android shares it and only offers newer Java library APIs on
 # newer OS versions, so this stays below `jdk`; -Xjdk-release keeps desktop code from using them.
 jvm-target = "17"
-android-compileSdk = "37"
+android-compileSdk = "37.1"
 android-minSdk = "30"
 android-targetSdk = "37"
 androidx-activity = "1.13.0"
@@ -27,14 +27,14 @@ androidx-test-runner = "1.7.0"
 androidx-uiautomator = "2.4.1"
 androidx-work = "2.12.0"
 compose-material-icons = "1.7.3"
-# Material 3 for Compose 1.12 has no stable release yet; this is the newest alpha of that line.
-compose-material3 = "1.12.0-alpha03"
+# Material 3 releases apart from Compose Multiplatform; 1.13.0 is the stable line that matches it.
+compose-material3 = "1.13.0"
 compose-navigation = "2.10.0"
 # Back handling (system gesture, Esc on desktop); the JetBrains build carries the desktop actual.
 compose-navigationevent = "1.1.0"
 # The Compose ruleset for detekt; each release targets one detekt version (0.6.8: 2.0.0-alpha.6).
 compose-rules = "0.6.8"
-composeMultiplatform = "1.12.2"
+composeMultiplatform = "1.13.0"
 # The command line's argument parser (`cli`); the core artifact, without its terminal renderer.
 clikt = "5.2.1"
 coroutines = "1.11.0"

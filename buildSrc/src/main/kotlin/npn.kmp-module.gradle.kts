@@ -28,7 +28,7 @@ kotlin {
     jvm("desktop")
 
     android {
-        compileSdk = levels.compileSdk
+        compileSdk { version = release(levels.compileSdk) { minorApiLevel = levels.compileSdkMinor } }
         minSdk = levels.minSdk
         lint.lintConfig = lintXml
     }

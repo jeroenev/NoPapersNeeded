@@ -24,10 +24,9 @@ fun NavigationRow(
     supporting: String? = null,
 ) {
     ListItem(
-        headlineContent = { Text(headline) },
         supportingContent = supporting?.let { { Text(it) } },
         trailingContent = { Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null) },
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
         modifier = modifier.focusRing().clickable(role = Role.Button, onClick = onClick),
-    )
+    ) { Text(headline) }
 }

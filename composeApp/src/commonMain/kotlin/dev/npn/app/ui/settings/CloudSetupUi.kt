@@ -178,7 +178,6 @@ private fun ProviderRow(
             provider.description.takeUnless { provider.name.contains(it.trim(), ignoreCase = true) }
         }
     ListItem(
-        headlineContent = { Text(provider.name) },
         supportingContent =
             detail?.let {
                 { Text(it) }
@@ -192,7 +191,7 @@ private fun ProviderRow(
         trailingContent = { Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null) },
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
         modifier = Modifier.focusRing().clickable(role = Role.Button, onClick = onChoose),
-    )
+    ) { Text(provider.name) }
 }
 
 /** The last row of the picker, showing or hiding the providers that need rclone's own terms. */
@@ -208,12 +207,11 @@ private fun MoreProvidersRow(
             Res.string.common_settings_cloud_providers_more
         }
     ListItem(
-        headlineContent = { Text(stringResource(label), color = MaterialTheme.colorScheme.primary) },
         leadingContent = { Icon(Icons.Outlined.MoreHoriz, contentDescription = null) },
         trailingContent = { ExpandIcon(expanded) },
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
         modifier = Modifier.expander(expanded, onToggle = onToggle),
-    )
+    ) { Text(stringResource(label), color = MaterialTheme.colorScheme.primary) }
 }
 
 @Composable
@@ -282,6 +280,7 @@ private fun WebDavForm(
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
         )
+        @Suppress("DEPRECATION") // Deprecated in Compose 1.13; moving to SecureTextField is #146.
         OutlinedTextField(
             value = values[WebDav.PASS].orEmpty(),
             onValueChange = { setup.setValue(WebDav.PASS, it) },
@@ -330,6 +329,7 @@ private fun OptionField(
             HelpText(option.help.ifBlank { option.name })
         }
     } else {
+        @Suppress("DEPRECATION") // Deprecated in Compose 1.13; moving to SecureTextField is #146.
         OutlinedTextField(
             value = value,
             onValueChange = onChange,
