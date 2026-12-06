@@ -116,7 +116,7 @@ fun DocThumbnail(
                 )
             }
 
-            else -> {
+            ThumbState.Loading, ThumbState.Failed -> {
                 Icon(
                     imageVector = Icons.Filled.Description,
                     contentDescription = null,

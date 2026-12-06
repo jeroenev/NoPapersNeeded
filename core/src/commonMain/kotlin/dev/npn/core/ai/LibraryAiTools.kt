@@ -23,7 +23,6 @@ import dev.npn.core.ocr.OcrEngineId
 import dev.npn.core.ocr.OcrState
 import dev.npn.core.util.NpnJson
 import dev.npn.core.util.runCatchingCancellable
-import kotlinx.coroutines.flow.first
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime

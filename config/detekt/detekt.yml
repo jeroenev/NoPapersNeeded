@@ -50,6 +50,10 @@ complexity:
     allowedDepth: 5
 
 style:
+  StringShouldBeRawString:
+    # On by default since detekt 2.0.0-alpha.7. The code never followed it: 105 hits, 26 of them in
+    # core's main sources, where rewriting strings is churn the simulation would have to clear.
+    active: false
   WildcardImport:
     # The Compose resource accessors are imported whole (.editorconfig); nothing else is a wildcard.
     excludeImports: ["no_papers_needed.composeapp.generated.resources.*"]
@@ -155,13 +159,17 @@ coroutines:
 potential-bugs:
   ElseCaseInsteadOfExhaustiveWhen:
     # A `when` over a sealed or enum type of ours names every case, so a new op, path or kind is a
-    # compile error at each place that must decide about it. Koog's types are left out: they grow
-    # with the library, and the code reads only the few cases it needs.
+    # compile error at each place that must decide about it. Koog's and kotlinx.serialization's types
+    # are left out: they grow with the library, and the code reads only the few cases it needs (a
+    # JsonElement only against null). Tests are too: a test's `when` picks the cases it checks, and
+    # detekt 2.0.0-alpha.7 began flagging such catch-alls over nullable subjects.
     active: true
+    excludes: *testSources
     ignoredSubjectTypes:
       - 'ai.koog.prompt.message.Message'
       - 'ai.koog.prompt.message.MessagePart'
       - 'ai.koog.prompt.streaming.StreamFrame'
+      - 'kotlinx.serialization.json.JsonElement'
   UnsafeCallOnNullableType:
     excludes: *testSources
   # Low-noise checks for real bugs, on top of the defaults. Tried and left off: MissingUseCall
@@ -172,18 +180,22 @@ potential-bugs:
   # under runBlocking on purpose: filesystem watching and publication races, the live AI probe).
   UnconditionalJumpStatementInLoop:
     active: true
-  DontDowncastCollectionTypes:
-    active: true
-  CharArrayToStringCall:
-    active: true
   ExitOutsideMain:
     active: true
   UnnecessaryNotNullCheck:
     active: true
 
-performance:
+# The rules about Kotlin's standard library; detekt 2.0.0-alpha.7 moved them here from
+# potential-bugs and performance.
+standard-library:
+  DontDowncastCollectionTypes:
+    active: true
+  CharArrayToStringCall:
+    active: true
   ForEachOnRange:
     excludes: *testSources
+
+performance:
   SpreadOperator:
     # Its only hits outside tests were the vararg string formatters UiText hands its arguments
     # to, which take them no other way; the array copy it warns about costs nothing there.

@@ -12,7 +12,6 @@ import dev.npn.core.app.aiedit.EditScope
 import dev.npn.core.model.FieldDef
 import dev.npn.core.model.ReviewMode
 import dev.npn.core.model.reviewMarkerIsAuthoritative
-import kotlinx.coroutines.flow.map
 import kotlinx.serialization.Serializable
 
 /**

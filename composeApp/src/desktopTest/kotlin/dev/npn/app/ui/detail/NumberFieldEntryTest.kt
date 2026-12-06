@@ -33,7 +33,6 @@ import dev.npn.app.ui.nodes
 import dev.npn.app.ui.onUiThread
 import dev.npn.app.ui.texts
 import dev.npn.app.ui.theme.NpnTheme
-import dev.npn.app.ui.type
 import dev.npn.core.ai.FieldSuggestion
 import dev.npn.core.app.Doc
 import dev.npn.core.model.FieldDef

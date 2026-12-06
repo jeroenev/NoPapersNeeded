@@ -61,7 +61,6 @@ import dev.npn.core.model.FieldType
 import dev.npn.core.model.ReviewMode
 import dev.npn.core.model.reviewMarkerIsAuthoritative
 import dev.npn.core.util.NpnJson
-import kotlinx.serialization.encodeToString
 import no_papers_needed.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.stringResource
 

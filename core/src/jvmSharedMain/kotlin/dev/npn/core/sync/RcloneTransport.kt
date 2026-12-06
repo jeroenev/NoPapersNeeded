@@ -44,8 +44,15 @@ class RcloneTransport(
         } catch (failure: RcloneException) {
             when (val problem = failure.engine) {
                 EngineProblem.START_FAILED -> TransportAvailability.NotInstalled(launch.binary)
+
                 null -> TransportAvailability.Failed(EngineProblem.ERROR, failure.reason())
-                else -> TransportAvailability.Failed(problem, failure.reason())
+
+                EngineProblem.EXITED,
+                EngineProblem.NOT_READY,
+                EngineProblem.UNREACHABLE,
+                EngineProblem.CLOSED,
+                EngineProblem.ERROR,
+                -> TransportAvailability.Failed(problem, failure.reason())
             }
         }
 

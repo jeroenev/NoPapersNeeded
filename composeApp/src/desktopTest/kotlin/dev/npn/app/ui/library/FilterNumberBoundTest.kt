@@ -27,7 +27,6 @@ import dev.npn.app.ui.nodes
 import dev.npn.app.ui.onUiThread
 import dev.npn.app.ui.texts
 import dev.npn.app.ui.theme.NpnTheme
-import dev.npn.app.ui.type
 import dev.npn.core.app.FieldRange
 import dev.npn.core.app.LibraryFilter
 import dev.npn.core.model.FieldDef

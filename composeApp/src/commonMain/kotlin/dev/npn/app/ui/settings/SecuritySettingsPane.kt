@@ -177,7 +177,7 @@ internal fun CurrentSecretDialog(
                 stringResource(Res.string.security_wrong_pin)
             }
 
-            else -> {
+            UnlockResult.Success, UnlockResult.Disabled, null -> {
                 null
             }
         }

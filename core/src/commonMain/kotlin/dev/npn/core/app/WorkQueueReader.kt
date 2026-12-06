@@ -15,7 +15,6 @@ import dev.npn.core.db.queueState
 import dev.npn.core.util.NpnJson
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.map
 
 /**
  * Read seam over the persisted work queues, joining their rows to document names so the UI can

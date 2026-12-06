@@ -6,7 +6,6 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.ui.ImageComposeScene
 import dev.npn.app.ui.closing
 import dev.npn.app.ui.onUiThread
-import dev.npn.app.ui.text
 import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow

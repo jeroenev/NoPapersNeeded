@@ -7,7 +7,6 @@ import dev.npn.core.app.SortField
 import dev.npn.core.app.reviewQueueFilter
 import dev.npn.core.model.FieldKeys
 import dev.npn.core.model.ReviewMode
-import dev.npn.core.testing.doc
 import dev.npn.core.testing.listItem
 import io.kotest.assertions.withClue
 import io.kotest.matchers.collections.shouldContainExactly
