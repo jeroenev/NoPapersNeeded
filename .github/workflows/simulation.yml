@@ -2,16 +2,21 @@ name: Library simulation
 
 # The deterministic simulation of several replicas sharing a library through a sync tool
 # (docs/SIMULATION.md), run long. ci.yml runs its CI-sized seeds on every push; this runs on demand
-# only, never on a schedule or a push: start it by hand after a change to the session, index,
-# journal, file system or sync code. A long run takes up to half an hour. The run is time-boxed,
-# and the traces upload only when a seed fails: a passing run's traces show nothing.
+# only, never on a schedule or a push: start it once per branch, on its last commit that changes
+# the session, index, journal, file system or sync code (AGENTS.md, "Bugs, reviews and done").
+#
+# The seeds are split over six jobs that run at once, each with a time budget: a job starts no
+# seed after its budget runs out and reports how many ran, so a slow runner yields fewer seeds
+# rather than a timed-out job with no result. The summary job adds the jobs up and fails when a
+# seed failed or fewer seeds ran than were asked for. 300 seeds of 400 steps take about a quarter
+# of an hour. Traces upload only from a job where a seed failed: a passing run's show nothing.
 on:
   workflow_dispatch:
     inputs:
       seeds:
-        description: How many seeds to run (seeds * steps at most 48000, so a run fits in 30 minutes)
+        description: How many seeds to run, split over the six jobs (300 is AGENTS.md's bar for done)
         required: false
-        default: "60"
+        default: "300"
       steps:
         description: Steps per seed
         required: false
@@ -20,6 +25,10 @@ on:
         description: The first seed (empty for a fresh block of seeds, picked by the date)
         required: false
         default: ""
+      budget_minutes:
+        description: Minutes each job may spend simulating before it starts no more seeds
+        required: false
+        default: "20"
 
 permissions:
   contents: read
@@ -30,17 +39,18 @@ concurrency:
 
 jobs:
   simulate:
-    name: Simulate seeds
+    name: Simulate block ${{ matrix.block }}
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 45
+    strategy:
+      # One failing block must not cancel the others: the run reports every failing seed.
+      fail-fast: false
+      matrix:
+        # BLOCKS below must match the number of blocks here.
+        block: [1, 2, 3, 4, 5, 6]
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Set up the build
-        uses: ./.github/actions/setup-build
-        with:
-          cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
 
       - name: Choose the seeds
         id: seeds
@@ -48,26 +58,71 @@ jobs:
           SEEDS: ${{ inputs.seeds }}
           STEPS: ${{ inputs.steps }}
           FIRST_SEED: ${{ inputs.first_seed }}
+          BUDGET_MINUTES: ${{ inputs.budget_minutes }}
+          BLOCK: ${{ matrix.block }}
+          BLOCKS: 6
         run: bash .github/scripts/simulation-seeds.sh
+
+      - name: Set up the build
+        if: steps.seeds.outputs.seeds != '0'
+        uses: ./.github/actions/setup-build
+        with:
+          cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
 
       # Compiled before the timed step: a run on a branch other than develop starts without a Gradle
       # cache (.github/actions/setup-build), and compiling core from scratch takes minutes.
       - name: Compile the simulation
+        if: steps.seeds.outputs.seeds != '0'
         run: ./gradlew :core:compileTestKotlinDesktop
 
       # Every failing seed is reported (up to all of them), each with the line that replays it. Two
       # test JVMs, the default on a 4-vCPU runner: one per vCPU took 9.5 minutes for 60 seeds of 400
-      # steps where two took 5.2.
+      # steps where two took 5.2. The budget counts from the test JVMs' start; the seed under way
+      # when it runs out finishes, so the step's timeout leaves room for one more.
       - name: Simulate
-        timeout-minutes: 30
+        if: steps.seeds.outputs.seeds != '0'
+        timeout-minutes: 40
         run: >-
           ./gradlew :core:desktopTest --tests 'dev.npn.core.sim.LibrarySimulationTest*'
           -Dnpn.sim.firstSeed=${{ steps.seeds.outputs.first }}
           -Dnpn.sim.seeds=${{ steps.seeds.outputs.seeds }}
           -Dnpn.sim.steps=${{ steps.seeds.outputs.steps }}
           -Dnpn.sim.maxReported=${{ steps.seeds.outputs.seeds }}
+          -Dnpn.sim.budgetMinutes=${{ steps.seeds.outputs.budget }}
           -Dnpn.sim.traceDir=${{ runner.temp }}/simulation-traces
+          -Dnpn.sim.reportDir=${{ runner.temp }}/simulation-report
 
+      # Each shard wrote its counts; this job's sum goes to the summary job, and to this job's page.
+      - name: Count the seeds
+        if: always() && steps.seeds.outputs.seeds != '0'
+        env:
+          REPORT: ${{ runner.temp }}/simulation-report
+          BLOCK: ${{ matrix.block }}
+          FIRST: ${{ steps.seeds.outputs.first }}
+          PLANNED: ${{ steps.seeds.outputs.seeds }}
+        run: |
+          mkdir -p "$REPORT"
+          ran=0; failed=0; known=0
+          for file in "$REPORT"/shard-*.properties; do
+            [[ -e "$file" ]] || continue
+            ran=$(( ran + $(sed -n 's/^ran=//p' "$file") ))
+            failed=$(( failed + $(sed -n 's/^failed=//p' "$file") ))
+            known=$(( known + $(sed -n 's/^known=//p' "$file") ))
+          done
+          line="Block $BLOCK (seeds $FIRST..$(( FIRST + PLANNED - 1 ))): $ran of $PLANNED seeds ran, $failed failed, $known stopped at a known finding"
+          echo "$line" | tee -a "$GITHUB_STEP_SUMMARY"
+          printf 'planned=%s\nran=%s\nfailed=%s\nknown=%s\n' "$PLANNED" "$ran" "$failed" "$known" \
+            > "$RUNNER_TEMP/block-$BLOCK.properties"
+
+      - name: Upload the counts
+        if: always() && steps.seeds.outputs.seeds != '0'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: simulation-counts-${{ matrix.block }}
+          path: ${{ runner.temp }}/block-${{ matrix.block }}.properties
+          retention-days: 5
+
+      # Kept a month: the failure's report is only here, not in the job's log.
       - name: Upload the traces and the report
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -77,4 +132,47 @@ jobs:
             ${{ runner.temp }}/simulation-traces
             core/build/reports/tests/desktopTest
             core/build/test-results/desktopTest
-          retention-days: 5
+          retention-days: 30
+
+  summary:
+    name: Simulation summary
+    needs: simulate
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Download the counts
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: simulation-counts-*
+          path: counts
+          merge-multiple: true
+
+      # Green only when every seed asked for ran and none failed, so a passing run means all of
+      # them passed (AGENTS.md's bar for done).
+      - name: Add up the blocks
+        env:
+          ASKED: ${{ inputs.seeds }}
+          STEPS: ${{ inputs.steps }}
+          SIMULATED: ${{ needs.simulate.result }}
+        run: |
+          planned=0; ran=0; failed=0; known=0
+          for file in counts/block-*.properties; do
+            [[ -e "$file" ]] || continue
+            planned=$(( planned + $(sed -n 's/^planned=//p' "$file") ))
+            ran=$(( ran + $(sed -n 's/^ran=//p' "$file") ))
+            failed=$(( failed + $(sed -n 's/^failed=//p' "$file") ))
+            known=$(( known + $(sed -n 's/^known=//p' "$file") ))
+          done
+          line="$ran of $ASKED seeds of $STEPS steps ran: $failed failed, $known stopped at a known finding"
+          echo "$line" | tee -a "$GITHUB_STEP_SUMMARY"
+          if (( failed > 0 )) || [[ "$SIMULATED" != success ]]; then
+            echo "A block failed: its job's report and the traces artifact have each failing seed and its replay line." \
+              | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          if (( ran < 10#$ASKED )); then
+            echo "The time budget cut the run short: $(( 10#$ASKED - ran )) seeds did not run. Start another run for them (budget_minutes, or fewer seeds)." \
+              | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi

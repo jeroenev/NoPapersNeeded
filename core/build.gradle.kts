@@ -147,6 +147,8 @@ val simulationProperties =
         "npn.sim.steps",
         "npn.sim.traceDir",
         "npn.sim.maxReported",
+        "npn.sim.budgetMinutes",
+        "npn.sim.reportDir",
         "npn.sim.bisync",
     )
 tasks.withType<Test>().configureEach {

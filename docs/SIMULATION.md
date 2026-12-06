@@ -40,7 +40,8 @@ always runs in `LibrarySimulationTest1`; the other classes report that no seed f
 pass.
 
 `core/build.gradle.kts` forwards `npn.sim.seed`, `npn.sim.seeds`, `npn.sim.firstSeed`,
-`npn.sim.steps`, `npn.sim.traceDir` and `npn.sim.maxReported` (per shard) to the test JVMs, given as
+`npn.sim.steps`, `npn.sim.traceDir`, `npn.sim.maxReported` (per shard), `npn.sim.budgetMinutes` and
+`npn.sim.reportDir` (see "Long runs") to the test JVMs, given as
 `-D` or `-P`. A replay needs only the seed and the step count, which decide everything else; a
 failure's `Replay:` line names both, on the harness it was found with: a new operation or weight
 draws other steps from the same seed, so a seed quoted from before one replays on that commit. A
@@ -105,24 +106,35 @@ virtual timeline.
 
 `.github/workflows/simulation.yml` runs the simulation long, on demand only: nothing schedules it
 and no push or release waits for it. Start it by hand (`gh workflow run simulation.yml`, with
-`-f seeds=`, `-f steps=` and `-f first_seed=` to change the defaults) after a change to the session,
-index, journal, file system or sync code. With `first_seed` empty it takes the day's block of seeds
-from 1000 on, keyed on the date, so it never repeats CI's seeds 1..10 and a run on a later day
-covers fresh ones. `.github/scripts/simulation-seeds.sh` picks the seeds.
+`-f seeds=`, `-f steps=`, `-f first_seed=` and `-f budget_minutes=` to change the defaults) once per
+branch that changes the session, index, journal, file system or sync code, on its last commit there
+(AGENTS.md, "Bugs, reviews and done"). While iterating on a finding, replay its seed instead. With
+`first_seed` empty it takes the day's block of seeds from 1000 on, keyed on the date, so it never
+repeats CI's seeds 1..10 and a run on a later day covers fresh ones.
+
+The run's seeds (300 of 400 steps by default) are split into six consecutive blocks, one job each,
+all at once: `.github/scripts/simulation-seeds.sh` picks each job's block. Each job runs its block
+under a time budget (`budget_minutes`, 20 by default, `npn.sim.budgetMinutes`): counted from the
+test JVMs' start, no seed starts after it, and the seed under way finishes. So a slow runner runs
+fewer seeds instead of timing out with no result, which is how 12 of the first 78 failed runs
+ended. Each shard writes its counts (`npn.sim.reportDir`), each job adds them up on its page, and
+the summary job adds up the jobs: it is green only when every seed asked for ran and none failed.
+Six jobs is a trade: each repeats about three minutes of checkout, setup and compiling, but the
+repository is public, so the hosted runners cost nothing, and 300 seeds take about a quarter of an
+hour where 60 took as long on one runner (docs/SIMULATION_SPEED.md).
+
 A seed of 400 steps costs about 9.6 s on a laptop core, and the eight shards run on eight cores at
-that speed each (400 seeds took 9 minutes). The hosted runner (4 vCPUs) runs two test JVMs, the
-default, which measured faster there than four. With them the default 60 seeds of 400 steps took
-the test task 5m12s in one run and 9m35s in another with the same seeds and code, so runners
-differ by almost a factor of two; the step's timeout is 30 minutes and the job's 40. The seed
-script refuses a run of more than 48000 seed-steps (120 seeds of 400, about 20 minutes at the
-slower rate; one such run took 11m50s) before building anything, rather than let the timeout cut it off with no result; a
-longer run is several runs with their own `first_seed`. A
-long local run (AGENTS.md, "Commands") is faster on a machine with more cores. The workflow's `--tests`
-filter must name the shards, `dev.npn.core.sim.LibrarySimulationTest*`: the exact class name
-matches nothing since the seeds were dealt over eight classes, and Gradle fails a filter that
-matches no test. When a seed fails, the run uploads every seed's trace and the test report as an artifact
-kept 5 days. ci.yml keeps running only the CI-sized test above, in its own `simulation` job (its
-desktop tests job passes `-Dnpn.sim.seeds=0`, so the seeds do not run twice).
+that speed each (400 seeds took 9 minutes) on an otherwise idle machine; under contention from
+another build it takes about 1.7 times as long, and a fork count that does not divide eight leaves
+some shards waiting for a free JVM. The hosted runner (4 vCPUs) runs two test JVMs, the default,
+which measured faster there than four. With them 60 seeds of 400 steps took the test task 5m12s in
+one run and 9m35s in another with the same seeds and code: runners differ by almost a factor of
+two, which the budget absorbs. The workflow's `--tests` filter must name the shards,
+`dev.npn.core.sim.LibrarySimulationTest*`: the exact class name matches nothing since the seeds were
+dealt over eight classes, and Gradle fails a filter that matches no test. When a seed fails, its job
+uploads every seed's trace and the test report as an artifact kept 30 days: the failure's report is
+only there, not in the log. ci.yml keeps running only the CI-sized test above, in its own
+`simulation` job (its desktop tests job passes `-Dnpn.sim.seeds=0`, so the seeds do not run twice).
 
 ## How it works
 

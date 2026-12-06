@@ -67,8 +67,9 @@ mise wraps Gradle (`mise tasks` lists all).
   earlier commit was not ready.
 - Library simulation (docs/SIMULATION.md), long run: `./gradlew --max-workers=8
   :core:desktopTest -Pnpn.test.forks=8 --tests 'dev.npn.core.sim.LibrarySimulationTest*'
-  -Dnpn.sim.seeds=500 -Dnpn.sim.steps=400`. Replay a failure with `-Dnpn.sim.seed=<seed>
-  -Dnpn.sim.steps=<steps>`, as its message prints.
+  -Dnpn.sim.seeds=300 -Dnpn.sim.steps=400 -Dnpn.sim.firstSeed=<fresh>`, on an otherwise idle
+  machine (contention halves its speed; a fork count must divide 8). Replay a failure with
+  `-Dnpn.sim.seed=<seed> -Dnpn.sim.steps=<steps>`, as its message prints.
 - Mutation testing (PIT, slow): `./gradlew :core:mutationTest` (`mise mutation`);
   `-Pnpn.mutation.since=origin/develop` for a branch's classes, `-Pnpn.mutation.packages=…` or
   `-Pnpn.mutation.classes=…` to pick others; `:core:compareMutationScore
@@ -106,8 +107,10 @@ mise wraps Gradle (`mise tasks` lists all).
   workflow sets up through `.github/actions/setup-build`. Job breakdown and caching: DEVELOPMENT.md,
   "Continuous integration".
 - `mutation.yml` and `simulation.yml` run on demand only: never schedule them or make a push or
-  release wait on them. Start `gh workflow run simulation.yml` after a change to the session,
-  index, journal, file system or sync code, and only then.
+  release wait on them. Start `gh workflow run simulation.yml` once per branch that changes the
+  session, index, journal, file system or sync code, on its last commit there, and only then; a
+  later commit there needs another run. While iterating on a finding, replay its seed or run a
+  targeted test, never the long run.
 
 ## Detekt
 
@@ -196,8 +199,11 @@ Details and the code that enforces each: ARCHITECTURE.md.
   since a fixed point.
 - Before adding complexity for a speculative race or security edge case, explain the failure
   mode, likelihood and cost to the user and get their buy-in.
-- Done is measured, not reviewed: the long simulation passes with `KnownIssues` empty, and the
-  mutation score of `core.index`/`core.app`/`core.journal` does not drop against the last run
+- Done is measured, not reviewed: 300 fresh seeds of 400 steps (`simulation.yml`'s defaults, a
+  green summary job) pass once on the branch's last commit that touches the session, index,
+  journal, file system or sync code, with `KnownIssues` empty. That is a sample, not a proof: it
+  misses a bug one seed in 100 reaches 5% of the time (docs/SIMULATION_SPEED.md). And the
+  mutation score of `core.index`/`core.app`/`core.journal` must not drop against the last run
   (`compareMutationScore`; `mutation.yml` compares with the last full run on `develop`, else
   `main`). Another review round is not a stopping criterion.
 

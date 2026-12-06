@@ -15,6 +15,12 @@ performance work in `core.index`/`core.app`/`core.journal` (periodic reconcile, 
 pass's queries, path classification), under the stability rules. That is worth roughly 20–40% and
 helps devices too.
 
+**Implemented on this branch** (ranks 1–4 below): `simulation.yml` runs 300 seeds over six jobs,
+each under a time budget (`npn.sim.budgetMinutes`), with a summary job that is green only when every
+seed asked for ran and passed; failed runs keep their traces 30 days; AGENTS.md asks for one long
+run per branch, on its last core commit, and defines done as those 300 seeds passing. Sections 3
+to 6 are the analysis as it was before these changes.
+
 ## 1. Measurements
 
 ### How it was measured
@@ -279,7 +285,7 @@ targeted faults to make each seed find more.
   long run, how many distinct new findings it produced. If that goes to zero for weeks, it is time
   for swarm or new operations, not for more seeds.
 
-### Proposed changes to AGENTS.md and `simulation.yml` (for the user to decide)
+### Proposed changes to AGENTS.md and `simulation.yml` (adopted, except a scheduled run)
 
 - "Done": replace "the long simulation passes with `KnownIssues` empty" with "N fresh seeds × 400
   steps pass once on the branch's last commit touching core.app/index/journal/fs/sync, with

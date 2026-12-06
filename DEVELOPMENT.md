@@ -535,8 +535,9 @@ The repo is public, so standard runners and artifact storage cost nothing.
   as it reads the code from the compiler; `release.yml` uses no cache at all.
 - `windows.yml` (the Windows build) and `codeql.yml` run on pull requests, pushes to `main` and
   `develop`, and weekly. `secrets.yml` scans for committed secrets.
-- `mutation.yml` (hours over the default packages, minutes with `since`) and `simulation.yml` (up
-  to half an hour) run on demand only.
+- `mutation.yml` (hours over the default packages, minutes with `since`) and `simulation.yml`
+  (about a quarter of an hour: six jobs at once, each under a time budget, and a summary job;
+  docs/SIMULATION.md, "Long runs") run on demand only.
 - Pull requests from forks wait for a maintainer's approval before any workflow runs.
 - Only a `push` or `workflow_dispatch` run counts as CI on a commit
   (`.github/scripts/ci-status.sh`): a `pull_request` run tested the pull request merged into its
