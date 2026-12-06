@@ -1,5 +1,5 @@
 [versions]
-agp = "9.5.2"
+agp = "9.5.3"
 # Jakarta Mail's reference implementation, desktop only (IMAP email import).
 angus-mail = "2.0.3"
 # An in-process IMAP server for core's email transport tests; never on a main classpath.
