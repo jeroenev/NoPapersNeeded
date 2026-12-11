@@ -27,6 +27,11 @@ about your paperwork and read scans that regular text recognition cannot.
   automatically based on their text.
 - **Stay on top of new arrivals.** A review queue shows what still needs sorting, and
   saved views keep your favorite filters one tap away.
+- **Straight from your mailbox.** On the desktop, the app can import attachments from an
+  email folder. E-invoices (Factur-X, ZUGFeRD, XRechnung, UBL) fill in their invoice
+  details on their own.
+- **Never miss a due date.** Pick a date field such as a due or renewal date, and Upcoming
+  lists what is due soon, with a notification when the day comes.
 - **Let the assistant do the filing.** Connect an AI provider of your choice and it
   proposes tags, titles, correspondents and dates for a whole batch at once — the inbox,
   everything untagged, a saved view or a selection. You review the suggestions before
@@ -48,7 +53,8 @@ about your paperwork and read scans that regular text recognition cannot.
 - **No lock-in.** Your files are never converted, renamed behind your back or locked in
   a database. Stop using the app and you still have a tidy folder of PDFs.
 - **Safe by design.** Deleted documents go to a trash you can restore from, and the app
-  spots duplicates and files that went missing.
+  spots duplicates and files that went missing. A PIN, or biometrics on Android, can lock
+  the app.
 
 ## A closer look
 
