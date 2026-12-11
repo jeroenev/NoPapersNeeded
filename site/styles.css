@@ -147,6 +147,75 @@ img {
   gap: 12px;
 }
 
+/* Language switcher */
+.lang-switch {
+  position: relative;
+}
+
+.lang-switch summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 9px 12px;
+  border-radius: 999px;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--muted);
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+}
+
+.lang-switch summary::-webkit-details-marker {
+  display: none;
+}
+
+.lang-switch summary:hover,
+.lang-switch[open] summary {
+  color: var(--ink);
+  background: var(--bg-alt);
+}
+
+.lang-switch summary svg {
+  width: 17px;
+  height: 17px;
+}
+
+.lang-menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 8px);
+  min-width: 168px;
+  padding: 6px;
+  list-style: none;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-md);
+}
+
+.lang-menu a {
+  display: block;
+  padding: 8px 12px;
+  border-radius: 7px;
+  font-size: 0.9375rem;
+}
+
+.lang-menu a:hover {
+  background: var(--bg-alt);
+}
+
+.lang-menu a[aria-current] {
+  font-weight: 700;
+  color: var(--teal);
+}
+
+@media (prefers-color-scheme: dark) {
+  .lang-menu a[aria-current] {
+    color: var(--apricot);
+  }
+}
+
 /* Buttons */
 .btn {
   display: inline-flex;
@@ -1013,8 +1082,24 @@ section.section {
   }
 }
 
-@media (max-width: 720px) {
+@media (max-width: 1080px) {
   .nav-links {
+    display: none;
+  }
+}
+
+@media (max-width: 720px) {
+  .brand span {
+    white-space: nowrap;
+  }
+  .nav-actions {
+    gap: 4px;
+  }
+  .btn-github {
+    padding: 10px;
+  }
+  .btn-github span,
+  .nav-actions .btn-primary {
     display: none;
   }
   .hero {

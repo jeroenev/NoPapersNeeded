@@ -10,8 +10,33 @@
   <meta property="og:type" content="website">
   <meta property="og:image" content="screenshots/library.png">
   <meta name="theme-color" content="#123F43">
+  <link rel="alternate" hreflang="en" href="https://jeroenev.github.io/NoPapersNeeded/">
+  <link rel="alternate" hreflang="de" href="https://jeroenev.github.io/NoPapersNeeded/de/">
+  <link rel="alternate" hreflang="es" href="https://jeroenev.github.io/NoPapersNeeded/es/">
+  <link rel="alternate" hreflang="fr" href="https://jeroenev.github.io/NoPapersNeeded/fr/">
+  <link rel="alternate" hreflang="nl" href="https://jeroenev.github.io/NoPapersNeeded/nl/">
+  <link rel="alternate" hreflang="pt" href="https://jeroenev.github.io/NoPapersNeeded/pt/">
+  <link rel="alternate" hreflang="x-default" href="https://jeroenev.github.io/NoPapersNeeded/">
   <link rel="icon" type="image/svg+xml" href="icon.svg">
   <link rel="stylesheet" href="styles.css">
+  <script>
+    // First visit only: send a visitor whose browser prefers one of the translations to it.
+    // Picking a language in the switcher is remembered and wins from then on.
+    (function () {
+      try {
+        if (localStorage.getItem("npn-lang") !== null) return;
+        var langs = navigator.languages || [navigator.language];
+        for (var i = 0; i < langs.length; i++) {
+          var code = String(langs[i] || "").slice(0, 2).toLowerCase();
+          if (code === "en") return;
+          if (["de", "es", "fr", "nl", "pt"].indexOf(code) >= 0) {
+            location.replace(code + "/" + location.hash);
+            return;
+          }
+        }
+      } catch (e) { /* no storage: stay on English */ }
+    })();
+  </script>
 </head>
 <body>
 
@@ -28,7 +53,21 @@
         <li><a href="#download">Download</a></li>
       </ul>
       <div class="nav-actions">
-        <a href="https://github.com/jeroenev/NoPapersNeeded" class="btn btn-secondary" target="_blank" rel="noopener">
+        <details class="lang-switch">
+          <summary aria-label="Language: English">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+            <span>EN</span>
+          </summary>
+          <ul class="lang-menu">
+            <li><a href="./" hreflang="en" lang="en" aria-current="page">English</a></li>
+            <li><a href="de/" hreflang="de" lang="de">Deutsch</a></li>
+            <li><a href="es/" hreflang="es" lang="es">Español</a></li>
+            <li><a href="fr/" hreflang="fr" lang="fr">Français</a></li>
+            <li><a href="nl/" hreflang="nl" lang="nl">Nederlands</a></li>
+            <li><a href="pt/" hreflang="pt" lang="pt">Português</a></li>
+          </ul>
+        </details>
+        <a href="https://github.com/jeroenev/NoPapersNeeded" class="btn btn-secondary btn-github" target="_blank" rel="noopener">
           <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0 1 12 6.844a9.59 9.59 0 0 1 2.504.337c1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.02 10.02 0 0 0 22 12.017C22 6.484 17.522 2 12 2Z"/></svg>
           <span>GitHub</span>
         </a>
@@ -410,5 +449,12 @@
     </div>
   </footer>
 
+  <script>
+    document.querySelectorAll(".lang-switch a").forEach(function (link) {
+      link.addEventListener("click", function () {
+        try { localStorage.setItem("npn-lang", link.hreflang); } catch (e) { /* no storage */ }
+      });
+    });
+  </script>
 </body>
 </html>

@@ -1,0 +1,442 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>No Papers Needed — Deine Unterlagen, geordnet. Deine Dateien bleiben deine.</title>
+  <meta name="description" content="No Papers Needed macht aus dem Stapel Rechnungen, Verträge, Belege und Briefe eine durchsuchbare Bibliothek auf deinem Smartphone und deinem Computer. Ganz normale PDFs in einem Ordner deiner Wahl, mit Volltextsuche, Texterkennung und einem optionalen KI-Assistenten.">
+  <meta property="og:title" content="No Papers Needed — Deine persönliche papierlose Dokumentenbibliothek">
+  <meta property="og:description" content="Deine Unterlagen, geordnet. Deine Dateien bleiben deine. Scanne, durchsuche und ordne deine Dokumente als ganz normale PDFs in deinem eigenen Ordner – auf Android, Windows und Linux.">
+  <meta property="og:type" content="website">
+  <meta property="og:image" content="../screenshots/library.png">
+  <meta name="theme-color" content="#123F43">
+  <link rel="alternate" hreflang="en" href="https://jeroenev.github.io/NoPapersNeeded/">
+  <link rel="alternate" hreflang="de" href="https://jeroenev.github.io/NoPapersNeeded/de/">
+  <link rel="alternate" hreflang="es" href="https://jeroenev.github.io/NoPapersNeeded/es/">
+  <link rel="alternate" hreflang="fr" href="https://jeroenev.github.io/NoPapersNeeded/fr/">
+  <link rel="alternate" hreflang="nl" href="https://jeroenev.github.io/NoPapersNeeded/nl/">
+  <link rel="alternate" hreflang="pt" href="https://jeroenev.github.io/NoPapersNeeded/pt/">
+  <link rel="alternate" hreflang="x-default" href="https://jeroenev.github.io/NoPapersNeeded/">
+  <link rel="icon" type="image/svg+xml" href="../icon.svg">
+  <link rel="stylesheet" href="../styles.css">
+</head>
+<body>
+
+  <header class="site-header">
+    <div class="container nav-inner">
+      <a href="#" class="brand" aria-label="No Papers Needed – Startseite">
+        <img src="../icon.svg" alt="" class="brand-icon" width="36" height="36">
+        <span>No Papers Needed</span>
+      </a>
+      <ul class="nav-links">
+        <li><a href="#features">Funktionen</a></li>
+        <li><a href="#your-files">Deine Dateien</a></li>
+        <li><a href="#ai-assistant">KI-Assistent</a></li>
+        <li><a href="#download">Download</a></li>
+      </ul>
+      <div class="nav-actions">
+        <details class="lang-switch">
+          <summary aria-label="Sprache: Deutsch">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+            <span>DE</span>
+          </summary>
+          <ul class="lang-menu">
+            <li><a href="../" hreflang="en" lang="en">English</a></li>
+            <li><a href="./" hreflang="de" lang="de" aria-current="page">Deutsch</a></li>
+            <li><a href="../es/" hreflang="es" lang="es">Español</a></li>
+            <li><a href="../fr/" hreflang="fr" lang="fr">Français</a></li>
+            <li><a href="../nl/" hreflang="nl" lang="nl">Nederlands</a></li>
+            <li><a href="../pt/" hreflang="pt" lang="pt">Português</a></li>
+          </ul>
+        </details>
+        <a href="https://github.com/jeroenev/NoPapersNeeded" class="btn btn-secondary btn-github" target="_blank" rel="noopener">
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0 1 12 6.844a9.59 9.59 0 0 1 2.504.337c1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.02 10.02 0 0 0 22 12.017C22 6.484 17.522 2 12 2Z"/></svg>
+          <span>GitHub</span>
+        </a>
+        <a href="#download" class="btn btn-primary">App holen</a>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <!-- Hero -->
+    <section class="hero">
+      <div class="container">
+        <div class="pill-badge">
+          <span class="pill-dot"></span>
+          <span>Android · Windows · Linux · Kostenlos und Open Source</span>
+        </div>
+        <h1>Deine Unterlagen, geordnet. <span class="accent">Deine Dateien bleiben deine.</span></h1>
+        <p class="hero-lead">
+          Mach aus dem Stapel Rechnungen, Verträge und Briefe eine Bibliothek, die du auf dem Smartphone
+          und am Computer durchsuchen kannst – mit einem optionalen KI-Assistenten, der neue Dokumente ablegt und deine Fragen beantwortet.
+          Kein Konto, kein Server: Deine Dokumente bleiben ganz normale PDFs in einem Ordner deiner Wahl.
+        </p>
+        <div class="hero-cta">
+          <a href="#download" class="btn btn-primary btn-lg">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+            <span>Neueste Version herunterladen</span>
+          </a>
+          <a href="#features" class="btn btn-secondary btn-lg">Funktionen ansehen</a>
+        </div>
+        <p class="hero-meta">Kein Konto, keine Nutzungsstatistik, kein Tracking</p>
+
+        <figure class="hero-showcase">
+          <img src="../screenshots/library.png" alt="Deine Bibliothek auf einen Blick in No Papers Needed: Dokumentkarten nach Datum sortiert, mit Tags und Korrespondenten" width="2560" height="1600">
+        </figure>
+      </div>
+    </section>
+
+    <!-- Features -->
+    <section id="features" class="section">
+      <div class="container">
+        <div class="section-header">
+          <div class="section-eyebrow">Warum du sie mögen wirst</div>
+          <h2>Alles, was du brauchst, um den Papierkram im Griff zu haben.</h2>
+        </div>
+
+        <div class="features-grid">
+          <article class="feature-card">
+            <div class="feature-icon">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+            </div>
+            <h3>Alles finden</h3>
+            <p>Durchsuche jedes Wort auf jeder Seite, auch in Scans und Fotos. Die Texterkennung läuft auf deinem Gerät.</p>
+          </article>
+
+          <article class="feature-card">
+            <div class="feature-icon">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+            </div>
+            <h3>Dokumente hinzufügen, wie du willst</h3>
+            <p>Scanne einen Brief mit der Kamera deines Smartphones. Am Computer ziehst du Dateien hinein oder importierst Anhänge aus deinen E-Mails.</p>
+          </article>
+
+          <article class="feature-card">
+            <div class="feature-icon">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>
+            </div>
+            <h3>Ordnen, wie du willst</h3>
+            <p>Tags, Korrespondenten, Daten und Felder, die du selbst festlegst. Regeln taggen neue Dokumente für dich.</p>
+          </article>
+
+          <article class="feature-card">
+            <div class="feature-icon">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+            </div>
+            <h3>Keine Frist mehr verpassen</h3>
+            <p>Wähle ein Fälligkeits- oder Verlängerungsdatum, und unter „Anstehend“ siehst du, was bald fällig ist, mit einer Benachrichtigung am Tag selbst.</p>
+          </article>
+
+          <article class="feature-card">
+            <div class="feature-icon">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
+            </div>
+            <h3>Jedes Gerät, eine Bibliothek</h3>
+            <p>Synchronisiere mit Syncthing oder Nextcloud oder direkt aus der App mit Google Drive, Dropbox, OneDrive und mehr.</p>
+          </article>
+
+          <article class="feature-card">
+            <div class="feature-icon">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+            </div>
+            <h3>Privat und sicher</h3>
+            <p>Deine Dokumente bleiben auf deinen Geräten, solange du keine Synchronisierung oder KI einrichtest. Gelöschtes landet im Papierkorb, und eine PIN kann die App sperren.</p>
+          </article>
+        </div>
+
+        <figure class="shot-card shot-wide">
+          <div class="shot-frame">
+            <img src="../screenshots/search.png" alt="Die Suche findet Wörter in deinen Dokumenten" loading="lazy" width="2560" height="1040">
+          </div>
+          <figcaption class="shot-caption">
+            <p><strong>Die Suche</strong> findet die Wörter in deinen Dokumenten, nicht nur in ihren Dateinamen.</p>
+          </figcaption>
+        </figure>
+
+        <div class="showcase-grid">
+          <figure class="shot-card">
+            <div class="shot-frame">
+              <img src="../screenshots/preview.png" alt="Ein Dokument direkt neben deiner Bibliothek lesen" loading="lazy" width="2560" height="1600">
+            </div>
+            <figcaption class="shot-caption">
+              <p>Die <strong>Vorschau</strong> zeigt ein Dokument direkt neben deiner Bibliothek, ohne ein weiteres Programm zu öffnen.</p>
+            </figcaption>
+          </figure>
+
+          <figure class="shot-card">
+            <div class="shot-frame">
+              <img src="../screenshots/details.png" alt="Titel, Korrespondent, Typ, Datum und Tags" loading="lazy" width="2560" height="1600">
+            </div>
+            <figcaption class="shot-caption">
+              <p><strong>Angaben</strong> wie Korrespondent, Typ und Datum sowie deine eigenen Felder stehen direkt neben der Seite.</p>
+            </figcaption>
+          </figure>
+        </div>
+
+        <div class="phone-section">
+          <div class="phone-header">
+            <h3>Auf dem Smartphone</h3>
+            <p>Dieselbe Bibliothek auf dem kleinen Bildschirm, mit Kamera-Scanner und Import über das Teilen-Menü immer in der Tasche.</p>
+          </div>
+        <div class="phone-trio">
+          <figure class="phone-card">
+            <div class="phone-device">
+              <img src="../screenshots/phone-library.png" alt="Bibliothek auf einem Smartphone" loading="lazy" width="824" height="1800">
+            </div>
+            <figcaption>Bibliothek auf einen Blick</figcaption>
+          </figure>
+          <figure class="phone-card">
+            <div class="phone-device">
+              <img src="../screenshots/phone-details.png" alt="Angaben zu einem Dokument auf einem Smartphone" loading="lazy" width="824" height="1800">
+            </div>
+            <figcaption>Angaben &amp; Vorschau</figcaption>
+          </figure>
+          <figure class="phone-card">
+            <div class="phone-device">
+              <img src="../screenshots/phone-tags.png" alt="Tags auf einem Smartphone" loading="lazy" width="824" height="1800">
+            </div>
+            <figcaption>Verschachtelte Tags</figcaption>
+          </figure>
+        </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Your files -->
+    <section id="your-files" class="section">
+      <div class="container">
+        <div class="folder-split">
+          <div>
+            <div class="section-eyebrow">Kein Lock-in</div>
+            <h2 class="split-title">Dein Ordner hat das letzte Wort.</h2>
+            <p class="split-lead">
+              Deine Dateien werden nie konvertiert, nie heimlich umbenannt und nie in einer Datenbank eingeschlossen.
+              Verschiebe oder benenne ein PDF im Dateimanager um, und Tags, Titel und Notizen bleiben ihm zugeordnet.
+            </p>
+            <ul class="folder-points">
+              <li>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+                <span><strong>Ganz normale PDFs:</strong> Öffne sie in jedem PDF-Reader, heute oder in zehn Jahren. Hörst du auf, die App zu nutzen, bleibt dir trotzdem ein aufgeräumter Ordner.</span>
+              </li>
+              <li>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+                <span><strong>Konfliktfreie Synchronisierung:</strong> Vergib offline auf dem Smartphone Tags und bearbeite auf dem Laptop; die Änderungen werden zusammengeführt, sobald der Ordner synchronisiert ist.</span>
+              </li>
+              <li>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+                <span><strong>Geteilte Texterkennung:</strong> Hat ein Gerät einen Scan einmal gelesen, nutzen deine anderen Geräte dessen Text, statt die Arbeit noch einmal zu machen.</span>
+              </li>
+            </ul>
+          </div>
+
+          <div class="folder-tree-card" aria-label="Beispiel für den Aufbau eines Bibliotheksordners">
+            <div class="folder-tree-title">~/Dokumente/Unterlagen/</div>
+            <div class="tree-line"><span class="tree-highlight">📄 Kfz-Versicherung – Verlängerung.pdf</span></div>
+            <div class="tree-line"><span class="tree-highlight">📄 Stromrechnung – Oktober 2026.pdf</span></div>
+            <div class="tree-line"><span class="tree-highlight">📄 Mietvertrag – Lindenstraße 42.pdf</span></div>
+            <div class="tree-line"><span class="tree-highlight">📄 Steuerbescheid 2025.pdf</span></div>
+            <div class="tree-line"><span>📁 .npn/</span><span class="tree-comment">Tags, Felder &amp; OCR-Text</span></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Optional AI assistant -->
+    <section id="ai-assistant" class="section">
+      <div class="container">
+        <div class="section-header">
+          <div class="section-eyebrow">Optionaler KI-Assistent</div>
+          <h2>Ein Assistent, der deine Unterlagen kennt.</h2>
+          <p>Nutze deinen eigenen Schlüssel für den KI-Anbieter, den du ohnehin verwendest, oder lass mit Ollama ein Modell auf deinem eigenen Computer laufen. Anfragen gehen direkt von deinem Gerät an diesen Anbieter: Kein Server von uns sitzt dazwischen.</p>
+        </div>
+
+        <div class="ai-row">
+          <div class="ai-copy">
+            <div class="ai-kicker">Fragen</div>
+            <h3>Frag deine Unterlagen, was du willst.</h3>
+            <p>Der Assistent durchsucht deine Bibliothek, liest die gefundenen Dokumente und antwortet auf ihrer Grundlage. Er zeigt, welche Dokumente er verwendet hat, damit du nachprüfen kannst, und deine Unterhaltungen bleiben auf deinem Gerät, sodass du später weitermachen kannst.</p>
+          </div>
+          <div class="ai-demo chat-demo" role="img" aria-label="Beispiel: Frage an den Assistenten, wann sich die Kfz-Versicherung verlängert, und seine Antwort mit den verwendeten Dokumenten">
+            <div class="chat-msg chat-user">Wann verlängert sich meine Kfz-Versicherung, und was wird sie kosten?</div>
+            <div class="chat-msg chat-bot">
+              <p>Sie verlängert sich am <strong>1. März 2027</strong>. Laut Verlängerungsschreiben kostet sie <strong>486,20 €</strong> im Jahr, mehr als die 452,80 €, die du letzten März gezahlt hast.</p>
+              <div class="chat-sources">
+                <span class="chat-sources-label">Verwendet</span>
+                <span class="source-chip">Kfz-Versicherung – Verlängerung</span>
+                <span class="source-chip">Kontoauszug – Q1 2026</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="ai-row ai-row-reverse">
+          <div class="ai-copy">
+            <div class="ai-kicker">Automatisch ordnen</div>
+            <h3>Neue Dokumente ordnen sich selbst ein.</h3>
+            <p>Schalte das automatische Ordnen ein, und jedes neue Dokument bekommt Tags aus denen, die du schon verwendest, und seine leeren Felder werden ausgefüllt: Titel, Absender, Datum und jedes Feld, das du selbst anlegst, etwa ein Fälligkeitsdatum für Erinnerungen.</p>
+          </div>
+          <div class="ai-demo file-demo" role="img" aria-label="Beispiel: Eine gescannte Datei kommt ohne Titel und Tags an, und das automatische Ordnen füllt Titel, Korrespondent, Datum und Tag aus">
+            <div class="file-before">
+              <div class="file-label">Kommt an als</div>
+              <div class="file-name">scan_20261014_0832.pdf</div>
+              <div class="file-empty">Ohne Titel, ohne Tags</div>
+            </div>
+            <div class="file-arrow" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
+            </div>
+            <div class="file-after">
+              <div class="file-label">Abgelegt als</div>
+              <dl class="file-fields">
+                <dt>Titel</dt><dd>Stromrechnung – Oktober 2026</dd>
+                <dt>Von</dt><dd>Lumen Energie</dd>
+                <dt>Datum</dt><dd>14. Oktober 2026</dd>
+                <dt>Tags</dt><dd><span class="tag-pill">Rechnungen.Energie</span></dd>
+              </dl>
+            </div>
+          </div>
+        </div>
+
+        <div class="ai-extras">
+          <div class="ai-extra">
+            <div class="feature-icon">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+            </div>
+            <h3>Schwierige Seiten lesen</h3>
+            <p>Handschrift, komplexe Tabellen und blasse Scans werden zu durchsuchbarem Text, wo die Texterkennung auf dem Gerät an ihre Grenzen stößt.</p>
+          </div>
+          <div class="ai-extra">
+            <div class="feature-icon">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+            </div>
+            <h3>Rückstände aufarbeiten</h3>
+            <p>Lass dir Tags, Titel und Daten vorschlagen: für den Posteingang, alle Dokumente ohne Tags, eine gespeicherte Ansicht oder eine Auswahl. Lange Durchläufe laufen im Hintergrund weiter.</p>
+          </div>
+          <div class="ai-extra">
+            <div class="feature-icon">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+            </div>
+            <h3>Du behältst die Kontrolle</h3>
+            <p>Aus, bis du ihn einrichtest. Massenbearbeitungen warten auf deine Freigabe, und eine Ausgabengrenze pro 30 Tage pausiert die automatische Verarbeitung.</p>
+          </div>
+        </div>
+
+        <div class="ai-providers-strip">
+          <span class="ai-providers-label">Funktioniert mit</span>
+          <span class="chip">Ollama (lokal)</span>
+          <span class="chip">OpenAI</span>
+          <span class="chip">Anthropic</span>
+          <span class="chip">Google Gemini</span>
+          <span class="chip">Mistral</span>
+          <span class="chip">DeepSeek</span>
+          <span class="chip">OpenRouter</span>
+          <span class="chip">Jeder OpenAI-kompatible Server</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Download -->
+    <section id="download" class="section">
+      <div class="container">
+        <div class="section-header">
+          <div class="section-eyebrow">Loslegen</div>
+          <h2>No Papers Needed herunterladen</h2>
+          <p>Kostenlos, und die App sagt dir Bescheid, wenn eine neue Version erscheint.</p>
+        </div>
+
+        <div class="download-grid">
+          <div class="os-card">
+            <div class="os-icon">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="2" width="14" height="20" rx="2" ry="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>
+            </div>
+            <h3>Android</h3>
+            <div class="os-req">Android 11 oder neuer · 64-Bit-ARM</div>
+            <p>Dokumente mit der Kamera scannen, Import über das Teilen-Menü, Texterkennung auf dem Gerät und integrierte Cloud-Synchronisierung.</p>
+            <div class="package-tags">
+              <span class="pkg-tag">.apk</span>
+            </div>
+            <a href="https://github.com/jeroenev/NoPapersNeeded/releases" class="btn btn-primary" target="_blank" rel="noopener">Herunterladen</a>
+          </div>
+
+          <div class="os-card">
+            <div class="os-icon">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="2" ry="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+            </div>
+            <h3>Windows</h3>
+            <div class="os-req">Windows 10 oder 11 (64 Bit)</div>
+            <p>Ein eigenständiges Installationsprogramm, Texterkennung und Cloud-Synchronisierung inklusive.</p>
+            <div class="package-tags">
+              <span class="pkg-tag">.msi</span>
+              <span class="pkg-tag">.exe</span>
+            </div>
+            <a href="https://github.com/jeroenev/NoPapersNeeded/releases" class="btn btn-primary" target="_blank" rel="noopener">Herunterladen</a>
+          </div>
+
+          <div class="os-card">
+            <div class="os-icon">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
+            </div>
+            <h3>Linux</h3>
+            <div class="os-req">64-Bit-Linux (x86_64)</div>
+            <p>Das Flatpak enthält die Texterkennung; für die anderen Pakete installierst du <code>tesseract-ocr</code> aus deiner Distribution.</p>
+            <div class="package-tags">
+              <span class="pkg-tag">Flatpak</span>
+              <span class="pkg-tag">AppImage</span>
+              <span class="pkg-tag">.deb</span>
+              <span class="pkg-tag">.rpm</span>
+            </div>
+            <a href="https://github.com/jeroenev/NoPapersNeeded/releases" class="btn btn-primary" target="_blank" rel="noopener">Herunterladen</a>
+          </div>
+        </div>
+
+        <div class="download-meta-bar">
+          <div>Auf Deutsch, Englisch, Niederländisch, Spanisch, Französisch und Portugiesisch.</div>
+          <div>
+            Version 0.x ist eine Beta: <a href="https://github.com/jeroenev/NoPapersNeeded/issues" target="_blank" rel="noopener">Feedback und Fehlermeldungen</a> sind willkommen.
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <div class="footer-brand">
+        <div class="brand">
+          <img src="../icon.svg" alt="" class="brand-icon" width="28" height="28">
+          <span>No Papers Needed</span>
+        </div>
+        <p>Deine Unterlagen, geordnet. Deine Dateien bleiben deine. Freie Open-Source-Software unter der Lizenz Apache-2.0.</p>
+      </div>
+
+      <div class="footer-links">
+        <div class="footer-col">
+          <h4>Projekt</h4>
+          <ul>
+            <li><a href="https://github.com/jeroenev/NoPapersNeeded" target="_blank" rel="noopener">GitHub-Repository</a></li>
+            <li><a href="https://github.com/jeroenev/NoPapersNeeded/releases" target="_blank" rel="noopener">Versionen</a></li>
+            <li><a href="https://github.com/jeroenev/NoPapersNeeded/issues" target="_blank" rel="noopener">Issue-Tracker</a></li>
+          </ul>
+        </div>
+        <div class="footer-col">
+          <h4>Dokumentation</h4>
+          <ul>
+            <li><a href="https://github.com/jeroenev/NoPapersNeeded/blob/main/PRIVACY.md" target="_blank" rel="noopener">Datenschutzerklärung</a></li>
+            <li><a href="https://github.com/jeroenev/NoPapersNeeded/blob/main/DEVELOPMENT.md" target="_blank" rel="noopener">Entwicklerhandbuch</a></li>
+            <li><a href="https://github.com/jeroenev/NoPapersNeeded/blob/main/ARCHITECTURE.md" target="_blank" rel="noopener">Architektur</a></li>
+            <li><a href="https://github.com/jeroenev/NoPapersNeeded/blob/main/LICENSE" target="_blank" rel="noopener">Lizenz (Apache-2.0)</a></li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    document.querySelectorAll(".lang-switch a").forEach(function (link) {
+      link.addEventListener("click", function () {
+        try { localStorage.setItem("npn-lang", link.hreflang); } catch (e) { /* no storage */ }
+      });
+    });
+  </script>
+</body>
+</html>
