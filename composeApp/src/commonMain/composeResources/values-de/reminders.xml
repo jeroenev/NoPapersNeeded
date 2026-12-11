@@ -38,13 +38,13 @@
 
     <string name="common_settings_reminders">Erinnerungen</string>
     <string name="common_settings_reminders_enabled">Erinnerungen aktivieren</string>
-    <string name="common_settings_reminders_enabled_help">Benachrichtige dich über Dokumente mit nahenden Daten.</string>
+    <string name="common_settings_reminders_enabled_help">Benachrichtigt dich über Dokumente mit anstehenden Terminen.</string>
     <string name="common_settings_reminders_fields">Erinnerungsdaten</string>
     <string name="common_settings_reminders_fields_help">Wähle die zu überwachenden Datumsfelder.</string>
-    <string name="common_settings_reminders_no_date_fields">Füge ein DATUM-Feld hinzu, um Erinnerungen zu nutzen.</string>
+    <string name="common_settings_reminders_no_date_fields">Füge ein Datumsfeld hinzu, um Erinnerungen zu nutzen.</string>
     <string name="common_settings_reminders_lead_days">Tage vorher benachrichtigen</string>
-    <string name="common_settings_reminders_lead_days_help">Daten, die höchstens so viele Tage zurückliegen, lösen noch eine Benachrichtigung aus. Anstehend zeigt überfällige Daten %1$d Tage lang, oder so viele Tage, wenn das länger ist.</string>
+    <string name="common_settings_reminders_lead_days_help">Benachrichtigt auch bei Terminen, die bis zu so viele Tage überfällig sind. „Anstehend“ zeigt überfällige Einträge mindestens %1$d Tage lang.</string>
     <string name="common_settings_reminders_notify_here">Auf diesem Gerät benachrichtigen</string>
-    <string name="common_settings_reminders_notify_here_help">Erinnerungen kommen jeden Morgen. Andere Geräte behalten ihre eigene Wahl.</string>
+    <string name="common_settings_reminders_notify_here_help">Erinnerungen erscheinen jeden Morgen. Gilt nur für dieses Gerät.</string>
     <string name="common_settings_reminders_no_fields_selected">Wähle ein Datumsfeld, um Erinnerungen zu erhalten.</string>
 </resources>

@@ -80,7 +80,7 @@
     <string name="common_trash_file_back">O arquivo voltou para a pasta. Restaure o documento para mantê-lo.</string>
     <string name="common_trash_restore">Restaurar</string>
     <string name="common_trash_no_duplicates">Nenhum duplicado</string>
-    <string name="common_trash_no_duplicates_subtitle">Cada hash tem um único caminho canônico.</string>
+    <string name="common_trash_no_duplicates_subtitle">Cada documento existe em apenas um lugar.</string>
     <string name="common_trash_extra_copy">Cópia extra</string>
     <string name="common_trash_remove_extra">Remover cópia</string>
     <string name="common_trash_no_missing_files">Nenhum arquivo ausente</string>
@@ -126,8 +126,8 @@
     <string name="common_rules_delete_failed">Não foi possível excluir a regra: %1$s</string>
     <string name="common_rules_update_failed">Não foi possível atualizar a regra: %1$s</string>
     <plurals name="common_trash_retention_help">
-        <item quantity="one">Os documentos na lixeira são excluídos definitivamente após %1$d dia.</item>
-        <item quantity="other">Os documentos na lixeira são excluídos definitivamente após %1$d dias.</item>
+        <item quantity="one">Os documentos na lixeira são excluídos permanentemente após %1$d dia.</item>
+        <item quantity="other">Os documentos na lixeira são excluídos permanentemente após %1$d dias.</item>
     </plurals>
-    <string name="common_trash_retention_help_immediate">Os documentos na lixeira são excluídos definitivamente na próxima limpeza, que acontece quando a biblioteca é aberta ou a pasta dela muda.</string>
+    <string name="common_trash_retention_help_immediate">Os documentos na lixeira são excluídos permanentemente na próxima limpeza (ao abrir ou atualizar a biblioteca).</string>
 </resources>

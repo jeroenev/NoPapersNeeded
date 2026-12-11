@@ -60,9 +60,9 @@
         <item quantity="other">%1$d Tags von allen Dokumenten entfernen? Das lässt sich nicht rückgängig machen.</item>
     </plurals>
     <string name="common_tags_style_title">Tag-Stil</string>
-    <string name="common_tags_namespace_only">%1$s - nur Namensraum</string>
+    <string name="common_tags_namespace_only">%1$s – nur Namensraum</string>
     <string name="common_tags_actions">Tag-Aktionen</string>
-    <string name="common_tags_merge_into">Zusammenführen mit...</string>
+    <string name="common_tags_merge_into">Zusammenführen mit…</string>
     <string name="common_tags_color_style">Farbe / Stil</string>
     <string name="common_tags_name_hierarchy">Name (Hierarchie mit Punkten)</string>
     <string name="common_tags_no_color">Keine Farbe</string>
@@ -80,7 +80,7 @@
     <string name="common_trash_file_back">Die Datei ist wieder im Ordner. Stelle das Dokument wieder her, um es zu behalten.</string>
     <string name="common_trash_restore">Wiederherstellen</string>
     <string name="common_trash_no_duplicates">Keine Duplikate</string>
-    <string name="common_trash_no_duplicates_subtitle">Jeder Hash hat genau einen Pfad.</string>
+    <string name="common_trash_no_duplicates_subtitle">Jedes Dokument existiert nur einmal.</string>
     <string name="common_trash_extra_copy">Weitere Kopie</string>
     <string name="common_trash_remove_extra">Kopie entfernen</string>
     <string name="common_trash_no_missing_files">Keine fehlenden Dateien</string>
@@ -93,13 +93,13 @@
     <string name="common_trash_signal_same_size">Gleiche Größe</string>
     <string name="common_trash_signal_same_folder">Gleicher Ordner</string>
     <string name="common_trash_relink">Diese Datei verwenden</string>
-    <string name="common_tags_rename_failed">Der Tag konnte nicht umbenannt werden: %1$s</string>
+    <string name="common_tags_rename_failed">Das Tag konnte nicht umbenannt werden: %1$s</string>
     <string name="common_tags_merge_failed">Die Tags konnten nicht zusammengeführt werden: %1$s</string>
     <plurals name="common_tags_merge_some_failed">
         <item quantity="one">Bei %1$d von %2$d Tag ist das Zusammenführen fehlgeschlagen</item>
         <item quantity="other">Bei %1$d von %2$d Tags ist das Zusammenführen fehlgeschlagen</item>
     </plurals>
-    <string name="common_tags_delete_failed">Der Tag konnte nicht gelöscht werden: %1$s</string>
+    <string name="common_tags_delete_failed">Das Tag konnte nicht gelöscht werden: %1$s</string>
     <plurals name="common_tags_delete_some_failed">
         <item quantity="one">Bei %1$d von %2$d Tag ist das Löschen fehlgeschlagen</item>
         <item quantity="other">Bei %1$d von %2$d Tags ist das Löschen fehlgeschlagen</item>
@@ -129,5 +129,5 @@
         <item quantity="one">Dokumente im Papierkorb werden nach %1$d Tag endgültig gelöscht.</item>
         <item quantity="other">Dokumente im Papierkorb werden nach %1$d Tagen endgültig gelöscht.</item>
     </plurals>
-    <string name="common_trash_retention_help_immediate">Dokumente im Papierkorb werden bei der nächsten Bereinigung endgültig gelöscht. Sie läuft, wenn die Bibliothek geöffnet wird oder sich ihr Ordner ändert.</string>
+    <string name="common_trash_retention_help_immediate">Dokumente im Papierkorb werden bei der nächsten Bereinigung endgültig gelöscht (beim Öffnen oder Aktualisieren der Bibliothek).</string>
 </resources>

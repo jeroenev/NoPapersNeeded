@@ -10,20 +10,20 @@
         <item quantity="other">%1$d van %2$d regels staan aan.</item>
     </plurals>
     <string name="automation_ai_title">2. Automatisch ordenen met de assistent</string>
-    <string name="automation_ai_help">Als automatisch ordenen aan staat, voegt de assistent daarna tags toe uit de tags die je al hebt en vult hij velden in die nog leeg zijn. Elk nieuw document kost één verzoek bij je AI-aanbieder.</string>
+    <string name="automation_ai_help">Als automatisch ordenen aan staat, voegt de assistent bestaande tags toe en vult hij lege velden in (1 verzoek per nieuw document).</string>
     <string name="automation_ai_state_on">Aan. Deze instelling geldt alleen voor dit apparaat.</string>
     <string name="automation_ai_state_off">Uit. Deze instelling geldt alleen voor dit apparaat.</string>
     <string name="automation_ai_state_no_ai">Uit: de AI-assistent staat op dit apparaat niet aan.</string>
     <string name="automation_ai_open">Instellingen van de AI-assistent</string>
     <string name="automation_inbox_title">3. Inbox</string>
-    <string name="automation_inbox_help">Wat dan nog geen tag heeft, wacht in de inbox op je. Met de inboxworkflow aan wacht elk nieuw document daar tot je het als beoordeeld markeert.</string>
+    <string name="automation_inbox_help">Documenten zonder tags wachten in de Inbox. Met de inboxworkflow aan wacht elk nieuw document daar tot je het als beoordeeld markeert.</string>
     <string name="automation_inbox_state_on">De inboxworkflow staat aan.</string>
-    <string name="automation_inbox_state_off">De inboxworkflow staat uit: alleen documenten zonder tags wachten in de inbox.</string>
-    <string name="automation_inbox_open">Instellingen van de inbox</string>
+    <string name="automation_inbox_state_off">De inboxworkflow staat uit: alleen documenten zonder tags wachten in de Inbox.</string>
+    <string name="automation_inbox_open">Inbox-instellingen</string>
     <string name="automation_manual_title">Als je erom vraagt</string>
     <string name="automation_manual_help">Suggesties voor één document en bulkbewerking voor veel documenten lopen alleen als je ze start, en veranderen alleen wat je accepteert.</string>
 
-    <string name="automation_rules_order_help">Regels lopen van boven naar beneden. Elke passende regel voegt zijn tags toe; als twee regels hetzelfde veld invullen, wint de onderste. Regels vullen alleen in wat een document nog niet heeft.</string>
+    <string name="automation_rules_order_help">Regels lopen van boven naar beneden. Elke passende regel voegt zijn tags toe; als twee regels hetzelfde veld invullen, wint de onderste. Bestaande waarden worden nooit overschreven.</string>
     <string name="automation_algorithm_exact_help">Past als de tekst het patroon precies zo bevat als het getypt is, spaties en leestekens inbegrepen. Hoofdletters maken niet uit.</string>
     <string name="automation_algorithm_any_word_help">Past als de tekst minstens één woord van het patroon als heel woord bevat. Hoofdletters maken niet uit.</string>
     <string name="automation_algorithm_all_words_help">Past als de tekst elk woord van het patroon als heel woord bevat, in willekeurige volgorde. Hoofdletters maken niet uit.</string>

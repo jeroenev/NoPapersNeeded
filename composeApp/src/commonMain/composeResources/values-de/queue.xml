@@ -66,10 +66,10 @@
     <string name="queue_sync_never">Noch nicht synchronisiert</string>
     <string name="queue_sync_running">Wird synchronisiert…</string>
     <string name="queue_sync_last">Zuletzt synchronisiert: %1$s</string>
-    <string name="queue_sync_failed">Die letzte Synchronisierung wurde nicht abgeschlossen. Die Einstellungen der Cloud-Synchronisierung sagen, warum.</string>
+    <string name="queue_sync_failed">Die letzte Synchronisierung wurde nicht abgeschlossen. Den Grund findest du in den Einstellungen der Cloud-Synchronisierung.</string>
     <string name="queue_sync_now">Jetzt synchronisieren</string>
     <string name="queue_sync_settings">Einstellungen der Cloud-Synchronisierung</string>
     <string name="queue_sync_now_failed">Synchronisieren nicht möglich: %1$s</string>
-    <string name="queue_sync_unavailable">Die Cloud-Synchronisierung ist auf diesem Gerät nicht verfügbar. Die Einstellungen der Cloud-Synchronisierung sagen, warum.</string>
+    <string name="queue_sync_unavailable">Die Cloud-Synchronisierung ist auf diesem Gerät nicht verfügbar. Den Grund findest du in den Einstellungen der Cloud-Synchronisierung.</string>
     <string name="queue_sync_not_configured">Diese Bibliothek hat auf diesem Gerät noch keinen Cloud-Ordner. Wähle einen in den Einstellungen der Cloud-Synchronisierung.</string>
 </resources>

@@ -31,10 +31,10 @@
 
     <string name="common_opening_library">Bibliotheek openen...</string>
     <string name="common_open_library_title">Je bibliotheek kon niet worden geopend</string>
-    <string name="common_open_failed_folder_missing">De bibliotheekmap is niet gevonden. Staat ze op een externe schijf of geheugenkaart, sluit die dan aan en probeer het opnieuw.</string>
+    <string name="common_open_failed_folder_missing">De bibliotheekmap is niet gevonden. Staat die op een externe schijf of geheugenkaart, sluit die dan aan en probeer het opnieuw.</string>
     <string name="common_open_failed_storage_access">No Papers Needed heeft geen toegang tot de opslag van dit apparaat en kan de bibliotheekmap daarom niet lezen. Sta toegang tot alle bestanden toe en probeer het opnieuw.</string>
     <string name="common_open_failed_folder_not_created">De bibliotheekmap kon daar niet worden aangemaakt. Kies een andere locatie.</string>
-    <string name="common_open_failed_unsupported_storage">Deze opslag kan de wijzigingen in de bibliotheek niet veilig bewaren: ze kan geen bestand aanmaken zonder het risico een bestand te vervangen dat een ander apparaat net heeft geschreven. Kies een map op een andere schijf of een ander bestandssysteem.</string>
+    <string name="common_open_failed_unsupported_storage">Deze opslag kan de wijzigingen in de bibliotheek niet veilig bewaren: deze kan geen bestand aanmaken zonder het risico een bestand te vervangen dat een ander apparaat net heeft geschreven. Kies een map op een andere schijf of een ander bestandssysteem.</string>
     <string name="common_open_failed_needs_newer_app">Deze bibliotheek bevat wijzigingen van een nieuwere versie van No Papers Needed, die deze versie niet kan lezen. Werk de app bij en probeer het opnieuw.</string>
     <string name="common_open_failed_unreadable">De bibliotheek kon niet worden gelezen. De technische details vermelden waarom.</string>
     <string name="common_pick_folder_again">Map opnieuw kiezen</string>
@@ -98,9 +98,9 @@
 
     <!-- Library storage: device-storage folders and the Android all-files grant -->
     <string name="common_onboarding_cloud_title">Kies je cloudopslag</string>
-    <string name="common_onboarding_cloud_connect_failed">Je bibliotheek staat klaar op dit apparaat, maar kon niet met je cloudopslag verbonden worden: %1$s. Verbind ze in Instellingen onder Cloudsynchronisatie.</string>
+    <string name="common_onboarding_cloud_connect_failed">Je bibliotheek staat klaar op dit apparaat, maar kon niet met je cloudopslag verbonden worden: %1$s. Verbind deze in Instellingen onder Cloudsynchronisatie.</string>
     <string name="common_storage_access_title">Toegang tot de opslag van dit apparaat toestaan</string>
-    <string name="common_storage_access_help">No Papers Needed bewaart je bibliotheek als een gewone map op dit apparaat. Om die te lezen en te schrijven, inclusief bestanden die andere apps zoals Syncthing toevoegen, is toegang tot alle bestanden nodig.</string>
+    <string name="common_storage_access_help">No Papers Needed bewaart je bibliotheek als een gewone map op dit apparaat. Toegang tot alle bestanden is nodig om die te lezen en te schrijven, inclusief bestanden die andere apps zoals Syncthing toevoegen.</string>
     <string name="common_storage_access_grant">Toegang toestaan</string>
     <string name="common_ok">OK</string>
     <string name="common_folder_not_on_device">Deze map staat niet op de opslag van dit apparaat. Kies een map op de interne opslag of een SD-kaart.</string>

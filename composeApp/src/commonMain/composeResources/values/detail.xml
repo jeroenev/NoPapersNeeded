@@ -14,7 +14,7 @@
     <string name="detail_trash">Trash</string>
     <string name="detail_split_failed">Split failed: %1$s</string>
     <string name="detail_bake_metadata_in_place">Write details into the PDF file</string>
-    <string name="detail_bake_prompt">This writes the tags and details into the PDF file in your library, so other apps can read them. The file itself changes, on your other devices too. To leave the library file as it is, use Export for a copy instead. Continue?</string>
+    <string name="detail_bake_prompt">Writes tags and details directly into this PDF so other apps can read them, changing the file across all devices. Use Export to keep the original untouched. Continue?</string>
     <string name="detail_bake_in_place">Write into the file</string>
     <string name="detail_baked_in_place">Details written into the PDF file</string>
     <string name="detail_bake_failed">Could not write the details into the PDF file: %1$s</string>
@@ -31,7 +31,7 @@
     <string name="detail_rerun_ocr">Run text recognition again</string>
     <string name="detail_ai_ocr">Read text with assistant</string>
     <string name="detail_ai_ocr_large">Read text with assistant (%1$d pages)</string>
-    <string name="detail_ai_ocr_large_prompt">This document has %1$d pages. The assistant reads one page per request, so this will cost about %1$d requests. Text recognition on this device is free and stays available.</string>
+    <string name="detail_ai_ocr_large_prompt">This document has %1$d pages (~%1$d AI requests, 1 per page). On-device text recognition is free.</string>
     <string name="detail_ai_ocr_confirm">Read anyway</string>
     <string name="detail_splitting">Splitting...</string>
     <string name="detail_split_document">Split document</string>

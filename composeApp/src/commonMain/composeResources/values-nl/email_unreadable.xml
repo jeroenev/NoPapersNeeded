@@ -2,8 +2,8 @@
 <resources>
     <string name="email_reason_message_unreadable">een e-mail kon niet worden gelezen</string>
     <plurals name="email_left_in_mailbox">
-        <item quantity="one">%1$d e-mail kon niet worden geïmporteerd en bleef in de mailbox.</item>
-        <item quantity="other">%1$d e-mails konden niet worden geïmporteerd en bleven in de mailbox.</item>
+        <item quantity="one">%1$d e-mail kon niet worden geïmporteerd en bleef in het postvak.</item>
+        <item quantity="other">%1$d e-mails konden niet worden geïmporteerd en bleven in het postvak.</item>
     </plurals>
     <string name="email_retry_passed_over">Opnieuw proberen</string>
 </resources>

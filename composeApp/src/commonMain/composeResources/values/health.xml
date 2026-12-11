@@ -24,7 +24,7 @@
 
     <!-- Library settings: the read-only check of every document and journal file. -->
     <string name="common_settings_verify_library">Verify library</string>
-    <string name="common_settings_verify_help">Check that every document, journal file and kept copy still holds the bytes it should, and that every device record can be read. Nothing is changed.</string>
+    <string name="common_settings_verify_help">Read-only integrity check of all documents, journal files, backups and device records.</string>
     <string name="common_settings_verify_checking_documents">Checking documents: %1$d of %2$d…</string>
     <string name="common_settings_verify_checking_journal">Checking journal files: %1$d of %2$d…</string>
     <string name="common_settings_verify_checking_keep">Checking kept copies: %1$d of %2$d…</string>
@@ -65,10 +65,10 @@
     <string name="common_settings_verify_not_a_file">This is not a regular file.</string>
     <string name="common_settings_verify_size">The file is %2$d bytes; %1$d was expected.</string>
     <string name="common_settings_verify_hash">The contents no longer match.</string>
-    <string name="common_settings_verify_orphaned">This is not a journal file this app can read.</string>
+    <string name="common_settings_verify_orphaned">Not a readable journal file.</string>
     <string name="common_settings_verify_store_unreadable">This part of the library could not be read.</string>
-    <string name="common_settings_verify_keep_orphaned">This is not a kept copy this app can read.</string>
-    <string name="common_settings_verify_ack_invalid">This is not a device record this app can read.</string>
+    <string name="common_settings_verify_keep_orphaned">Not a readable kept copy.</string>
+    <string name="common_settings_verify_ack_invalid">Not a readable device record.</string>
     <string name="common_settings_verify_copy">Copy report</string>
     <string name="common_settings_verify_close">Close</string>
     <string name="common_settings_verify_copied">Report copied.</string>

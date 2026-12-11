@@ -162,7 +162,7 @@
     <string name="library_getting_started_assistant_note">The assistant sends what it reads of your documents to the AI service you choose, which may charge for it.</string>
     <string name="library_getting_started_done">Done</string>
     <string name="library_getting_started_to_do">To do</string>
-    <string name="library_trash_retention_zero_help">At 0, the trash is emptied at the next cleanup, which runs when the library is opened or its folder changes.</string>
+    <string name="library_trash_retention_zero_help">At 0, trash is emptied on the next cleanup (when opening or updating the library).</string>
     <plurals name="library_search_tip">
         <item quantity="one">The text of %1$d new document is ready. Try searching for a word from one of its pages.</item>
         <item quantity="other">The text of %1$d new documents is ready. Try searching for a word from one of their pages.</item>

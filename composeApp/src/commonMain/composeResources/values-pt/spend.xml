@@ -2,22 +2,22 @@
 <resources>
     <string name="common_settings_ai_spend">Gastos de IA</string>
     <string name="common_settings_ai_spend_last30">Últimos 30 dias</string>
-    <string name="common_settings_ai_spend_all_time">Total</string>
-    <string name="common_settings_ai_spend_empty">Ainda não há pedidos registados.</string>
-    <string name="common_settings_ai_spend_estimated">Os custos são estimativas com base nos preços de tabela. Os tokens marcados com ≈ também são estimativas, porque o fornecedor não comunicou o uso. Registado para esta biblioteca, apenas neste dispositivo.</string>
-    <string name="common_settings_ai_spend_model_line">%1$s · %2$s · %3$s — pedidos: %4$s · %5$s de entrada / %6$s de saída · %7$s</string>
-    <string name="common_settings_ai_spend_model_line_unpriced">%1$s · %2$s · %3$s — pedidos: %4$s · %5$s de entrada / %6$s de saída (preço desconhecido)</string>
-    <string name="common_settings_ai_spend_total">Total de pedidos: %1$s · %2$s de entrada / %3$s de saída · %4$s</string>
-    <string name="common_settings_ai_spend_total_unpriced">Total de pedidos: %1$s · %2$s de entrada / %3$s de saída (preço desconhecido)</string>
+    <string name="common_settings_ai_spend_all_time">Todo o período</string>
+    <string name="common_settings_ai_spend_empty">Nenhuma solicitação registrada ainda.</string>
+    <string name="common_settings_ai_spend_estimated">Estimativas com base nos preços de tabela (≈ indica tokens estimados). Registrado apenas neste dispositivo.</string>
+    <string name="common_settings_ai_spend_model_line">%1$s · %2$s · %3$s — solicitações: %4$s · %5$s de entrada / %6$s de saída · %7$s</string>
+    <string name="common_settings_ai_spend_model_line_unpriced">%1$s · %2$s · %3$s — solicitações: %4$s · %5$s de entrada / %6$s de saída (preço desconhecido)</string>
+    <string name="common_settings_ai_spend_total">Total de solicitações: %1$s · %2$s de entrada / %3$s de saída · %4$s</string>
+    <string name="common_settings_ai_spend_total_unpriced">Total de solicitações: %1$s · %2$s de entrada / %3$s de saída (preço desconhecido)</string>
     <plurals name="common_settings_ai_spend_model_line_partial">
-        <item quantity="one">%1$s · %2$s · %3$s — pedidos: %4$s · %5$s de entrada / %6$s de saída · pelo menos %7$s, mais %8$d pedido sem preço</item>
-        <item quantity="other">%1$s · %2$s · %3$s — pedidos: %4$s · %5$s de entrada / %6$s de saída · pelo menos %7$s, mais %8$d pedidos sem preço</item>
+        <item quantity="one">%1$s · %2$s · %3$s — solicitações: %4$s · %5$s de entrada / %6$s de saída · pelo menos %7$s, mais %8$d solicitação sem preço</item>
+        <item quantity="other">%1$s · %2$s · %3$s — solicitações: %4$s · %5$s de entrada / %6$s de saída · pelo menos %7$s, mais %8$d solicitações sem preço</item>
     </plurals>
     <plurals name="common_settings_ai_spend_total_partial">
-        <item quantity="one">Total de pedidos: %1$s · %2$s de entrada / %3$s de saída · pelo menos %4$s + %5$d pedido sem preço</item>
-        <item quantity="other">Total de pedidos: %1$s · %2$s de entrada / %3$s de saída · pelo menos %4$s + %5$d pedidos sem preço</item>
+        <item quantity="one">Total de solicitações: %1$s · %2$s de entrada / %3$s de saída · pelo menos %4$s + %5$d solicitação sem preço</item>
+        <item quantity="other">Total de solicitações: %1$s · %2$s de entrada / %3$s de saída · pelo menos %4$s + %5$d solicitações sem preço</item>
     </plurals>
-    <string name="common_settings_ai_spend_by_kind">Por tipo de trabalho</string>
+    <string name="common_settings_ai_spend_by_kind">Por tipo de tarefa</string>
     <string name="common_settings_ai_spend_approx">≈%1$s</string>
     <string name="common_settings_ai_spend_kind_chat">Conversa com o assistente</string>
     <string name="common_settings_ai_spend_kind_suggest">Sugestões de edição</string>
@@ -26,25 +26,25 @@
     <string name="common_settings_ai_spend_kind_other">Outros</string>
     <string name="common_settings_ai_spend_reset">Limpar histórico de gastos</string>
     <string name="common_settings_ai_spend_reset_title">Limpar o histórico de gastos de IA?</string>
-    <string name="common_settings_ai_spend_reset_message">Todos os pedidos que este dispositivo registou para esta biblioteca serão removidos. Não é possível desfazer.</string>
+    <string name="common_settings_ai_spend_reset_message">Todas as solicitações que este dispositivo registrou para esta biblioteca serão removidas. Isso não pode ser desfeito.</string>
     <string name="common_settings_ai_spend_reset_confirm">Limpar</string>
     <string name="common_settings_ai_spend_reset_done">Histórico de gastos de IA limpo.</string>
     <string name="common_settings_ai_spend_reset_failed">Não foi possível limpar o histórico de gastos de IA: %1$s</string>
-    <string name="common_settings_ai_unattended_limit">Limite de gastos da IA automática (dólares americanos por 30 dias)</string>
-    <string name="common_settings_ai_unattended_limit_help">A organização automática e a leitura de texto com o assistente ficam em pausa quando o gasto estimado de IA desta biblioteca nos últimos 30 dias atinge este número de dólares (agora %1$d; 0 significa sem limite). Tudo conta, incluindo o que inicia, mas só o trabalho automático fica em pausa. Os pedidos sem preço conhecido não contam. Intervalo permitido: %2$d–%3$d.</string>
-    <string name="common_settings_ai_unattended_paused">A IA automática está em pausa: esta biblioteca gastou %1$s em IA nos últimos 30 dias e atingiu o limite de %2$s. Os documentos novos são lidos neste dispositivo e esperam para ser organizados até o gasto descer abaixo do limite ou o aumentar.</string>
-    <string name="common_settings_max_run_requests">Limite de pedidos por execução em massa</string>
-    <string name="common_settings_max_run_requests_help">Uma execução em massa de IA para ao atingir este número de pedidos ao modelo (agora %1$d) e indica o que ficou por fazer. Intervalo permitido: %2$d–%3$d.</string>
+    <string name="common_settings_ai_unattended_limit">Limite de gastos da IA automática (USD / 30 dias)</string>
+    <string name="common_settings_ai_unattended_limit_help">Pausa as tarefas automáticas de IA quando o gasto em 30 dias atingir este limite (atual: %1$d; 0 = sem limite; intervalo: %2$d–%3$d). Todas as solicitações com preço contam, inclusive as manuais.</string>
+    <string name="common_settings_ai_unattended_paused">A IA automática está pausada: o gasto em 30 dias (%1$s) atingiu o limite de %2$s. Novos documentos usarão o reconhecimento de texto no dispositivo até o gasto cair ou você aumentar o limite.</string>
+    <string name="common_settings_max_run_requests">Limite de solicitações por edição em massa</string>
+    <string name="common_settings_max_run_requests_help">Interrompe uma edição em massa após esse número de solicitações (atual: %1$d; intervalo: %2$d–%3$d).</string>
 
     <string name="ai_spend_estimate_documents">Documentos: %1$s</string>
-    <string name="ai_spend_estimate_requests">Pedidos ao modelo: %1$s</string>
+    <string name="ai_spend_estimate_requests">Solicitações ao modelo: %1$s</string>
     <string name="ai_spend_estimate_pages">Páginas: %1$s</string>
     <string name="ai_spend_estimate_tokens">Entrada estimada: %1$s tokens</string>
     <string name="ai_spend_estimate_cost">Custo estimado: %1$s</string>
     <string name="ai_spend_estimate_tokens_only">Entrada estimada: %1$s tokens (preço desconhecido)</string>
-    <string name="ai_spend_estimate_cap">Limite de pedidos por execução: %1$s</string>
-    <string name="ai_spend_estimate_over_cap">Esta execução é maior do que o limite por execução. Aumente o limite em Definições → IA ou reduza o âmbito.</string>
+    <string name="ai_spend_estimate_cap">Limite de solicitações por execução: %1$s</string>
+    <string name="ai_spend_estimate_over_cap">Esta execução ultrapassa o limite por execução. Aumente o limite em Configurações → IA ou reduza o escopo.</string>
     <string name="ai_edit_confirm_spend_title">Iniciar esta execução de IA?</string>
     <string name="ai_edit_confirm_spend_confirm">Iniciar</string>
-    <string name="ai_edit_cap_reached">Parado no limite de pedidos por execução (%1$s). Documentos não enviados: %2$s.</string>
+    <string name="ai_edit_cap_reached">Interrompido no limite de solicitações por execução (%1$s). Documentos não enviados: %2$s.</string>
 </resources>

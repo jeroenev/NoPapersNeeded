@@ -9,7 +9,7 @@
         <item quantity="other">%1$d Einträge brauchen deine Aufmerksamkeit.</item>
     </plurals>
     <string name="common_sync_health_last_success">Letzte erfolgreiche Synchronisierung: %1$s</string>
-    <string name="common_sync_health_never_success">Für diese Bibliothek ist noch keine Synchronisierung abgeschlossen worden.</string>
+    <string name="common_sync_health_never_success">Für diese Bibliothek wurde noch keine Synchronisierung abgeschlossen.</string>
     <plurals name="common_sync_health_streak">
         <item quantity="one">%1$d Synchronisierung in Folge ist fehlgeschlagen.</item>
         <item quantity="other">%1$d Synchronisierungen in Folge sind fehlgeschlagen.</item>
@@ -24,7 +24,7 @@
 
     <!-- Library settings: the read-only check of every document and journal file. -->
     <string name="common_settings_verify_library">Bibliothek prüfen</string>
-    <string name="common_settings_verify_help">Prüft, ob jede Datei, jedes Journalobjekt und jede aufbewahrte Kopie noch die erwarteten Bytes enthält und ob sich jeder Geräteeintrag lesen lässt. Es wird nichts geändert.</string>
+    <string name="common_settings_verify_help">Schreibgeschützte Integritätsprüfung aller Dokumente, Journaldateien, Sicherungskopien und Geräteeinträge.</string>
     <string name="common_settings_verify_checking_documents">Prüfe Dokumente: %1$d von %2$d…</string>
     <string name="common_settings_verify_checking_journal">Prüfe Journaldateien: %1$d von %2$d…</string>
     <string name="common_settings_verify_checking_keep">Prüfe aufbewahrte Kopien: %1$d von %2$d…</string>
@@ -65,10 +65,10 @@
     <string name="common_settings_verify_not_a_file">Dies ist keine reguläre Datei.</string>
     <string name="common_settings_verify_size">Die Datei ist %2$d Bytes groß; erwartet wurden %1$d.</string>
     <string name="common_settings_verify_hash">Der Inhalt stimmt nicht mehr überein.</string>
-    <string name="common_settings_verify_orphaned">Dies ist keine Journaldatei, die diese App lesen kann.</string>
+    <string name="common_settings_verify_orphaned">Keine lesbare Journaldatei.</string>
     <string name="common_settings_verify_store_unreadable">Dieser Teil der Bibliothek konnte nicht gelesen werden.</string>
-    <string name="common_settings_verify_keep_orphaned">Dies ist keine aufbewahrte Kopie, die diese App lesen kann.</string>
-    <string name="common_settings_verify_ack_invalid">Dies ist kein Geräteeintrag, den diese App lesen kann.</string>
+    <string name="common_settings_verify_keep_orphaned">Keine lesbare aufbewahrte Kopie.</string>
+    <string name="common_settings_verify_ack_invalid">Kein lesbarer Geräteeintrag.</string>
     <string name="common_settings_verify_copy">Bericht kopieren</string>
     <string name="common_settings_verify_close">Schließen</string>
     <string name="common_settings_verify_copied">Bericht kopiert.</string>

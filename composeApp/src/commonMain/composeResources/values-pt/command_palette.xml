@@ -2,7 +2,7 @@
 <resources>
     <!-- The command palette: a searchable overlay opened from any screen with Ctrl/Cmd+K. -->
     <string name="palette_title">Paleta de comandos</string>
-    <string name="palette_search_hint">Pesquise documentos, etiquetas, exibições, configurações e ações</string>
+    <string name="palette_search_hint">Pesquise documentos, etiquetas, filtros, configurações e ações</string>
     <string name="palette_hint">↑↓ para mover · Enter para executar · Esc para fechar</string>
     <string name="palette_no_matches_title">Nenhum resultado</string>
     <string name="palette_no_matches_body">Tente outra palavra ou um comando como “sincronizar”.</string>
@@ -10,7 +10,7 @@
     <string name="palette_group_recent">Recentes</string>
     <string name="palette_group_documents">Documentos</string>
     <string name="palette_group_tags">Etiquetas</string>
-    <string name="palette_group_views">Exibições salvas</string>
+    <string name="palette_group_views">Filtros salvos</string>
     <string name="palette_group_settings">Configurações</string>
     <string name="palette_group_actions">Ações</string>
 

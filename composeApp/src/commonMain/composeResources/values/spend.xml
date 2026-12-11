@@ -4,7 +4,7 @@
     <string name="common_settings_ai_spend_last30">Last 30 days</string>
     <string name="common_settings_ai_spend_all_time">All time</string>
     <string name="common_settings_ai_spend_empty">No requests recorded yet.</string>
-    <string name="common_settings_ai_spend_estimated">Costs are estimates from list prices. Token counts marked ≈ are estimates too, where the provider did not report usage. Recorded for this library, on this device only.</string>
+    <string name="common_settings_ai_spend_estimated">Estimates based on list prices (≈ marks estimated tokens). Tracked on this device only.</string>
     <string name="common_settings_ai_spend_model_line">%1$s · %2$s · %3$s — requests: %4$s · %5$s in / %6$s out · %7$s</string>
     <string name="common_settings_ai_spend_model_line_unpriced">%1$s · %2$s · %3$s — requests: %4$s · %5$s in / %6$s out (price unknown)</string>
     <string name="common_settings_ai_spend_total">Total requests: %1$s · %2$s in / %3$s out · %4$s</string>
@@ -30,11 +30,11 @@
     <string name="common_settings_ai_spend_reset_confirm">Reset</string>
     <string name="common_settings_ai_spend_reset_done">AI spend history cleared.</string>
     <string name="common_settings_ai_spend_reset_failed">Could not clear AI spend history: %1$s</string>
-    <string name="common_settings_ai_unattended_limit">Spending limit for automatic AI (US dollars per 30 days)</string>
-    <string name="common_settings_ai_unattended_limit_help">Auto-organize and reading text with the assistant pause once this library's estimated AI spend over the last 30 days reaches this many dollars (now %1$d; 0 means no limit). Everything counts towards it, including what you start yourself, but only the automatic work pauses. Requests without a known price do not count. Allowed range: %2$d–%3$d.</string>
-    <string name="common_settings_ai_unattended_paused">Automatic AI is paused: this library spent %1$s on AI in the last 30 days, which reached the limit of %2$s. New documents are read on this device and wait to be organized until the spend drops below the limit or you raise it.</string>
+    <string name="common_settings_ai_unattended_limit">Automatic AI spending limit (USD / 30 days)</string>
+    <string name="common_settings_ai_unattended_limit_help">Pauses automatic AI work when 30-day spend reaches this limit (now %1$d; 0 = unlimited; range %2$d–%3$d). All priced requests count, including manual ones.</string>
+    <string name="common_settings_ai_unattended_paused">Automatic AI is paused: 30-day spend (%1$s) reached the %2$s limit. New documents will use on-device text recognition until spend drops or you raise the limit.</string>
     <string name="common_settings_max_run_requests">Request cap per bulk run</string>
-    <string name="common_settings_max_run_requests_help">A bulk AI run stops once it has made this many model requests (now %1$d) and reports what was left. Allowed range: %2$d–%3$d.</string>
+    <string name="common_settings_max_run_requests_help">Stops a bulk edit after this many requests (now %1$d; range %2$d–%3$d).</string>
 
     <string name="ai_spend_estimate_documents">Documents: %1$s</string>
     <string name="ai_spend_estimate_requests">Model requests: %1$s</string>

@@ -141,7 +141,7 @@
     </plurals>
     <string name="library_save_view_failed">Impossible d’enregistrer la vue : %1$s</string>
     <string name="library_delete_view_failed">Impossible de supprimer la vue : %1$s</string>
-    <string name="library_no_documents_subtitle_scan">Scannez avec l’appareil photo, partagez un PDF avec l’app ou importez-en un.</string>
+    <string name="library_no_documents_subtitle_scan">Numérisez avec l’appareil photo, partagez un PDF vers l’application ou importez-en un.</string>
     <string name="library_view_deleted">Vue enregistrée « %1$s » supprimée.</string>
     <string name="library_view">Affichage</string>
     <string name="library_view_list">Liste</string>
@@ -157,12 +157,12 @@
     <string name="library_getting_started_tag">Ajoutez une étiquette à un document</string>
     <string name="library_getting_started_search">Recherchez un mot dans vos documents</string>
     <string name="library_getting_started_device">Utilisez votre bibliothèque sur un autre appareil</string>
-    <string name="library_getting_started_inbox">Laissez les nouveaux documents attendre dans une boîte de réception</string>
+    <string name="library_getting_started_inbox">Faire arriver les nouveaux documents dans la boîte de réception</string>
     <string name="library_getting_started_assistant">Connectez un assistant (facultatif)</string>
     <string name="library_getting_started_assistant_note">L’assistant envoie ce qu’il lit de vos documents au service d’IA de votre choix, qui peut le facturer.</string>
     <string name="library_getting_started_done">Fait</string>
     <string name="library_getting_started_to_do">À faire</string>
-    <string name="library_trash_retention_zero_help">À 0, la corbeille est vidée lors du prochain nettoyage, qui a lieu à l’ouverture de la bibliothèque ou quand son dossier change.</string>
+    <string name="library_trash_retention_zero_help">À 0, la corbeille est vidée au prochain nettoyage (à l’ouverture ou à la mise à jour de la bibliothèque).</string>
     <plurals name="library_search_tip">
         <item quantity="one">Le texte de %1$d nouveau document est prêt. Essayez de rechercher un mot de l’une de ses pages.</item>
         <item quantity="other">Le texte de %1$d nouveaux documents est prêt. Essayez de rechercher un mot de l’une de leurs pages.</item>

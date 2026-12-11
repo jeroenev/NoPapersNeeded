@@ -3,9 +3,9 @@
     <!-- The command palette: a searchable overlay opened from any screen with Ctrl/Cmd+K. -->
     <string name="palette_title">Befehlspalette</string>
     <string name="palette_search_hint">Dokumente, Tags, Ansichten, Einstellungen und Aktionen durchsuchen</string>
-    <string name="palette_hint">↑↓ zum Bewegen · Enter zum Ausführen · Esc zum Schließen</string>
+    <string name="palette_hint">↑↓ Navigieren · Eingabe Ausführen · Esc Schließen</string>
     <string name="palette_no_matches_title">Keine Treffer</string>
-    <string name="palette_no_matches_body">Versuch ein anderes Wort oder einen Befehl wie „synchronisieren“.</string>
+    <string name="palette_no_matches_body">Versuche ein anderes Wort oder einen Befehl wie „synchronisieren“.</string>
 
     <string name="palette_group_recent">Zuletzt verwendet</string>
     <string name="palette_group_documents">Dokumente</string>
@@ -20,7 +20,7 @@
     <string name="palette_action_sync_now">Jetzt synchronisieren</string>
     <string name="palette_action_assistant">Assistent öffnen</string>
     <string name="palette_action_inbox">Posteingang öffnen</string>
-    <string name="palette_action_untagged">Ungetaggte Dokumente anzeigen</string>
+    <string name="palette_action_untagged">Dokumente ohne Tags anzeigen</string>
     <string name="palette_action_tags">Zu Tags</string>
     <string name="palette_action_settings">Zu Einstellungen</string>
 

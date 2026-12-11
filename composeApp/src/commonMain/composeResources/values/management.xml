@@ -81,7 +81,7 @@
     <string name="common_trash_file_back">Its file is back in the folder. Restore to keep it.</string>
     <string name="common_trash_restore">Restore</string>
     <string name="common_trash_no_duplicates">No duplicates</string>
-    <string name="common_trash_no_duplicates_subtitle">Every hash has one canonical path.</string>
+    <string name="common_trash_no_duplicates_subtitle">Every document exists in one place.</string>
     <string name="common_trash_extra_copy">Extra copy</string>
     <string name="common_trash_remove_extra">Remove extra</string>
     <string name="common_trash_no_missing_files">No missing files</string>
@@ -130,5 +130,5 @@
         <item quantity="one">Documents in the trash are permanently deleted after %1$d day.</item>
         <item quantity="other">Documents in the trash are permanently deleted after %1$d days.</item>
     </plurals>
-    <string name="common_trash_retention_help_immediate">Documents in the trash are permanently deleted at the next cleanup, which runs when the library is opened or its folder changes.</string>
+    <string name="common_trash_retention_help_immediate">Trashed documents are permanently deleted on the next cleanup (when opening or updating the library).</string>
 </resources>

@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="email_title">E-Mail-Import</string>
-    <string name="email_intro">Importiert Anhänge aus einem IMAP-Postfach, solange die App geöffnet ist. Das Passwort liegt im Schlüsselbund des Systems, nie in der Bibliothek.</string>
-    <string name="email_no_keyring">Dieses Gerät hat keinen Schlüsselbund für das E-Mail-Passwort und kann deshalb keine E-Mails importieren.</string>
+    <string name="email_intro">Importiert Anhänge aus einem IMAP-Postfach, solange die App geöffnet ist. Dein Passwort bleibt im Schlüsselbund des Systems.</string>
+    <string name="email_no_keyring">Auf diesem Gerät ist kein System-Schlüsselbund verfügbar, daher kann der E-Mail-Import nicht genutzt werden.</string>
 
     <string name="email_account">Konto</string>
     <string name="email_enabled">Dieses Konto auf diesem Gerät prüfen</string>
-    <string name="email_enabled_help">Jedes Gerät entscheidet das selbst. Prüfungen laufen nur, solange No Papers Needed geöffnet ist; bei geschlossener App wird nichts abgerufen.</string>
+    <string name="email_enabled_help">Gilt nur für dieses Gerät. E-Mails werden nur abgerufen, solange No Papers Needed geöffnet ist.</string>
     <string name="email_host">IMAP-Server</string>
     <string name="email_port">Port</string>
     <string name="email_security">Verbindungssicherheit</string>
@@ -16,17 +16,17 @@
     <string name="email_username">Benutzername</string>
     <string name="email_password">Passwort</string>
     <string name="email_password_saved">Ein Passwort ist im Schlüsselbund des Systems gespeichert.</string>
-    <string name="email_password_help">Leer lassen, um das gespeicherte Passwort zu behalten; ein geänderter Server oder Benutzername braucht es neu. Es liegt im Schlüsselbund des Systems, nicht in der Bibliothek.</string>
+    <string name="email_password_help">Leer lassen, um das gespeicherte Passwort zu behalten (bei geändertem Server oder Benutzernamen neu eingeben). Wird im Schlüsselbund des Systems gespeichert.</string>
     <string name="email_password_needed">Auf diesem Gerät ist kein Passwort für dieses Konto gespeichert. Gib es ein und speichere das Konto.</string>
     <string name="email_folder">Ordner</string>
     <string name="email_folder_help">Der zu lesende Ordner im Postfach, meist INBOX.</string>
     <string name="email_allow_plain">Unverschlüsselte Verbindung auf diesem Gerät erlauben</string>
-    <string name="email_allow_plain_help">Nur nutzen, wenn dein Server kein SSL oder STARTTLS kann. Dein Passwort würde ungeschützt übertragen.</string>
+    <string name="email_allow_plain_help">Nur verwenden, wenn dein Server kein SSL oder STARTTLS unterstützt. Dein Passwort wird unverschlüsselt übertragen.</string>
     <string name="email_interval">Prüfen alle</string>
     <string name="email_interval_help">Mindestens 5 Minuten. Die App prüft, solange sie geöffnet ist.</string>
 
     <string name="email_filters">Filter</string>
-    <string name="email_filters_help">Eine Nachricht wird importiert, wenn ein Filter passt. Bleibt die Liste leer, wird jede Nachricht mit einem unterstützten Anhang importiert.</string>
+    <string name="email_filters_help">Importiert Nachrichten, die auf mindestens einen Filter passen – oder alle mit unterstützten Anhängen, wenn keine Filter gesetzt sind.</string>
     <string name="email_filter_from">Absender enthält</string>
     <string name="email_filter_subject">Betreff enthält</string>
     <string name="email_filter_attachment">Anhangsname oder Endung</string>
@@ -48,7 +48,7 @@
     <string name="email_never_checked">Noch nicht geprüft</string>
     <string name="email_last_check">Letzte Prüfung: %1$s</string>
     <string name="email_last_error">Letzter Fehler: %1$s</string>
-    <string name="email_login_refused_paused">Der Server hat das Passwort abgelehnt, daher prüft dieses Gerät nicht mehr von selbst, bis sich das Passwort oder das Konto ändert. „Jetzt prüfen“ versucht es weiterhin.</string>
+    <string name="email_login_refused_paused">Automatische Prüfungen pausiert, da der Server das Passwort abgelehnt hat. Aktualisiere das Konto oder nutze „Jetzt prüfen“ für einen neuen Versuch.</string>
     <string name="email_checking">E-Mail wird geprüft…</string>
 
     <string name="email_saved">E-Mail-Konto gespeichert.</string>
@@ -56,7 +56,7 @@
     <string name="email_account_invalid">Fülle Server, Benutzername und Ordner aus und erlaube eine unverschlüsselte Verbindung, wenn du sie gewählt hast.</string>
     <string name="email_test_ok">Die Verbindung zum Mailserver funktioniert.</string>
     <string name="email_test_failed">Verbindung fehlgeschlagen: %1$s</string>
-    <string name="email_check_report">E-Mail-Prüfung: %1$d Nachrichten gesehen, %2$d Dokumente importiert, %3$d Duplikate, %4$d übersprungen.</string>
+    <string name="email_check_report">E-Mail-Prüfung: %1$d Nachrichten geprüft, %2$d Dokumente importiert, %3$d Duplikate, %4$d übersprungen.</string>
     <string name="email_check_failed">E-Mail-Prüfung fehlgeschlagen: %1$s</string>
     <string name="email_password_removed">Gespeichertes E-Mail-Passwort entfernt.</string>
 

@@ -2,7 +2,7 @@
 <resources>
     <string name="security_title">Beveiliging</string>
     <string name="security_app_lock">App-vergrendeling</string>
-    <string name="security_app_lock_help">Vraagt om een pincode bij het openen van de app en na de tijd hieronder op de achtergrond. Een vergeten pincode kan buiten de app worden gereset.</string>
+    <string name="security_app_lock_help">Vraagt om een pincode bij het openen van de app of na terugkeer uit de achtergrond.</string>
     <string name="security_set_pin">Pincode instellen</string>
     <string name="security_change_pin">Pincode wijzigen</string>
     <string name="security_lock_after">Vergrendelen na</string>
@@ -10,10 +10,10 @@
     <string name="security_lock_one_minute">Na 1 minuut</string>
     <string name="security_lock_five_minutes">Na 5 minuten</string>
     <string name="security_lock_fifteen_minutes">Na 15 minuten</string>
-    <string name="security_not_encrypted">De app-vergrendeling verbergt de app, maar versleutelt de bibliotheekmap niet. Wie de bestanden kan openen, kan ze lezen.</string>
+    <string name="security_not_encrypted">App-vergrendeling beperkt de toegang tot de app, niet tot de bestanden op schijf. Je bibliotheekmap is niet versleuteld.</string>
     <string name="security_recovery_title">Als je je pincode vergeet</string>
     <string name="security_recovery_desktop">Sluit de app en verwijder de app-vergrendelingsregels uit %1$s, of verwijder dat bestand om alle instellingen te resetten.</string>
-    <string name="security_recovery_android">Als je je pincode vergeet, ontgrendel met de biometrie of schermvergrendeling van het apparaat. Als geen van beide beschikbaar is, verwijdert het wissen van de app-gegevens de vergrendeling, en daarmee alles wat de app alleen op dit apparaat bewaart: de instellingen, assistentchats, de cloudverbinding en wijzigingen die nog niet met de cloud zijn gesynchroniseerd. Een bibliotheekmap in de opslag van het apparaat blijft behouden.</string>
+    <string name="security_recovery_android">Ontgrendel met biometrie of de schermvergrendeling van dit apparaat als je je pincode vergeet. Anders verwijdert het wissen van de app-gegevens de vergrendeling samen met lokale instellingen, chats, cloudverbinding en niet-gesynchroniseerde wijzigingen (je bibliotheekmap blijft behouden).</string>
     <string name="security_device_help">Je kunt ook ontgrendelen met de biometrie of schermvergrendeling van dit apparaat.</string>
     <string name="security_pin">Pincode</string>
     <string name="security_pin_confirm">Pincode bevestigen</string>
@@ -34,11 +34,11 @@
     <string name="security_pin_use_number_pad">Het cijferblok gebruiken</string>
     <string name="security_cli_title">Opdrachtregel</string>
     <string name="security_cli_access">Toegang via de opdrachtregel toestaan</string>
-    <string name="security_cli_access_help">Scripts en AI-agents op deze computer kunnen je documenten dan doorzoeken en lezen met %1$s. ‘%1$s skill’ toont een handleiding voor een AI-agent.</string>
+    <string name="security_cli_access_help">Laat lokale scripts en AI-agents documenten doorzoeken en lezen via %1$s. Voer “%1$s skill” uit voor een handleiding voor AI-agents.</string>
     <string name="security_cli_write">Wijzigingen via de opdrachtregel toestaan</string>
-    <string name="security_cli_write_help">Daarmee kan de opdrachtregel documenten importeren, taggen, invullen, hernoemen, verplaatsen en in de prullenbak zetten. Niets daarvan verwijdert een document definitief.</string>
+    <string name="security_cli_write_help">Staat importeren, taggen, bewerken, hernoemen, verplaatsen en naar de prullenbak verplaatsen toe (nooit definitief verwijderen).</string>
     <string name="security_cli_write_confirm_title">Wijzigingen via de opdrachtregel toestaan?</string>
-    <string name="security_cli_write_confirm">Elk programma dat je op deze computer uitvoert, kan dan je bibliotheek wijzigen zonder de app te openen, en de wijzigingen synchroniseren naar je andere apparaten als die van jou. Zet dit alleen aan voor scripts en agents die je vertrouwt.</string>
-    <string name="security_cli_lock_note">De app-vergrendeling geldt niet voor de opdrachtregel: zolang de toegang aan staat, kan een programma dat je uitvoert de bibliotheek lezen, ook als de app vergrendeld is.</string>
+    <string name="security_cli_write_confirm">Lokale programma's kunnen je bibliotheek wijzigen zonder de app te openen en wijzigingen worden gesynchroniseerd met andere apparaten. Schakel dit alleen in als je je scripts en agents vertrouwt.</string>
+    <string name="security_cli_lock_note">App-vergrendeling geldt niet voor de opdrachtregel: lokale programma's kunnen de bibliotheek ook gebruiken wanneer de app vergrendeld is.</string>
     <string name="security_cli_confirm_help">Om de opdrachtregel meer toegang te geven is eerst de huidige pincode nodig.</string>
 </resources>

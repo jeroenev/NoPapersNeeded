@@ -4,7 +4,7 @@
     <string name="detail_document_unavailable">Documento no disponible</string>
     <string name="detail_document_unavailable_hint">Puede que se haya movido a la papelera o a otro lugar.</string>
     <string name="detail_exported_baked_copy">PDF exportado con etiquetas y detalles</string>
-    <string name="detail_export_failed">Falló la exportación: %1$s</string>
+    <string name="detail_export_failed">No se pudo exportar: %1$s</string>
     <string name="detail_could_not_bake_copy">No se pudo preparar el PDF para exportar</string>
     <string name="detail_rename_file">Renombrar archivo</string>
     <string name="detail_new_file_name">Nombre de archivo nuevo</string>
@@ -12,9 +12,9 @@
     <string name="detail_trash_document">Mover documento a la papelera</string>
     <string name="detail_trash_prompt">¿Mover este documento a la papelera? Podrás restaurarlo más tarde.</string>
     <string name="detail_trash">Papelera</string>
-    <string name="detail_split_failed">Falló la división: %1$s</string>
+    <string name="detail_split_failed">No se pudo dividir: %1$s</string>
     <string name="detail_bake_metadata_in_place">Escribir los detalles en el archivo PDF</string>
-    <string name="detail_bake_prompt">Esto escribe las etiquetas y los detalles en el archivo PDF de tu biblioteca, para que otras aplicaciones puedan leerlos. El propio archivo cambia, también en tus otros dispositivos. Para dejar el archivo de la biblioteca como está, usa Exportar para obtener una copia. ¿Continuar?</string>
+    <string name="detail_bake_prompt">Escribe las etiquetas y los detalles directamente en este PDF para que otras apps puedan leerlos, modificando el archivo en todos los dispositivos. Usa Exportar para no alterar el original. ¿Continuar?</string>
     <string name="detail_bake_in_place">Escribir en el archivo</string>
     <string name="detail_baked_in_place">Detalles escritos en el archivo PDF</string>
     <string name="detail_bake_failed">No se pudieron escribir los detalles en el archivo PDF: %1$s</string>
@@ -25,13 +25,13 @@
     <string name="detail_export_baked_copy">Exportar PDF con etiquetas y detalles</string>
     <string name="detail_share_baked_copy">Compartir PDF con etiquetas y detalles</string>
     <string name="detail_shared_baked_copy">PDF compartido con etiquetas y detalles</string>
-    <string name="detail_share_failed">Falló al compartir: %1$s</string>
+    <string name="detail_share_failed">No se pudo compartir: %1$s</string>
     <string name="detail_more_actions">Más acciones</string>
     <string name="detail_rerunning_ocr">Repitiendo el reconocimiento de texto…</string>
     <string name="detail_rerun_ocr">Repetir el reconocimiento de texto</string>
     <string name="detail_ai_ocr">Leer texto con el asistente</string>
     <string name="detail_ai_ocr_large">Leer texto con el asistente (%1$d páginas)</string>
-    <string name="detail_ai_ocr_large_prompt">Este documento tiene %1$d páginas. El asistente lee una página por solicitud, así que esto costará unas %1$d solicitudes. El reconocimiento de texto en el dispositivo es gratuito y sigue disponible.</string>
+    <string name="detail_ai_ocr_large_prompt">Este documento tiene %1$d páginas (~%1$d solicitudes de IA, 1 por página). El reconocimiento de texto en el dispositivo es gratuito.</string>
     <string name="detail_ai_ocr_confirm">Leer de todos modos</string>
     <string name="detail_splitting">Dividiendo...</string>
     <string name="detail_split_document">Dividir documento</string>
@@ -56,8 +56,8 @@
     <string name="detail_suggest_metadata">Sugerir detalles</string>
     <string name="detail_suggesting_tags">Sugiriendo etiquetas…</string>
     <string name="detail_suggesting_metadata">Sugiriendo detalles…</string>
-    <string name="detail_use_suggestion">Usar %1$s sugerido</string>
-    <string name="detail_dismiss_suggestion">Descartar %1$s sugerido</string>
+    <string name="detail_use_suggestion">Usar sugerencia de %1$s</string>
+    <string name="detail_dismiss_suggestion">Descartar sugerencia de %1$s</string>
     <string name="detail_dismiss_all">Descartar todo</string>
     <string name="detail_dismiss_tag">Descartar %1$s</string>
     <string name="detail_engine">Origen del texto</string>
@@ -80,7 +80,7 @@
     <string name="detail_field_key_taken">Ya existe un campo con esta clave</string>
     <string name="detail_field_ai_enabled">Dejar que la IA lo rellene</string>
     <string name="detail_field_type_locked">No se puede cambiar el tipo de un campo integrado</string>
-    <string name="detail_field_seed_hint_title">Qué es el documento, en pocas palabras (p. ej. Factura de electricidad enero 2024). Mantén los nombres de empresas, números de referencia y otros nombres propios tal como aparecen impresos. No es el nombre del archivo: usa "Renombrar archivo" para cambiarlo.</string>
+    <string name="detail_field_seed_hint_title">Qué es el documento, en pocas palabras (p. ej. Factura de electricidad enero 2024). Mantén los nombres de empresas, números de referencia y otros nombres propios tal como aparecen impresos. No es el nombre del archivo: usa «Renombrar archivo» para cambiarlo.</string>
     <string name="detail_field_seed_hint_correspondent">La otra parte: la empresa, institución o persona que envió o emitió el documento, nunca quien guarda estos documentos.</string>
     <string name="detail_field_seed_hint_doc_date">La fecha en que se emitió el documento (fecha de factura, de carta o de emisión), no cuándo se escaneó.</string>
     <string name="detail_text_queued">El reconocimiento de texto está en cola para este documento.</string>
@@ -94,10 +94,10 @@
     <string name="detail_ocr_queued">En cola</string>
     <string name="detail_ocr_done">Hecho</string>
     <string name="detail_ocr_failed">Fallido</string>
-    <string name="detail_ocr_adopted">Adoptado de otro dispositivo</string>
+    <string name="detail_ocr_adopted">Obtenido de otro dispositivo</string>
     <string name="detail_engine_embedded">Texto incrustado</string>
 
-    <string name="detail_split_explanation">Cada parte se convierte en un documento nuevo con las mismas etiquetas y propiedades; el original se mueve a la papelera. Introduce las páginas después de las cuales dividir (1..%1$d), p. ej. &quot;3, 5&quot;.</string>
+    <string name="detail_split_explanation">Cada parte se convierte en un documento nuevo con las mismas etiquetas y propiedades; el original se mueve a la papelera. Introduce las páginas tras las que dividir (1–%1$d), p. ej. «3, 5».</string>
     <string name="detail_split_after_pages">Dividir después de la(s) página(s)</string>
     <string name="detail_split_part">Parte %1$d: %2$s</string>
     <string name="detail_split">Dividir</string>
@@ -120,28 +120,28 @@
     <string name="detail_page_range">Página (1-%1$d)</string>
     <string name="detail_go">Ir</string>
 
-    <string name="detail_history_tag_added">Etiqueta '%1$s' añadida</string>
-    <string name="detail_history_tag_removed">Etiqueta '%1$s' quitada</string>
+    <string name="detail_history_tag_added">Etiqueta «%1$s» añadida</string>
+    <string name="detail_history_tag_removed">Etiqueta «%1$s» quitada</string>
     <string name="detail_history_marked_reviewed">Marcado como revisado</string>
     <string name="detail_history_marked_needs_review">Marcado para revisar</string>
     <string name="detail_history_review_state_cleared">Estado de revisión borrado</string>
-    <string name="detail_history_review_state_changed">Estado de revisión cambiado a '%1$s'</string>
+    <string name="detail_history_review_state_changed">Estado de revisión cambiado a «%1$s»</string>
     <string name="detail_history_ocr_engine_cleared">Origen del texto devuelto a automático</string>
     <string name="detail_history_ocr_engine_pinned">Origen del texto cambiado a %1$s</string>
     <string name="detail_history_storage_path_set">Ubicación prevista del archivo definida como %1$s</string>
     <string name="detail_history_storage_path_cleared">Ubicación prevista del archivo borrada</string>
     <string name="detail_history_field_removed">Se borró %1$s</string>
-    <string name="detail_history_field_set">%1$s: '%2$s'</string>
-    <string name="detail_history_document_trashed">Documento movido a la papelera desde '%1$s'</string>
+    <string name="detail_history_field_set">%1$s: «%2$s»</string>
+    <string name="detail_history_document_trashed">Documento movido a la papelera desde «%1$s»</string>
     <string name="detail_history_document_restored">Documento restaurado</string>
     <string name="detail_history_document_deleted">Documento eliminado definitivamente</string>
     <string name="detail_history_document_relinked">Detalles escritos en el archivo PDF</string>
-    <string name="detail_history_tag_renamed">Etiqueta renombrada de '%1$s' a '%2$s'</string>
-    <string name="detail_history_tag_merged">Etiqueta '%1$s' combinada con '%2$s'</string>
-    <string name="detail_history_tag_styled">Estilo de la etiqueta '%1$s' cambiado</string>
-    <string name="detail_history_setting_changed">Ajuste '%1$s' cambiado</string>
+    <string name="detail_history_tag_renamed">Etiqueta renombrada de «%1$s» a «%2$s»</string>
+    <string name="detail_history_tag_merged">Etiqueta «%1$s» combinada con «%2$s»</string>
+    <string name="detail_history_tag_styled">Estilo de la etiqueta «%1$s» cambiado</string>
+    <string name="detail_history_setting_changed">Ajuste «%1$s» cambiado</string>
 
-    <string name="detail_title_hint">El título son metadatos. Usa "Renombrar archivo" para cambiar el nombre del archivo.</string>
+    <string name="detail_title_hint">El título es un metadato. Usa «Renombrar archivo» para cambiar el nombre del archivo.</string>
     <string name="detail_find_in_text">Buscar en el texto</string>
     <string name="detail_find_previous">Coincidencia anterior</string>
     <string name="detail_find_next">Coincidencia siguiente</string>
@@ -169,15 +169,15 @@
     <string name="detail_ocr_engine_failed">No se pudo cambiar el origen del texto: %1$s</string>
     <string name="detail_saved_changes">Cambios guardados en «%1$s».</string>
     <string name="detail_undo_save_failed">No se pudieron deshacer los cambios: %1$s</string>
-    <string name="detail_draft_invalid">Un valor no encaja en su campo, así que estos cambios aún no se han guardado.</string>
-    <string name="detail_action_needs_saved_draft">Un valor no encaja en su campo: corrígelo o descártalo primero.</string>
+    <string name="detail_draft_invalid">Un valor no es válido para su campo, así que estos cambios aún no se han guardado.</string>
+    <string name="detail_action_needs_saved_draft">Un valor no es válido para su campo: corrígelo o descártalo primero.</string>
     <plurals name="detail_drafts_invalid">
-        <item quantity="one">%1$d documento tiene un valor que no encaja en su campo, así que sus cambios no se han guardado.</item>
-        <item quantity="other">%1$d documentos tienen valores que no encajan en sus campos, así que sus cambios no se han guardado.</item>
+        <item quantity="one">%1$d documento tiene un valor que no es válido para su campo, así que sus cambios no se han guardado.</item>
+        <item quantity="other">%1$d documentos tienen valores que no son válidos para sus campos, así que sus cambios no se han guardado.</item>
     </plurals>
     <plurals name="detail_drafts_failed">
-        <item quantity="one">No se pudieron escribir en la biblioteca los cambios de %1$d documento.</item>
-        <item quantity="other">No se pudieron escribir en la biblioteca los cambios de %1$d documentos.</item>
+        <item quantity="one">No se pudieron guardar en la biblioteca los cambios de %1$d documento.</item>
+        <item quantity="other">No se pudieron guardar en la biblioteca los cambios de %1$d documentos.</item>
     </plurals>
     <plurals name="detail_drafts_unsaved">
         <item quantity="one">%1$d documento tiene cambios sin guardar.</item>
@@ -186,8 +186,8 @@
     <string name="detail_moved_to_trash">«%1$s» se movió a la papelera.</string>
     <string name="detail_moved_to_trash_untitled">El documento se movió a la papelera.</string>
     <plurals name="detail_history_newer_changes">
-        <item quantity="one">%1$d cambio de una versión más reciente de la aplicación</item>
-        <item quantity="other">%1$d cambios de una versión más reciente de la aplicación</item>
+        <item quantity="one">%1$d cambio de una versión más reciente de la app</item>
+        <item quantity="other">%1$d cambios de una versión más reciente de la app</item>
     </plurals>
     <string name="detail_go_to_page_hint">Ir a la página (Ctrl+G)</string>
 </resources>

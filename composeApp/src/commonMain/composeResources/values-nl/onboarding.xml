@@ -23,7 +23,7 @@
 
     <!-- Connect to a library another device uses -->
     <string name="onboarding_connect_title">Verbinden met je bibliotheek</string>
-    <string name="onboarding_connect_help">Je bibliotheek is een map. Kies hoe dit apparaat die bereikt; er verandert niets in tot ze open is.</string>
+    <string name="onboarding_connect_help">Je bibliotheek is een map. Kies hoe dit apparaat die bereikt; er verandert niets tot de bibliotheek open is.</string>
     <string name="onboarding_connect_cloud_title">Uit mijn cloudopslag</string>
     <string name="onboarding_connect_cloud_help">Meld je aan bij de cloudopslag waarmee je andere apparaat synchroniseert, en kies daar de map van de bibliotheek.</string>
     <string name="onboarding_connect_synced_title">Een map die een synchronisatie-app bijhoudt</string>
@@ -36,7 +36,7 @@
 
     <!-- Document languages (desktop) -->
     <string name="onboarding_languages_title">In welke talen zijn je documenten?</string>
-    <string name="onboarding_languages_help">Tekstherkenning leest gescande pagina&apos;s in deze talen. Elke taal extra maakt ze iets trager; je kunt ze later wijzigen in Instellingen onder Importeren &amp; tekstherkenning.</string>
+    <string name="onboarding_languages_help">Tekstherkenning leest gescande pagina's in deze talen. Meer talen maken het trager; later aan te passen in Instellingen → Importeren &amp; tekstherkenning.</string>
     <string name="onboarding_languages_checking">Nagaan welke talen deze computer kan lezen…</string>
     <string name="onboarding_languages_bundled">Alles wat deze talen nodig hebben, zit bij de app.</string>
     <string name="onboarding_languages_missing">Nog niet geïnstalleerd: %1$s.</string>
@@ -98,11 +98,11 @@
 
     <!-- Add another device -->
     <string name="onboarding_add_device">Ander apparaat toevoegen</string>
-    <string name="onboarding_add_device_help">Gebruik deze bibliotheek op een telefoon, een laptop of allebei: zo krijg je ze daar.</string>
-    <string name="onboarding_add_device_intro">Je bibliotheek is een map. Een ander apparaat kan ze gebruiken zodra die map het bereikt; elk apparaat bouwt dan uit de bestanden zijn eigen index.</string>
+    <string name="onboarding_add_device_help">Gebruik deze bibliotheek op een telefoon, een laptop of allebei: zo stel je het daar in.</string>
+    <string name="onboarding_add_device_intro">Je bibliotheek is een map. Een ander apparaat kan die gebruiken zodra de map daar is; elk apparaat bouwt uit de bestanden zijn eigen index.</string>
     <string name="onboarding_add_device_cloud">Via je cloudmap</string>
     <string name="onboarding_add_device_cloud_connected">Installeer No Papers Needed op het andere apparaat en kies “Ik gebruik No Papers Needed al op een ander apparaat”, dan “Uit mijn cloudopslag”. Meld je daar aan en kies %1$s.</string>
-    <string name="onboarding_add_device_cloud_first">Verbind deze bibliotheek eerst onder Cloudsynchronisatie met cloudopslag. Kies dan op het andere apparaat “Ik gebruik No Papers Needed al op een ander apparaat” en dezelfde cloudmap.</string>
+    <string name="onboarding_add_device_cloud_first">Verbind deze bibliotheek eerst onder Cloudsynchronisatie met cloudopslag. Kies daarna op het andere apparaat “Ik gebruik No Papers Needed al op een ander apparaat” en dezelfde cloudmap.</string>
     <string name="onboarding_add_device_syncthing">Met Syncthing</string>
     <string name="onboarding_add_device_syncthing_steps">Deel %1$s in Syncthing met het andere apparaat. Zodra de map daar is aangekomen, kies je “Ik gebruik No Papers Needed al op een ander apparaat” en dan de gesynchroniseerde map.</string>
     <string name="onboarding_add_device_nextcloud">Met de Nextcloud-app</string>

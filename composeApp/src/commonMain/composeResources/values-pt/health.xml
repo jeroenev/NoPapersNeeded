@@ -24,7 +24,7 @@
 
     <!-- Library settings: the read-only check of every document and journal file. -->
     <string name="common_settings_verify_library">Verificar biblioteca</string>
-    <string name="common_settings_verify_help">Verifica se cada documento, cada arquivo do diário e cada cópia guardada ainda contém os bytes esperados, e se cada registro de dispositivo pode ser lido. Nada é alterado.</string>
+    <string name="common_settings_verify_help">Verificação somente leitura da integridade de todos os documentos, arquivos do diário, backups e registros de dispositivos.</string>
     <string name="common_settings_verify_checking_documents">Verificando documentos: %1$d de %2$d…</string>
     <string name="common_settings_verify_checking_journal">Verificando arquivos do diário: %1$d de %2$d…</string>
     <string name="common_settings_verify_checking_keep">Verificando cópias guardadas: %1$d de %2$d…</string>
@@ -65,10 +65,10 @@
     <string name="common_settings_verify_not_a_file">Isto não é um arquivo comum.</string>
     <string name="common_settings_verify_size">O arquivo tem %2$d bytes; eram esperados %1$d.</string>
     <string name="common_settings_verify_hash">O conteúdo não corresponde mais.</string>
-    <string name="common_settings_verify_orphaned">Este não é um arquivo do diário que este aplicativo consiga ler.</string>
+    <string name="common_settings_verify_orphaned">Não é um arquivo do diário legível.</string>
     <string name="common_settings_verify_store_unreadable">Não foi possível ler esta parte da biblioteca.</string>
-    <string name="common_settings_verify_keep_orphaned">Esta não é uma cópia guardada que este aplicativo consiga ler.</string>
-    <string name="common_settings_verify_ack_invalid">Este não é um registro de dispositivo que este aplicativo consiga ler.</string>
+    <string name="common_settings_verify_keep_orphaned">Não é uma cópia guardada legível.</string>
+    <string name="common_settings_verify_ack_invalid">Não é um registro de dispositivo legível.</string>
     <string name="common_settings_verify_copy">Copiar relatório</string>
     <string name="common_settings_verify_close">Fechar</string>
     <string name="common_settings_verify_copied">Relatório copiado.</string>

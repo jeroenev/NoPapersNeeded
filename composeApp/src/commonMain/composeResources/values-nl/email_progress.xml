@@ -5,9 +5,9 @@
     <string name="email_start_last_30_days">De laatste 30 dagen</string>
     <string name="email_start_last_year">Het laatste jaar</string>
     <string name="email_start_everything">Alles in de map</string>
-    <string name="email_start_help">Waar dit apparaat de map de eerste keer begint te lezen. De eerste controle leest alle e-mail vanaf daar in één keer; latere controles halen op wat nieuw is.</string>
-    <string name="email_start_change_back">Na het opslaan leest de volgende controle ook de oudere e-mail tot dit beginpunt. Documenten die al in de bibliotheek staan, worden herkend en niet dubbel toegevoegd. Documenten die je verwijderd hebt, blijven verwijderd.</string>
-    <string name="email_start_change_forward">Na het opslaan wordt oudere e-mail die dit apparaat nog niet las, overgeslagen.</string>
+    <string name="email_start_help">Hoe ver terug dit apparaat bij de eerste controle leest; latere controles halen alleen nieuwe e-mail op.</string>
+    <string name="email_start_change_back">Na het opslaan importeert de volgende controle ook oudere e-mail tot dit punt. Duplicaten en verwijderde documenten worden overgeslagen.</string>
+    <string name="email_start_change_forward">Na het opslaan wordt nog niet gelezen oudere e-mail vóór dit punt overgeslagen.</string>
 
     <plurals name="email_progress_through">
         <item quantity="one">Geïmporteerd tot en met %1$s · nog ongeveer %2$d bericht</item>

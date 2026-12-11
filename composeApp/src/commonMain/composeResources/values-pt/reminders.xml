@@ -23,8 +23,8 @@
     <string name="reminders_notification_overdue">%1$s venceu em %2$s.</string>
     <string name="reminders_notification_hidden_title">Lembrete</string>
     <plurals name="reminders_notification_hidden_body">
-        <item quantity="one">Um documento vence. Abra o No Papers Needed para o ver.</item>
-        <item quantity="other">Alguns documentos vencem. Abra o No Papers Needed para os ver.</item>
+        <item quantity="one">Um documento está vencendo. Abra o No Papers Needed para conferir.</item>
+        <item quantity="other">Alguns documentos estão vencendo. Abra o No Papers Needed para conferir.</item>
     </plurals>
     <plurals name="reminders_notification_summary">
         <item quantity="one">%1$d lembrete</item>
@@ -32,19 +32,19 @@
     </plurals>
     <string name="reminders_notifications_blocked">As notificações estão bloqueadas neste dispositivo, por isso os lembretes não podem aparecer.</string>
     <string name="reminders_notifications_allow">Permitir</string>
-    <string name="reminders_mark_done">Marcar como feito</string>
-    <string name="reminders_marked_done">«%1$s» marcado como feito.</string>
-    <string name="reminders_mark_done_failed">Não foi possível marcar o lembrete como feito: %1$s</string>
+    <string name="reminders_mark_done">Marcar como concluído</string>
+    <string name="reminders_marked_done">“%1$s” marcado como concluído.</string>
+    <string name="reminders_mark_done_failed">Não foi possível marcar o lembrete como concluído: %1$s</string>
 
     <string name="common_settings_reminders">Lembretes</string>
     <string name="common_settings_reminders_enabled">Ativar lembretes</string>
-    <string name="common_settings_reminders_enabled_help">Avisar sobre documentos cujas datas estão a chegar.</string>
+    <string name="common_settings_reminders_enabled_help">Avisa sobre documentos com datas próximas.</string>
     <string name="common_settings_reminders_fields">Datas de lembrete</string>
     <string name="common_settings_reminders_fields_help">Escolha os campos de data a acompanhar.</string>
-    <string name="common_settings_reminders_no_date_fields">Adicione um campo DATA para usar lembretes.</string>
+    <string name="common_settings_reminders_no_date_fields">Adicione um campo de Data para usar lembretes.</string>
     <string name="common_settings_reminders_lead_days">Avisar dias antes</string>
-    <string name="common_settings_reminders_lead_days_help">As datas que passaram há no máximo esse número de dias ainda geram um aviso. Próximos mostra as datas atrasadas durante %1$d dias, ou esse número de dias se for maior.</string>
+    <string name="common_settings_reminders_lead_days_help">Também notifica sobre datas atrasadas em até esse número de dias. Próximos mostra itens atrasados por pelo menos %1$d dias.</string>
     <string name="common_settings_reminders_notify_here">Notificar neste dispositivo</string>
-    <string name="common_settings_reminders_notify_here_help">Os lembretes chegam todas as manhãs. Os outros dispositivos mantêm a sua própria escolha.</string>
+    <string name="common_settings_reminders_notify_here_help">Os lembretes chegam todas as manhãs. Outros dispositivos mantêm a própria configuração.</string>
     <string name="common_settings_reminders_no_fields_selected">Escolha um campo de data para receber lembretes.</string>
 </resources>

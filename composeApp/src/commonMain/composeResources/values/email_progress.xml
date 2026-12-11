@@ -6,8 +6,8 @@
     <string name="email_start_last_30_days">The last 30 days</string>
     <string name="email_start_last_year">The last year</string>
     <string name="email_start_everything">Everything in the folder</string>
-    <string name="email_start_help">Where this device starts reading the folder the first time. The first check reads all mail from there in one go; later checks pick up what is new.</string>
-    <string name="email_start_change_back">When you save, the next check also reads the older mail back to this start. Documents already in the library are recognized and not added twice. Documents you deleted stay deleted.</string>
+    <string name="email_start_help">How far back the first check reads. Later checks fetch only new mail.</string>
+    <string name="email_start_change_back">On save, the next check will also read older mail back to this point. Existing and deleted documents won't be re-added.</string>
     <string name="email_start_change_forward">When you save, older mail this device has not read yet is skipped.</string>
 
     <!-- How far a check has come: the date of the last message passed, and how many are left after it. -->
@@ -20,7 +20,7 @@
         <item quantity="other">About %1$d messages left</item>
     </plurals>
     <string name="email_progress_through_only">Imported through %1$s</string>
-    <string name="email_catch_up_paused">Older mail is still being read. The next check goes on from where the last one stopped.</string>
+    <string name="email_catch_up_paused">Still catching up on older mail. The next check will resume where it left off.</string>
     <string name="email_cancel_check">Cancel</string>
     <string name="email_cancelling">Stopping after the current message…</string>
     <string name="email_check_cancelled">Mail check stopped. The next check goes on from where it stopped.</string>

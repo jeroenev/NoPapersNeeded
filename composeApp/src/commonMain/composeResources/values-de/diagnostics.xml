@@ -3,7 +3,7 @@
     <string name="common_settings_whats_new">Neuigkeiten</string>
     <string name="common_settings_whats_new_load_failed">Die Versionshinweise konnten nicht gelesen werden.</string>
     <string name="common_settings_report_problem">Problem melden</string>
-    <string name="common_settings_report_problem_help">Sammelt App-Version, Plattform, Zähler und das aktuelle Protokoll in einer Datei, die du an ein GitHub-Issue anhängen kannst. Sie enthält niemals Dokumente, Dokumentnamen, Bibliothekspfade, E-Mail-Adressen oder API-Schlüssel. Nichts wird automatisch hochgeladen.</string>
+    <string name="common_settings_report_problem_help">Erstellt eine Diagnosedatei (Version, Zähler, aktuelles Protokoll) für ein GitHub-Issue. Ohne Dokumente, Namen, Pfade, E-Mail-Adressen und API-Schlüssel; es wird nichts automatisch hochgeladen.</string>
     <string name="common_settings_report_problem_building">Diagnose wird gesammelt…</string>
     <string name="common_settings_report_problem_failed">Diagnose konnte nicht gesammelt werden: %1$s</string>
     <string name="common_settings_diagnostics_saved">Diagnose gespeichert</string>
@@ -13,6 +13,6 @@
     <string name="common_settings_path_copied">Kopiert</string>
     <string name="common_settings_open_issue">Issue öffnen</string>
     <string name="common_settings_diagnostics_preview_title">Diagnose prüfen</string>
-    <string name="common_settings_diagnostics_preview_help">Das ist alles, was die Datei enthält. Lies es, bevor du es teilst: Nichts verlässt das Gerät, bevor du es tust.</string>
+    <string name="common_settings_diagnostics_preview_help">Prüfe unten den Inhalt der Datei. Nichts verlässt dein Gerät, solange du sie nicht teilst.</string>
     <string name="common_settings_diagnostics_share">Teilen</string>
 </resources>

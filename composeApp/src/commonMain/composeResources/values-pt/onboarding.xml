@@ -36,7 +36,7 @@
 
     <!-- Document languages (desktop) -->
     <string name="onboarding_languages_title">Em quais idiomas estão seus documentos?</string>
-    <string name="onboarding_languages_help">O reconhecimento de texto lê as páginas digitalizadas nesses idiomas. Cada idioma a mais o deixa um pouco mais lento; você pode alterá-los depois em Configurações, em Importação e reconhecimento de texto.</string>
+    <string name="onboarding_languages_help">Usados para reconhecer o texto em páginas digitalizadas. Mais idiomas deixam o reconhecimento mais lento; você pode alterar isso depois em Configurações.</string>
     <string name="onboarding_languages_checking">Verificando quais idiomas este computador consegue ler…</string>
     <string name="onboarding_languages_bundled">Tudo o que esses idiomas precisam já vem com o app.</string>
     <string name="onboarding_languages_missing">Ainda não instalado: %1$s.</string>
@@ -99,7 +99,7 @@
     <!-- Add another device -->
     <string name="onboarding_add_device">Adicionar outro dispositivo</string>
     <string name="onboarding_add_device_help">Use esta biblioteca em um celular, em um notebook ou nos dois: como levá-la até lá.</string>
-    <string name="onboarding_add_device_intro">Sua biblioteca é uma pasta. Outro dispositivo pode usá-la assim que essa pasta chegar até ele; cada dispositivo monta então o próprio índice a partir dos arquivos.</string>
+    <string name="onboarding_add_device_intro">Sua biblioteca é apenas uma pasta. Sincronize-a com outro dispositivo e ele indexará os arquivos automaticamente.</string>
     <string name="onboarding_add_device_cloud">Pela sua pasta na nuvem</string>
     <string name="onboarding_add_device_cloud_connected">No outro dispositivo, instale o No Papers Needed e escolha “Já uso o No Papers Needed em outro dispositivo” e depois “Da minha nuvem”. Entre na sua conta lá e escolha %1$s.</string>
     <string name="onboarding_add_device_cloud_first">Primeiro conecte esta biblioteca a uma nuvem em Sincronização na nuvem. Depois, no outro dispositivo, escolha “Já uso o No Papers Needed em outro dispositivo” e a mesma pasta na nuvem.</string>
@@ -109,6 +109,6 @@
     <string name="onboarding_add_device_nextcloud_steps">Coloque %1$s em uma pasta que o app de desktop do Nextcloud sincroniza e deixe que ela sincronize também com o outro computador; depois escolha essa pasta lá. Em um celular, conecte-se ao Nextcloud como nuvem.</string>
     <string name="onboarding_add_device_private">Os arquivos desta biblioteca ficam no armazenamento próprio do app, que os apps de sincronização não alcançam: adicione dispositivos pela pasta na nuvem dela.</string>
     <string name="onboarding_add_device_sees">O que o outro dispositivo mostra</string>
-    <string name="onboarding_add_device_sees_steps">Ele lê cada arquivo uma vez para encontrar seus documentos e mostra quanto falta, por exemplo “Lendo arquivos (12 de 340)…”. Os documentos aparecem conforme são lidos, com as etiquetas e os detalhes.</string>
+    <string name="onboarding_add_device_sees_steps">O outro dispositivo verifica cada arquivo uma vez e mostra o progresso enquanto os documentos aparecem com suas etiquetas e detalhes.</string>
     <string name="onboarding_add_device_no_credentials">Nenhum login sai deste dispositivo: cada dispositivo entra na conta por conta própria.</string>
 </resources>

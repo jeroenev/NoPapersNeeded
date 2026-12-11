@@ -4,7 +4,7 @@
     <string name="common_settings_whats_new_load_failed">The release notes could not be read.</string>
     <string name="common_settings_whats_new_bullet" translatable="false">•</string>
     <string name="common_settings_report_problem">Report a problem</string>
-    <string name="common_settings_report_problem_help">Collects the app version, platform, counts and recent log into a file you can attach to a GitHub issue. It never includes documents, document names, library paths, email addresses or API keys. Nothing is uploaded automatically.</string>
+    <string name="common_settings_report_problem_help">Creates a diagnostics file (version, counts, recent log) to attach to a GitHub issue. Excludes documents, names, paths, emails and API keys; nothing is uploaded automatically.</string>
     <string name="common_settings_report_problem_building">Collecting diagnostics…</string>
     <string name="common_settings_report_problem_failed">Could not collect diagnostics: %1$s</string>
     <string name="common_settings_diagnostics_saved">Diagnostics saved</string>
@@ -14,6 +14,6 @@
     <string name="common_settings_path_copied">Copied</string>
     <string name="common_settings_open_issue">Open issue</string>
     <string name="common_settings_diagnostics_preview_title">Check the diagnostics</string>
-    <string name="common_settings_diagnostics_preview_help">This is everything the file holds. Read it before you share it: nothing leaves the device until you do.</string>
+    <string name="common_settings_diagnostics_preview_help">Review the file contents below. Nothing leaves your device until you share it.</string>
     <string name="common_settings_diagnostics_share">Share</string>
 </resources>

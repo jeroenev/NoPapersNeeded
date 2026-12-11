@@ -15,7 +15,7 @@
     <string name="library_sort_descending">Decrescente</string>
 
     <string name="library_no_documents_title">Nenhum documento ainda</string>
-    <string name="library_no_documents_subtitle">Arraste PDFs ou imagens para esta janela, use uma pasta monitorada ou importe-os.</string>
+    <string name="library_no_documents_subtitle">Arraste PDFs ou imagens para esta janela, use uma pasta monitorada ou importe arquivos.</string>
     <string name="library_no_matches_title">Nenhum resultado</string>
     <string name="library_no_matches_subtitle">Tente ajustar a busca ou os filtros.</string>
     <string name="library_import_pdf">Importar PDFs</string>
@@ -162,7 +162,7 @@
     <string name="library_getting_started_assistant_note">O assistente envia o que lê dos seus documentos ao serviço de IA que você escolher, que pode cobrar por isso.</string>
     <string name="library_getting_started_done">Concluído</string>
     <string name="library_getting_started_to_do">Pendente</string>
-    <string name="library_trash_retention_zero_help">Com 0, a lixeira é esvaziada na próxima limpeza, que acontece quando a biblioteca é aberta ou a pasta dela muda.</string>
+    <string name="library_trash_retention_zero_help">Com 0, a lixeira é esvaziada na próxima limpeza (ao abrir ou atualizar a biblioteca).</string>
     <plurals name="library_search_tip">
         <item quantity="one">O texto de %1$d documento novo está pronto. Experimente pesquisar uma palavra de uma das páginas dele.</item>
         <item quantity="other">O texto de %1$d documentos novos está pronto. Experimente pesquisar uma palavra de uma das páginas deles.</item>

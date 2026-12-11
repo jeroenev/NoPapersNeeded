@@ -25,7 +25,7 @@
     <string name="common_view_grid">Grille</string>
     <string name="common_unknown_error">erreur inconnue</string>
     <string name="common_writes_need_newer_app">la bibliothèque contient des modifications d’une version plus récente de l’application ; mettez l’application à jour pour la modifier</string>
-    <string name="common_writes_journal_incomplete">il manque à l’historique des modifications de la bibliothèque un fichier que la synchronisation n’a pas encore livré, ou qui a été perdu ; la bibliothèque est en lecture seule jusqu’à ce qu’il soit complet</string>
+    <string name="common_writes_journal_incomplete">il manque un fichier à l’historique de la bibliothèque (en cours de synchronisation ou perdu) ; la bibliothèque reste en lecture seule en attendant</string>
     <string name="common_writes_reconcile_failed">la lecture de l’historique des modifications de la bibliothèque a échoué ; la bibliothèque est en lecture seule jusqu’à la prochaine vérification réussie</string>
     <string name="common_could_not_open_library">Impossible d’ouvrir la bibliothèque.</string>
 
@@ -34,14 +34,14 @@
     <string name="common_open_failed_folder_missing">Le dossier de la bibliothèque est introuvable. S’il se trouve sur un disque amovible ou une carte mémoire, connectez-le et réessayez.</string>
     <string name="common_open_failed_storage_access">No Papers Needed n’est pas autorisé à accéder au stockage de l’appareil et ne peut donc pas lire le dossier de la bibliothèque. Autorisez l’accès à tous les fichiers, puis réessayez.</string>
     <string name="common_open_failed_folder_not_created">Le dossier de la bibliothèque n’a pas pu être créé à cet endroit. Choisissez un autre emplacement.</string>
-    <string name="common_open_failed_unsupported_storage">Ce stockage ne peut pas enregistrer les modifications de la bibliothèque en toute sécurité : il ne peut pas créer un fichier sans risquer de remplacer celui qu’un autre appareil vient d’écrire. Choisissez un dossier sur un autre disque ou un autre système de fichiers.</string>
+    <string name="common_open_failed_unsupported_storage">Ce stockage ne peut pas enregistrer les modifications de la bibliothèque en toute sécurité (la création exclusive de fichiers n’est pas prise en charge). Choisissez un dossier sur un autre disque ou système de fichiers.</string>
     <string name="common_open_failed_needs_newer_app">Cette bibliothèque contient des modifications faites par une version plus récente de No Papers Needed, que cette version ne sait pas lire. Mettez l’application à jour, puis réessayez.</string>
     <string name="common_open_failed_unreadable">La bibliothèque n’a pas pu être lue. Les détails techniques en donnent la raison.</string>
-    <string name="common_pick_folder_again">Rechoisir le dossier</string>
+    <string name="common_pick_folder_again">Choisir à nouveau le dossier</string>
 
 
-    <string name="common_no_ai_tag_suggestions">Aucune suggestion : le document n’a peut-être pas encore été traité par OCR</string>
-    <string name="common_no_ai_metadata_suggestions">Aucune suggestion : le document n’a peut-être pas encore été traité par OCR</string>
+    <string name="common_no_ai_tag_suggestions">Aucune suggestion — le texte n’a peut-être pas encore été reconnu</string>
+    <string name="common_no_ai_metadata_suggestions">Aucune suggestion — le texte n’a peut-être pas encore été reconnu</string>
     <string name="common_ai_assistant_unreachable">Impossible de joindre l’assistant IA : %1$s</string>
     <string name="common_ai_assistant_empty_answer">L’assistant a renvoyé une réponse vide.</string>
     <string name="common_scan_imported">Numérisation importée</string>
@@ -104,12 +104,12 @@
     <string name="common_storage_access_grant">Autoriser l’accès</string>
     <string name="common_ok">OK</string>
     <string name="common_folder_not_on_device">Ce dossier ne se trouve pas dans le stockage de l’appareil. Choisissez un dossier sur le stockage interne ou une carte SD.</string>
-    <string name="common_folder_access_not_kept_watched">Android n’a pas permis à l’application de conserver l’accès à ce dossier : le dossier surveillé n’a donc pas été modifié. Choisissez-le à nouveau ou choisissez un autre dossier.</string>
-    <string name="common_folder_in_library_watched">Ce dossier se trouve dans la bibliothèque : ses PDF en font donc déjà partie, et le dossier surveillé n’a pas été modifié. Choisissez un dossier en dehors de la bibliothèque.</string>
+    <string name="common_folder_access_not_kept_watched">Android n’a pas permis à l’application de conserver l’accès à ce dossier ; le dossier surveillé n’a pas été modifié. Sélectionnez-le à nouveau ou choisissez-en un autre.</string>
+    <string name="common_folder_in_library_watched">Ce dossier se trouve déjà dans la bibliothèque ; le dossier surveillé n’a pas été modifié. Choisissez un dossier en dehors de la bibliothèque.</string>
     <string name="common_settings_advanced">Avancé</string>
     <string name="common_settings_storage_access_missing">L’accès au stockage de l’appareil n’est pas autorisé. Les fichiers ajoutés par d’autres applications, comme Syncthing, ne seront pas visibles.</string>
     <string name="common_already_running">No Papers Needed est déjà ouvert. Passez à sa fenêtre pour continuer.</string>
-    <string name="common_command_running">Une commande lancée en ligne de commande utilise votre bibliothèque. No Papers Needed s’ouvrira dès qu’elle sera terminée.</string>
+    <string name="common_command_running">Une opération en ligne de commande utilise actuellement votre bibliothèque. No Papers Needed s’ouvrira dès qu’elle sera terminée.</string>
 
     <string name="common_import_failure_empty">le fichier est vide</string>
     <string name="common_import_failure_images">impossible de créer un PDF à partir des images</string>

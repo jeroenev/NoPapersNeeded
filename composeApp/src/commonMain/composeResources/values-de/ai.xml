@@ -26,7 +26,7 @@
     <string name="ai_unspecified_document">ein Dokument</string>
 
     <string name="ai_edit_title">Massenbearbeitung</string>
-    <string name="ai_edit_applying">Vorschläge werden angewendet...</string>
+    <string name="ai_edit_applying">Vorschläge werden angewendet…</string>
     <string name="ai_edit_intro">Bearbeitungen für mehrere Dokumente automatisieren</string>
     <string name="ai_edit_task_question">Was möchtest du tun?</string>
     <string name="ai_edit_task_organize">Dokumente ohne Tags ordnen</string>
@@ -47,10 +47,10 @@
     <string name="ai_edit_saved_view_choose">Ansicht wählen</string>
     <string name="ai_edit_all_documents">Alle Dokumente</string>
     <string name="ai_edit_fields">Felder automatisch ausfüllen</string>
-    <string name="ai_edit_fields_help">Jedes Feld wird nur ausgefüllt, wenn es leer ist, es sei denn, du erlaubst das Ersetzen vorhandener Werte.</string>
-    <string name="ai_edit_fields_loading">Felder werden geladen...</string>
+    <string name="ai_edit_fields_help">Felder werden nur ausgefüllt, wenn sie leer sind, außer du erlaubst das Ersetzen vorhandener Werte.</string>
+    <string name="ai_edit_fields_loading">Felder werden geladen…</string>
     <string name="ai_edit_add_field">Feld zu diesem Durchlauf hinzufügen</string>
-    <string name="ai_edit_too_many_fields">Wähle höchstens %1$d Felder pro Durchlauf; bei mehr wird die Antwort länger als das Dokument.</string>
+    <string name="ai_edit_too_many_fields">Wähle höchstens %1$d Felder pro Durchlauf.</string>
     <string name="ai_edit_field_mode_unfilled">Nur leere Werte ausfüllen</string>
     <string name="ai_edit_field_mode_all">Auch vorhandene Werte ersetzen</string>
     <string name="ai_edit_tags">Tags</string>
@@ -70,13 +70,13 @@
     <string name="ai_edit_tags_per_document">Tags pro Dokument</string>
     <string name="ai_edit_new_tags_per_document">Neue Tags pro Dokument</string>
     <string name="ai_edit_documents_per_batch">Dokumente pro Stapel</string>
-    <string name="ai_edit_range">%1$d-%2$d</string>
-    <string name="ai_edit_new_tags_range">%1$d-%2$d (%3$d = nur vorhandene)</string>
+    <string name="ai_edit_range">%1$d–%2$d</string>
+    <string name="ai_edit_new_tags_range">%1$d–%2$d (%3$d = nur vorhandene)</string>
     <string name="ai_edit_run_where">Wann ausführen</string>
     <string name="ai_edit_run_now">Vorschläge jetzt prüfen</string>
     <string name="ai_edit_run_now_help">Erzeugt Vorschläge für einen Stapel, die du hier prüfst.</string>
     <string name="ai_edit_background">Im Hintergrund ausführen</string>
-    <string name="ai_edit_background_help">Umfasst alle Dokumente im Bereich und läuft weiter, wenn du diese Seite verlässt. Die Ergebnisse warten unter „Aktivität“ auf deine Prüfung; ohne dich wird nichts geschrieben.</string>
+    <string name="ai_edit_background_help">Verarbeitet alle Dokumente im gewählten Bereich im Hintergrund. Ergebnisse warten unter „Aktivität“ auf deine Prüfung.</string>
     <string name="ai_edit_recommended">Empfohlen</string>
     <string name="ai_edit_start">Starten</string>
     <string name="ai_edit_start_background">Im Hintergrund starten</string>
@@ -89,25 +89,25 @@
     <string name="ai_edit_blocked_nothing">Wähle mindestens eine Art von Änderung</string>
     <string name="ai_edit_blocked_no_documents">Keine Dokumente in diesem Bereich</string>
     <string name="ai_edit_blocked_no_saved_view">Wähle eine gespeicherte Ansicht</string>
-    <string name="ai_edit_blocked_loading">Dokumente werden gezählt...</string>
+    <string name="ai_edit_blocked_loading">Dokumente werden gezählt…</string>
     <string name="ai_edit_confirm_large_title">%1$d Dokumente an den Assistenten senden?</string>
-    <string name="ai_edit_confirm_large_message">Das ist eine Anfrage pro Dokument an deinen KI-Anbieter und kann Geld kosten. Ohne deine Prüfung wird nichts in deine Bibliothek geschrieben.</string>
+    <string name="ai_edit_confirm_large_message">Sendet 1 Anfrage pro Dokument an deinen KI-Anbieter. Ohne deine Prüfung wird nichts gespeichert.</string>
     <string name="ai_edit_confirm_large_confirm">Senden</string>
     <string name="ai_edit_cancel_title">Diesen Durchlauf stoppen?</string>
     <string name="ai_edit_cancel_confirm">Stoppen</string>
     <string name="ai_edit_cancel_keep">Weitermachen</string>
     <string name="ai_edit_leave_title">Diese Vorschläge verwerfen?</string>
-    <string name="ai_edit_leave_message">Sie wurden bereits erzeugt. Wenn du jetzt gehst, werden sie verworfen, ohne etwas in deine Bibliothek zu schreiben.</string>
+    <string name="ai_edit_leave_message">Die Vorschläge wurden bereits erzeugt. Wenn du die Seite verlässt, werden sie verworfen, ohne etwas zu speichern.</string>
     <string name="ai_edit_leave_confirm">Verwerfen</string>
     <string name="ai_edit_leave_stay">Bleiben</string>
     <string name="ai_edit_change_settings">Einstellungen ändern</string>
     <string name="ai_edit_queued_open">Aktivität öffnen</string>
     <string name="ai_edit_queued_review_title">Vorschläge prüfen</string>
-    <string name="ai_edit_queued_loading">Vorschläge werden geladen...</string>
+    <string name="ai_edit_queued_loading">Vorschläge werden geladen…</string>
     <string name="ai_edit_queued_gone">Dieser Durchlauf ist nicht mehr verfügbar</string>
-    <string name="ai_edit_queued_gone_subtitle">Er wurde bereits geprüft oder verworfen oder läuft noch.</string>
+    <string name="ai_edit_queued_gone_subtitle">Er wurde bereits geprüft, verworfen oder läuft noch.</string>
     <string name="ai_edit_suggesting_progress">%1$d von %2$d verarbeitet</string>
-    <string name="ai_edit_suggesting_finishing">Prüfung wird vorbereitet...</string>
+    <string name="ai_edit_suggesting_finishing">Prüfung wird vorbereitet…</string>
     <string name="ai_edit_last_completed">Zuletzt abgeschlossen: %1$s</string>
     <string name="ai_edit_select_all">Alle auswählen</string>
     <string name="ai_edit_select_recommended">Empfohlene auswählen</string>
@@ -115,7 +115,7 @@
     <string name="ai_edit_skip">Diesen Stapel überspringen</string>
     <string name="ai_edit_discard_run">Durchlauf verwerfen</string>
     <string name="ai_edit_discard_run_title">Diesen Durchlauf verwerfen?</string>
-    <string name="ai_edit_discard_run_message">Die Vorschläge wurden bereits erzeugt. Beim Verwerfen wird diese Massenbearbeitung aus „Aktivität“ entfernt, ohne etwas zu schreiben.</string>
+    <string name="ai_edit_discard_run_message">Die Vorschläge wurden bereits erzeugt. Beim Verwerfen wird diese Massenbearbeitung aus „Aktivität“ entfernt, ohne etwas zu speichern.</string>
     <string name="ai_edit_open_document">Dokument öffnen</string>
     <string name="ai_edit_next_batch">Nächster Stapel</string>
     <string name="ai_edit_done">Fertig</string>
@@ -172,8 +172,8 @@
     <string name="ai_edit_apply_finish_failed">Das Übernehmen der Vorschläge konnte nicht abgeschlossen werden: %1$s</string>
     <string name="ai_edit_more_remain_failed">Es konnte nicht geprüft werden, ob noch Dokumente für einen weiteren Stapel übrig sind: %1$s</string>
     <plurals name="ai_edit_scope_count_batch">
-        <item quantity="one">%1$d Dokument - die ersten %2$d laufen in diesem Stapel</item>
-        <item quantity="other">%1$d Dokumente - die ersten %2$d laufen in diesem Stapel</item>
+        <item quantity="one">%1$d Dokument – die ersten %2$d laufen in diesem Stapel</item>
+        <item quantity="other">%1$d Dokumente – die ersten %2$d laufen in diesem Stapel</item>
     </plurals>
     <string name="ai_edit_apply_summary">%1$s auf %2$s anwenden</string>
     <string name="ai_edit_done_summary">%1$s auf %2$s angewendet</string>
@@ -184,7 +184,7 @@
     </plurals>
     <string name="ai_edit_queue_failed">Die Massenbearbeitung konnte nicht im Hintergrund gestartet werden: %1$s</string>
     <string name="ai_edit_start_failed">Die Massenbearbeitung konnte nicht gestartet werden: %1$s</string>
-    <string name="ai_chat_empty_title">Frag deine Dokumente alles</string>
+    <string name="ai_chat_empty_title">Frag deine Dokumente, was du willst</string>
     <string name="ai_chat_empty_subtitle">Durchsuche deine Bibliothek, vergleiche Beträge oder finde ein Ablaufdatum. Die Antworten stammen aus deinen Dokumenten.</string>
     <string name="ai_chat_example_renewal">Wann wird meine Kfz-Versicherung verlängert?</string>
     <string name="ai_chat_example_utilities">Finde meine letzte Stromrechnung.</string>
@@ -208,8 +208,8 @@
         <item quantity="other">%1$d Dokumente aktualisiert.</item>
     </plurals>
     <plurals name="ai_edit_undone">
-        <item quantity="one">%1$d Dokument wiederhergestellt.</item>
-        <item quantity="other">%1$d Dokumente wiederhergestellt.</item>
+        <item quantity="one">%1$d Dokument zurückgesetzt.</item>
+        <item quantity="other">%1$d Dokumente zurückgesetzt.</item>
     </plurals>
     <string name="ai_edit_undo_failed">Die Massenbearbeitung konnte nicht rückgängig gemacht werden: %1$s</string>
     <plurals name="ai_edit_undo_failed_some">

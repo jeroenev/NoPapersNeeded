@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Welcome -->
-    <string name="onboarding_welcome_title">Cada papel que guardas, encontrado en segundos.</string>
-    <string name="onboarding_value_search">Encuentra lo que sea: cada palabra de cada página se puede buscar.</string>
+    <string name="onboarding_welcome_title">Encuentra cualquier papel en segundos.</string>
+    <string name="onboarding_value_search">Encuentra cualquier cosa: puedes buscar cada palabra de cada página.</string>
     <string name="onboarding_value_own">PDF normales que son tuyos, en una carpeta que tú eliges.</string>
     <string name="onboarding_value_offline">Funciona sin conexión y sin cuenta.</string>
     <string name="onboarding_get_started">Empezar</string>
@@ -27,16 +27,16 @@
     <string name="onboarding_connect_cloud_title">Desde mi nube</string>
     <string name="onboarding_connect_cloud_help">Inicia sesión en la nube con la que sincroniza tu otro dispositivo y elige allí la carpeta de la biblioteca.</string>
     <string name="onboarding_connect_synced_title">Una carpeta que una app de sincronización mantiene al día</string>
-    <string name="onboarding_connect_synced_help">Syncthing, la app de Nextcloud o una herramienta parecida: deja que traiga primero la carpeta de la biblioteca a este dispositivo y luego elige esa carpeta.</string>
+    <string name="onboarding_connect_synced_help">Syncthing, la app de Nextcloud o similar: deja primero que sincronice la carpeta de la biblioteca en este dispositivo y luego elígela.</string>
     <string name="onboarding_connect_synced_button">Elegir la carpeta sincronizada</string>
     <string name="onboarding_connect_here_title">Una carpeta que ya está en este dispositivo</string>
     <string name="onboarding_connect_here_help">Una biblioteca en el almacenamiento de este dispositivo, en una memoria USB o en una tarjeta de memoria.</string>
     <string name="onboarding_connect_here_button">Elegir la carpeta de la biblioteca</string>
-    <string name="onboarding_connect_progress_note">Después, este dispositivo lee cada archivo una vez para encontrar tus documentos; verás cuánto le falta.</string>
+    <string name="onboarding_connect_progress_note">Después, este dispositivo leerá cada archivo una vez para encontrar tus documentos; verás el progreso.</string>
 
     <!-- Document languages (desktop) -->
     <string name="onboarding_languages_title">¿En qué idiomas están tus documentos?</string>
-    <string name="onboarding_languages_help">El reconocimiento de texto lee las páginas escaneadas en estos idiomas. Cada idioma de más lo hace un poco más lento; puedes cambiarlos más adelante en Ajustes, en Importación y reconocimiento de texto.</string>
+    <string name="onboarding_languages_help">Se usan para reconocer el texto de las páginas escaneadas. Cuantos más idiomas, más lento es el reconocimiento; puedes cambiarlos luego en Ajustes.</string>
     <string name="onboarding_languages_checking">Comprobando qué idiomas puede leer este ordenador…</string>
     <string name="onboarding_languages_bundled">Todo lo que necesitan estos idiomas viene incluido con la app.</string>
     <string name="onboarding_languages_missing">Aún sin instalar: %1$s.</string>
@@ -48,7 +48,7 @@
 
     <!-- First document -->
     <string name="onboarding_first_document_title">Añade tu primer documento</string>
-    <string name="onboarding_first_document_help">Una factura, una carta, un tique: lo que quieras volver a encontrar. Entra en tu biblioteca como un PDF normal.</string>
+    <string name="onboarding_first_document_help">Una factura, una carta, un recibo: cualquier cosa que quieras volver a encontrar. Entra en tu biblioteca como un PDF normal.</string>
     <plurals name="onboarding_first_document_existing">
         <item quantity="one">Tu biblioteca ya tiene %1$d documento.</item>
         <item quantity="other">Tu biblioteca ya tiene %1$d documentos.</item>
@@ -92,14 +92,14 @@
     <string name="onboarding_webdav_other">Otro servidor WebDAV</string>
     <string name="onboarding_webdav_address">Dirección del servidor</string>
     <string name="onboarding_webdav_address_help">La dirección que abres en el navegador, como cloud.example.com</string>
-    <string name="onboarding_webdav_user">Nombre de usuario</string>
+    <string name="onboarding_webdav_user">Usuario</string>
     <string name="onboarding_webdav_password">Contraseña</string>
     <string name="onboarding_webdav_password_help">Con la verificación en dos pasos, crea una contraseña de aplicación en los ajustes de seguridad de tu servidor y usa esa.</string>
 
     <!-- Add another device -->
     <string name="onboarding_add_device">Añadir otro dispositivo</string>
     <string name="onboarding_add_device_help">Usa esta biblioteca en un móvil, un portátil o en ambos: cómo llevarla hasta allí.</string>
-    <string name="onboarding_add_device_intro">Tu biblioteca es una carpeta. Otro dispositivo puede usarla en cuanto esa carpeta le llega; cada dispositivo crea entonces su propio índice a partir de los archivos.</string>
+    <string name="onboarding_add_device_intro">Tu biblioteca es solo una carpeta. Sincronízala con otro dispositivo y este indexará los archivos automáticamente.</string>
     <string name="onboarding_add_device_cloud">A través de tu carpeta en la nube</string>
     <string name="onboarding_add_device_cloud_connected">En el otro dispositivo, instala No Papers Needed y elige «Ya uso No Papers Needed en otro dispositivo» y luego «Desde mi nube». Inicia sesión allí y elige %1$s.</string>
     <string name="onboarding_add_device_cloud_first">Primero conecta esta biblioteca a una nube en Sincronización en la nube. Después, en el otro dispositivo, elige «Ya uso No Papers Needed en otro dispositivo» y la misma carpeta en la nube.</string>
@@ -109,6 +109,6 @@
     <string name="onboarding_add_device_nextcloud_steps">Guarda %1$s en una carpeta que sincronice la app de escritorio de Nextcloud y deja que se sincronice también con el otro ordenador; luego elige allí esa carpeta. En un móvil, conéctate a Nextcloud como nube.</string>
     <string name="onboarding_add_device_private">Los archivos de esta biblioteca están en el almacenamiento propio de la app, al que las apps de sincronización no llegan: añade dispositivos a través de su carpeta en la nube.</string>
     <string name="onboarding_add_device_sees">Qué muestra el otro dispositivo</string>
-    <string name="onboarding_add_device_sees_steps">Lee cada archivo una vez para encontrar tus documentos y muestra cuánto le falta, por ejemplo «Leyendo archivos (12 de 340)…». Los documentos aparecen a medida que se leen, con sus etiquetas y detalles.</string>
+    <string name="onboarding_add_device_sees_steps">El otro dispositivo analiza cada archivo una vez y muestra el progreso mientras aparecen los documentos con sus etiquetas y detalles.</string>
     <string name="onboarding_add_device_no_credentials">Ningún inicio de sesión sale de este dispositivo: cada dispositivo inicia sesión por su cuenta.</string>
 </resources>

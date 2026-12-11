@@ -2,6 +2,6 @@
 <resources>
     <string name="einvoice_badge">Aus E-Rechnung</string>
     <string name="einvoice_setting">E-Rechnungsfelder</string>
-    <string name="einvoice_setting_help">Enthält ein importiertes PDF eine strukturierte E-Rechnung (Factur-X, ZUGFeRD, XRechnung oder UBL), werden die Rechnungsfelder daraus ausgefüllt. Rechnungsdaten aus E-Mails warten unter Aktivität, bis Sie sie prüfen. Beim Ausschalten bleiben die Felder und ihre Werte erhalten.</string>
+    <string name="einvoice_setting_help">Füllt Rechnungsfelder automatisch aus eingebetteten E-Rechnungen (Factur-X, ZUGFeRD, XRechnung, UBL). Rechnungsdaten aus E-Mails warten unter „Aktivität“ auf deine Prüfung; beim Ausschalten bleiben vorhandene Werte erhalten.</string>
     <string name="einvoice_review_run">Rechnungsdaten aus E-Mail</string>
 </resources>

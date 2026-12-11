@@ -13,7 +13,7 @@
     <string name="common_settings_ocr">Text recognition</string>
     <string name="common_settings_ocr_match_app_language">Match app language</string>
     <string name="common_settings_ocr_match_app_language_help">Recognizes the app language plus English.</string>
-    <string name="common_settings_ocr_languages_help">Pick every language your documents are written in. Each extra language makes recognition a bit slower, and languages whose model is not installed are skipped.</string>
+    <string name="common_settings_ocr_languages_help">Pick the languages your documents use. More languages slow recognition down; missing models are skipped.</string>
     <string name="common_settings_ocr_other_language">Other language code</string>
     <string name="common_settings_ocr_other_language_help">Tesseract code for a language not listed, e.g. %1$s. Its model must be installed.</string>
     <string name="common_settings_ocr_add_language">Add</string>
@@ -34,7 +34,7 @@
     <string name="common_settings_thumbnail_cache_help">Regenerate library thumbnails at the current quality. Use this if previews look blurry.</string>
     <string name="common_settings_review_workflow">Review workflow</string>
     <string name="common_settings_document_fields">Document fields</string>
-    <string name="common_settings_document_fields_help">The fields a document can carry, in display order. Fields shown on every document appear on each document and in the library filter; the others appear once a document has a value.</string>
+    <string name="common_settings_document_fields_help">Fields in display order. Default fields appear on every document and in filters; others appear once set.</string>
     <string name="common_settings_field_summary">%1$s · %2$s · %3$s</string>
     <plurals name="common_settings_field_usage">
         <item quantity="one">%1$d document</item>
@@ -42,11 +42,11 @@
     </plurals>
     <string name="common_settings_field_edit_title">Edit field</string>
     <string name="common_settings_field_delete_title">Delete field</string>
-    <string name="common_settings_field_delete_message">Remove '%1$s' from the field list? %2$s carry a value for it; they keep it unless you clear it below.</string>
+    <string name="common_settings_field_delete_message">Remove '%1$s' from the field list? %2$s use it and will keep their values unless you clear them below.</string>
     <string name="common_settings_field_clear_values">Also clear the values on those documents</string>
     <string name="common_settings_field_move_up">Move up</string>
     <string name="common_settings_field_move_down">Move down</string>
-    <string name="common_settings_field_type_change_warning">Existing values stay as they are; values that do not fit the new type are shown with a warning.</string>
+    <string name="common_settings_field_type_change_warning">Existing values are kept; any that don't match the new type show a warning.</string>
     <string name="common_settings_field_type_change_title">Change field type?</string>
     <plurals name="common_settings_field_type_change_message">
         <item quantity="one">'%1$s' is used on %2$d document. Existing values are not converted and may no longer fit the new type.</item>
@@ -57,9 +57,9 @@
     <string name="common_settings_product_version">%1$s %2$s</string>
     <string name="common_settings_about_help">Personal, open-source paperless document app. Files are the source of truth.</string>
     <string name="common_settings_update_check">Check for updates</string>
-    <string name="common_settings_update_check_help">Once per start, ask GitHub whether a newer version has been released.</string>
+    <string name="common_settings_update_check_help">Check GitHub for a newer version on startup.</string>
     <string name="common_settings_support_title">Support the project</string>
-    <string name="common_settings_support_help">No papers needed is free and open source, with no ads and no paid tier. A sponsorship helps cover the time it takes to keep it that way.</string>
+    <string name="common_settings_support_help">No Papers Needed is free and open source, with no ads or paid tiers. Sponsoring helps keep it maintained.</string>
     <string name="common_settings_support_sponsor">Sponsor on GitHub</string>
 
     <string name="common_settings_storage_organize_paths">Organize document paths automatically</string>
@@ -88,17 +88,17 @@
     <string name="common_settings_storage_error_invalid_segment">Invalid filename segment %1$s</string>
     <string name="common_settings_storage_rule_stays_off">Automatic organizing stays off because the path template is invalid: %1$s</string>
 
-    <string name="common_settings_watched_folder_help">PDFs saved to this folder (for example by a scanner app) are imported into the library automatically, and their text is recognized.</string>
+    <string name="common_settings_watched_folder_help">PDFs saved here are imported and have their text recognized automatically.</string>
     <string name="common_settings_no_watched_folder">No folder watched</string>
     <string name="common_settings_choose_folder">Choose folder</string>
     <string name="common_settings_stop_watching">Stop watching</string>
     <string name="common_settings_remove_after_import">Remove files after import</string>
-    <string name="common_settings_remove_after_import_help">When on, source files are deleted from the watched folder once they are safely in the library. When off, they stay and are simply skipped as duplicates on later scans.</string>
+    <string name="common_settings_remove_after_import_help">Deletes source files from the watched folder after import. When off, files stay and are skipped on later scans.</string>
 
     <string name="common_settings_enable_ai">Turn on the assistant</string>
     <string name="common_settings_ai_help">Uses an AI provider of your choice to suggest tags and answer questions about your documents.</string>
     <string name="common_settings_ai_provider">Provider: %1$s</string>
-    <string name="common_settings_ai_provider_help">Requests go directly to this provider with your own API key. Pick Custom for any other OpenAI-compatible server.</string>
+    <string name="common_settings_ai_provider_help">Requests go straight to this provider using your API key. Pick Custom for other OpenAI-compatible servers.</string>
     <string name="common_settings_server_url">Server URL</string>
     <string name="common_settings_server_url_help">OpenAI-compatible server, e.g. %1$s or %2$s. A pasted %3$s URL also works.</string>
     <string name="common_settings_server_url_ollama_help">Ollama server address; leave empty for the default %1$s.</string>
@@ -106,31 +106,31 @@
     <string name="common_settings_api_key_help">Stored only on this device; leave empty for local servers</string>
     <string name="common_settings_api_key_help_provider">Stored only on this device; sent only to the selected provider.</string>
     <string name="common_settings_model">Model</string>
-    <string name="common_settings_model_help">Model ID exactly as the server lists it (see its %1$s), e.g. %2$s or %3$s. Client-side provider prefixes do not apply.</string>
+    <string name="common_settings_model_help">Exact model ID as listed by the server (%1$s), e.g. %2$s or %3$s.</string>
     <string name="common_settings_model_pick_help">Load the provider's models with the arrow, or type a model ID.</string>
     <string name="common_settings_load_models">Load models</string>
     <string name="common_settings_models_loading">Loading models…</string>
     <string name="common_settings_models_error">Could not load models: %1$s</string>
     <string name="common_settings_reasoning_assistant">Assistant reasoning: %1$s</string>
     <string name="common_settings_reasoning_edit">Bulk edit reasoning: %1$s</string>
-    <string name="common_settings_reasoning_help">How much the model may think before answering. Default keeps the server's behaviour; not every provider or model supports every level.</string>
+    <string name="common_settings_reasoning_help">How much the model thinks before answering. Default uses the server's setting; not all models support every level.</string>
     <string name="common_settings_reasoning_default">Default</string>
     <string name="common_settings_reasoning_none">Off</string>
     <string name="common_settings_reasoning_low">Low</string>
     <string name="common_settings_reasoning_medium">Medium</string>
     <string name="common_settings_reasoning_high">High</string>
     <string name="common_settings_ai_request_help">Requests send document text to the configured server.</string>
-    <string name="common_settings_max_suggested_tags">Default max suggested tags per document</string>
-    <string name="common_settings_max_suggested_tags_help">Default number of tags the assistant proposes per document (%1$d-%2$d); can be changed per run in Bulk edit.</string>
+    <string name="common_settings_max_suggested_tags">Default max tags per document</string>
+    <string name="common_settings_max_suggested_tags_help">Tags suggested per document (%1$d–%2$d). Overridable in Bulk edit.</string>
     <string name="common_settings_max_new_tags">Default max new tags per document</string>
-    <string name="common_settings_max_new_tags_help">Default number of brand-new tags (not already in your library) the assistant may propose per document (%1$d-%2$d; 0 = never); can be changed per run in Bulk edit.</string>
+    <string name="common_settings_max_new_tags_help">New tags the assistant may invent per document (%1$d–%2$d; 0 = existing only). Overridable in Bulk edit.</string>
     <string name="common_settings_ai_auto_on_ocr">Auto-organize new documents</string>
-    <string name="common_settings_ai_auto_on_ocr_help">Right after a document is scanned or imported and its text is read, the assistant applies tags from your existing tags (it never creates new ones) and fills in every field marked "Let AI fill this in" when it is still empty. Applied without review, so each new document costs one request.</string>
-    <string name="common_settings_ai_ocr_auto">Read text with the assistant instead of on-device text recognition</string>
-    <string name="common_settings_ai_ocr_auto_help">Uses the model to read every scanned page, which handles handwriting, tables and faint scans far better than on-device text recognition. This costs one request per page, not per document, and it also re-reads documents that on-device text recognition already handled. Documents longer than %1$d pages keep using on-device text recognition here; you can still ask for those one at a time. Leave this off to read text on-device and use "Read text with assistant" on individual documents instead.</string>
+    <string name="common_settings_ai_auto_on_ocr_help">Automatically applies existing tags and fills empty AI-enabled fields on new documents without review (1 request per document).</string>
+    <string name="common_settings_ai_ocr_auto">Use assistant for text recognition</string>
+    <string name="common_settings_ai_ocr_auto_help">Better for handwriting, tables and faint scans, at 1 request per page (also re-reads existing scans; documents over %1$d pages stay on-device). When off, you can still use it per document.</string>
 
     <string name="common_settings_ai_test">Test this setup</string>
-    <string name="common_settings_ai_test_help">Checks three things in turn: that the server answers, that the model replies to a question, and that it can read text off a page image. Costs two very small requests. Checking stops at the first failure, since everything after it would fail for the same reason.</string>
+    <string name="common_settings_ai_test_help">Checks server access, text replies, and reading page images (2 small requests).</string>
     <string name="common_settings_ai_test_running">Testing…</string>
     <string name="common_settings_ai_test_again">Test again</string>
     <string name="common_settings_ai_check_api">Server reachable</string>
@@ -142,13 +142,13 @@
     <string name="common_settings_ai_check_passed_detail">Works — %1$s</string>
     <string name="common_settings_ai_check_failed_detail">Not working — %1$s</string>
     <string name="common_settings_ai_check_skipped_detail">Not tested — %1$s</string>
-    <string name="common_settings_ai_test_ocr_disabled">"%1$s" has been switched off: this model cannot read page images, so it would spend a request per page and return nothing.</string>
+    <string name="common_settings_ai_test_ocr_disabled">"%1$s" was turned off because this model cannot read page images.</string>
 
     <string name="common_settings_default_view">Default view: %1$s</string>
     <string name="common_settings_landscape_columns">Multi-column list in landscape</string>
     <string name="common_settings_landscape_columns_help">Show the list view in two columns when the window is wider than it is tall.</string>
     <string name="common_settings_language">Language</string>
-    <string name="common_settings_language_help">Interface language for this device. System default follows the operating system.</string>
+    <string name="common_settings_language_help">App language on this device.</string>
     <string name="common_settings_language_system">System default</string>
     <string name="common_settings_language_english" translatable="false">English</string>
     <string name="common_settings_language_dutch" translatable="false">Nederlands</string>
@@ -157,7 +157,7 @@
     <string name="common_settings_language_spanish" translatable="false">Español</string>
     <string name="common_settings_language_portuguese" translatable="false">Português (Brasil)</string>
     <string name="common_settings_enable_inbox">Enable inbox workflow</string>
-    <string name="common_settings_inbox_help">New documents wait in the Inbox until you mark them reviewed. When off, documents just appear and count as reviewed once tagged.</string>
+    <string name="common_settings_inbox_help">New documents wait in the Inbox until reviewed. When off, tagging marks them reviewed.</string>
     <string name="common_settings_syncs_across_devices">This setting syncs across your devices.</string>
     <string name="common_settings_inbox_migration_question">How should existing documents be marked? New documents will always start as needing review.</string>
     <string name="common_settings_mark_all_reviewed">Mark all as reviewed</string>
@@ -169,7 +169,7 @@
     <string name="common_settings_review_workflow_failed">Could not change the review workflow: %1$s</string>
 
     <string name="common_settings_category_cloud">Cloud sync</string>
-    <string name="common_settings_cloud_help">Keeps this library in a folder of your own cloud storage: PDFs, details and trash travel as plain files, so every device connected to the same cloud folder sees the same library. The app decides what moves, checks every file before it enters the library, and never replaces or deletes anything to settle a conflict.</string>
+    <string name="common_settings_cloud_help">Syncs this library as plain files to a folder in your cloud storage. Files are verified before import, and conflicts never overwrite or delete data.</string>
     <string name="common_settings_cloud_engine_available">Sync engine %1$s is ready.</string>
     <string name="common_settings_cloud_engine_missing">The sync engine was not found (looked for %1$s).</string>
     <string name="common_settings_cloud_engine_failed">The sync engine answered with an error: %1$s</string>
@@ -179,7 +179,7 @@
     <string name="common_settings_cloud_schedule">Schedule</string>
     <string name="common_settings_cloud_interval">Sync interval</string>
     <string name="common_settings_cloud_auto">Sync automatically</string>
-    <string name="common_settings_cloud_auto_help">Runs a pass at the chosen interval and shortly after changes on this device. “Sync now” works either way.</string>
+    <string name="common_settings_cloud_auto_help">Syncs on the chosen schedule and shortly after local changes.</string>
     <plurals name="common_settings_cloud_interval_minutes">
         <item quantity="one">Every minute</item>
         <item quantity="other">Every %1$d minutes</item>
@@ -216,7 +216,7 @@
     <string name="common_settings_cloud_outcome_running">A sync is already running.</string>
 
     <string name="common_settings_cloud_setup_title">Connect cloud storage</string>
-    <string name="common_settings_cloud_setup_help">Pick a provider, sign in, and choose the cloud folder to keep this library in. There is nothing else to install.</string>
+    <string name="common_settings_cloud_setup_help">Pick a provider, sign in, and choose a folder for this library.</string>
     <string name="common_settings_cloud_connect">Connect…</string>
     <string name="common_settings_cloud_setup_loading">Loading providers…</string>
     <string name="common_settings_cloud_setup_no_providers">No providers are available. Check that the sync engine is installed, then try again.</string>
@@ -228,12 +228,12 @@
     <string name="common_settings_cloud_form_help">Sign in to %1$s. Leave a field empty to accept the default.</string>
     <string name="common_settings_cloud_form_submit">Continue</string>
     <string name="common_settings_cloud_choose">Choose…</string>
-    <string name="common_settings_cloud_sign_in_help">A browser window should open for sign-in. Finish there and come back; this screen continues on its own.</string>
+    <string name="common_settings_cloud_sign_in_help">Finish signing in in your browser, then return here.</string>
     <string name="common_settings_cloud_sign_in_waiting">Waiting for sign-in…</string>
     <string name="common_settings_cloud_sign_in_with">Sign in with %1$s</string>
     <string name="common_settings_cloud_sign_in_open">Open sign-in page</string>
     <string name="common_settings_cloud_sign_in_cancel">Cancel sign-in</string>
-    <string name="common_settings_cloud_folder_help">Choose the folder this library should mirror to, or create a new one. Nothing is uploaded until you pick one.</string>
+    <string name="common_settings_cloud_folder_help">Choose or create a folder to sync with. Nothing uploads until you pick one.</string>
     <string name="common_settings_cloud_folder_current">Folder: %1$s</string>
     <string name="common_settings_cloud_folder_root">top level</string>
     <string name="common_settings_cloud_folder_up">Up one level</string>
@@ -255,8 +255,8 @@
     <string name="common_settings_cloud_failure_unreachable">The cloud could not be reached. Check the connection; the next sync tries again.</string>
     <string name="common_settings_cloud_failure_sign_in">The cloud no longer accepts the sign-in. Disconnect, then connect again.</string>
     <string name="common_settings_cloud_failure_full">The cloud storage is full.</string>
-    <string name="common_settings_cloud_failure_not_library">The cloud folder holds other files and no library, so nothing was transferred. Change to an empty folder or this library’s own.</string>
-    <string name="common_settings_cloud_failure_other_library">The cloud folder holds a different library, so nothing was transferred. Change to this library’s own folder or an empty one.</string>
+    <string name="common_settings_cloud_failure_not_library">This cloud folder contains other files and no library. Choose an empty folder or this library’s own folder.</string>
+    <string name="common_settings_cloud_failure_other_library">This cloud folder contains a different library. Choose an empty folder or this library’s own folder.</string>
     <string name="common_settings_cloud_failure_journal_blocked">This library cannot save changes right now, so nothing was synced.</string>
     <string name="common_settings_cloud_conflict_target_occupied">%1$s: another file is already where this document should move to, so it stays where it is.</string>
     <string name="common_settings_cloud_conflict_uploaded_as_copy">%1$s: another file was already there, so the document was uploaded as %2$s.</string>
@@ -266,7 +266,7 @@
     <string name="common_settings_cloud_conflict_local_changed">%1$s: the file in the library changed during the sync and was left alone.</string>
     <string name="common_settings_cloud_conflict_kept_on_device">%1$s: this document was deleted on another device and brought back here, so it stays on this device only.</string>
     <string name="common_settings_cloud_disconnect_title">Disconnect cloud storage?</string>
-    <string name="common_settings_cloud_disconnect_message">This library stops syncing and this device forgets the sign-in. Nothing is deleted, here or in the cloud.</string>
+    <string name="common_settings_cloud_disconnect_message">Stops syncing and signs out on this device. No files are deleted locally or in the cloud.</string>
     <string name="common_settings_cloud_disconnect_failed">Could not disconnect cloud storage: %1$s</string>
     <string name="common_settings_cloud_setup_interrupted">The setup was interrupted. Start again.</string>
     <string name="common_settings_cloud_setup_unexpected">The sync engine answered in a way this version of the app does not understand.</string>

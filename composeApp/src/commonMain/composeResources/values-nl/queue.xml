@@ -17,7 +17,7 @@
 
     <!-- Section above the per-document queue: bulk edits handed to the background. -->
     <string name="queue_edit_runs">Bulkbewerkingen</string>
-    <string name="queue_edit_run_progress">%1$d van %2$d documenten voorgesteld</string>
+    <string name="queue_edit_run_progress">Suggesties voor %1$d van %2$d documenten</string>
     <string name="queue_edit_run_review">Nakijken</string>
     <string name="queue_edit_run_discard">Weggooien</string>
     <string name="queue_edit_run_discard_failed">De bulkbewerking kon niet worden weggegooid: %1$s</string>
@@ -28,8 +28,8 @@
     </plurals>
 
     <plurals name="queue_edit_run_failures">
-        <item quantity="one">%1$d document kon geen voorstel krijgen</item>
-        <item quantity="other">%1$d documenten konden geen voorstel krijgen</item>
+        <item quantity="one">Geen suggesties mogelijk voor %1$d document</item>
+        <item quantity="other">Geen suggesties mogelijk voor %1$d documenten</item>
     </plurals>
 
     <string name="queue_stage_ocr">Tekstherkenning</string>
@@ -66,10 +66,10 @@
     <string name="queue_sync_never">Nog niet gesynchroniseerd</string>
     <string name="queue_sync_running">Bezig met synchroniseren…</string>
     <string name="queue_sync_last">Laatst gesynchroniseerd: %1$s</string>
-    <string name="queue_sync_failed">De laatste synchronisatie is niet afgerond. De instellingen voor cloudsynchronisatie vertellen waarom.</string>
+    <string name="queue_sync_failed">De laatste synchronisatie is niet afgerond. Bekijk de instellingen voor cloudsynchronisatie voor de reden.</string>
     <string name="queue_sync_now">Nu synchroniseren</string>
     <string name="queue_sync_settings">Instellingen voor cloudsynchronisatie</string>
     <string name="queue_sync_now_failed">Synchroniseren is niet gelukt: %1$s</string>
-    <string name="queue_sync_unavailable">Cloudsynchronisatie is niet beschikbaar op dit apparaat. De instellingen voor cloudsynchronisatie vertellen waarom.</string>
+    <string name="queue_sync_unavailable">Cloudsynchronisatie is niet beschikbaar op dit apparaat. Bekijk de instellingen voor cloudsynchronisatie voor de reden.</string>
     <string name="queue_sync_not_configured">Deze bibliotheek heeft op dit apparaat nog geen cloudmap. Kies er een in de instellingen voor cloudsynchronisatie.</string>
 </resources>

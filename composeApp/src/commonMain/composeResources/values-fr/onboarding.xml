@@ -27,7 +27,7 @@
     <string name="onboarding_connect_cloud_title">Depuis mon cloud</string>
     <string name="onboarding_connect_cloud_help">Connectez-vous au cloud avec lequel votre autre appareil se synchronise et choisissez-y le dossier de la bibliothèque.</string>
     <string name="onboarding_connect_synced_title">Un dossier tenu à jour par une application de synchronisation</string>
-    <string name="onboarding_connect_synced_help">Syncthing, l’application Nextcloud ou un outil similaire : laissez-le d’abord apporter le dossier de la bibliothèque sur cet appareil, puis choisissez ce dossier.</string>
+    <string name="onboarding_connect_synced_help">Syncthing, l’application Nextcloud ou un outil similaire : synchronisez d’abord le dossier de la bibliothèque sur cet appareil, puis sélectionnez-le.</string>
     <string name="onboarding_connect_synced_button">Choisir le dossier synchronisé</string>
     <string name="onboarding_connect_here_title">Un dossier déjà présent sur cet appareil</string>
     <string name="onboarding_connect_here_help">Une bibliothèque dans le stockage de cet appareil, sur une clé USB ou une carte mémoire.</string>
@@ -36,7 +36,7 @@
 
     <!-- Document languages (desktop) -->
     <string name="onboarding_languages_title">En quelles langues sont vos documents ?</string>
-    <string name="onboarding_languages_help">La reconnaissance de texte lit les pages numérisées dans ces langues. Chaque langue de plus la ralentit un peu ; vous pourrez les modifier plus tard dans les paramètres, sous Import &amp; reconnaissance de texte.</string>
+    <string name="onboarding_languages_help">Utilisées pour reconnaître le texte des pages numérisées. Plus vous en choisissez, plus la reconnaissance est lente ; vous pourrez modifier ce choix dans les Paramètres.</string>
     <string name="onboarding_languages_checking">Vérification des langues que cet ordinateur sait lire…</string>
     <string name="onboarding_languages_bundled">Tout ce dont ces langues ont besoin est inclus avec l’application.</string>
     <string name="onboarding_languages_missing">Pas encore installé : %1$s.</string>
@@ -98,17 +98,17 @@
 
     <!-- Add another device -->
     <string name="onboarding_add_device">Ajouter un autre appareil</string>
-    <string name="onboarding_add_device_help">Utilisez cette bibliothèque sur un téléphone, un portable ou les deux : comment l’y amener.</string>
-    <string name="onboarding_add_device_intro">Votre bibliothèque est un dossier. Un autre appareil peut l’utiliser dès que ce dossier lui parvient ; chaque appareil construit alors son propre index à partir des fichiers.</string>
+    <string name="onboarding_add_device_help">Comment utiliser cette bibliothèque sur un téléphone, un ordinateur ou les deux.</string>
+    <string name="onboarding_add_device_intro">Votre bibliothèque est un simple dossier. Synchronisez-le vers un autre appareil et celui-ci indexera les fichiers automatiquement.</string>
     <string name="onboarding_add_device_cloud">Par votre dossier cloud</string>
     <string name="onboarding_add_device_cloud_connected">Sur l’autre appareil, installez No Papers Needed et choisissez « J’utilise déjà No Papers Needed sur un autre appareil », puis « Depuis mon cloud ». Connectez-vous et choisissez %1$s.</string>
     <string name="onboarding_add_device_cloud_first">Connectez d’abord cette bibliothèque à un cloud, sous Synchronisation cloud. Ensuite, sur l’autre appareil, choisissez « J’utilise déjà No Papers Needed sur un autre appareil » et le même dossier cloud.</string>
     <string name="onboarding_add_device_syncthing">Avec Syncthing</string>
-    <string name="onboarding_add_device_syncthing_steps">Partagez %1$s avec l’autre appareil dans Syncthing. Une fois arrivé, choisissez « J’utilise déjà No Papers Needed sur un autre appareil », puis le dossier synchronisé.</string>
+    <string name="onboarding_add_device_syncthing_steps">Partagez %1$s avec l’autre appareil dans Syncthing. Une fois le dossier synchronisé, choisissez « J’utilise déjà No Papers Needed sur un autre appareil », puis sélectionnez ce dossier.</string>
     <string name="onboarding_add_device_nextcloud">Avec l’application Nextcloud</string>
     <string name="onboarding_add_device_nextcloud_steps">Placez %1$s dans un dossier que l’application de bureau Nextcloud synchronise, et laissez-le se synchroniser aussi sur l’autre ordinateur ; choisissez-y ensuite ce dossier. Sur un téléphone, connectez-vous plutôt à Nextcloud comme cloud.</string>
     <string name="onboarding_add_device_private">Les fichiers de cette bibliothèque sont dans le stockage propre de l’application, hors de portée des applications de synchronisation : ajoutez des appareils par son dossier cloud.</string>
     <string name="onboarding_add_device_sees">Ce que montre l’autre appareil</string>
-    <string name="onboarding_add_device_sees_steps">Il lit chaque fichier une fois pour trouver vos documents et montre où il en est, par exemple « Lecture des fichiers (12 sur 340)… ». Les documents apparaissent à mesure qu’ils sont lus, avec leurs étiquettes et leurs détails.</string>
-    <string name="onboarding_add_device_no_credentials">Aucune connexion ne quitte cet appareil : chaque appareil se connecte lui-même.</string>
+    <string name="onboarding_add_device_sees_steps">L’autre appareil analyse chaque fichier une fois et affiche sa progression tandis que vos documents apparaissent avec leurs étiquettes et leurs détails.</string>
+    <string name="onboarding_add_device_no_credentials">Aucun identifiant ne quitte cet appareil : chaque appareil se connecte séparément.</string>
 </resources>

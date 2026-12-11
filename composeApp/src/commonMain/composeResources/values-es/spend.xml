@@ -4,7 +4,7 @@
     <string name="common_settings_ai_spend_last30">Últimos 30 días</string>
     <string name="common_settings_ai_spend_all_time">Total</string>
     <string name="common_settings_ai_spend_empty">Aún no hay solicitudes registradas.</string>
-    <string name="common_settings_ai_spend_estimated">Los costes son estimaciones según los precios de lista. Los tokens marcados con ≈ también son estimaciones, porque el proveedor no informó del uso. Se registra para esta biblioteca, solo en este dispositivo.</string>
+    <string name="common_settings_ai_spend_estimated">Estimaciones según los precios de lista (≈ marca tokens estimados). Se registra solo en este dispositivo.</string>
     <string name="common_settings_ai_spend_model_line">%1$s · %2$s · %3$s — solicitudes: %4$s · %5$s de entrada / %6$s de salida · %7$s</string>
     <string name="common_settings_ai_spend_model_line_unpriced">%1$s · %2$s · %3$s — solicitudes: %4$s · %5$s de entrada / %6$s de salida (precio desconocido)</string>
     <string name="common_settings_ai_spend_total">Total de solicitudes: %1$s · %2$s de entrada / %3$s de salida · %4$s</string>
@@ -30,11 +30,11 @@
     <string name="common_settings_ai_spend_reset_confirm">Borrar</string>
     <string name="common_settings_ai_spend_reset_done">Historial de gasto de IA borrado.</string>
     <string name="common_settings_ai_spend_reset_failed">No se pudo borrar el historial de gasto de IA: %1$s</string>
-    <string name="common_settings_ai_unattended_limit">Límite de gasto de la IA automática (dólares estadounidenses cada 30 días)</string>
-    <string name="common_settings_ai_unattended_limit_help">La organización automática y la lectura de texto con el asistente se pausan cuando el gasto estimado de IA de esta biblioteca en los últimos 30 días alcanza esta cantidad de dólares (ahora %1$d; 0 significa sin límite). Todo cuenta, también lo que inicias tú, pero solo se pausa el trabajo automático. Las solicitudes sin precio conocido no cuentan. Rango permitido: %2$d–%3$d.</string>
-    <string name="common_settings_ai_unattended_paused">La IA automática está en pausa: esta biblioteca gastó %1$s en IA en los últimos 30 días y alcanzó el límite de %2$s. Los documentos nuevos se leen en este dispositivo y esperan a organizarse hasta que el gasto baje del límite o lo aumentes.</string>
+    <string name="common_settings_ai_unattended_limit">Límite de gasto de IA automática (USD / 30 días)</string>
+    <string name="common_settings_ai_unattended_limit_help">Pausa el trabajo automático de IA cuando el gasto de 30 días alcanza este límite (ahora %1$d; 0 = sin límite; rango %2$d–%3$d). Cuentan todas las solicitudes con precio, incluidas las manuales.</string>
+    <string name="common_settings_ai_unattended_paused">La IA automática está en pausa: el gasto de 30 días (%1$s) alcanzó el límite de %2$s. Los documentos nuevos usarán el reconocimiento de texto del dispositivo hasta que baje el gasto o subas el límite.</string>
     <string name="common_settings_max_run_requests">Límite de solicitudes por ejecución masiva</string>
-    <string name="common_settings_max_run_requests_help">Una ejecución masiva de IA se detiene al llegar a este número de solicitudes al modelo (ahora %1$d) e informa de lo que quedó. Rango permitido: %2$d–%3$d.</string>
+    <string name="common_settings_max_run_requests_help">Detiene una edición masiva tras este número de solicitudes (ahora %1$d; rango %2$d–%3$d).</string>
 
     <string name="ai_spend_estimate_documents">Documentos: %1$s</string>
     <string name="ai_spend_estimate_requests">Solicitudes al modelo: %1$s</string>
@@ -43,7 +43,7 @@
     <string name="ai_spend_estimate_cost">Coste estimado: %1$s</string>
     <string name="ai_spend_estimate_tokens_only">Entrada estimada: %1$s tokens (precio desconocido)</string>
     <string name="ai_spend_estimate_cap">Límite de solicitudes por ejecución: %1$s</string>
-    <string name="ai_spend_estimate_over_cap">Esta ejecución supera el límite por ejecución. Sube el límite en Ajustes → IA o reduce el alcance.</string>
+    <string name="ai_spend_estimate_over_cap">Esta ejecución supera el límite por ejecución. Sube el límite en Ajustes → Asistente o reduce la selección.</string>
     <string name="ai_edit_confirm_spend_title">¿Iniciar esta ejecución de IA?</string>
     <string name="ai_edit_confirm_spend_confirm">Iniciar</string>
     <string name="ai_edit_cap_reached">Detenido al alcanzar el límite de solicitudes por ejecución (%1$s). Documentos no enviados: %2$s.</string>

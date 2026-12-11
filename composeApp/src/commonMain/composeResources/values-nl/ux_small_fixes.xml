@@ -12,8 +12,8 @@
 
     <!-- Activity: queued work that cannot progress until something is fixed, one row per problem. -->
     <plurals name="queue_block_ai_unconfigured">
-        <item quantity="one">Automatisch ordenen heeft geen assistent verbonden, dus %1$d document wacht.</item>
-        <item quantity="other">Automatisch ordenen heeft geen assistent verbonden, dus %1$d documenten wachten.</item>
+        <item quantity="one">Er is geen assistent verbonden voor automatisch ordenen; %1$d document wacht.</item>
+        <item quantity="other">Er is geen assistent verbonden voor automatisch ordenen; %1$d documenten wachten.</item>
     </plurals>
     <string name="queue_block_ai_fix">Assistent verbinden</string>
     <string name="queue_problem_storage_access">Deze bibliotheek heeft toegang tot de opslag van dit apparaat nodig.</string>

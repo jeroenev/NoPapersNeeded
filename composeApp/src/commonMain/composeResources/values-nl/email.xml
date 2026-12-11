@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="email_title">E-mail importeren</string>
-    <string name="email_intro">Importeer bijlagen uit één IMAP-postvak terwijl de app open is. Het wachtwoord staat in de sleutelhanger van het systeem, nooit in de bibliotheek.</string>
+    <string name="email_intro">Importeert bijlagen uit één IMAP-postvak terwijl de app open is. Het wachtwoord blijft in de sleutelhanger van het systeem, nooit in de bibliotheek.</string>
     <string name="email_no_keyring">Dit apparaat heeft geen sleutelhanger van het systeem om het e-mailwachtwoord in te bewaren, dus het kan geen e-mail importeren.</string>
 
     <string name="email_account">Account</string>
     <string name="email_enabled">Dit account op dit apparaat controleren</string>
-    <string name="email_enabled_help">Elk apparaat kiest dit zelf. Er wordt alleen gecontroleerd zolang No Papers Needed open is; bij een gesloten app wordt niets opgehaald.</string>
+    <string name="email_enabled_help">Per apparaat. Controleert alleen zolang No Papers Needed open is.</string>
     <string name="email_host">IMAP-server</string>
     <string name="email_port">Poort</string>
     <string name="email_security">Beveiliging van de verbinding</string>
@@ -16,17 +16,17 @@
     <string name="email_username">Gebruikersnaam</string>
     <string name="email_password">Wachtwoord</string>
     <string name="email_password_saved">Er is een wachtwoord opgeslagen in de sleutelhanger van het systeem.</string>
-    <string name="email_password_help">Laat leeg om het opgeslagen wachtwoord te houden; een gewijzigde server of gebruikersnaam vraagt het opnieuw. Het staat in de sleutelhanger van het systeem, niet in de bibliotheek.</string>
+    <string name="email_password_help">Laat leeg om het opgeslagen wachtwoord te behouden; bij een andere server of gebruikersnaam wordt er opnieuw om gevraagd. Opgeslagen in de sleutelhanger van het systeem.</string>
     <string name="email_password_needed">Op dit apparaat is geen wachtwoord voor dit account bewaard. Vul het in en sla het account op.</string>
     <string name="email_folder">Map</string>
     <string name="email_folder_help">De te lezen map in het postvak, meestal INBOX.</string>
     <string name="email_allow_plain">Een onversleutelde verbinding toestaan op dit apparaat</string>
-    <string name="email_allow_plain_help">Gebruik dit alleen als je server geen SSL of STARTTLS kan. Je wachtwoord zou onbeschermd reizen.</string>
+    <string name="email_allow_plain_help">Alleen als je server geen SSL of STARTTLS ondersteunt. Verstuurt je wachtwoord onversleuteld.</string>
     <string name="email_interval">Controleren elke</string>
-    <string name="email_interval_help">Minimaal 5 minuten. De app controleert terwijl ze open is.</string>
+    <string name="email_interval_help">Minimaal 5 minuten. Controleert zolang de app open is.</string>
 
     <string name="email_filters">Filters</string>
-    <string name="email_filters_help">Een bericht wordt geïmporteerd zodra een filter past. Laat de lijst leeg om elk bericht met een ondersteunde bijlage te importeren.</string>
+    <string name="email_filters_help">Importeert berichten die aan een filter voldoen. Laat leeg om alle berichten met ondersteunde bijlagen te importeren.</string>
     <string name="email_filter_from">Afzender bevat</string>
     <string name="email_filter_subject">Onderwerp bevat</string>
     <string name="email_filter_attachment">Naam of extensie van de bijlage</string>
@@ -38,8 +38,8 @@
     <string name="email_post_mark_read">Als gelezen markeren</string>
     <string name="email_post_move">Naar een map verplaatsen</string>
     <string name="email_move_folder">Naar map</string>
-    <string name="email_save_pdf">De e-mail ook als PDF opslaan</string>
-    <string name="email_save_pdf_help">Voegt een leesbare PDF met de kopregels en tekst van het bericht aan de bibliotheek toe.</string>
+    <string name="email_save_pdf">De e-mail ook als pdf opslaan</string>
+    <string name="email_save_pdf_help">Voegt een leesbare pdf met de kopregels en tekst van het bericht aan de bibliotheek toe.</string>
 
     <string name="email_save">Account opslaan</string>
     <string name="email_test">Verbinding testen</string>
@@ -71,7 +71,7 @@
     <string name="email_reason_import_failed">een bijlage kon niet worden geïmporteerd</string>
     <string name="email_reason_post_action_failed">het bericht kon na het importeren niet worden bijgewerkt</string>
     <string name="email_reason_plain_refused">onversleutelde verbindingen zijn niet toegestaan</string>
-    <string name="email_reason_pdf_render_failed">de PDF van de e-mail kon niet worden gemaakt</string>
+    <string name="email_reason_pdf_render_failed">de pdf van de e-mail kon niet worden gemaakt</string>
     <string name="email_reason_unsupported">e-mail importeren wordt op dit platform niet ondersteund</string>
     <string name="email_reason_move_folder_not_found">de map om geïmporteerde e-mail naartoe te verplaatsen bestaat niet op de server</string>
     <string name="email_reason_post_action_unsupported">de server kan geen los bericht verplaatsen</string>

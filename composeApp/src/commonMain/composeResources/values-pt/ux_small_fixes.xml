@@ -8,16 +8,16 @@
     <string name="detail_history_this_device">Este dispositivo</string>
     <string name="detail_history_another_device">Outro dispositivo</string>
     <!-- A change older than this device's record of its own writes, which may be either device's. -->
-    <string name="detail_history_unknown_origin">Origem não registada</string>
+    <string name="detail_history_unknown_origin">Origem não registrada</string>
 
     <!-- Activity: queued work that cannot progress until something is fixed, one row per problem. -->
     <plurals name="queue_block_ai_unconfigured">
-        <item quantity="one">A organização automática não tem um assistente ligado, por isso %1$d documento aguarda.</item>
-        <item quantity="other">A organização automática não tem um assistente ligado, por isso %1$d documentos aguardam.</item>
+        <item quantity="one">A organização automática não tem um assistente conectado, por isso %1$d documento aguarda.</item>
+        <item quantity="other">A organização automática não tem um assistente conectado, por isso %1$d documentos aguardam.</item>
     </plurals>
-    <string name="queue_block_ai_fix">Ligar o assistente</string>
-    <string name="queue_problem_storage_access">Esta biblioteca precisa de permissão para aceder ao armazenamento deste dispositivo.</string>
+    <string name="queue_block_ai_fix">Conectar assistente</string>
+    <string name="queue_problem_storage_access">Esta biblioteca precisa de permissão para acessar o armazenamento deste dispositivo.</string>
 
     <!-- The assistant screen's hint that it needs an endpoint. -->
-    <string name="ai_open_settings">Abrir as definições do assistente</string>
+    <string name="ai_open_settings">Abrir configurações do assistente</string>
 </resources>

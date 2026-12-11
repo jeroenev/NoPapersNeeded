@@ -6,7 +6,7 @@
     <string name="common_confirm">Confirmar</string>
     <string name="common_apply">Aplicar</string>
     <string name="common_delete">Excluir</string>
-    <string name="common_retry">Tentar de novo</string>
+    <string name="common_retry">Tentar novamente</string>
     <string name="common_rebuild_index">Reconstruir o índice</string>
     <string name="common_number_out_of_range">Digite um número de %1$d a %2$d</string>
     <string name="common_save">Salvar</string>
@@ -25,7 +25,7 @@
     <string name="common_view_grid">Grade</string>
     <string name="common_unknown_error">erro desconhecido</string>
     <string name="common_writes_need_newer_app">a biblioteca tem alterações de uma versão mais recente do app; atualize o app para fazer alterações</string>
-    <string name="common_writes_journal_incomplete">falta ao histórico de alterações da biblioteca um arquivo que a sincronização ainda não entregou, ou que se perdeu; a biblioteca fica somente leitura até ele estar completo</string>
+    <string name="common_writes_journal_incomplete">falta um arquivo no histórico da biblioteca (ainda sincronizando ou perdido); a biblioteca fica somente leitura até ele chegar</string>
     <string name="common_writes_reconcile_failed">não foi possível ler o histórico de alterações da biblioteca; a biblioteca fica somente leitura até a próxima verificação dar certo</string>
     <string name="common_could_not_open_library">Não foi possível abrir a biblioteca.</string>
 
@@ -34,14 +34,14 @@
     <string name="common_open_failed_folder_missing">A pasta da biblioteca não foi encontrada. Se ela estiver em uma unidade removível ou em um cartão de memória, conecte-a e tente novamente.</string>
     <string name="common_open_failed_storage_access">O No Papers Needed não tem permissão para acessar o armazenamento do dispositivo e, por isso, não consegue ler a pasta da biblioteca. Permita o acesso a todos os arquivos e tente novamente.</string>
     <string name="common_open_failed_folder_not_created">Não foi possível criar a pasta da biblioteca nesse local. Escolha outro local.</string>
-    <string name="common_open_failed_unsupported_storage">Este armazenamento não consegue salvar as alterações da biblioteca com segurança: ele não consegue criar um arquivo sem correr o risco de substituir um que outro dispositivo acabou de gravar. Escolha uma pasta em outra unidade ou outro sistema de arquivos.</string>
+    <string name="common_open_failed_unsupported_storage">Este armazenamento não consegue salvar as alterações da biblioteca com segurança (não há suporte à criação exclusiva de arquivos). Escolha uma pasta em outra unidade ou sistema de arquivos.</string>
     <string name="common_open_failed_needs_newer_app">Esta biblioteca tem alterações feitas por uma versão mais recente do No Papers Needed, que esta versão não consegue ler. Atualize o app e tente novamente.</string>
     <string name="common_open_failed_unreadable">Não foi possível ler a biblioteca. Os detalhes técnicos informam o motivo.</string>
     <string name="common_pick_folder_again">Escolher a pasta novamente</string>
 
 
-    <string name="common_no_ai_tag_suggestions">Sem sugestões – talvez o documento ainda não tenha passado pelo OCR</string>
-    <string name="common_no_ai_metadata_suggestions">Sem sugestões – talvez o documento ainda não tenha passado pelo OCR</string>
+    <string name="common_no_ai_tag_suggestions">Sem sugestões — talvez o texto ainda não tenha sido reconhecido</string>
+    <string name="common_no_ai_metadata_suggestions">Sem sugestões — talvez o texto ainda não tenha sido reconhecido</string>
     <string name="common_ai_assistant_unreachable">Não foi possível acessar o assistente de IA: %1$s</string>
     <string name="common_ai_assistant_empty_answer">O assistente retornou uma resposta vazia.</string>
     <string name="common_scan_imported">Digitalização importada</string>
@@ -109,7 +109,7 @@
     <string name="common_settings_advanced">Avançado</string>
     <string name="common_settings_storage_access_missing">O acesso ao armazenamento do dispositivo não está permitido. Arquivos adicionados por outros apps, como o Syncthing, não ficarão visíveis.</string>
     <string name="common_already_running">O No Papers Needed já está aberto. Mude para a janela dele para continuar.</string>
-    <string name="common_command_running">Um comando da linha de comandos está a usar a sua biblioteca. O No Papers Needed abre assim que terminar.</string>
+    <string name="common_command_running">Um comando da linha de comando está usando a sua biblioteca. O No Papers Needed abrirá assim que ele terminar.</string>
 
     <string name="common_import_failure_empty">o arquivo está vazio</string>
     <string name="common_import_failure_images">não foi possível criar um PDF com as imagens</string>

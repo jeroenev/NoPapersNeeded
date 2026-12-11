@@ -15,10 +15,10 @@
     <string name="library_sort_descending">Descendente</string>
 
     <string name="library_no_documents_title">Aún no hay documentos</string>
-    <string name="library_no_documents_subtitle">Arrastra PDFs o imágenes a esta ventana, deja que una carpeta vigilada los recoja o impórtalos.</string>
+    <string name="library_no_documents_subtitle">Arrastra archivos PDF o imágenes a esta ventana, usa una carpeta vigilada o impórtalos.</string>
     <string name="library_no_matches_title">Sin coincidencias</string>
     <string name="library_no_matches_subtitle">Prueba a ajustar la búsqueda o los filtros.</string>
-    <string name="library_import_pdf">Importar PDFs</string>
+    <string name="library_import_pdf">Importar PDF</string>
     <string name="library_clear_filters">Borrar filtros</string>
 
     <string name="library_mark_reviewed">Marcar como revisado</string>
@@ -55,7 +55,7 @@
 
     <string name="library_scan_hashing">Leyendo archivos (%1$d de %2$d)…</string>
 
-    <string name="library_scan_reconciling">Emparejando archivos con documentos…</string>
+    <string name="library_scan_reconciling">Asociando archivos con documentos…</string>
 
     <string name="library_scan_folding">Actualizando la biblioteca…</string>
 
@@ -87,7 +87,7 @@
     <string name="library_pinned">Fijadas</string>
     <string name="library_view_actions">Acciones de la vista</string>
     <string name="library_pin">Fijar</string>
-    <string name="library_unpin">Dejar de fijar</string>
+    <string name="library_unpin">Desfijar</string>
     <string name="library_rename">Renombrar</string>
     <string name="library_views">Vistas</string>
     <string name="library_more_actions">Más acciones</string>
@@ -157,12 +157,12 @@
     <string name="library_getting_started_tag">Añade una etiqueta a un documento</string>
     <string name="library_getting_started_search">Busca una palabra en tus documentos</string>
     <string name="library_getting_started_device">Usa tu biblioteca en otro dispositivo</string>
-    <string name="library_getting_started_inbox">Deja que los documentos nuevos esperen en una bandeja de entrada</string>
+    <string name="library_getting_started_inbox">Recibe los documentos nuevos en la bandeja de entrada</string>
     <string name="library_getting_started_assistant">Conecta un asistente (opcional)</string>
     <string name="library_getting_started_assistant_note">El asistente envía lo que lee de tus documentos al servicio de IA que elijas, que puede cobrar por ello.</string>
     <string name="library_getting_started_done">Hecho</string>
     <string name="library_getting_started_to_do">Pendiente</string>
-    <string name="library_trash_retention_zero_help">Con 0, la papelera se vacía en la próxima limpieza, que se hace al abrir la biblioteca o cuando cambia su carpeta.</string>
+    <string name="library_trash_retention_zero_help">Con 0, la papelera se vacía en la próxima limpieza (al abrir o actualizar la biblioteca).</string>
     <plurals name="library_search_tip">
         <item quantity="one">El texto de %1$d documento nuevo está listo. Prueba a buscar una palabra de una de sus páginas.</item>
         <item quantity="other">El texto de %1$d documentos nuevos está listo. Prueba a buscar una palabra de una de sus páginas.</item>

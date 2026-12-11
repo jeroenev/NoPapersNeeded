@@ -48,7 +48,7 @@ class WriteBlockBannerTest : EnglishLocaleTest() {
                 WithWriteBlockBanner(block, actions) { Text("Library") }
             }.closing {
                 render()
-                has { it.text()?.startsWith("The library's change history is missing a file") == true } shouldBe true
+                has { it.text()?.startsWith("The library's history is missing a file") == true } shouldBe true
                 click { it.text() == "Retry" }
                 retries shouldBe 1
                 click { it.text() == "Rebuild index" }

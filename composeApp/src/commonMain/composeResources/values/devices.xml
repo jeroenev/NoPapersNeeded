@@ -1,14 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="common_settings_devices">Devices</string>
-    <string name="common_settings_devices_help">The devices that share this library. A document stays in the trash past its retention until every active device has caught up, so no device can still be restoring it. Retire a device you no longer use, so it holds nothing back; one that stays silent for 90 days is left out by itself.</string>
+    <string name="common_settings_devices_help">Devices sharing this library. Trashed documents wait until all active devices catch up. Retire devices you no longer use; devices inactive for 90 days are skipped automatically.</string>
     <string name="common_devices_this_device">This device</string>
     <string name="common_devices_device">Device %1$s</string>
     <string name="common_devices_last_heard">Last caught up: %1$s</string>
     <string name="common_devices_not_yet_heard">Has not caught up yet</string>
     <string name="common_devices_retired">Retired: the trash does not wait for this device.</string>
     <string name="common_devices_silent">Silent for more than 90 days: the trash does not wait for this device.</string>
-    <string name="common_devices_needs_update">Runs an older version of the app. Update it, or retire it if you no longer use it: until then, this library keeps the older trash format.</string>
+    <string name="common_devices_needs_update">Running an older version. Update or retire it to use the newer trash format.</string>
     <string name="common_devices_retire">Retire</string>
     <string name="common_devices_unretire">Bring back</string>
     <string name="common_devices_empty">No other device has opened this library yet.</string>

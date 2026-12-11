@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="email_title">Email import</string>
-    <string name="email_intro">Import attachments from one IMAP mailbox while the app is open. The password is kept in your system keyring, never in the library.</string>
-    <string name="email_no_keyring">This device has no system keyring to keep the mail password in, so it cannot import email.</string>
+    <string name="email_intro">Import attachments from an IMAP mailbox while the app is open. Your password stays in the system keyring.</string>
+    <string name="email_no_keyring">No system keyring is available on this device, so email import cannot be used.</string>
 
     <string name="email_account">Account</string>
     <string name="email_enabled">Check this account on this device</string>
-    <string name="email_enabled_help">Each of your devices chooses for itself. Checks run only while No Papers Needed is open; nothing is fetched while it is closed.</string>
+    <string name="email_enabled_help">Per-device setting. Mail is only checked while No Papers Needed is open.</string>
     <string name="email_host">IMAP server</string>
     <string name="email_port">Port</string>
     <string name="email_security">Connection security</string>
@@ -16,17 +16,17 @@
     <string name="email_username">Username</string>
     <string name="email_password">Password</string>
     <string name="email_password_saved">A password is saved in your system keyring.</string>
-    <string name="email_password_help">Leave blank to keep the saved password; a changed server or username needs it again. It is stored in your system keyring, not in the library.</string>
+    <string name="email_password_help">Leave blank to keep the saved password (re-enter if server or username changes). Stored in your system keyring.</string>
     <string name="email_password_needed">No password for this account is saved on this device. Enter it and save the account.</string>
     <string name="email_folder">Folder</string>
     <string name="email_folder_help">The mailbox folder to read, usually INBOX.</string>
     <string name="email_allow_plain">Allow an unencrypted connection on this device</string>
-    <string name="email_allow_plain_help">Only use this when your server cannot do SSL or STARTTLS. Your password would travel unprotected.</string>
+    <string name="email_allow_plain_help">Only if your server doesn't support SSL or STARTTLS. Your password will be sent unencrypted.</string>
     <string name="email_interval">Check every</string>
     <string name="email_interval_help">At least 5 minutes. The app checks while it is open.</string>
 
     <string name="email_filters">Filters</string>
-    <string name="email_filters_help">A message is imported when any filter matches. Leave the list empty to import every message that has a supported attachment.</string>
+    <string name="email_filters_help">Imports messages matching any filter, or all messages with supported attachments if empty.</string>
     <string name="email_filter_from">From contains</string>
     <string name="email_filter_subject">Subject contains</string>
     <string name="email_filter_attachment">Attachment name or extension</string>
@@ -48,7 +48,7 @@
     <string name="email_never_checked">Not checked yet</string>
     <string name="email_last_check">Last check: %1$s</string>
     <string name="email_last_error">Last error: %1$s</string>
-    <string name="email_login_refused_paused">The server refused the password, so this device stops checking on its own until the password or the account changes. Check now still tries.</string>
+    <string name="email_login_refused_paused">Automatic checks paused after the server rejected the password. Update the account or use Check now to retry.</string>
     <string name="email_checking">Checking mail…</string>
 
     <string name="email_saved">Email account saved.</string>

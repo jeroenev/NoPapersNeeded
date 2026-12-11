@@ -5,8 +5,8 @@
     <string name="email_start_last_30_days">Die letzten 30 Tage</string>
     <string name="email_start_last_year">Das letzte Jahr</string>
     <string name="email_start_everything">Alles im Ordner</string>
-    <string name="email_start_help">Wo dieses Gerät den Ordner beim ersten Mal zu lesen beginnt. Die erste Prüfung liest alle E-Mails ab dort in einem Durchgang; spätere Prüfungen holen, was neu ist.</string>
-    <string name="email_start_change_back">Nach dem Speichern liest die nächste Prüfung auch die älteren E-Mails bis zu diesem Beginn. Dokumente, die schon in der Bibliothek sind, werden erkannt und nicht doppelt hinzugefügt. Gelöschte Dokumente bleiben gelöscht.</string>
+    <string name="email_start_help">Wie weit die erste Prüfung zurückreicht. Spätere Prüfungen rufen nur neue E-Mails ab.</string>
+    <string name="email_start_change_back">Nach dem Speichern liest die nächste Prüfung auch ältere E-Mails bis zu diesem Zeitpunkt. Vorhandene und gelöschte Dokumente werden nicht erneut hinzugefügt.</string>
     <string name="email_start_change_forward">Nach dem Speichern werden ältere E-Mails, die dieses Gerät noch nicht gelesen hat, übersprungen.</string>
 
     <plurals name="email_progress_through">
@@ -18,7 +18,7 @@
         <item quantity="other">Noch etwa %1$d Nachrichten</item>
     </plurals>
     <string name="email_progress_through_only">Importiert bis %1$s</string>
-    <string name="email_catch_up_paused">Ältere E-Mails werden noch gelesen. Die nächste Prüfung macht dort weiter, wo die letzte aufgehört hat.</string>
+    <string name="email_catch_up_paused">Ältere E-Mails werden noch nachgeholt. Die nächste Prüfung macht dort weiter, wo die letzte aufgehört hat.</string>
     <string name="email_cancel_check">Abbrechen</string>
     <string name="email_cancelling">Stoppt nach der aktuellen Nachricht…</string>
     <string name="email_check_cancelled">E-Mail-Prüfung gestoppt. Die nächste Prüfung macht dort weiter, wo sie aufgehört hat.</string>

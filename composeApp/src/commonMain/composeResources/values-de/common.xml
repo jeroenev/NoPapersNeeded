@@ -17,7 +17,7 @@
     <string name="common_add_tag">Tag hinzufügen</string>
     <string name="common_remove_tag">%1$s entfernen</string>
     <string name="common_create_tag_hint">Drücke +, um „%1$s“ zu erstellen</string>
-    <string name="common_create_tag_with_color">„%1$s“ mit Farbe erstellen...</string>
+    <string name="common_create_tag_with_color">„%1$s“ mit Farbe erstellen…</string>
     <string name="common_new">neu</string>
     <string name="common_reviewed">Geprüft</string>
     <string name="common_needs_review">Zu prüfen</string>
@@ -25,23 +25,23 @@
     <string name="common_view_grid">Raster</string>
     <string name="common_unknown_error">unbekannter Fehler</string>
     <string name="common_writes_need_newer_app">die Bibliothek enthält Änderungen einer neueren Version der App; aktualisiere die App, um etwas zu ändern</string>
-    <string name="common_writes_journal_incomplete">dem Änderungsverlauf der Bibliothek fehlt eine Datei, die die Synchronisierung noch nicht geliefert hat oder die verloren gegangen ist; die Bibliothek ist schreibgeschützt, bis er vollständig ist</string>
+    <string name="common_writes_journal_incomplete">im Verlauf der Bibliothek fehlt eine Datei (wird noch synchronisiert oder ging verloren); die Bibliothek ist schreibgeschützt, bis sie da ist</string>
     <string name="common_writes_reconcile_failed">das Lesen des Änderungsverlaufs der Bibliothek ist fehlgeschlagen; die Bibliothek ist schreibgeschützt, bis die nächste Prüfung gelingt</string>
     <string name="common_could_not_open_library">Die Bibliothek konnte nicht geöffnet werden.</string>
 
-    <string name="common_opening_library">Bibliothek wird geöffnet...</string>
+    <string name="common_opening_library">Bibliothek wird geöffnet…</string>
     <string name="common_open_library_title">Deine Bibliothek konnte nicht geöffnet werden</string>
     <string name="common_open_failed_folder_missing">Der Bibliotheksordner wurde nicht gefunden. Wenn er auf einem Wechseldatenträger oder einer Speicherkarte liegt, schließe ihn an und versuche es erneut.</string>
     <string name="common_open_failed_storage_access">No Papers Needed darf nicht auf den Gerätespeicher zugreifen und kann den Bibliotheksordner daher nicht lesen. Erlaube den Zugriff auf alle Dateien und versuche es dann erneut.</string>
     <string name="common_open_failed_folder_not_created">Der Bibliotheksordner konnte dort nicht angelegt werden. Wähle einen anderen Speicherort.</string>
-    <string name="common_open_failed_unsupported_storage">Dieser Speicher kann die Änderungen an der Bibliothek nicht sicher speichern: Er kann keine Datei anlegen, ohne zu riskieren, eine Datei zu ersetzen, die ein anderes Gerät gerade geschrieben hat. Wähle einen Ordner auf einem anderen Laufwerk oder Dateisystem.</string>
+    <string name="common_open_failed_unsupported_storage">Dieser Speicher kann Bibliotheksänderungen nicht sicher speichern (exklusives Erstellen von Dateien wird nicht unterstützt). Wähle einen Ordner auf einem anderen Laufwerk oder Dateisystem.</string>
     <string name="common_open_failed_needs_newer_app">Diese Bibliothek enthält Änderungen einer neueren Version von No Papers Needed, die diese Version nicht lesen kann. Aktualisiere die App und versuche es dann erneut.</string>
     <string name="common_open_failed_unreadable">Die Bibliothek konnte nicht gelesen werden. Die technischen Details nennen den Grund.</string>
     <string name="common_pick_folder_again">Ordner erneut wählen</string>
 
 
-    <string name="common_no_ai_tag_suggestions">Keine Vorschläge – das Dokument hat vielleicht noch keine OCR</string>
-    <string name="common_no_ai_metadata_suggestions">Keine Vorschläge – das Dokument hat vielleicht noch keine OCR</string>
+    <string name="common_no_ai_tag_suggestions">Keine Vorschläge – Text wurde möglicherweise noch nicht erkannt</string>
+    <string name="common_no_ai_metadata_suggestions">Keine Vorschläge – Text wurde möglicherweise noch nicht erkannt</string>
     <string name="common_ai_assistant_unreachable">Der KI-Assistent war nicht erreichbar: %1$s</string>
     <string name="common_ai_assistant_empty_answer">Der Assistent hat eine leere Antwort geliefert.</string>
     <string name="common_scan_imported">Scan importiert</string>
@@ -74,7 +74,7 @@
     <string name="common_choose_date">Datum wählen</string>
     <string name="common_field_invalid_number">Gib eine ganze Zahl ein</string>
     <string name="common_field_invalid_decimal">Gib eine Zahl ein</string>
-    <string name="common_field_invalid_date">Gib ein Datum im Format yyyy-MM-dd ein</string>
+    <string name="common_field_invalid_date">Gib ein Datum im Format JJJJ-MM-TT ein</string>
     <string name="common_field_type_text">Text</string>
     <string name="common_field_type_long_text">Langer Text</string>
     <string name="common_field_type_number">Ganzzahl</string>
@@ -103,8 +103,8 @@
     <string name="common_storage_access_grant">Zugriff erlauben</string>
     <string name="common_ok">OK</string>
     <string name="common_folder_not_on_device">Dieser Ordner liegt nicht im Gerätespeicher. Wähle einen Ordner im internen Speicher oder auf einer SD-Karte.</string>
-    <string name="common_folder_access_not_kept_watched">Android hat der App nicht erlaubt, den Zugriff auf diesen Ordner zu behalten, daher wurde der überwachte Ordner nicht geändert. Wähle ihn erneut oder wähle einen anderen Ordner.</string>
-    <string name="common_folder_in_library_watched">Dieser Ordner liegt in der Bibliothek, seine PDFs gehören also schon dazu, und der überwachte Ordner wurde nicht geändert. Wähle einen Ordner außerhalb der Bibliothek.</string>
+    <string name="common_folder_access_not_kept_watched">Android hat den dauerhaften Zugriff auf diesen Ordner nicht erlaubt, daher blieb der überwachte Ordner unverändert. Wähle ihn erneut oder wähle einen anderen Ordner.</string>
+    <string name="common_folder_in_library_watched">Dieser Ordner liegt bereits in der Bibliothek, daher blieb der überwachte Ordner unverändert. Wähle einen Ordner außerhalb der Bibliothek.</string>
     <string name="common_settings_advanced">Erweitert</string>
     <string name="common_settings_storage_access_missing">Der Zugriff auf den Gerätespeicher ist nicht erlaubt. Dateien anderer Apps, etwa von Syncthing, sind nicht sichtbar.</string>
     <string name="common_already_running">No Papers Needed ist bereits geöffnet. Wechsle zu diesem Fenster, um weiterzuarbeiten.</string>

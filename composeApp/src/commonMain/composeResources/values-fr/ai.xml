@@ -50,7 +50,7 @@
     <string name="ai_edit_fields_help">Chaque champ n’est rempli que s’il est vide, sauf si vous autorisez le remplacement des valeurs existantes.</string>
     <string name="ai_edit_fields_loading">Chargement des champs…</string>
     <string name="ai_edit_add_field">Ajouter un champ pour cette exécution</string>
-    <string name="ai_edit_too_many_fields">Choisissez %1$d champs au maximum par exécution ; au-delà, la réponse dépasserait la taille du document.</string>
+    <string name="ai_edit_too_many_fields">Choisissez au plus %1$d champs par exécution.</string>
     <string name="ai_edit_field_mode_unfilled">Champs vides uniquement</string>
     <string name="ai_edit_field_mode_all">Remplacer les valeurs existantes</string>
     <string name="ai_edit_tags">Étiquettes</string>
@@ -76,7 +76,7 @@
     <string name="ai_edit_run_now">Vérifier les suggestions maintenant</string>
     <string name="ai_edit_run_now_help">Suggère un lot et vous laisse vérifier le résultat ici.</string>
     <string name="ai_edit_background">Exécuter en arrière-plan</string>
-    <string name="ai_edit_background_help">Traite tous les documents concernés et continue même si vous quittez cette page. Les résultats attendent votre vérification dans Activité ; rien n’est écrit sans votre accord.</string>
+    <string name="ai_edit_background_help">Traite tous les documents concernés en arrière-plan. Les résultats attendent votre vérification dans Activité.</string>
     <string name="ai_edit_recommended">Recommandé</string>
     <string name="ai_edit_start">Démarrer</string>
     <string name="ai_edit_start_background">Lancer en arrière-plan</string>
@@ -91,13 +91,13 @@
     <string name="ai_edit_blocked_no_saved_view">Choisissez une vue enregistrée</string>
     <string name="ai_edit_blocked_loading">Comptage des documents…</string>
     <string name="ai_edit_confirm_large_title">Envoyer %1$d documents à l’assistant ?</string>
-    <string name="ai_edit_confirm_large_message">Une requête par document sera envoyée à votre fournisseur d’IA, ce qui peut être payant. Rien n’est écrit dans votre bibliothèque sans votre vérification.</string>
+    <string name="ai_edit_confirm_large_message">Envoie 1 requête par document à votre fournisseur d’IA. Rien n’est enregistré sans votre vérification.</string>
     <string name="ai_edit_confirm_large_confirm">Envoyer</string>
     <string name="ai_edit_cancel_title">Arrêter cette exécution ?</string>
     <string name="ai_edit_cancel_confirm">Arrêter</string>
     <string name="ai_edit_cancel_keep">Continuer</string>
     <string name="ai_edit_leave_title">Abandonner ces suggestions ?</string>
-    <string name="ai_edit_leave_message">Elles sont déjà générées. Si vous quittez maintenant, elles seront perdues et rien ne sera écrit dans votre bibliothèque.</string>
+    <string name="ai_edit_leave_message">Elles sont déjà générées. Si vous quittez maintenant, elles seront perdues et rien ne sera enregistré.</string>
     <string name="ai_edit_leave_confirm">Abandonner</string>
     <string name="ai_edit_leave_stay">Rester</string>
     <string name="ai_edit_change_settings">Modifier les paramètres</string>
@@ -115,7 +115,7 @@
     <string name="ai_edit_skip">Ignorer ce lot</string>
     <string name="ai_edit_discard_run">Abandonner l’exécution</string>
     <string name="ai_edit_discard_run_title">Abandonner cette exécution ?</string>
-    <string name="ai_edit_discard_run_message">Les suggestions ont déjà été générées. Abandonner retire cette modification groupée d’Activité sans rien écrire.</string>
+    <string name="ai_edit_discard_run_message">Les suggestions ont déjà été générées. L’abandon retire cette modification groupée d’Activité sans rien enregistrer.</string>
     <string name="ai_edit_open_document">Ouvrir le document</string>
     <string name="ai_edit_next_batch">Lot suivant</string>
     <string name="ai_edit_done">Terminé</string>
@@ -187,8 +187,8 @@
     <string name="ai_chat_empty_title">Interrogez vos documents</string>
     <string name="ai_chat_empty_subtitle">Cherchez dans votre bibliothèque, comparez des montants ou trouvez une date d’échéance. Les réponses viennent de vos documents.</string>
     <string name="ai_chat_example_renewal">Quand mon assurance auto se renouvelle-t-elle ?</string>
-    <string name="ai_chat_example_utilities">Trouve ma dernière facture d’électricité.</string>
-    <string name="ai_chat_example_contract">Trouve le contrat que j’ai signé avec Acme.</string>
+    <string name="ai_chat_example_utilities">Trouvez ma dernière facture d’électricité.</string>
+    <string name="ai_chat_example_contract">Trouvez le contrat que j’ai signé avec Acme.</string>
     <string name="ai_chat_example_untagged">Qui est mon propriétaire ?</string>
     <string name="ai_mode_chat">Discussion</string>
     <string name="ai_mode_bulk_edit">Modification groupée</string>
@@ -208,8 +208,8 @@
         <item quantity="other">%1$d documents mis à jour.</item>
     </plurals>
     <plurals name="ai_edit_undone">
-        <item quantity="one">%1$d document remis comme avant.</item>
-        <item quantity="other">%1$d documents remis comme avant.</item>
+        <item quantity="one">Modifications annulées sur %1$d document.</item>
+        <item quantity="other">Modifications annulées sur %1$d documents.</item>
     </plurals>
     <string name="ai_edit_undo_failed">Impossible d’annuler la modification groupée : %1$s</string>
     <plurals name="ai_edit_undo_failed_some">

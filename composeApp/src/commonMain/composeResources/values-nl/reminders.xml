@@ -38,12 +38,12 @@
 
     <string name="common_settings_reminders">Herinneringen</string>
     <string name="common_settings_reminders_enabled">Herinneringen inschakelen</string>
-    <string name="common_settings_reminders_enabled_help">Breng je op de hoogte van documenten waarvan de datum nadert.</string>
+    <string name="common_settings_reminders_enabled_help">Brengt je op de hoogte van documenten waarvan de datum nadert.</string>
     <string name="common_settings_reminders_fields">Herinneringsdatums</string>
     <string name="common_settings_reminders_fields_help">Kies de datumvelden om te volgen.</string>
-    <string name="common_settings_reminders_no_date_fields">Voeg een DATUM-veld toe om herinneringen te gebruiken.</string>
+    <string name="common_settings_reminders_no_date_fields">Voeg een Datum-veld toe om herinneringen te gebruiken.</string>
     <string name="common_settings_reminders_lead_days">Dagen vooraf melden</string>
-    <string name="common_settings_reminders_lead_days_help">Datums die hooguit zoveel dagen geleden verstreken, geven nog een melding. Aankomend toont verlopen datums %1$d dagen lang, of zoveel dagen als dat langer is.</string>
+    <string name="common_settings_reminders_lead_days_help">Geeft ook een melding voor datums die tot zoveel dagen verstreken zijn. Aankomend toont verlopen items minstens %1$d dagen.</string>
     <string name="common_settings_reminders_notify_here">Meldingen op dit apparaat</string>
     <string name="common_settings_reminders_notify_here_help">Herinneringen komen elke ochtend. Andere apparaten houden hun eigen keuze.</string>
     <string name="common_settings_reminders_no_fields_selected">Kies een datumveld om herinneringen te ontvangen.</string>

@@ -14,7 +14,7 @@
     <string name="detail_trash">Papierkorb</string>
     <string name="detail_split_failed">Aufteilen fehlgeschlagen: %1$s</string>
     <string name="detail_bake_metadata_in_place">Details in die PDF-Datei schreiben</string>
-    <string name="detail_bake_prompt">Dadurch werden die Tags und Details in die PDF-Datei in deiner Bibliothek geschrieben, sodass andere Apps sie lesen können. Die Datei selbst ändert sich, auch auf deinen anderen Geräten. Um die Bibliotheksdatei unverändert zu lassen, nutze stattdessen den Export für eine Kopie. Fortfahren?</string>
+    <string name="detail_bake_prompt">Schreibt Tags und Details direkt in diese PDF-Datei, damit andere Apps sie lesen können. Die Datei ändert sich auf allen Geräten. Nutze „Exportieren“, um das Original unverändert zu lassen. Fortfahren?</string>
     <string name="detail_bake_in_place">In die Datei schreiben</string>
     <string name="detail_baked_in_place">Details in die PDF-Datei geschrieben</string>
     <string name="detail_bake_failed">Die Details konnten nicht in die PDF-Datei geschrieben werden: %1$s</string>
@@ -31,9 +31,9 @@
     <string name="detail_rerun_ocr">Texterkennung erneut ausführen</string>
     <string name="detail_ai_ocr">Text mit Assistent lesen</string>
     <string name="detail_ai_ocr_large">Text mit Assistent lesen (%1$d Seiten)</string>
-    <string name="detail_ai_ocr_large_prompt">Dieses Dokument hat %1$d Seiten. Der Assistent liest pro Anfrage eine Seite, das sind etwa %1$d Anfragen. Die Texterkennung auf dem Gerät ist kostenlos und bleibt verfügbar.</string>
+    <string name="detail_ai_ocr_large_prompt">Dieses Dokument hat %1$d Seiten (ca. %1$d KI-Anfragen, 1 pro Seite). Die Texterkennung auf dem Gerät ist kostenlos.</string>
     <string name="detail_ai_ocr_confirm">Trotzdem lesen</string>
-    <string name="detail_splitting">Wird aufgeteilt...</string>
+    <string name="detail_splitting">Wird aufgeteilt…</string>
     <string name="detail_split_document">Dokument aufteilen</string>
     <string name="detail_baking">Details werden in das PDF geschrieben…</string>
 
@@ -43,7 +43,7 @@
     <string name="detail_tab_history">Verlauf</string>
     <string name="detail_mark_needs_review">Als zu prüfen markieren</string>
     <string name="detail_unsaved_changes">Nicht gespeicherte Änderungen</string>
-    <string name="detail_saving">Wird gespeichert...</string>
+    <string name="detail_saving">Wird gespeichert…</string>
     <string name="detail_saved">Gespeichert</string>
     <string name="detail_tags">Tags</string>
     <string name="detail_file">Datei</string>
@@ -103,7 +103,7 @@
     <string name="detail_split">Aufteilen</string>
     <plurals name="detail_split_pages">
         <item quantity="one">Seite %1$d</item>
-        <item quantity="other">Seiten %1$d-%2$d</item>
+        <item quantity="other">Seiten %1$d–%2$d</item>
     </plurals>
 
     <string name="detail_page_number">Seite %1$d</string>
@@ -117,7 +117,7 @@
     <string name="detail_next_page">Nächste Seite</string>
     <string name="detail_page_position">%1$d / %2$d</string>
     <string name="detail_go_to_page">Zu Seite springen</string>
-    <string name="detail_page_range">Seite (1-%1$d)</string>
+    <string name="detail_page_range">Seite (1–%1$d)</string>
     <string name="detail_go">Los</string>
 
     <string name="detail_history_tag_added">Tag „%1$s“ hinzugefügt</string>
@@ -137,7 +137,7 @@
     <string name="detail_history_document_deleted">Dokument endgültig gelöscht</string>
     <string name="detail_history_document_relinked">Details in die PDF-Datei geschrieben</string>
     <string name="detail_history_tag_renamed">Tag von „%1$s“ in „%2$s“ umbenannt</string>
-    <string name="detail_history_tag_merged">Tag „%1$s“ in „%2$s“ zusammengeführt</string>
+    <string name="detail_history_tag_merged">Tag „%1$s“ mit „%2$s“ zusammengeführt</string>
     <string name="detail_history_tag_styled">Stil von Tag „%1$s“ geändert</string>
     <string name="detail_history_setting_changed">Einstellung „%1$s“ geändert</string>
 
@@ -155,9 +155,9 @@
     <string name="detail_bake_failed_unsupported">Die Details konnten nicht in die PDF-Datei geschrieben werden: Dieses PDF kann sie nicht aufnehmen. Es blieb unverändert.</string>
     <string name="detail_bake_failed_not_saved">Die aktualisierte PDF-Datei konnte nicht in der Bibliothek gespeichert werden.</string>
     <string name="detail_ai_ocr_no_endpoint">Richte in den Einstellungen einen KI-Assistenten ein, um damit Text zu lesen.</string>
-    <string name="detail_add_tag_failed">Der Tag konnte nicht hinzugefügt werden: %1$s</string>
-    <string name="detail_create_tag_failed">Der Tag konnte nicht erstellt werden: %1$s</string>
-    <string name="detail_remove_tag_failed">Der Tag konnte nicht entfernt werden: %1$s</string>
+    <string name="detail_add_tag_failed">Das Tag konnte nicht hinzugefügt werden: %1$s</string>
+    <string name="detail_create_tag_failed">Das Tag konnte nicht erstellt werden: %1$s</string>
+    <string name="detail_remove_tag_failed">Das Tag konnte nicht entfernt werden: %1$s</string>
     <string name="detail_suggest_tags_failed">Es konnten keine Tags vorgeschlagen werden: %1$s</string>
     <string name="detail_suggest_details_failed">Es konnten keine Details vorgeschlagen werden: %1$s</string>
     <string name="detail_add_field_failed">Das Feld konnte nicht hinzugefügt werden: %1$s</string>

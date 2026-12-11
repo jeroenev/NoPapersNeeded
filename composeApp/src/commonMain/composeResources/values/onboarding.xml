@@ -36,7 +36,7 @@
 
     <!-- Document languages (desktop) -->
     <string name="onboarding_languages_title">Which languages are your documents in?</string>
-    <string name="onboarding_languages_help">Text recognition reads scanned pages in these languages. Each one more makes it a little slower; you can change them later in Settings under Import &amp; text recognition.</string>
+    <string name="onboarding_languages_help">Used to recognize text on scanned pages. More languages slow recognition down; you can change this later in Settings.</string>
     <string name="onboarding_languages_checking">Checking which languages this computer can read…</string>
     <string name="onboarding_languages_bundled">Everything needed for these languages is included with the app.</string>
     <string name="onboarding_languages_missing">Not installed yet: %1$s.</string>
@@ -92,14 +92,14 @@
     <string name="onboarding_webdav_other">Another WebDAV server</string>
     <string name="onboarding_webdav_address">Server address</string>
     <string name="onboarding_webdav_address_help">The address you open in your browser, such as cloud.example.com</string>
-    <string name="onboarding_webdav_user">User name</string>
+    <string name="onboarding_webdav_user">Username</string>
     <string name="onboarding_webdav_password">Password</string>
     <string name="onboarding_webdav_password_help">With two-step sign-in, create an app password in your server’s security settings and use that.</string>
 
     <!-- Add another device -->
     <string name="onboarding_add_device">Add another device</string>
     <string name="onboarding_add_device_help">Use this library on a phone, a laptop or both: how to get it there.</string>
-    <string name="onboarding_add_device_intro">Your library is a folder. Another device can use it as soon as that folder reaches it; each device then builds its own index from the files.</string>
+    <string name="onboarding_add_device_intro">Your library is just a folder. Sync it to another device and that device will index the files automatically.</string>
     <string name="onboarding_add_device_cloud">Through your cloud folder</string>
     <string name="onboarding_add_device_cloud_connected">On the other device, install No Papers Needed and choose “I already use No Papers Needed on another device”, then “From my cloud drive”. Sign in there and pick %1$s.</string>
     <string name="onboarding_add_device_cloud_first">Connect this library to a cloud drive under Cloud sync first. Then, on the other device, choose “I already use No Papers Needed on another device” and pick the same cloud folder.</string>
@@ -109,6 +109,6 @@
     <string name="onboarding_add_device_nextcloud_steps">Keep %1$s in a folder the Nextcloud desktop app syncs, and let it sync to the other computer too; then choose that folder there. On a phone, connect to Nextcloud as a cloud drive instead.</string>
     <string name="onboarding_add_device_private">This library’s files are kept in the app’s own storage, which sync apps cannot reach: add devices through its cloud folder.</string>
     <string name="onboarding_add_device_sees">What the other device shows</string>
-    <string name="onboarding_add_device_sees_steps">It reads every file once to find your documents and shows how far it has got, such as “Reading files (12 of 340)…”. Documents appear as they are read, with their tags and details.</string>
+    <string name="onboarding_add_device_sees_steps">The other device scans each file once and displays progress as documents appear with their tags and details.</string>
     <string name="onboarding_add_device_no_credentials">No sign-in travels from this device: each device signs in on its own.</string>
 </resources>

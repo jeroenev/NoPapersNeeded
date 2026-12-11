@@ -14,7 +14,7 @@
     <string name="detail_trash">Corbeille</string>
     <string name="detail_split_failed">Échec de la division : %1$s</string>
     <string name="detail_bake_metadata_in_place">Écrire les infos dans le fichier PDF</string>
-    <string name="detail_bake_prompt">Cela écrit les étiquettes et les informations dans le fichier PDF de votre bibliothèque, pour que d’autres applications puissent les lire. Le fichier lui-même change, y compris sur vos autres appareils. Pour laisser le fichier de la bibliothèque intact, utilisez plutôt l’export pour obtenir une copie. Continuer ?</string>
+    <string name="detail_bake_prompt">Écrit les étiquettes et les informations directement dans ce PDF pour que d’autres applications puissent les lire, ce qui modifie le fichier sur tous vos appareils. Utilisez Exporter pour garder l’original intact. Continuer ?</string>
     <string name="detail_bake_in_place">Écrire dans le fichier</string>
     <string name="detail_baked_in_place">Infos écrites dans le fichier PDF</string>
     <string name="detail_bake_failed">Impossible d’écrire les infos dans le fichier PDF : %1$s</string>
@@ -31,7 +31,7 @@
     <string name="detail_rerun_ocr">Relancer la reconnaissance de texte</string>
     <string name="detail_ai_ocr">Lire le texte avec l’assistant</string>
     <string name="detail_ai_ocr_large">Lire le texte avec l’assistant (%1$d pages)</string>
-    <string name="detail_ai_ocr_large_prompt">Ce document compte %1$d pages. L’assistant lit une page par requête, ce qui coûtera environ %1$d requêtes. La reconnaissance de texte sur l’appareil est gratuite et reste disponible.</string>
+    <string name="detail_ai_ocr_large_prompt">Ce document compte %1$d pages (~%1$d requêtes IA, 1 par page). La reconnaissance de texte sur l’appareil est gratuite.</string>
     <string name="detail_ai_ocr_confirm">Lire quand même</string>
     <string name="detail_splitting">Division en cours…</string>
     <string name="detail_split_document">Diviser le document</string>
@@ -176,12 +176,12 @@
         <item quantity="other">%1$d documents ont des valeurs qui ne correspondent pas à leurs champs : leurs modifications ne sont pas enregistrées.</item>
     </plurals>
     <plurals name="detail_drafts_failed">
-        <item quantity="one">Les modifications de %1$d document n’ont pas pu être écrites dans la bibliothèque.</item>
-        <item quantity="other">Les modifications de %1$d documents n’ont pas pu être écrites dans la bibliothèque.</item>
+        <item quantity="one">Les modifications de %1$d document n’ont pas pu être enregistrées dans la bibliothèque.</item>
+        <item quantity="other">Les modifications de %1$d documents n’ont pas pu être enregistrées dans la bibliothèque.</item>
     </plurals>
     <plurals name="detail_drafts_unsaved">
-        <item quantity="one">%1$d document a des modifications pas encore enregistrées.</item>
-        <item quantity="other">%1$d documents ont des modifications pas encore enregistrées.</item>
+        <item quantity="one">%1$d document contient des modifications non enregistrées.</item>
+        <item quantity="other">%1$d documents contiennent des modifications non enregistrées.</item>
     </plurals>
     <string name="detail_moved_to_trash">« %1$s » mis à la corbeille.</string>
     <string name="detail_moved_to_trash_untitled">Document mis à la corbeille.</string>

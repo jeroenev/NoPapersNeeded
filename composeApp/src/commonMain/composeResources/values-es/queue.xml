@@ -4,7 +4,7 @@
     <string name="queue_title">Actividad</string>
     <!-- Navigation rail and bottom bar item; kept short to fit beside the other labels. -->
     <string name="queue_nav_label">Actividad</string>
-    <string name="queue_help">Documentos que aún esperan el reconocimiento de texto o la organización automática. El trabajo terminado desaparece solo; el trabajo detenido permanece aquí para que puedas reintentarlo.</string>
+    <string name="queue_help">Documentos pendientes de reconocimiento de texto u organización automática. Lo terminado desaparece solo; lo detenido permanece aquí para que puedas reintentarlo.</string>
     <!-- Click label announced for a queue row; the whole row opens the document. -->
     <string name="queue_open_document">Abrir documento</string>
     <string name="queue_empty">No queda nada por procesar</string>
@@ -43,9 +43,9 @@
 
     <string name="queue_retry_after">Próximo intento después de %1$s</string>
     <!-- Failure lines, one per pass: text recognition runs on this device, Auto-organize and bulk edits on the assistant's provider. -->
-    <string name="queue_ocr_temporary_failure">El reconocimiento de texto falló en el último intento. La aplicación volverá a intentarlo.</string>
+    <string name="queue_ocr_temporary_failure">El reconocimiento de texto falló en el último intento. La app volverá a intentarlo.</string>
     <string name="queue_ocr_failed_help">El reconocimiento de texto se detuvo tras varios fallos. Revisa los ajustes del reconocimiento de texto y vuelve a intentarlo.</string>
-    <string name="queue_ai_temporary_failure">No se pudo contactar con el asistente en el último intento. La aplicación volverá a intentarlo.</string>
+    <string name="queue_ai_temporary_failure">No se pudo conectar con el asistente en el último intento. La app volverá a intentarlo.</string>
     <string name="queue_ai_failed_help">El asistente se detuvo tras varios fallos. Revisa los ajustes del asistente y vuelve a intentarlo.</string>
 
     <plurals name="queue_attempts">

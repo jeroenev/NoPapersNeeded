@@ -4,7 +4,7 @@
     <string name="queue_title">Activité</string>
     <!-- Navigation rail and bottom bar item; kept short to fit beside the other labels. -->
     <string name="queue_nav_label">Activité</string>
-    <string name="queue_help">Documents en attente de lecture du texte ou d’organisation automatique. Les tâches terminées disparaissent d’elles-mêmes ; celles qui se sont arrêtées restent ici pour que vous puissiez les relancer.</string>
+    <string name="queue_help">Documents en attente de reconnaissance de texte ou d’organisation automatique. Les tâches terminées disparaissent d’elles-mêmes ; celles en échec restent ici pour être relancées.</string>
     <!-- Click label announced for a queue row; the whole row opens the document. -->
     <string name="queue_open_document">Ouvrir le document</string>
     <string name="queue_empty">Plus rien à traiter</string>
@@ -32,7 +32,7 @@
         <item quantity="other">Aucune suggestion possible pour %1$d documents</item>
     </plurals>
 
-    <string name="queue_stage_ocr">Lecture du texte</string>
+    <string name="queue_stage_ocr">Reconnaissance de texte</string>
     <string name="queue_stage_ai">Organisation automatique</string>
 
     <string name="queue_state_waiting">En attente</string>
@@ -43,8 +43,8 @@
 
     <string name="queue_retry_after">Nouvel essai après %1$s</string>
     <!-- Failure lines, one per pass: text recognition runs on this device, Auto-organize and bulk edits on the assistant's provider. -->
-    <string name="queue_ocr_temporary_failure">La lecture du texte a échoué lors du dernier essai. L’application réessaiera.</string>
-    <string name="queue_ocr_failed_help">La lecture du texte s’est arrêtée après plusieurs échecs. Vérifiez les paramètres de lecture du texte, puis réessayez.</string>
+    <string name="queue_ocr_temporary_failure">La reconnaissance de texte a échoué au dernier essai. L’application réessaiera.</string>
+    <string name="queue_ocr_failed_help">La reconnaissance de texte s’est arrêtée après plusieurs échecs. Vérifiez les paramètres de reconnaissance de texte, puis réessayez.</string>
     <string name="queue_ai_temporary_failure">L’assistant était injoignable lors du dernier essai. L’application réessaiera.</string>
     <string name="queue_ai_failed_help">L’assistant s’est arrêté après plusieurs échecs. Vérifiez les paramètres de l’assistant, puis réessayez.</string>
 

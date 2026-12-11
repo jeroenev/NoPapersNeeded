@@ -2,7 +2,7 @@
 <resources>
     <string name="security_title">Sécurité</string>
     <string name="security_app_lock">Verrouillage de l’application</string>
-    <string name="security_app_lock_help">Demande un code à l’ouverture de l’application et après le délai ci-dessous en arrière-plan. Un code oublié peut être réinitialisé hors de l’application.</string>
+    <string name="security_app_lock_help">Demande un code à l’ouverture de l’application ou au retour de l’arrière-plan.</string>
     <string name="security_set_pin">Définir un code</string>
     <string name="security_change_pin">Changer le code</string>
     <string name="security_lock_after">Verrouiller après</string>
@@ -10,21 +10,21 @@
     <string name="security_lock_one_minute">Après 1 minute</string>
     <string name="security_lock_five_minutes">Après 5 minutes</string>
     <string name="security_lock_fifteen_minutes">Après 15 minutes</string>
-    <string name="security_not_encrypted">Le verrouillage masque l’application, mais ne chiffre pas le dossier de la bibliothèque. Toute personne pouvant ouvrir les fichiers peut les lire.</string>
-    <string name="security_recovery_title">Si tu oublies ton code</string>
-    <string name="security_recovery_desktop">Ferme l’application et supprime les entrées de verrouillage de %1$s, ou supprime ce fichier pour réinitialiser tous les réglages.</string>
-    <string name="security_recovery_android">Si tu oublies ton code, déverrouille avec la biométrie ou le verrouillage d’écran de l’appareil. Si aucun n’est disponible, effacer les données de l’application supprime le verrouillage, et avec lui tout ce que l’application garde uniquement sur cet appareil : les réglages, les conversations avec l’assistant, la connexion au cloud et les modifications pas encore synchronisées avec le cloud. Un dossier de bibliothèque dans le stockage de l’appareil est conservé.</string>
-    <string name="security_device_help">Tu peux aussi déverrouiller avec la biométrie ou le verrouillage d’écran de cet appareil.</string>
+    <string name="security_not_encrypted">Le verrouillage limite l’accès à l’application, pas aux fichiers sur le disque. Votre dossier de bibliothèque n’est pas chiffré.</string>
+    <string name="security_recovery_title">Si vous oubliez votre code</string>
+    <string name="security_recovery_desktop">Fermez l’application et supprimez les entrées de verrouillage dans %1$s, ou supprimez ce fichier pour réinitialiser tous les paramètres.</string>
+    <string name="security_recovery_android">Déverrouillez avec la biométrie ou le verrouillage d’écran de l’appareil si vous oubliez votre code. Sinon, effacer les données de l’application supprime le verrouillage ainsi que les paramètres locaux, les conversations, la connexion au cloud et les modifications non synchronisées (votre dossier de bibliothèque reste intact).</string>
+    <string name="security_device_help">Vous pouvez aussi déverrouiller avec la biométrie ou le verrouillage d’écran de cet appareil.</string>
     <string name="security_pin">Code</string>
     <string name="security_pin_confirm">Confirmer le code</string>
     <string name="security_pin_too_short">Le code doit comporter au moins 4 caractères.</string>
     <string name="security_pin_mismatch">Les codes ne correspondent pas.</string>
     <string name="security_locked_title">Application verrouillée</string>
-    <string name="security_locked_help">Saisis ton code pour continuer.</string>
+    <string name="security_locked_help">Saisissez votre code pour continuer.</string>
     <string name="security_unlock">Déverrouiller</string>
     <string name="security_unlock_device">Déverrouiller avec l’appareil</string>
     <string name="security_wrong_pin">Ce code n’est pas correct.</string>
-    <string name="security_too_many">Trop de tentatives. Réessaie dans %1$d s.</string>
+    <string name="security_too_many">Trop de tentatives. Réessayez dans %1$d s.</string>
     <string name="security_device_prompt_subtitle">Déverrouiller No Papers Needed</string>
     <string name="security_confirm_current_title">Saisissez votre code actuel</string>
     <string name="security_confirm_current_help">Pour désactiver ou modifier le verrouillage de l’application, saisissez d’abord le code actuel.</string>
@@ -34,11 +34,11 @@
     <string name="security_pin_use_number_pad">Utiliser le pavé numérique</string>
     <string name="security_cli_title">Ligne de commande</string>
     <string name="security_cli_access">Autoriser l’accès en ligne de commande</string>
-    <string name="security_cli_access_help">Les scripts et agents d’IA de cet ordinateur pourront alors rechercher et lire tes documents avec %1$s. « %1$s skill » affiche un guide écrit pour un agent d’IA.</string>
+    <string name="security_cli_access_help">Permet aux scripts locaux et agents d’IA de rechercher et lire vos documents via %1$s. Exécutez « %1$s skill » pour afficher un guide destiné aux agents d’IA.</string>
     <string name="security_cli_write">Autoriser les modifications en ligne de commande</string>
-    <string name="security_cli_write_help">Elle peut alors importer, étiqueter, remplir, renommer, déplacer et mettre à la corbeille des documents. Rien de ce qu’elle fait ne supprime un document définitivement.</string>
+    <string name="security_cli_write_help">Permet d’importer, étiqueter, modifier, renommer, déplacer et mettre à la corbeille des documents (jamais de suppression définitive).</string>
     <string name="security_cli_write_confirm_title">Autoriser les modifications en ligne de commande ?</string>
-    <string name="security_cli_write_confirm">Tout programme que tu lances sur cet ordinateur pourra alors modifier ta bibliothèque sans ouvrir l’application, et les modifications se synchroniseront avec tes autres appareils comme les tiennes. Active ceci uniquement pour des scripts et agents de confiance.</string>
-    <string name="security_cli_lock_note">Le verrouillage de l’application ne couvre pas la ligne de commande : tant que l’accès est activé, un programme que tu lances peut lire la bibliothèque même quand l’application est verrouillée.</string>
-    <string name="security_cli_confirm_help">Pour donner plus d’accès à la ligne de commande, saisis d’abord le code actuel.</string>
+    <string name="security_cli_write_confirm">Des programmes locaux pourront modifier votre bibliothèque sans ouvrir l’application, et les modifications se synchroniseront avec vos autres appareils. Activez cette option uniquement pour des scripts et agents de confiance.</string>
+    <string name="security_cli_lock_note">Le verrouillage de l’application ne s’applique pas à la ligne de commande : des programmes locaux peuvent accéder à la bibliothèque même lorsqu’elle est verrouillée.</string>
+    <string name="security_cli_confirm_help">Pour étendre l’accès en ligne de commande, saisissez d’abord le code actuel.</string>
 </resources>

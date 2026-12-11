@@ -2,7 +2,7 @@
 <resources>
     <string name="common_settings_title">Ajustes</string>
     <string name="common_settings_search">Buscar en ajustes</string>
-    <string name="common_settings_search_no_results">Ningún ajuste coincide con “%1$s”.</string>
+    <string name="common_settings_search_no_results">Ningún ajuste coincide con «%1$s».</string>
     <string name="common_settings_category_import">Importación y reconocimiento de texto</string>
     <string name="common_settings_category_documents">Documentos</string>
     <string name="common_settings_category_appearance">Apariencia</string>
@@ -13,7 +13,7 @@
     <string name="common_settings_ocr">Reconocimiento de texto</string>
     <string name="common_settings_ocr_match_app_language">Usar el idioma de la app</string>
     <string name="common_settings_ocr_match_app_language_help">Reconoce el idioma de la app y el inglés.</string>
-    <string name="common_settings_ocr_languages_help">Elige todos los idiomas en los que están escritos tus documentos. Cada idioma extra hace el reconocimiento algo más lento; los idiomas sin modelo instalado se omiten.</string>
+    <string name="common_settings_ocr_languages_help">Elige los idiomas de tus documentos. Cuantos más idiomas, más lento es el reconocimiento; los modelos no instalados se omiten.</string>
     <string name="common_settings_ocr_other_language">Otro código de idioma</string>
     <string name="common_settings_ocr_other_language_help">Código de Tesseract para un idioma que no aparece, p. ej. %1$s. Su modelo debe estar instalado.</string>
     <string name="common_settings_ocr_add_language">Añadir</string>
@@ -33,7 +33,7 @@
     <string name="common_settings_thumbnail_cache_help">Regenera las miniaturas de la biblioteca con la calidad actual. Úsalo si las vistas previas se ven borrosas.</string>
     <string name="common_settings_review_workflow">Flujo de revisión</string>
     <string name="common_settings_document_fields">Campos del documento</string>
-    <string name="common_settings_document_fields_help">Los campos que puede tener un documento, en el orden en que se muestran. Los campos que se muestran en todos los documentos aparecen en cada documento y en el filtro de la biblioteca; los demás aparecen cuando un documento tiene un valor.</string>
+    <string name="common_settings_document_fields_help">Campos en orden de visualización. Los predeterminados aparecen en cada documento y en los filtros; los demás, cuando tienen valor.</string>
     <string name="common_settings_field_summary">%1$s · %2$s · %3$s</string>
     <plurals name="common_settings_field_usage">
         <item quantity="one">%1$d documento</item>
@@ -41,24 +41,24 @@
     </plurals>
     <string name="common_settings_field_edit_title">Editar campo</string>
     <string name="common_settings_field_delete_title">Eliminar campo</string>
-    <string name="common_settings_field_delete_message">¿Quitar '%1$s' de la lista de campos? %2$s tienen un valor para él; lo conservan salvo que lo borres abajo.</string>
+    <string name="common_settings_field_delete_message">¿Quitar «%1$s» de la lista de campos? Se usa en %2$s; sus valores se conservarán salvo que los borres abajo.</string>
     <string name="common_settings_field_clear_values">Borrar también los valores de esos documentos</string>
     <string name="common_settings_field_move_up">Subir</string>
     <string name="common_settings_field_move_down">Bajar</string>
-    <string name="common_settings_field_type_change_warning">Los valores existentes se mantienen tal cual; los que no encajan con el nuevo tipo se muestran con una advertencia.</string>
+    <string name="common_settings_field_type_change_warning">Los valores existentes se conservan; los que no coincidan con el nuevo tipo mostrarán una advertencia.</string>
     <string name="common_settings_field_type_change_title">¿Cambiar el tipo de campo?</string>
     <plurals name="common_settings_field_type_change_message">
-        <item quantity="one">'%1$s' se usa en %2$d documento. Los valores existentes no se convierten y puede que ya no encajen con el nuevo tipo.</item>
-        <item quantity="other">'%1$s' se usa en %2$d documentos. Los valores existentes no se convierten y puede que ya no encajen con el nuevo tipo.</item>
+        <item quantity="one">«%1$s» se usa en %2$d documento. Los valores existentes no se convierten y puede que ya no encajen con el nuevo tipo.</item>
+        <item quantity="other">«%1$s» se usa en %2$d documentos. Los valores existentes no se convierten y puede que ya no encajen con el nuevo tipo.</item>
     </plurals>
     <string name="common_settings_auto_matching_rules">Reglas automáticas</string>
     <string name="common_settings_about">Acerca de</string>
     <string name="common_settings_product_version">%1$s %2$s</string>
     <string name="common_settings_about_help">Aplicación personal y de código abierto para documentos sin papel. Los archivos son la fuente de verdad.</string>
     <string name="common_settings_update_check">Buscar actualizaciones</string>
-    <string name="common_settings_update_check_help">Una vez por inicio, pregunta a GitHub si se ha publicado una versión más reciente.</string>
+    <string name="common_settings_update_check_help">Comprueba en GitHub al iniciar si hay una versión más reciente.</string>
     <string name="common_settings_support_title">Apoya el proyecto</string>
-    <string name="common_settings_support_help">No papers needed es gratis y de código abierto, sin anuncios ni versión de pago. Patrocinarlo ayuda a cubrir el tiempo que lleva mantenerlo así.</string>
+    <string name="common_settings_support_help">No Papers Needed es gratis y de código abierto, sin anuncios ni planes de pago. Patrocinarlo ayuda a mantener el proyecto.</string>
     <string name="common_settings_support_sponsor">Patrocina en GitHub</string>
 
     <string name="common_settings_storage_organize_paths">Organizar rutas automáticamente</string>
@@ -87,17 +87,17 @@
     <string name="common_settings_storage_error_invalid_segment">Segmento de nombre de archivo no válido %1$s</string>
     <string name="common_settings_storage_rule_stays_off">La organización automática sigue desactivada porque la plantilla de ruta no es válida: %1$s</string>
 
-    <string name="common_settings_watched_folder_help">Los PDF guardados en esta carpeta (por ejemplo, por una aplicación de escaneo) se importan automáticamente a la biblioteca y se reconoce su texto.</string>
+    <string name="common_settings_watched_folder_help">Los PDF guardados aquí se importan y su texto se reconoce automáticamente.</string>
     <string name="common_settings_no_watched_folder">Ninguna carpeta vigilada</string>
     <string name="common_settings_choose_folder">Elegir carpeta</string>
     <string name="common_settings_stop_watching">Dejar de vigilar</string>
     <string name="common_settings_remove_after_import">Quitar archivos tras la importación</string>
-    <string name="common_settings_remove_after_import_help">Si está activado, los archivos de origen se eliminan de la carpeta vigilada en cuanto están a salvo en la biblioteca. Si está desactivado, permanecen y simplemente se omiten como duplicados en análisis posteriores.</string>
+    <string name="common_settings_remove_after_import_help">Elimina los archivos originales de la carpeta vigilada tras importarlos. Si está desactivado, se quedan y se omiten en análisis posteriores.</string>
 
     <string name="common_settings_enable_ai">Activar el asistente</string>
     <string name="common_settings_ai_help">Usa un proveedor de IA de tu elección para sugerir etiquetas y responder preguntas sobre tus documentos.</string>
     <string name="common_settings_ai_provider">Proveedor: %1$s</string>
-    <string name="common_settings_ai_provider_help">Las solicitudes van directamente a este proveedor con tu propia clave de API. Elige Personalizado para cualquier otro servidor compatible con OpenAI.</string>
+    <string name="common_settings_ai_provider_help">Las solicitudes van directamente a este proveedor con tu clave de API. Elige Personalizado para otros servidores compatibles con OpenAI.</string>
     <string name="common_settings_server_url">URL del servidor</string>
     <string name="common_settings_server_url_help">Servidor compatible con OpenAI, p. ej. %1$s o %2$s. También funciona una URL de %3$s pegada.</string>
     <string name="common_settings_server_url_ollama_help">Dirección del servidor Ollama; déjala vacía para usar el valor predeterminado %1$s.</string>
@@ -105,31 +105,31 @@
     <string name="common_settings_api_key_help">Se guarda solo en este dispositivo; déjala vacía para servidores locales</string>
     <string name="common_settings_api_key_help_provider">Se guarda solo en este dispositivo; se envía solo al proveedor seleccionado.</string>
     <string name="common_settings_model">Modelo</string>
-    <string name="common_settings_model_help">ID del modelo exactamente como lo lista el servidor (consulta su %1$s), p. ej. %2$s o %3$s. Los prefijos de proveedor del lado del cliente no se aplican.</string>
+    <string name="common_settings_model_help">ID exacto del modelo tal como lo lista el servidor (%1$s), p. ej. %2$s o %3$s.</string>
     <string name="common_settings_model_pick_help">Carga los modelos del proveedor con la flecha o escribe un ID de modelo.</string>
     <string name="common_settings_load_models">Cargar modelos</string>
     <string name="common_settings_models_loading">Cargando modelos…</string>
     <string name="common_settings_models_error">No se pudieron cargar los modelos: %1$s</string>
     <string name="common_settings_reasoning_assistant">Razonamiento del asistente: %1$s</string>
     <string name="common_settings_reasoning_edit">Razonamiento de la edición masiva: %1$s</string>
-    <string name="common_settings_reasoning_help">Cuánto puede pensar el modelo antes de responder. Predeterminado mantiene el comportamiento del servidor; no todos los proveedores o modelos admiten todos los niveles.</string>
+    <string name="common_settings_reasoning_help">Cuánto piensa el modelo antes de responder. Predeterminado usa el ajuste del servidor; no todos los modelos admiten todos los niveles.</string>
     <string name="common_settings_reasoning_default">Predeterminado</string>
     <string name="common_settings_reasoning_none">Desactivado</string>
     <string name="common_settings_reasoning_low">Bajo</string>
     <string name="common_settings_reasoning_medium">Medio</string>
     <string name="common_settings_reasoning_high">Alto</string>
     <string name="common_settings_ai_request_help">Las solicitudes envían el texto del documento al servidor configurado.</string>
-    <string name="common_settings_max_suggested_tags">Máx. de etiquetas sugeridas por documento</string>
-    <string name="common_settings_max_suggested_tags_help">Número predeterminado de etiquetas que propone el asistente por documento (%1$d-%2$d); se puede cambiar en cada ejecución en Edición masiva.</string>
+    <string name="common_settings_max_suggested_tags">Máx. de etiquetas por documento</string>
+    <string name="common_settings_max_suggested_tags_help">Etiquetas sugeridas por documento (%1$d–%2$d). Se puede cambiar en Edición masiva.</string>
     <string name="common_settings_max_new_tags">Máx. de etiquetas nuevas por documento</string>
-    <string name="common_settings_max_new_tags_help">Número predeterminado de etiquetas totalmente nuevas (que aún no están en tu biblioteca) que el asistente puede proponer por documento (%1$d-%2$d; 0 = nunca); se puede cambiar en cada ejecución en Edición masiva.</string>
+    <string name="common_settings_max_new_tags_help">Etiquetas nuevas que puede crear el asistente por documento (%1$d–%2$d; 0 = solo existentes). Se puede cambiar en Edición masiva.</string>
     <string name="common_settings_ai_auto_on_ocr">Organizar automáticamente los documentos nuevos</string>
-    <string name="common_settings_ai_auto_on_ocr_help">Justo después de escanear o importar un documento y leer su texto, el asistente aplica etiquetas de las que ya tienes (nunca crea nuevas) y rellena cada campo marcado como "Dejar que la IA lo rellene" cuando sigue vacío. Se aplica sin revisión, así que cada documento nuevo cuesta una solicitud.</string>
-    <string name="common_settings_ai_ocr_auto">Leer con el asistente en lugar del reconocimiento de texto local</string>
-    <string name="common_settings_ai_ocr_auto_help">Usa el modelo para leer cada página escaneada, lo que maneja la escritura a mano, las tablas y los escaneos tenues mucho mejor que el reconocimiento de texto del dispositivo. Esto cuesta una solicitud por página, no por documento, y también vuelve a leer los documentos que el reconocimiento de texto del dispositivo ya procesó. Los documentos de más de %1$d páginas siguen usando aquí el reconocimiento de texto del dispositivo; aun así, puedes pedir su lectura uno por uno. Déjalo desactivado para leer el texto en el dispositivo y usar "Leer texto con el asistente" en documentos concretos.</string>
+    <string name="common_settings_ai_auto_on_ocr_help">Aplica automáticamente etiquetas existentes y rellena los campos vacíos habilitados para IA en los documentos nuevos sin revisión (1 solicitud por documento).</string>
+    <string name="common_settings_ai_ocr_auto">Usar el asistente para el reconocimiento de texto</string>
+    <string name="common_settings_ai_ocr_auto_help">Mejor para escritura a mano, tablas y escaneos tenues, a 1 solicitud por página (también relee los escaneos existentes; los de más de %1$d páginas se quedan en el dispositivo). Si está desactivado, puedes usarlo documento a documento.</string>
 
     <string name="common_settings_ai_test">Probar esta configuración</string>
-    <string name="common_settings_ai_test_help">Comprueba tres cosas en orden: que el servidor responde, que el modelo contesta una pregunta y que puede leer texto de la imagen de una página. Cuesta dos solicitudes muy pequeñas. La comprobación se detiene en el primer fallo, ya que todo lo posterior fallaría por la misma razón.</string>
+    <string name="common_settings_ai_test_help">Comprueba el acceso al servidor, las respuestas de texto y la lectura de imágenes de páginas (2 solicitudes pequeñas).</string>
     <string name="common_settings_ai_test_running">Probando…</string>
     <string name="common_settings_ai_test_again">Probar de nuevo</string>
     <string name="common_settings_ai_check_api">Servidor accesible</string>
@@ -141,16 +141,16 @@
     <string name="common_settings_ai_check_passed_detail">Funciona — %1$s</string>
     <string name="common_settings_ai_check_failed_detail">No funciona — %1$s</string>
     <string name="common_settings_ai_check_skipped_detail">No probado — %1$s</string>
-    <string name="common_settings_ai_test_ocr_disabled">"%1$s" se ha desactivado: este modelo no puede leer imágenes de páginas, así que gastaría una solicitud por página y no devolvería nada.</string>
+    <string name="common_settings_ai_test_ocr_disabled">Se desactivó «%1$s» porque este modelo no puede leer imágenes de páginas.</string>
 
     <string name="common_settings_default_view">Vista predeterminada: %1$s</string>
     <string name="common_settings_landscape_columns">Lista de varias columnas en horizontal</string>
     <string name="common_settings_landscape_columns_help">Muestra la vista de lista en dos columnas cuando la ventana es más ancha que alta.</string>
     <string name="common_settings_language">Idioma</string>
-    <string name="common_settings_language_help">Idioma de la interfaz en este dispositivo. Predeterminado del sistema sigue el del sistema operativo.</string>
+    <string name="common_settings_language_help">Idioma de la app en este dispositivo.</string>
     <string name="common_settings_language_system">Predeterminado del sistema</string>
     <string name="common_settings_enable_inbox">Activar el flujo de bandeja de entrada</string>
-    <string name="common_settings_inbox_help">Los documentos nuevos esperan en la bandeja de entrada hasta que los marques como revisados. Si está desactivado, los documentos simplemente aparecen y cuentan como revisados una vez etiquetados.</string>
+    <string name="common_settings_inbox_help">Los documentos nuevos esperan en la bandeja de entrada hasta revisarlos. Si está desactivado, al etiquetarlos quedan revisados.</string>
     <string name="common_settings_syncs_across_devices">Este ajuste se sincroniza entre tus dispositivos.</string>
     <string name="common_settings_inbox_migration_question">¿Cómo deben marcarse los documentos existentes? Los documentos nuevos siempre empezarán como por revisar.</string>
     <string name="common_settings_mark_all_reviewed">Marcar todos como revisados</string>
@@ -162,7 +162,7 @@
     <string name="common_settings_review_workflow_failed">No se pudo cambiar el flujo de revisión: %1$s</string>
 
     <string name="common_settings_category_cloud">Sincronización en la nube</string>
-    <string name="common_settings_cloud_help">Guarda esta biblioteca en una carpeta de tu propio almacenamiento en la nube: los PDF, los detalles y la papelera viajan como archivos normales, así que cualquier dispositivo conectado a la misma carpeta en la nube ve la misma biblioteca. La app decide qué se mueve, verifica cada archivo antes de que entre en la biblioteca y nunca reemplaza ni elimina nada para resolver un conflicto.</string>
+    <string name="common_settings_cloud_help">Sincroniza esta biblioteca como archivos normales en una carpeta de tu nube. Los archivos se verifican antes de importarse y los conflictos nunca sobrescriben ni borran datos.</string>
     <string name="common_settings_cloud_engine_available">El motor de sincronización %1$s está listo.</string>
     <string name="common_settings_cloud_engine_missing">No se encontró el motor de sincronización (se buscó %1$s).</string>
     <string name="common_settings_cloud_engine_failed">El motor de sincronización respondió con un error: %1$s</string>
@@ -172,7 +172,7 @@
     <string name="common_settings_cloud_schedule">Programación</string>
     <string name="common_settings_cloud_interval">Intervalo de sincronización</string>
     <string name="common_settings_cloud_auto">Sincronizar automáticamente</string>
-    <string name="common_settings_cloud_auto_help">Sincroniza en el intervalo elegido y poco después de cada cambio en este dispositivo. «Sincronizar ahora» funciona en cualquier caso.</string>
+    <string name="common_settings_cloud_auto_help">Sincroniza según el intervalo elegido y poco después de los cambios locales.</string>
     <plurals name="common_settings_cloud_interval_minutes">
         <item quantity="one">Cada minuto</item>
         <item quantity="other">Cada %1$d minutos</item>
@@ -209,7 +209,7 @@
     <string name="common_settings_cloud_outcome_running">Ya hay una sincronización en curso.</string>
 
     <string name="common_settings_cloud_setup_title">Conectar almacenamiento en la nube</string>
-    <string name="common_settings_cloud_setup_help">Elige un proveedor, inicia sesión y elige la carpeta en la nube donde guardar esta biblioteca. No hay que instalar nada más.</string>
+    <string name="common_settings_cloud_setup_help">Elige un proveedor, inicia sesión y selecciona una carpeta para esta biblioteca.</string>
     <string name="common_settings_cloud_connect">Conectar…</string>
     <string name="common_settings_cloud_setup_loading">Cargando proveedores…</string>
     <string name="common_settings_cloud_setup_no_providers">No hay proveedores disponibles. Comprueba que el motor de sincronización esté instalado y vuelve a intentarlo.</string>
@@ -221,12 +221,12 @@
     <string name="common_settings_cloud_form_help">Inicia sesión en %1$s. Deja un campo vacío para aceptar el valor predeterminado.</string>
     <string name="common_settings_cloud_form_submit">Continuar</string>
     <string name="common_settings_cloud_choose">Elegir…</string>
-    <string name="common_settings_cloud_sign_in_help">Debería abrirse una ventana del navegador para iniciar sesión. Termina allí y vuelve; esta pantalla continuará sola.</string>
+    <string name="common_settings_cloud_sign_in_help">Termina de iniciar sesión en tu navegador y vuelve aquí.</string>
     <string name="common_settings_cloud_sign_in_waiting">Esperando el inicio de sesión…</string>
     <string name="common_settings_cloud_sign_in_with">Iniciar sesión con %1$s</string>
     <string name="common_settings_cloud_sign_in_open">Abrir la página de inicio de sesión</string>
     <string name="common_settings_cloud_sign_in_cancel">Cancelar el inicio de sesión</string>
-    <string name="common_settings_cloud_folder_help">Elige la carpeta en la que se reflejará esta biblioteca o crea una nueva. No se sube nada hasta que elijas una.</string>
+    <string name="common_settings_cloud_folder_help">Elige o crea una carpeta para sincronizar. No se sube nada hasta que selecciones una.</string>
     <string name="common_settings_cloud_folder_current">Carpeta: %1$s</string>
     <string name="common_settings_cloud_folder_root">nivel superior</string>
     <string name="common_settings_cloud_folder_up">Subir un nivel</string>
@@ -248,18 +248,18 @@
     <string name="common_settings_cloud_failure_unreachable">No se pudo acceder a la nube. Comprueba la conexión; la próxima sincronización lo volverá a intentar.</string>
     <string name="common_settings_cloud_failure_sign_in">La nube ya no acepta el inicio de sesión. Desconecta y vuelve a conectar.</string>
     <string name="common_settings_cloud_failure_full">El almacenamiento en la nube está lleno.</string>
-    <string name="common_settings_cloud_failure_not_library">La carpeta en la nube contiene otros archivos y ninguna biblioteca, así que no se transfirió nada. Elige una carpeta vacía o la propia de esta biblioteca.</string>
-    <string name="common_settings_cloud_failure_other_library">La carpeta en la nube contiene otra biblioteca, así que no se transfirió nada. Elige la carpeta propia de esta biblioteca o una vacía.</string>
+    <string name="common_settings_cloud_failure_not_library">Esta carpeta en la nube contiene otros archivos y ninguna biblioteca. Elige una carpeta vacía o la carpeta propia de esta biblioteca.</string>
+    <string name="common_settings_cloud_failure_other_library">Esta carpeta en la nube contiene otra biblioteca. Elige una carpeta vacía o la carpeta propia de esta biblioteca.</string>
     <string name="common_settings_cloud_failure_journal_blocked">Esta biblioteca no puede guardar cambios ahora mismo, así que no se sincronizó nada.</string>
     <string name="common_settings_cloud_conflict_target_occupied">%1$s: ya hay otro archivo donde debería ir este documento, así que se queda donde está.</string>
     <string name="common_settings_cloud_conflict_uploaded_as_copy">%1$s: ya había otro archivo ahí, así que el documento se subió como %2$s.</string>
     <string name="common_settings_cloud_conflict_installed_as_copy">%1$s: la biblioteca ya tenía un archivo ahí, así que el documento se guardó como %2$s.</string>
-    <string name="common_settings_cloud_conflict_unidentified">%1$s: todavía no se pudo comprobar el archivo de ahí, así que no se subió nada encima.</string>
+    <string name="common_settings_cloud_conflict_unidentified">%1$s: todavía no se pudo comprobar el archivo de ahí, así que no se sobrescribió.</string>
     <string name="common_settings_cloud_conflict_remote_changed">%1$s: el archivo cambió en la nube durante la sincronización; la próxima sincronización partirá de ahí.</string>
     <string name="common_settings_cloud_conflict_local_changed">%1$s: el archivo de la biblioteca cambió durante la sincronización y no se tocó.</string>
     <string name="common_settings_cloud_conflict_kept_on_device">%1$s: este documento se eliminó en otro dispositivo y se recuperó aquí, así que se queda solo en este dispositivo.</string>
     <string name="common_settings_cloud_disconnect_title">¿Desconectar el almacenamiento en la nube?</string>
-    <string name="common_settings_cloud_disconnect_message">Esta biblioteca deja de sincronizarse y este dispositivo olvida el inicio de sesión. No se elimina nada, ni aquí ni en la nube.</string>
+    <string name="common_settings_cloud_disconnect_message">Detiene la sincronización y cierra sesión en este dispositivo. No se elimina ningún archivo, ni aquí ni en la nube.</string>
     <string name="common_settings_cloud_disconnect_failed">No se pudo desconectar el almacenamiento en la nube: %1$s</string>
     <string name="common_settings_cloud_setup_interrupted">La configuración se interrumpió. Vuelve a empezar.</string>
     <string name="common_settings_cloud_setup_unexpected">El motor de sincronización respondió de una forma que esta versión de la app no entiende.</string>

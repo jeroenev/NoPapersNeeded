@@ -5,7 +5,7 @@
     <string name="ux_match_any">Eines davon</string>
     <string name="ux_include_tags">Tags einschließen</string>
     <string name="ux_exclude_tags">Tags ausschließen</string>
-    <string name="ux_mixed_tags">Diese Ansicht verlangt alle Tags aus der Gruppe ‚Alle‘ und mindestens eines aus der Gruppe ‚Eines davon‘. Wähle einen einzigen Modus, um beide zu einer Gruppe zusammenzufassen.</string>
+    <string name="ux_mixed_tags">Diese Ansicht verlangt alle Tags aus der Gruppe „Alle“ und mindestens eines aus der Gruppe „Eines davon“. Wähle einen einzigen Modus, um beide zu einer Gruppe zusammenzufassen.</string>
     <string name="ux_no_matching_tags">Keine Tags passen zu deiner Suche.</string>
     <string name="ux_refine_tag_search">Verfeinere deine Suche, um die übrigen Tags zu sehen.</string>
     <string name="ux_review_count">Zu prüfen · %1$d</string>

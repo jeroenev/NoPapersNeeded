@@ -65,9 +65,9 @@
     <string name="nav_shortcut_doc_first_last">Naar de eerste of laatste pagina gaan.</string>
     <string name="nav_shortcut_doc_zoom">Inzoomen, uitzoomen of de zoom herstellen.</string>
     <string name="nav_shortcut_doc_next_doc">Het vorige of volgende document openen.</string>
-    <string name="nav_shortcut_doc_save">De wijzigingen aan de gegevens van het document opslaan.</string>
+    <string name="nav_shortcut_doc_save">De wijzigingen aan de details van het document opslaan.</string>
     <string name="nav_shortcut_doc_find">Een woord zoeken in de tekst van het document.</string>
-    <string name="nav_shortcut_doc_resize">Met de scheidingslijn geselecteerd de pagina of de gegevens breder maken.</string>
+    <string name="nav_shortcut_doc_resize">Met de scheidingslijn geselecteerd de pagina of de details breder maken.</string>
     <string name="nav_shortcut_assistant_send">De vraag versturen.</string>
     <string name="nav_shortcut_assistant_newline">Een nieuwe regel beginnen in de vraag.</string>
     <string name="nav_shortcut_command_palette">Het opdrachtenpalet openen.</string>

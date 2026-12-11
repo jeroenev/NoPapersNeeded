@@ -82,7 +82,7 @@
     <string name="library_untagged_documents">Dokumente ohne Tags</string>
     <string name="library_tags">Tags</string>
     <string name="library_saved_views">Gespeicherte Ansichten</string>
-    <string name="library_save_current_view_ellipsis">Aktuelle Ansicht speichern...</string>
+    <string name="library_save_current_view_ellipsis">Aktuelle Ansicht speichern…</string>
     <string name="library_settings">Einstellungen</string>
     <string name="library_pinned">Angeheftet</string>
     <string name="library_view_actions">Aktionen für die Ansicht</string>
@@ -150,7 +150,7 @@
     <string name="library_inbox">Posteingang</string>
     <string name="library_import_reading_text">%1$s · Text wird gelesen…</string>
     <string name="library_drop_title">Zum Importieren loslassen</string>
-    <string name="library_drop_subtitle">Jedes PDF wird ein Dokument, und zusammen abgelegte Bilder werden ein PDF.</string>
+    <string name="library_drop_subtitle">Jedes PDF wird ein eigenes Dokument; gemeinsam abgelegte Bilder werden zu einem PDF zusammengefasst.</string>
     <string name="library_getting_started">Erste Schritte</string>
     <string name="library_getting_started_progress">%1$d von %2$d erledigt</string>
     <string name="library_getting_started_close">Erste Schritte schließen</string>
@@ -159,12 +159,12 @@
     <string name="library_getting_started_device">Nutze deine Bibliothek auf einem weiteren Gerät</string>
     <string name="library_getting_started_inbox">Lass neue Dokumente im Posteingang warten</string>
     <string name="library_getting_started_assistant">Verbinde einen Assistenten (optional)</string>
-    <string name="library_getting_started_assistant_note">Der Assistent schickt, was er aus deinen Dokumenten liest, an den KI-Dienst deiner Wahl, der dafür Geld verlangen kann.</string>
+    <string name="library_getting_started_assistant_note">Der Assistent sendet Text aus deinen Dokumenten an den gewählten KI-Anbieter, was Kosten verursachen kann.</string>
     <string name="library_getting_started_done">Erledigt</string>
     <string name="library_getting_started_to_do">Offen</string>
-    <string name="library_trash_retention_zero_help">Bei 0 wird der Papierkorb bei der nächsten Bereinigung geleert. Sie läuft, wenn die Bibliothek geöffnet wird oder sich ihr Ordner ändert.</string>
+    <string name="library_trash_retention_zero_help">Bei 0 wird der Papierkorb bei der nächsten Bereinigung geleert (beim Öffnen oder Aktualisieren der Bibliothek).</string>
     <plurals name="library_search_tip">
-        <item quantity="one">Der Text von %1$d neuen Dokument ist bereit. Suche doch nach einem Wort von einer seiner Seiten.</item>
-        <item quantity="other">Der Text von %1$d neuen Dokumenten ist bereit. Suche doch nach einem Wort von einer ihrer Seiten.</item>
+        <item quantity="one">Der Text von %1$d neuem Dokument ist bereit. Suche nach einem Wort von einer seiner Seiten.</item>
+        <item quantity="other">Der Text von %1$d neuen Dokumenten ist bereit. Suche nach einem Wort von einer ihrer Seiten.</item>
     </plurals>
 </resources>

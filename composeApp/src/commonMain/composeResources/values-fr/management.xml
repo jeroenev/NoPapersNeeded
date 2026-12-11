@@ -74,7 +74,7 @@
     <string name="common_trash_missing_tab">Manquants</string>
     <string name="common_trash_tab_count">%1$s (%2$d)</string>
     <string name="common_trash_delete_forever">Supprimer définitivement</string>
-    <string name="common_trash_delete_forever_message">Supprimer définitivement ce document ? Le fichier est effacé et ne pourra pas être récupéré.</string>
+    <string name="common_trash_delete_forever_message">Supprimer définitivement ce document ? Le fichier sera effacé et ne pourra pas être récupéré.</string>
     <string name="common_trash_empty">La corbeille est vide</string>
     <string name="common_trash_was_path">ancien chemin : %1$s</string>
     <string name="common_trash_file_back">Son fichier est de retour dans le dossier. Restaurez le document pour le garder.</string>
@@ -85,7 +85,7 @@
     <string name="common_trash_remove_extra">Retirer la copie</string>
     <string name="common_trash_no_missing_files">Aucun fichier manquant</string>
     <string name="common_trash_missing_from">Absent de : %1$s</string>
-    <string name="common_trash_no_relink_candidates">Aucun fichier correspondant trouvé. Relancez une analyse quand le fichier sera revenu.</string>
+    <string name="common_trash_no_relink_candidates">Aucun fichier correspondant trouvé. Relancez une analyse une fois le fichier remis en place.</string>
     <string name="common_trash_possible_match">Correspondance possible</string>
     <string name="common_trash_signal_replaced_in_place">Même emplacement</string>
     <string name="common_trash_signal_same_name">Même nom</string>
@@ -129,5 +129,5 @@
         <item quantity="one">Les documents de la corbeille sont définitivement supprimés après %1$d jour.</item>
         <item quantity="other">Les documents de la corbeille sont définitivement supprimés après %1$d jours.</item>
     </plurals>
-    <string name="common_trash_retention_help_immediate">Les documents de la corbeille sont définitivement supprimés lors du prochain nettoyage, qui a lieu à l’ouverture de la bibliothèque ou quand son dossier change.</string>
+    <string name="common_trash_retention_help_immediate">Les documents de la corbeille sont supprimés définitivement au prochain nettoyage (à l’ouverture ou à la mise à jour de la bibliothèque).</string>
 </resources>

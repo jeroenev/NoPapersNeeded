@@ -13,7 +13,7 @@
     <string name="common_settings_ocr">Tekstherkenning</string>
     <string name="common_settings_ocr_match_app_language">Taal van de app volgen</string>
     <string name="common_settings_ocr_match_app_language_help">Herkent de taal van de app en Engels.</string>
-    <string name="common_settings_ocr_languages_help">Kies elke taal waarin je documenten geschreven zijn. Elke extra taal maakt herkenning iets trager; talen waarvan het model niet geïnstalleerd is, worden overgeslagen.</string>
+    <string name="common_settings_ocr_languages_help">Kies de talen van je documenten. Meer talen maken herkenning trager; ontbrekende modellen worden overgeslagen.</string>
     <string name="common_settings_ocr_other_language">Andere taalcode</string>
     <string name="common_settings_ocr_other_language_help">Tesseract-code voor een taal die er niet tussen staat, bijvoorbeeld %1$s. Het model moet geïnstalleerd zijn.</string>
     <string name="common_settings_ocr_add_language">Toevoegen</string>
@@ -30,10 +30,10 @@
         <item quantity="one">%1$d miniatuur gewist</item>
         <item quantity="other">%1$d miniaturen gewist</item>
     </plurals>
-    <string name="common_settings_thumbnail_cache_help">Maak bibliotheekminiaturen opnieuw aan met de huidige kwaliteit. Gebruik dit als voorvertoningen onscherp zijn.</string>
+    <string name="common_settings_thumbnail_cache_help">Maakt bibliotheekminiaturen opnieuw aan in de huidige kwaliteit. Gebruik dit als miniaturen onscherp zijn.</string>
     <string name="common_settings_review_workflow">Beoordelingsworkflow</string>
     <string name="common_settings_document_fields">Documentvelden</string>
-    <string name="common_settings_document_fields_help">De velden die een document kan hebben, in weergavevolgorde. Velden die op elk document worden getoond, verschijnen op ieder document en in het bibliotheekfilter; de andere verschijnen zodra een document een waarde heeft.</string>
+    <string name="common_settings_document_fields_help">Velden in weergavevolgorde. Standaardvelden verschijnen op elk document en in filters; overige zodra ze zijn ingevuld.</string>
     <string name="common_settings_field_summary">%1$s · %2$s · %3$s</string>
     <plurals name="common_settings_field_usage">
         <item quantity="one">%1$d document</item>
@@ -41,11 +41,11 @@
     </plurals>
     <string name="common_settings_field_edit_title">Veld bewerken</string>
     <string name="common_settings_field_delete_title">Veld verwijderen</string>
-    <string name="common_settings_field_delete_message">'%1$s' uit de veldenlijst verwijderen? %2$s hebben er een waarde voor; die blijft staan tenzij je hem hieronder wist.</string>
+    <string name="common_settings_field_delete_message">'%1$s' uit de veldenlijst verwijderen? %2$s gebruiken het en behouden hun waarden tenzij je ze hieronder wist.</string>
     <string name="common_settings_field_clear_values">Wis ook de waarden op die documenten</string>
     <string name="common_settings_field_move_up">Omhoog</string>
     <string name="common_settings_field_move_down">Omlaag</string>
-    <string name="common_settings_field_type_change_warning">Bestaande waarden blijven zoals ze zijn; waarden die niet bij het nieuwe type passen, worden met een waarschuwing getoond.</string>
+    <string name="common_settings_field_type_change_warning">Bestaande waarden blijven behouden; waarden die niet bij het nieuwe type passen krijgen een waarschuwing.</string>
     <string name="common_settings_field_type_change_title">Veldtype wijzigen?</string>
     <plurals name="common_settings_field_type_change_message">
         <item quantity="one">'%1$s' wordt gebruikt op %2$d document. Bestaande waarden worden niet omgezet en passen mogelijk niet meer bij het nieuwe type.</item>
@@ -56,13 +56,13 @@
     <string name="common_settings_product_version">%1$s %2$s</string>
     <string name="common_settings_about_help">Persoonlijke, opensource-app voor papierloos documentbeheer. Bestanden zijn de bron.</string>
     <string name="common_settings_update_check">Controleren op updates</string>
-    <string name="common_settings_update_check_help">Vraag bij elke start aan GitHub of er een nieuwere versie is uitgebracht.</string>
+    <string name="common_settings_update_check_help">Controleert bij het opstarten op GitHub of er een nieuwere versie is.</string>
     <string name="common_settings_support_title">Steun het project</string>
-    <string name="common_settings_support_help">No papers needed is gratis en open source, zonder advertenties en zonder betaalde versie. Een bijdrage helpt de tijd te dekken die het kost om dat zo te houden.</string>
+    <string name="common_settings_support_help">No Papers Needed is gratis en open source, zonder advertenties of betaalde versie. Sponsoring helpt het project te onderhouden.</string>
     <string name="common_settings_support_sponsor">Word sponsor op GitHub</string>
 
     <string name="common_settings_storage_organize_paths">Documentpaden automatisch ordenen</string>
-    <string name="common_settings_storage_organize_help">Verplaatst pdf-bestanden na het importeren en na wijzigingen in metagegevens; bestanden worden nooit overschreven.</string>
+    <string name="common_settings_storage_organize_help">Verplaatst pdf's na het importeren en na wijzigingen in metadata; bestanden worden nooit overschreven.</string>
     <string name="common_settings_storage_path_template">Padsjabloon</string>
     <string name="common_settings_storage_preview">Voorbeeld: %1$s</string>
     <string name="common_settings_storage_variables">Variabelen: %1$s. Mappen met een lege variabele worden overgeslagen.</string>
@@ -72,7 +72,7 @@
     <string name="common_settings_storage_sample_tag_home">thuis</string>
     <string name="common_settings_storage_sample_tag_utilities">nutsvoorzieningen</string>
 
-    <string name="common_settings_storage_error_unclosed">Niet-afgesloten tijdelijke aanduiding vanaf positie %1$s</string>
+    <string name="common_settings_storage_error_unclosed">Niet-afgesloten variabele vanaf positie %1$s</string>
     <string name="common_settings_storage_error_unexpected_closing">Onverwachte sluitaccolade op positie %1$s</string>
     <string name="common_settings_storage_error_not_a_date">%1$s is geen datumveld en krijgt dus geen datumopmaak</string>
     <string name="common_settings_storage_error_format_not_allowed">{%1$s} krijgt geen opmaak</string>
@@ -81,23 +81,23 @@
     <string name="common_settings_storage_error_blank">Pad mag niet leeg zijn</string>
     <string name="common_settings_storage_error_absolute">Absolute paden zijn niet toegestaan</string>
     <string name="common_settings_storage_error_backslash">Backslashes zijn niet toegestaan</string>
-    <string name="common_settings_storage_error_traversal">Doorgang naar bovenliggende mappen is niet toegestaan</string>
+    <string name="common_settings_storage_error_traversal">Verwijzingen naar bovenliggende mappen zijn niet toegestaan</string>
     <string name="common_settings_storage_error_reserved">De map %1$s is gereserveerd</string>
     <string name="common_settings_storage_error_whitespace">Padsegmenten mogen niet met witruimte beginnen of eindigen</string>
     <string name="common_settings_storage_error_invalid_segment">Ongeldig bestandsnaamsegment %1$s</string>
     <string name="common_settings_storage_rule_stays_off">Automatisch ordenen blijft uit omdat het padsjabloon ongeldig is: %1$s</string>
 
-    <string name="common_settings_watched_folder_help">Pdf-bestanden in deze map worden automatisch geïmporteerd en hun tekst wordt herkend.</string>
+    <string name="common_settings_watched_folder_help">Pdf's die hier worden opgeslagen worden automatisch geïmporteerd en voorzien van tekstherkenning.</string>
     <string name="common_settings_no_watched_folder">Geen bewaakte map</string>
     <string name="common_settings_choose_folder">Map kiezen</string>
     <string name="common_settings_stop_watching">Niet meer bewaken</string>
     <string name="common_settings_remove_after_import">Bestanden na importeren verwijderen</string>
-    <string name="common_settings_remove_after_import_help">Aan: verwijder bronbestanden na veilige import. Uit: laat ze staan en sla ze bij volgende scans over.</string>
+    <string name="common_settings_remove_after_import_help">Verwijdert bronbestanden uit de bewaakte map na het importeren. Indien uit blijven bestanden staan en worden ze bij volgende scans overgeslagen.</string>
 
     <string name="common_settings_enable_ai">Assistent inschakelen</string>
     <string name="common_settings_ai_help">Gebruikt een AI-provider naar keuze om tags voor te stellen en vragen over je documenten te beantwoorden.</string>
     <string name="common_settings_ai_provider">Provider: %1$s</string>
-    <string name="common_settings_ai_provider_help">Aanvragen gaan rechtstreeks naar deze provider met je eigen API-sleutel. Kies Custom voor elke andere OpenAI-compatibele server.</string>
+    <string name="common_settings_ai_provider_help">Verzoeken gaan rechtstreeks naar deze provider met je API-sleutel. Kies Custom voor andere OpenAI-compatibele servers.</string>
     <string name="common_settings_server_url">Server-URL</string>
     <string name="common_settings_server_url_help">OpenAI-compatibele server, bijvoorbeeld %1$s of %2$s. Een geplakte %3$s-URL werkt ook.</string>
     <string name="common_settings_server_url_ollama_help">Adres van de Ollama-server; laat leeg voor de standaard %1$s.</string>
@@ -105,31 +105,31 @@
     <string name="common_settings_api_key_help">Wordt alleen op dit apparaat opgeslagen; laat leeg voor lokale servers</string>
     <string name="common_settings_api_key_help_provider">Wordt alleen op dit apparaat opgeslagen; alleen verzonden naar de gekozen provider.</string>
     <string name="common_settings_model">Model</string>
-    <string name="common_settings_model_help">Model-ID exact zoals de server het vermeldt (zie %1$s), bijvoorbeeld %2$s of %3$s. Voorvoegsels van clientproviders zijn niet van toepassing.</string>
+    <string name="common_settings_model_help">Exacte model-ID zoals vermeld door de server (%1$s), bijv. %2$s of %3$s.</string>
     <string name="common_settings_model_pick_help">Laad de modellen van de provider met het pijltje, of typ zelf een model-ID.</string>
     <string name="common_settings_load_models">Modellen laden</string>
     <string name="common_settings_models_loading">Modellen laden…</string>
     <string name="common_settings_models_error">Kon modellen niet laden: %1$s</string>
     <string name="common_settings_reasoning_assistant">Redeneren assistent: %1$s</string>
     <string name="common_settings_reasoning_edit">Redeneren bulkbewerking: %1$s</string>
-    <string name="common_settings_reasoning_help">Hoeveel het model mag nadenken voor het antwoordt. Standaard volgt het gedrag van de server; niet elke provider of elk model ondersteunt elk niveau.</string>
+    <string name="common_settings_reasoning_help">Hoeveel het model nadenkt voor het antwoordt. Standaard gebruikt de instelling van de server; niet alle modellen ondersteunen elk niveau.</string>
     <string name="common_settings_reasoning_default">Standaard</string>
     <string name="common_settings_reasoning_none">Uit</string>
     <string name="common_settings_reasoning_low">Laag</string>
     <string name="common_settings_reasoning_medium">Gemiddeld</string>
     <string name="common_settings_reasoning_high">Hoog</string>
-    <string name="common_settings_ai_request_help">Bij aanvragen wordt documenttekst naar de ingestelde server verzonden.</string>
-    <string name="common_settings_max_suggested_tags">Standaardmaximum voorgestelde tags per document</string>
-    <string name="common_settings_max_suggested_tags_help">Aantal tags dat de assistent per document voorstelt (%1$d-%2$d). Per uitvoering aanpasbaar bij Bulkbewerking.</string>
-    <string name="common_settings_max_new_tags">Standaardmaximum nieuwe tags per document</string>
-    <string name="common_settings_max_new_tags_help">Aantal nieuwe tags per document (%1$d-%2$d; 0 = nooit). Per uitvoering aanpasbaar bij Bulkbewerking.</string>
+    <string name="common_settings_ai_request_help">Bij verzoeken wordt documenttekst naar de ingestelde server verzonden.</string>
+    <string name="common_settings_max_suggested_tags">Standaard max. tags per document</string>
+    <string name="common_settings_max_suggested_tags_help">Voorgestelde tags per document (%1$d–%2$d). Aanpasbaar in Bulkbewerking.</string>
+    <string name="common_settings_max_new_tags">Standaard max. nieuwe tags per document</string>
+    <string name="common_settings_max_new_tags_help">Nieuwe tags die de assistent per document mag bedenken (%1$d–%2$d; 0 = alleen bestaande). Aanpasbaar in Bulkbewerking.</string>
     <string name="common_settings_ai_auto_on_ocr">Nieuwe documenten automatisch ordenen</string>
-    <string name="common_settings_ai_auto_on_ocr_help">Zodra een document is gescand of geïmporteerd en de tekst is uitgelezen, kent de assistent tags toe uit je bestaande tags (nooit nieuwe) en vult elk veld met "Laat AI dit invullen" in zolang het leeg is. Wordt zonder controle toegepast, dus elk nieuw document kost één aanvraag.</string>
-    <string name="common_settings_ai_ocr_auto">Tekst uitlezen met de assistent in plaats van met tekstherkenning op het toestel</string>
-    <string name="common_settings_ai_ocr_auto_help">Laat het model elke gescande pagina uitlezen. Dat gaat veel beter om met handschrift, tabellen en vage scans dan tekstherkenning op het toestel. Dit kost één aanvraag per pagina, niet per document, en documenten die al met tekstherkenning op het toestel zijn uitgelezen worden opnieuw gelezen. Documenten van meer dan %1$d pagina's blijven hier tekstherkenning op het toestel gebruiken; je kunt ze nog wel één voor één laten uitlezen. Laat dit uit om tekst op het toestel uit te lezen en gebruik "Tekst uitlezen met assistent" op losse documenten.</string>
+    <string name="common_settings_ai_auto_on_ocr_help">Past automatisch bestaande tags toe en vult lege AI-velden in bij nieuwe documenten zonder controle (1 verzoek per document).</string>
+    <string name="common_settings_ai_ocr_auto">Assistent gebruiken voor tekstherkenning</string>
+    <string name="common_settings_ai_ocr_auto_help">Beter voor handschrift, tabellen en vage scans, tegen 1 verzoek per pagina (leest bestaande scans ook opnieuw; documenten met meer dan %1$d pagina's blijven op het apparaat). Indien uit kun je dit nog steeds per document gebruiken.</string>
 
     <string name="common_settings_ai_test">Deze instellingen testen</string>
-    <string name="common_settings_ai_test_help">Controleert drie dingen op een rij: of de server antwoordt, of het model een vraag beantwoordt, en of het tekst van een pagina-afbeelding kan lezen. Kost twee heel kleine aanvragen. De test stopt bij de eerste fout, omdat alles daarna om dezelfde reden zou mislukken.</string>
+    <string name="common_settings_ai_test_help">Controleert servertoegang, tekstantwoorden en het lezen van pagina-afbeeldingen (2 kleine verzoeken).</string>
     <string name="common_settings_ai_test_running">Bezig met testen…</string>
     <string name="common_settings_ai_test_again">Opnieuw testen</string>
     <string name="common_settings_ai_check_api">Server bereikbaar</string>
@@ -141,16 +141,16 @@
     <string name="common_settings_ai_check_passed_detail">Werkt — %1$s</string>
     <string name="common_settings_ai_check_failed_detail">Werkt niet — %1$s</string>
     <string name="common_settings_ai_check_skipped_detail">Niet getest — %1$s</string>
-    <string name="common_settings_ai_test_ocr_disabled">"%1$s" is uitgezet: dit model kan geen pagina-afbeeldingen lezen, dus het zou een aanvraag per pagina kosten en niets opleveren.</string>
+    <string name="common_settings_ai_test_ocr_disabled">"%1$s" is uitgeschakeld omdat dit model geen pagina-afbeeldingen kan lezen.</string>
 
     <string name="common_settings_default_view">Standaardweergave: %1$s</string>
     <string name="common_settings_landscape_columns">Lijst met meerdere kolommen in liggende stand</string>
     <string name="common_settings_landscape_columns_help">Toon de lijstweergave in twee kolommen als het venster breder dan hoog is.</string>
     <string name="common_settings_language">Taal</string>
-    <string name="common_settings_language_help">Interfacetaal voor dit apparaat. Systeemstandaard volgt het besturingssysteem.</string>
+    <string name="common_settings_language_help">Taal van de app op dit apparaat.</string>
     <string name="common_settings_language_system">Systeemstandaard</string>
     <string name="common_settings_enable_inbox">Inboxworkflow inschakelen</string>
-    <string name="common_settings_inbox_help">Nieuwe documenten wachten in de inbox tot je ze als beoordeeld markeert. Uit: documenten verschijnen direct en zijn beoordeeld zodra ze een tag hebben.</string>
+    <string name="common_settings_inbox_help">Nieuwe documenten wachten in de Inbox tot ze zijn beoordeeld. Indien uit worden ze bij het taggen als beoordeeld gemarkeerd.</string>
     <string name="common_settings_syncs_across_devices">Deze instelling wordt met je andere apparaten gesynchroniseerd.</string>
     <string name="common_settings_inbox_migration_question">Hoe moeten bestaande documenten worden gemarkeerd? Nieuwe documenten moeten altijd eerst worden beoordeeld.</string>
     <string name="common_settings_mark_all_reviewed">Alles als beoordeeld markeren</string>
@@ -162,7 +162,7 @@
     <string name="common_settings_review_workflow_failed">De beoordelingsworkflow kon niet worden gewijzigd: %1$s</string>
 
     <string name="common_settings_category_cloud">Cloudsynchronisatie</string>
-    <string name="common_settings_cloud_help">Bewaart deze bibliotheek in een map van je eigen cloudopslag: pdf&apos;s, details en prullenbak reizen als gewone bestanden, zodat elk apparaat met dezelfde cloudmap dezelfde bibliotheek ziet. De app bepaalt wat er verplaatst wordt, controleert elk bestand voordat het de bibliotheek binnenkomt en vervangt of verwijdert nooit iets om een conflict op te lossen.</string>
+    <string name="common_settings_cloud_help">Synchroniseert deze bibliotheek als gewone bestanden naar een map in je cloudopslag. Bestanden worden voor import gecontroleerd en conflicten overschrijven of verwijderen nooit gegevens.</string>
     <string name="common_settings_cloud_engine_available">Synchronisatie-engine %1$s is klaar voor gebruik.</string>
     <string name="common_settings_cloud_engine_missing">De synchronisatie-engine is niet gevonden (gezocht naar %1$s).</string>
     <string name="common_settings_cloud_engine_failed">De synchronisatie-engine antwoordde met een fout: %1$s</string>
@@ -172,7 +172,7 @@
     <string name="common_settings_cloud_schedule">Planning</string>
     <string name="common_settings_cloud_interval">Synchronisatie-interval</string>
     <string name="common_settings_cloud_auto">Automatisch synchroniseren</string>
-    <string name="common_settings_cloud_auto_help">Voert op het gekozen interval en kort na wijzigingen op dit apparaat een synchronisatie uit. “Nu synchroniseren” werkt altijd.</string>
+    <string name="common_settings_cloud_auto_help">Synchroniseert volgens het gekozen schema en kort na lokale wijzigingen.</string>
     <plurals name="common_settings_cloud_interval_minutes">
         <item quantity="one">Elke minuut</item>
         <item quantity="other">Elke %1$d minuten</item>
@@ -209,7 +209,7 @@
     <string name="common_settings_cloud_outcome_running">Er loopt al een synchronisatie.</string>
 
     <string name="common_settings_cloud_setup_title">Cloudopslag verbinden</string>
-    <string name="common_settings_cloud_setup_help">Kies een provider, meld je aan en kies de cloudmap waarin deze bibliotheek komt. Verder hoef je niets te installeren.</string>
+    <string name="common_settings_cloud_setup_help">Kies een provider, meld je aan en kies een map voor deze bibliotheek.</string>
     <string name="common_settings_cloud_connect">Verbinden…</string>
     <string name="common_settings_cloud_setup_loading">Providers laden…</string>
     <string name="common_settings_cloud_setup_no_providers">Er zijn geen providers beschikbaar. Controleer of de synchronisatie-engine is geïnstalleerd en probeer het opnieuw.</string>
@@ -221,12 +221,12 @@
     <string name="common_settings_cloud_form_help">Meld je aan bij %1$s. Laat een veld leeg om de standaardwaarde te gebruiken.</string>
     <string name="common_settings_cloud_form_submit">Doorgaan</string>
     <string name="common_settings_cloud_choose">Kiezen…</string>
-    <string name="common_settings_cloud_sign_in_help">Er zou een browservenster voor aanmelden moeten openen. Rond het daar af en kom terug; dit scherm gaat vanzelf verder.</string>
+    <string name="common_settings_cloud_sign_in_help">Rond het aanmelden af in je browser en keer daarna hier terug.</string>
     <string name="common_settings_cloud_sign_in_waiting">Wachten op aanmelding…</string>
     <string name="common_settings_cloud_sign_in_with">Aanmelden bij %1$s</string>
     <string name="common_settings_cloud_sign_in_open">Aanmeldpagina openen</string>
     <string name="common_settings_cloud_sign_in_cancel">Aanmelden annuleren</string>
-    <string name="common_settings_cloud_folder_help">Kies de map waarnaar deze bibliotheek wordt gespiegeld, of maak een nieuwe aan. Er wordt niets geüpload tot je kiest.</string>
+    <string name="common_settings_cloud_folder_help">Kies of maak een map om mee te synchroniseren. Er wordt niets geüpload tot je een map kiest.</string>
     <string name="common_settings_cloud_folder_current">Map: %1$s</string>
     <string name="common_settings_cloud_folder_root">hoogste niveau</string>
     <string name="common_settings_cloud_folder_up">Eén niveau omhoog</string>
@@ -234,7 +234,7 @@
     <string name="common_settings_cloud_folder_new">Naam nieuwe map</string>
     <string name="common_settings_cloud_folder_create">Map aanmaken</string>
     <string name="common_settings_cloud_folder_use">Deze map gebruiken</string>
-    <string name="common_settings_cloud_setup_failed">De installatie kon niet worden voortgezet: %1$s</string>
+    <string name="common_settings_cloud_setup_failed">Het instellen kon niet worden voortgezet: %1$s</string>
     <string name="common_settings_cloud_retry">Opnieuw proberen</string>
     <string name="common_settings_cloud_cancel">Annuleren</string>
     <string name="common_settings_cloud_change_folder">Map wijzigen</string>
@@ -246,24 +246,24 @@
     <string name="common_settings_cloud_engine_unreachable">De synchronisatie-engine antwoordt niet meer: %1$s</string>
     <string name="common_settings_cloud_engine_closed">De synchronisatie-engine is met de bibliotheek gestopt. Open de bibliotheek opnieuw om hem te gebruiken.</string>
     <string name="common_settings_cloud_failure_unreachable">De cloud was niet bereikbaar. Controleer de verbinding; de volgende synchronisatie probeert het opnieuw.</string>
-    <string name="common_settings_cloud_failure_sign_in">De cloud aanvaardt de aanmelding niet meer. Koppel los en koppel daarna opnieuw.</string>
+    <string name="common_settings_cloud_failure_sign_in">De cloud accepteert de aanmelding niet meer. Koppel los en verbind daarna opnieuw.</string>
     <string name="common_settings_cloud_failure_full">De cloudopslag is vol.</string>
-    <string name="common_settings_cloud_failure_not_library">De map in de cloud bevat andere bestanden en geen bibliotheek, dus er is niets overgezet. Kies een lege map of de eigen map van deze bibliotheek.</string>
-    <string name="common_settings_cloud_failure_other_library">De map in de cloud bevat een andere bibliotheek, dus er is niets overgezet. Kies de eigen map van deze bibliotheek of een lege map.</string>
+    <string name="common_settings_cloud_failure_not_library">Deze cloudmap bevat andere bestanden en geen bibliotheek. Kies een lege map of de eigen map van deze bibliotheek.</string>
+    <string name="common_settings_cloud_failure_other_library">Deze cloudmap bevat een andere bibliotheek. Kies een lege map of de eigen map van deze bibliotheek.</string>
     <string name="common_settings_cloud_failure_journal_blocked">Deze bibliotheek kan nu geen wijzigingen opslaan, dus er is niets gesynchroniseerd.</string>
     <string name="common_settings_cloud_conflict_target_occupied">%1$s: er staat al een ander bestand waar dit document naartoe moet, dus het blijft waar het is.</string>
     <string name="common_settings_cloud_conflict_uploaded_as_copy">%1$s: daar stond al een ander bestand, dus het document is geüpload als %2$s.</string>
     <string name="common_settings_cloud_conflict_installed_as_copy">%1$s: de bibliotheek had daar al een bestand, dus het document is bewaard als %2$s.</string>
     <string name="common_settings_cloud_conflict_unidentified">%1$s: het bestand daar kon nog niet worden gecontroleerd, dus er is niets overheen geüpload.</string>
     <string name="common_settings_cloud_conflict_remote_changed">%1$s: het bestand veranderde in de cloud tijdens de synchronisatie; de volgende synchronisatie gaat daarvan uit.</string>
-    <string name="common_settings_cloud_conflict_local_changed">%1$s: het bestand in de bibliotheek veranderde tijdens de synchronisatie en is met rust gelaten.</string>
+    <string name="common_settings_cloud_conflict_local_changed">%1$s: het bestand in de bibliotheek veranderde tijdens de synchronisatie en is ongewijzigd gelaten.</string>
     <string name="common_settings_cloud_conflict_kept_on_device">%1$s: dit document is op een ander apparaat verwijderd en hier teruggezet, dus het blijft alleen op dit apparaat.</string>
     <string name="common_settings_cloud_disconnect_title">Cloudopslag loskoppelen?</string>
-    <string name="common_settings_cloud_disconnect_message">Deze bibliotheek stopt met synchroniseren en dit apparaat vergeet de aanmelding. Er wordt niets verwijderd, hier noch in de cloud.</string>
+    <string name="common_settings_cloud_disconnect_message">Stopt met synchroniseren en meldt af op dit apparaat. Er worden geen bestanden verwijderd, lokaal noch in de cloud.</string>
     <string name="common_settings_cloud_disconnect_failed">Kon de cloudopslag niet loskoppelen: %1$s</string>
-    <string name="common_settings_cloud_setup_interrupted">De installatie is onderbroken. Begin opnieuw.</string>
+    <string name="common_settings_cloud_setup_interrupted">Het instellen is onderbroken. Begin opnieuw.</string>
     <string name="common_settings_cloud_setup_unexpected">De synchronisatie-engine antwoordde op een manier die deze versie van de app niet begrijpt.</string>
-    <string name="common_settings_cloud_folder_root_help">Open of maak een map voor deze bibliotheek: het hoogste niveau van je cloudopslag kan haar niet bevatten.</string>
+    <string name="common_settings_cloud_folder_root_help">Open of maak een map voor deze bibliotheek: de hoofdmap van je cloudopslag kan deze niet bevatten.</string>
     <string name="common_settings_cloud_folder_list_failed">De mappen konden niet worden opgehaald: %1$s</string>
     <string name="common_settings_cloud_folder_create_failed">De map kon niet worden gemaakt: %1$s</string>
     <string name="common_settings_cloud_folder_check_failed">De map kon niet worden gecontroleerd: %1$s</string>

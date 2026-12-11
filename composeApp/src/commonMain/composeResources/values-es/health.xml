@@ -15,7 +15,7 @@
         <item quantity="other">%1$d sincronizaciones seguidas han fallado.</item>
     </plurals>
     <string name="common_sync_health_not_yet">Algunos cambios aún esperan sincronizarse; la próxima sincronización continúa.</string>
-    <string name="common_sync_health_pending">Última comprobación: %1$d por subir, %2$d por descargar (a fecha de %3$s).</string>
+    <string name="common_sync_health_pending">Última comprobación: %1$d por subir, %2$d por descargar (%3$s).</string>
     <string name="common_sync_health_pending_none">En la última comprobación no quedaba nada por transferir (%1$s).</string>
     <string name="common_sync_health_never_checked">Ninguna sincronización ha comprobado esta biblioteca todavía.</string>
     <string name="common_sync_health_retry">Reintentar</string>
@@ -24,7 +24,7 @@
 
     <!-- Library settings: the read-only check of every document and journal file. -->
     <string name="common_settings_verify_library">Verificar biblioteca</string>
-    <string name="common_settings_verify_help">Comprueba que cada documento, cada archivo del diario y cada copia guardada siguen conteniendo los bytes esperados, y que cada registro de dispositivo se puede leer. No se cambia nada.</string>
+    <string name="common_settings_verify_help">Comprobación de integridad de solo lectura de todos los documentos, archivos del diario, copias de seguridad y registros de dispositivos.</string>
     <string name="common_settings_verify_checking_documents">Comprobando documentos: %1$d de %2$d…</string>
     <string name="common_settings_verify_checking_journal">Comprobando archivos del diario: %1$d de %2$d…</string>
     <string name="common_settings_verify_checking_keep">Comprobando copias guardadas: %1$d de %2$d…</string>
@@ -65,10 +65,10 @@
     <string name="common_settings_verify_not_a_file">Esto no es un archivo normal.</string>
     <string name="common_settings_verify_size">El archivo tiene %2$d bytes; se esperaban %1$d.</string>
     <string name="common_settings_verify_hash">El contenido ya no coincide.</string>
-    <string name="common_settings_verify_orphaned">Este no es un archivo del diario que esta app pueda leer.</string>
+    <string name="common_settings_verify_orphaned">No es un archivo del diario legible.</string>
     <string name="common_settings_verify_store_unreadable">No se pudo leer esta parte de la biblioteca.</string>
-    <string name="common_settings_verify_keep_orphaned">Esta no es una copia guardada que esta app pueda leer.</string>
-    <string name="common_settings_verify_ack_invalid">Este no es un registro de dispositivo que esta app pueda leer.</string>
+    <string name="common_settings_verify_keep_orphaned">No es una copia guardada legible.</string>
+    <string name="common_settings_verify_ack_invalid">No es un registro de dispositivo legible.</string>
     <string name="common_settings_verify_copy">Copiar informe</string>
     <string name="common_settings_verify_close">Cerrar</string>
     <string name="common_settings_verify_copied">Informe copiado.</string>

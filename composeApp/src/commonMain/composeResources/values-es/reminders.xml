@@ -23,8 +23,8 @@
     <string name="reminders_notification_overdue">%1$s venció el %2$s.</string>
     <string name="reminders_notification_hidden_title">Recordatorio</string>
     <plurals name="reminders_notification_hidden_body">
-        <item quantity="one">Un documento vence. Abre No Papers Needed para verlo.</item>
-        <item quantity="other">Algunos documentos vencen. Abre No Papers Needed para verlos.</item>
+        <item quantity="one">Tienes un recordatorio pendiente. Abre No Papers Needed para verlo.</item>
+        <item quantity="other">Tienes recordatorios pendientes. Abre No Papers Needed para verlos.</item>
     </plurals>
     <plurals name="reminders_notification_summary">
         <item quantity="one">%1$d recordatorio</item>
@@ -38,12 +38,12 @@
 
     <string name="common_settings_reminders">Recordatorios</string>
     <string name="common_settings_reminders_enabled">Activar recordatorios</string>
-    <string name="common_settings_reminders_enabled_help">Avisarte de documentos cuyas fechas se acercan.</string>
+    <string name="common_settings_reminders_enabled_help">Te avisa de los documentos con fechas próximas.</string>
     <string name="common_settings_reminders_fields">Fechas de recordatorio</string>
-    <string name="common_settings_reminders_fields_help">Elige los campos de fecha que vigilar.</string>
-    <string name="common_settings_reminders_no_date_fields">Añade un campo FECHA para usar recordatorios.</string>
+    <string name="common_settings_reminders_fields_help">Elige los campos de fecha que quieres vigilar.</string>
+    <string name="common_settings_reminders_no_date_fields">Añade un campo de tipo Fecha para usar recordatorios.</string>
     <string name="common_settings_reminders_lead_days">Avisar días antes</string>
-    <string name="common_settings_reminders_lead_days_help">Las fechas pasadas hace como mucho ese número de días todavía generan un aviso. Próximos muestra las fechas vencidas durante %1$d días, o ese número de días si es mayor.</string>
+    <string name="common_settings_reminders_lead_days_help">También avisa de fechas vencidas hace como máximo esos días. Próximos muestra los elementos vencidos durante al menos %1$d días.</string>
     <string name="common_settings_reminders_notify_here">Notificar en este dispositivo</string>
     <string name="common_settings_reminders_notify_here_help">Los recordatorios llegan cada mañana. Los demás dispositivos mantienen su propia elección.</string>
     <string name="common_settings_reminders_no_fields_selected">Elige un campo de fecha para recibir recordatorios.</string>

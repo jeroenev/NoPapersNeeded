@@ -31,7 +31,7 @@
     <string name="ai_edit_task_question">¿Qué quieres hacer?</string>
     <string name="ai_edit_task_organize">Organizar documentos sin etiquetas</string>
     <string name="ai_edit_task_organize_help">Sugiere etiquetas para los documentos que aún no tienen ninguna.</string>
-    <string name="ai_edit_task_fill">Completar metadatos que faltan</string>
+    <string name="ai_edit_task_fill">Rellenar metadatos que faltan</string>
     <string name="ai_edit_task_fill_help">Rellena campos vacíos como título, contacto y fecha.</string>
     <string name="ai_edit_task_clean_tags">Limpiar etiquetas</string>
     <string name="ai_edit_task_clean_tags_help">Reutiliza las etiquetas que ya tienes y propone quitar las que no encajan.</string>
@@ -46,11 +46,11 @@
     <string name="ai_edit_scope_saved_view">Vista guardada</string>
     <string name="ai_edit_saved_view_choose">Elige una vista</string>
     <string name="ai_edit_all_documents">Todos los documentos</string>
-    <string name="ai_edit_fields">Campos a rellenar</string>
-    <string name="ai_edit_fields_help">Cada campo se rellena solo donde está vacío, salvo que permitas reemplazar los valores existentes.</string>
+    <string name="ai_edit_fields">Campos para rellenar</string>
+    <string name="ai_edit_fields_help">Solo se rellenan los campos vacíos, salvo que permitas reemplazar los valores existentes.</string>
     <string name="ai_edit_fields_loading">Cargando campos...</string>
     <string name="ai_edit_add_field">Añadir un campo a esta ejecución</string>
-    <string name="ai_edit_too_many_fields">Elige como máximo %1$d campos por ejecución; con más, la respuesta pesa más que el documento.</string>
+    <string name="ai_edit_too_many_fields">Elige como máximo %1$d campos por ejecución.</string>
     <string name="ai_edit_field_mode_unfilled">Rellenar solo los valores vacíos</string>
     <string name="ai_edit_field_mode_all">Reemplazar también los valores existentes</string>
     <string name="ai_edit_tags">Etiquetas</string>
@@ -70,34 +70,34 @@
     <string name="ai_edit_tags_per_document">Etiquetas por documento</string>
     <string name="ai_edit_new_tags_per_document">Etiquetas nuevas por documento</string>
     <string name="ai_edit_documents_per_batch">Documentos por lote</string>
-    <string name="ai_edit_range">%1$d-%2$d</string>
-    <string name="ai_edit_new_tags_range">%1$d-%2$d (%3$d = solo existentes)</string>
+    <string name="ai_edit_range">%1$d–%2$d</string>
+    <string name="ai_edit_new_tags_range">%1$d–%2$d (%3$d = solo existentes)</string>
     <string name="ai_edit_run_where">Cuándo ejecutar</string>
     <string name="ai_edit_run_now">Comprobar sugerencias ahora</string>
     <string name="ai_edit_run_now_help">Sugiere un lote y revisa el resultado aquí.</string>
     <string name="ai_edit_background">Ejecutar en segundo plano</string>
-    <string name="ai_edit_background_help">Abarca todos los documentos del alcance y sigue aunque salgas de esta página. Los resultados esperan en Actividad para que los revises; no se escribe nada sin tu aprobación.</string>
+    <string name="ai_edit_background_help">Procesa en segundo plano todos los documentos incluidos. Los resultados esperan en Actividad para que los revises.</string>
     <string name="ai_edit_recommended">Recomendado</string>
     <string name="ai_edit_start">Iniciar</string>
     <string name="ai_edit_start_background">Iniciar en segundo plano</string>
     <string name="ai_edit_summary_tags">etiquetas</string>
-    <string name="ai_edit_summary_tag_removals">etiquetas a quitar</string>
+    <string name="ai_edit_summary_tag_removals">etiquetas que quitar</string>
     <string name="ai_edit_summary_prompt">instrucciones adicionales</string>
     <string name="ai_edit_summary_nothing">No se pidió ningún cambio</string>
     <string name="ai_edit_summary_line">%1$s · %2$s</string>
     <string name="ai_edit_blocked_no_task">Elige qué quieres hacer</string>
     <string name="ai_edit_blocked_nothing">Elige al menos un tipo de cambio</string>
-    <string name="ai_edit_blocked_no_documents">Ningún documento coincide con este alcance</string>
+    <string name="ai_edit_blocked_no_documents">No hay documentos que coincidan</string>
     <string name="ai_edit_blocked_no_saved_view">Elige una vista guardada</string>
     <string name="ai_edit_blocked_loading">Contando documentos...</string>
     <string name="ai_edit_confirm_large_title">¿Enviar %1$d documentos al asistente?</string>
-    <string name="ai_edit_confirm_large_message">Es una solicitud por documento a tu proveedor de IA, lo que puede costar dinero. No se escribe nada en tu biblioteca sin tu revisión.</string>
+    <string name="ai_edit_confirm_large_message">Envía 1 solicitud por documento a tu proveedor de IA. No se guarda nada sin tu revisión.</string>
     <string name="ai_edit_confirm_large_confirm">Enviar</string>
     <string name="ai_edit_cancel_title">¿Detener esta ejecución?</string>
     <string name="ai_edit_cancel_confirm">Detener</string>
     <string name="ai_edit_cancel_keep">Continuar</string>
     <string name="ai_edit_leave_title">¿Descartar estas sugerencias?</string>
-    <string name="ai_edit_leave_message">Ya se han generado. Si sales ahora, se descartan sin escribir nada en tu biblioteca.</string>
+    <string name="ai_edit_leave_message">Ya se generaron. Si sales ahora, se descartarán sin guardar nada en tu biblioteca.</string>
     <string name="ai_edit_leave_confirm">Descartar</string>
     <string name="ai_edit_leave_stay">Quedarse</string>
     <string name="ai_edit_change_settings">Cambiar ajustes</string>
@@ -115,7 +115,7 @@
     <string name="ai_edit_skip">Omitir este lote</string>
     <string name="ai_edit_discard_run">Descartar ejecución</string>
     <string name="ai_edit_discard_run_title">¿Descartar esta ejecución?</string>
-    <string name="ai_edit_discard_run_message">Las sugerencias ya se generaron. Al descartar, esta edición masiva se quita de Actividad sin escribir nada.</string>
+    <string name="ai_edit_discard_run_message">Las sugerencias ya se generaron. Si la descartas, se quitará de Actividad sin guardar cambios.</string>
     <string name="ai_edit_open_document">Abrir documento</string>
     <string name="ai_edit_next_batch">Siguiente lote</string>
     <string name="ai_edit_done">Listo</string>
@@ -142,8 +142,8 @@
         <item quantity="other">%1$d solicitudes</item>
     </plurals>
     <plurals name="ai_edit_cancel_message">
-        <item quantity="one">%1$d documento ya tiene sugerencias; si te detienes ahora, se descartan.</item>
-        <item quantity="other">%1$d documentos ya tienen sugerencias; si te detienes ahora, se descartan.</item>
+        <item quantity="one">%1$d documento ya tiene sugerencias; si la detienes ahora, se descartarán.</item>
+        <item quantity="other">%1$d documentos ya tienen sugerencias; si la detienes ahora, se descartarán.</item>
     </plurals>
     <plurals name="ai_edit_attention">
         <item quantity="one">%1$d requiere atención</item>
@@ -185,7 +185,7 @@
     <string name="ai_edit_queue_failed">No se pudo iniciar la edición masiva en segundo plano: %1$s</string>
     <string name="ai_edit_start_failed">No se pudo iniciar la edición masiva: %1$s</string>
     <string name="ai_chat_empty_title">Pregunta lo que quieras a tus documentos</string>
-    <string name="ai_chat_empty_subtitle">Busca en tu biblioteca, compara importes o encuentra una fecha de caducidad. Las respuestas salen de tus documentos.</string>
+    <string name="ai_chat_empty_subtitle">Busca en tu biblioteca, compara importes o encuentra una fecha de caducidad. Las respuestas se basan en tus documentos.</string>
     <string name="ai_chat_example_renewal">¿Cuándo se renueva mi seguro de coche?</string>
     <string name="ai_chat_example_utilities">Encuentra mi última factura de la luz.</string>
     <string name="ai_chat_example_contract">Encuentra el contrato que firmé con Acme.</string>
@@ -201,19 +201,19 @@
     <string name="ai_tool_listed_fields">Campos listados</string>
     <string name="ai_tool_searched_field">Búsqueda en %1$s: «%2$s»</string>
     <string name="ai_tool_searched_all_fields">Búsqueda en todos los campos: «%1$s»</string>
-    <string name="ai_tool_listed_field_set">Documentos con %1$s rellenado listados</string>
+    <string name="ai_tool_listed_field_set">Documentos listados con %1$s rellenado</string>
     <string name="ai_tool_field_range">de %1$s a %2$s</string>
     <plurals name="ai_edit_applied">
         <item quantity="one">%1$d documento actualizado.</item>
         <item quantity="other">%1$d documentos actualizados.</item>
     </plurals>
     <plurals name="ai_edit_undone">
-        <item quantity="one">%1$d documento ha vuelto a como estaba.</item>
-        <item quantity="other">%1$d documentos han vuelto a como estaban.</item>
+        <item quantity="one">%1$d documento revertido.</item>
+        <item quantity="other">%1$d documentos revertidos.</item>
     </plurals>
     <string name="ai_edit_undo_failed">No se pudo deshacer la edición masiva: %1$s</string>
     <plurals name="ai_edit_undo_failed_some">
-        <item quantity="one">No se pudo deshacer %1$d de %2$d cambio</item>
-        <item quantity="other">No se pudieron deshacer %1$d de %2$d cambios</item>
+        <item quantity="one">Error al deshacer %1$d de %2$d cambio</item>
+        <item quantity="other">Error al deshacer %1$d de %2$d cambios</item>
     </plurals>
 </resources>

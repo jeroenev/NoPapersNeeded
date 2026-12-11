@@ -12,7 +12,7 @@
     <string name="ai_ask_documents">Stel een vraag over je documenten</string>
     <string name="ai_stop">Stoppen</string>
     <string name="ai_send">Verzenden</string>
-    <string name="ai_configure_in_settings">Stel de assistent in bij de instellingen</string>
+    <string name="ai_configure_in_settings">Stel de assistent in bij Instellingen</string>
     <string name="ai_tool_searched_documents">Documenten doorzocht: “%1$s”</string>
     <string name="ai_tool_searched_file_names">Bestandsnamen doorzocht: “%1$s”</string>
     <string name="ai_tool_listed_tagged_documents">Documenten met de tag “%1$s” weergegeven</string>
@@ -29,7 +29,7 @@
     <string name="ai_edit_applying">Suggesties toepassen...</string>
     <string name="ai_edit_intro">Automatiseer bewerkingen over een reeks documenten</string>
     <string name="ai_edit_task_question">Wat wil je doen?</string>
-    <string name="ai_edit_task_organize">Documenten zonder tags opruimen</string>
+    <string name="ai_edit_task_organize">Documenten zonder tags ordenen</string>
     <string name="ai_edit_task_organize_help">Stel tags voor bij documenten die er nog geen hebben.</string>
     <string name="ai_edit_task_fill">Ontbrekende metadata invullen</string>
     <string name="ai_edit_task_fill_help">Vul lege velden in zoals titel, correspondent en datum.</string>
@@ -50,7 +50,7 @@
     <string name="ai_edit_fields_help">Elk veld wordt alleen ingevuld waar het leeg is, tenzij je bestaande waarden laat vervangen.</string>
     <string name="ai_edit_fields_loading">Velden laden...</string>
     <string name="ai_edit_add_field">Veld aan deze run toevoegen</string>
-    <string name="ai_edit_too_many_fields">Kies hoogstens %1$d velden per run; met meer weegt het antwoord zwaarder dan het document.</string>
+    <string name="ai_edit_too_many_fields">Kies maximaal %1$d velden per run.</string>
     <string name="ai_edit_field_mode_unfilled">Alleen lege waarden invullen</string>
     <string name="ai_edit_field_mode_all">Ook bestaande waarden vervangen</string>
     <string name="ai_edit_tags">Tags</string>
@@ -76,7 +76,7 @@
     <string name="ai_edit_run_now">Suggesties nu nakijken</string>
     <string name="ai_edit_run_now_help">Stel één batch voor en kijk het resultaat hier na.</string>
     <string name="ai_edit_background">Op de achtergrond uitvoeren</string>
-    <string name="ai_edit_background_help">Behandelt alle documenten in het bereik en loopt door nadat je deze pagina verlaat. De resultaten wachten in Activiteit tot je ze nakijkt; er wordt niets weggeschreven zonder jou.</string>
+    <string name="ai_edit_background_help">Verwerkt alle documenten in dit bereik op de achtergrond. Resultaten wachten in Activiteit tot je ze nakijkt.</string>
     <string name="ai_edit_recommended">Aanbevolen</string>
     <string name="ai_edit_start">Start</string>
     <string name="ai_edit_start_background">Op de achtergrond starten</string>
@@ -91,13 +91,13 @@
     <string name="ai_edit_blocked_no_saved_view">Kies een opgeslagen weergave</string>
     <string name="ai_edit_blocked_loading">Documenten tellen...</string>
     <string name="ai_edit_confirm_large_title">%1$d documenten naar de assistent sturen?</string>
-    <string name="ai_edit_confirm_large_message">Dat is één verzoek per document aan je AI-provider, wat geld kan kosten. Er wordt niets naar je bibliotheek weggeschreven zonder dat jij het nakijkt.</string>
+    <string name="ai_edit_confirm_large_message">Verstuurt 1 verzoek per document naar je AI-provider. Er wordt niets opgeslagen zonder dat je het nakijkt.</string>
     <string name="ai_edit_confirm_large_confirm">Versturen</string>
     <string name="ai_edit_cancel_title">Deze run stoppen?</string>
     <string name="ai_edit_cancel_confirm">Stoppen</string>
     <string name="ai_edit_cancel_keep">Doorgaan</string>
     <string name="ai_edit_leave_title">Deze suggesties weggooien?</string>
-    <string name="ai_edit_leave_message">Ze zijn al gegenereerd. Als je nu weggaat, worden ze weggegooid zonder dat er iets naar je bibliotheek wordt weggeschreven.</string>
+    <string name="ai_edit_leave_message">De suggesties zijn al gegenereerd. Als je nu weggaat, worden ze weggegooid zonder dat er iets in je bibliotheek wordt opgeslagen.</string>
     <string name="ai_edit_leave_confirm">Weggooien</string>
     <string name="ai_edit_leave_stay">Blijven</string>
     <string name="ai_edit_change_settings">Instellingen wijzigen</string>
@@ -105,7 +105,7 @@
     <string name="ai_edit_queued_review_title">Suggesties nakijken</string>
     <string name="ai_edit_queued_loading">Suggesties laden...</string>
     <string name="ai_edit_queued_gone">Deze bewerking is niet meer beschikbaar</string>
-    <string name="ai_edit_queued_gone_subtitle">Ze is al nagekeken of weggegooid, of ze is nog bezig.</string>
+    <string name="ai_edit_queued_gone_subtitle">Deze is al nagekeken of weggegooid, of nog bezig.</string>
     <string name="ai_edit_suggesting_progress">%1$d van %2$d verwerkt</string>
     <string name="ai_edit_suggesting_finishing">Nakijken voorbereiden...</string>
     <string name="ai_edit_last_completed">Laatst afgerond: %1$s</string>
@@ -115,7 +115,7 @@
     <string name="ai_edit_skip">Deze batch overslaan</string>
     <string name="ai_edit_discard_run">Run weggooien</string>
     <string name="ai_edit_discard_run_title">Deze run weggooien?</string>
-    <string name="ai_edit_discard_run_message">De suggesties zijn al gegenereerd. Weggooien haalt deze bulkbewerking uit Activiteit zonder iets weg te schrijven.</string>
+    <string name="ai_edit_discard_run_message">De suggesties zijn al gegenereerd. Weggooien verwijdert deze bulkbewerking uit Activiteit zonder iets op te slaan.</string>
     <string name="ai_edit_open_document">Document openen</string>
     <string name="ai_edit_next_batch">Volgende batch</string>
     <string name="ai_edit_done">Gereed</string>
@@ -172,8 +172,8 @@
     <string name="ai_edit_apply_finish_failed">Het toepassen van de suggesties kon niet worden afgerond: %1$s</string>
     <string name="ai_edit_more_remain_failed">Kon niet nagaan of er nog documenten over zijn voor een volgende batch: %1$s</string>
     <plurals name="ai_edit_scope_count_batch">
-        <item quantity="one">%1$d document - de eerste %2$d worden in deze batch uitgevoerd</item>
-        <item quantity="other">%1$d documenten - de eerste %2$d worden in deze batch uitgevoerd</item>
+        <item quantity="one">%1$d document — de eerste %2$d worden in deze batch verwerkt</item>
+        <item quantity="other">%1$d documenten — de eerste %2$d worden in deze batch verwerkt</item>
     </plurals>
     <string name="ai_edit_apply_summary">%1$s toepassen op %2$s</string>
     <string name="ai_edit_done_summary">%1$s toegepast op %2$s</string>
@@ -198,18 +198,18 @@
     <string name="ai_clear_conversation_title">Dit gesprek wissen?</string>
     <string name="ai_clear_conversation_message">Alle berichten erin worden van dit apparaat verwijderd en kunnen niet worden teruggehaald.</string>
     <string name="ai_clear_conversation_confirm">Wissen</string>
-    <string name="ai_tool_listed_fields">Velden opgesomd</string>
+    <string name="ai_tool_listed_fields">Velden weergegeven</string>
     <string name="ai_tool_searched_field">%1$s doorzocht op “%2$s”</string>
     <string name="ai_tool_searched_all_fields">Alle velden doorzocht op “%1$s”</string>
-    <string name="ai_tool_listed_field_set">Documenten met %1$s ingevuld opgesomd</string>
+    <string name="ai_tool_listed_field_set">Documenten met ingevuld veld %1$s weergegeven</string>
     <string name="ai_tool_field_range">%1$s tot %2$s</string>
     <plurals name="ai_edit_applied">
         <item quantity="one">%1$d document bijgewerkt.</item>
         <item quantity="other">%1$d documenten bijgewerkt.</item>
     </plurals>
     <plurals name="ai_edit_undone">
-        <item quantity="one">%1$d document teruggezet zoals het was.</item>
-        <item quantity="other">%1$d documenten teruggezet zoals ze waren.</item>
+        <item quantity="one">%1$d document teruggezet.</item>
+        <item quantity="other">%1$d documenten teruggezet.</item>
     </plurals>
     <string name="ai_edit_undo_failed">De bulkbewerking kon niet ongedaan worden gemaakt: %1$s</string>
     <plurals name="ai_edit_undo_failed_some">

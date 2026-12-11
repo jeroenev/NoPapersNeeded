@@ -50,7 +50,7 @@
     <string name="ai_edit_fields_help">Each field is filled only where it is empty, unless you let it replace existing values.</string>
     <string name="ai_edit_fields_loading">Loading fields...</string>
     <string name="ai_edit_add_field">Add a field to this run</string>
-    <string name="ai_edit_too_many_fields">Choose at most %1$d fields per run; more than that and the reply outweighs the document.</string>
+    <string name="ai_edit_too_many_fields">Choose at most %1$d fields per run.</string>
     <string name="ai_edit_field_mode_unfilled">Fill empty values only</string>
     <string name="ai_edit_field_mode_all">Replace existing values too</string>
     <string name="ai_edit_tags">Tags</string>
@@ -76,7 +76,7 @@
     <string name="ai_edit_run_now">Check suggestions now</string>
     <string name="ai_edit_run_now_help">Suggest one batch and review the result here.</string>
     <string name="ai_edit_background">Run in the background</string>
-    <string name="ai_edit_background_help">Covers every document in scope and keeps going after you leave this page. Results wait in Activity for you to review; nothing is written without you.</string>
+    <string name="ai_edit_background_help">Processes all documents in scope in the background. Results wait in Activity for your review.</string>
     <string name="ai_edit_recommended">Recommended</string>
     <string name="ai_edit_start">Start</string>
     <string name="ai_edit_start_background">Start in the background</string>
@@ -91,7 +91,7 @@
     <string name="ai_edit_blocked_no_saved_view">Choose a saved view</string>
     <string name="ai_edit_blocked_loading">Counting documents...</string>
     <string name="ai_edit_confirm_large_title">Send %1$d documents to the assistant?</string>
-    <string name="ai_edit_confirm_large_message">That is one request per document to your AI provider, which may cost money. Nothing is written to your library without your review.</string>
+    <string name="ai_edit_confirm_large_message">Sends 1 request per document to your AI provider. Nothing is saved without your review.</string>
     <string name="ai_edit_confirm_large_confirm">Send</string>
     <string name="ai_edit_cancel_title">Stop this run?</string>
     <string name="ai_edit_cancel_confirm">Stop</string>
@@ -208,8 +208,8 @@
         <item quantity="other">Updated %1$d documents.</item>
     </plurals>
     <plurals name="ai_edit_undone">
-        <item quantity="one">Put %1$d document back as it was.</item>
-        <item quantity="other">Put %1$d documents back as they were.</item>
+        <item quantity="one">Reverted %1$d document.</item>
+        <item quantity="other">Reverted %1$d documents.</item>
     </plurals>
     <string name="ai_edit_undo_failed">Could not undo the bulk edit: %1$s</string>
     <plurals name="ai_edit_undo_failed_some">

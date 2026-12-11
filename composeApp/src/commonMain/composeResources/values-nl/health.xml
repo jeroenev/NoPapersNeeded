@@ -20,11 +20,11 @@
     <string name="common_sync_health_never_checked">Deze bibliotheek is nog niet gesynchroniseerd.</string>
     <string name="common_sync_health_retry">Opnieuw proberen</string>
     <string name="common_sync_health_open_document">Document openen</string>
-    <string name="common_sync_health_more">%1$d meer niet getoond.</string>
+    <string name="common_sync_health_more">Nog %1$d niet getoond.</string>
 
     <!-- Library settings: the read-only check of every document and journal file. -->
     <string name="common_settings_verify_library">Bibliotheek controleren</string>
-    <string name="common_settings_verify_help">Controleert of elk document, elk journaalbestand en elke bewaarde kopie nog de verwachte bytes bevat, en of elk apparaatrecord leesbaar is. Er wordt niets gewijzigd.</string>
+    <string name="common_settings_verify_help">Controleert of elk document, journaalbestand, bewaarde kopie en apparaatrecord intact en leesbaar is. Er wordt niets gewijzigd.</string>
     <string name="common_settings_verify_checking_documents">Documenten controleren: %1$d van %2$d…</string>
     <string name="common_settings_verify_checking_journal">Journaalbestanden controleren: %1$d van %2$d…</string>
     <string name="common_settings_verify_checking_keep">Bewaarde kopieën controleren: %1$d van %2$d…</string>
@@ -73,7 +73,7 @@
     <string name="common_settings_verify_close">Sluiten</string>
     <string name="common_settings_verify_copied">Rapport gekopieerd.</string>
     <string name="common_settings_verify_copy_failed">Het rapport kon niet worden gekopieerd: %1$s</string>
-    <string name="common_settings_verify_more">%1$d meer niet getoond.</string>
+    <string name="common_settings_verify_more">Nog %1$d niet getoond.</string>
     <string name="common_settings_verify_report_title">Rapport van de bibliotheekcontrole</string>
     <string name="common_settings_verify_problem_line">%1$s: %2$s</string>
 </resources>

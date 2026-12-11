@@ -14,7 +14,7 @@
     <string name="detail_trash">Lixeira</string>
     <string name="detail_split_failed">Falha ao dividir: %1$s</string>
     <string name="detail_bake_metadata_in_place">Gravar os detalhes no arquivo PDF</string>
-    <string name="detail_bake_prompt">Isso grava as etiquetas e os detalhes no arquivo PDF da sua biblioteca, para que outros apps possam lê-los. O próprio arquivo muda, também nos seus outros dispositivos. Para deixar o arquivo da biblioteca como está, use Exportar para ter uma cópia. Continuar?</string>
+    <string name="detail_bake_prompt">Grava as etiquetas e os detalhes diretamente neste PDF para que outros apps possam lê-los, alterando o arquivo em todos os dispositivos. Use Exportar para manter o original intacto. Continuar?</string>
     <string name="detail_bake_in_place">Gravar no arquivo</string>
     <string name="detail_baked_in_place">Detalhes gravados no arquivo PDF</string>
     <string name="detail_bake_failed">Não foi possível gravar os detalhes no arquivo PDF: %1$s</string>
@@ -31,7 +31,7 @@
     <string name="detail_rerun_ocr">Refazer o reconhecimento de texto</string>
     <string name="detail_ai_ocr">Ler texto com o assistente</string>
     <string name="detail_ai_ocr_large">Ler texto com o assistente (%1$d páginas)</string>
-    <string name="detail_ai_ocr_large_prompt">Este documento tem %1$d páginas. O assistente lê uma página por solicitação, então isso custará cerca de %1$d solicitações. O reconhecimento de texto no dispositivo é gratuito e continua disponível.</string>
+    <string name="detail_ai_ocr_large_prompt">Este documento tem %1$d páginas (~%1$d solicitações de IA, 1 por página). O reconhecimento de texto no dispositivo é gratuito.</string>
     <string name="detail_ai_ocr_confirm">Ler mesmo assim</string>
     <string name="detail_splitting">Dividindo...</string>
     <string name="detail_split_document">Dividir documento</string>
@@ -97,7 +97,7 @@
     <string name="detail_ocr_adopted">Obtido de outro dispositivo</string>
     <string name="detail_engine_embedded">Texto incorporado</string>
 
-    <string name="detail_split_explanation">Cada parte vira um novo documento com as mesmas etiquetas e propriedades; o original vai para a lixeira. Informe após quais páginas dividir (1..%1$d), por ex. "3, 5".</string>
+    <string name="detail_split_explanation">Cada parte vira um novo documento com as mesmas etiquetas e propriedades; o original vai para a lixeira. Informe após quais páginas dividir (1..%1$d), ex.: "3, 5".</string>
     <string name="detail_split_after_pages">Dividir após as páginas</string>
     <string name="detail_split_part">Parte %1$d: %2$s</string>
     <string name="detail_split">Dividir</string>
@@ -169,11 +169,11 @@
     <string name="detail_ocr_engine_failed">Não foi possível alterar a origem do texto: %1$s</string>
     <string name="detail_saved_changes">Alterações em “%1$s” salvas.</string>
     <string name="detail_undo_save_failed">Não foi possível desfazer as alterações: %1$s</string>
-    <string name="detail_draft_invalid">Um valor não combina com o campo, então estas alterações ainda não foram salvas.</string>
-    <string name="detail_action_needs_saved_draft">Um valor não combina com o campo: corrija ou descarte-o primeiro.</string>
+    <string name="detail_draft_invalid">Um valor não é válido para o campo, então estas alterações ainda não foram salvas.</string>
+    <string name="detail_action_needs_saved_draft">Um valor não é válido para o campo: corrija ou descarte primeiro.</string>
     <plurals name="detail_drafts_invalid">
-        <item quantity="one">%1$d documento tem um valor que não combina com o campo, então as alterações não foram salvas.</item>
-        <item quantity="other">%1$d documentos têm valores que não combinam com os campos, então as alterações não foram salvas.</item>
+        <item quantity="one">%1$d documento tem um valor inválido para o campo, então as alterações não foram salvas.</item>
+        <item quantity="other">%1$d documentos têm valores inválidos para os campos, então as alterações não foram salvas.</item>
     </plurals>
     <plurals name="detail_drafts_failed">
         <item quantity="one">Não foi possível gravar na biblioteca as alterações de %1$d documento.</item>

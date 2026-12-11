@@ -12,12 +12,12 @@
 
     <!-- Activity: queued work that cannot progress until something is fixed, one row per problem. -->
     <plurals name="queue_block_ai_unconfigured">
-        <item quantity="one">L’organisation automatique n’a pas d’assistant connecté, %1$d document attend donc.</item>
-        <item quantity="other">L’organisation automatique n’a pas d’assistant connecté, %1$d documents attendent donc.</item>
+        <item quantity="one">Aucun assistant n’est connecté pour l’organisation automatique : %1$d document est en attente.</item>
+        <item quantity="other">Aucun assistant n’est connecté pour l’organisation automatique : %1$d documents sont en attente.</item>
     </plurals>
     <string name="queue_block_ai_fix">Connecter l’assistant</string>
     <string name="queue_problem_storage_access">Cette bibliothèque a besoin de l’autorisation d’accéder au stockage de cet appareil.</string>
 
     <!-- The assistant screen's hint that it needs an endpoint. -->
-    <string name="ai_open_settings">Ouvrir les réglages de l’assistant</string>
+    <string name="ai_open_settings">Ouvrir les paramètres de l’assistant</string>
 </resources>

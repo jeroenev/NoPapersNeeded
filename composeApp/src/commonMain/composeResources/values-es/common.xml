@@ -16,32 +16,32 @@
     <string name="common_clear_search">Borrar búsqueda</string>
     <string name="common_add_tag">Añadir etiqueta</string>
     <string name="common_remove_tag">Quitar %1$s</string>
-    <string name="common_create_tag_hint">Pulsa + para crear &quot;%1$s&quot;</string>
-    <string name="common_create_tag_with_color">Crear &quot;%1$s&quot; con color...</string>
+    <string name="common_create_tag_hint">Pulsa + para crear «%1$s»</string>
+    <string name="common_create_tag_with_color">Crear «%1$s» con color…</string>
     <string name="common_new">nueva</string>
     <string name="common_reviewed">Revisado</string>
     <string name="common_needs_review">Por revisar</string>
     <string name="common_view_list">Lista</string>
     <string name="common_view_grid">Cuadrícula</string>
     <string name="common_unknown_error">error desconocido</string>
-    <string name="common_writes_need_newer_app">la biblioteca tiene cambios de una versión más reciente de la aplicación; actualiza la aplicación para poder modificarla</string>
-    <string name="common_writes_journal_incomplete">al historial de cambios de la biblioteca le falta un archivo que la sincronización aún no ha entregado, o que se ha perdido; la biblioteca es de solo lectura hasta que esté completo</string>
-    <string name="common_writes_reconcile_failed">no se pudo leer el historial de cambios de la biblioteca; la biblioteca es de solo lectura hasta que la próxima comprobación salga bien</string>
+    <string name="common_writes_need_newer_app">la biblioteca tiene cambios de una versión más reciente de la app; actualízala para poder modificarla</string>
+    <string name="common_writes_journal_incomplete">al historial de la biblioteca le falta un archivo (aún se está sincronizando o se ha perdido); la biblioteca es de solo lectura hasta que llegue</string>
+    <string name="common_writes_reconcile_failed">no se pudo leer el historial de cambios de la biblioteca; es de solo lectura hasta que la próxima comprobación salga bien</string>
     <string name="common_could_not_open_library">No se pudo abrir la biblioteca.</string>
 
     <string name="common_opening_library">Abriendo biblioteca...</string>
     <string name="common_open_library_title">No se pudo abrir tu biblioteca</string>
     <string name="common_open_failed_folder_missing">No se encontró la carpeta de la biblioteca. Si está en una unidad extraíble o una tarjeta de memoria, conéctala e inténtalo de nuevo.</string>
-    <string name="common_open_failed_storage_access">No Papers Needed no tiene permiso para acceder al almacenamiento del dispositivo, así que no puede leer la carpeta de la biblioteca. Permite el acceso a todos los archivos e inténtalo de nuevo.</string>
+    <string name="common_open_failed_storage_access">No Papers Needed no tiene permiso para acceder al almacenamiento del dispositivo y no puede leer la carpeta de la biblioteca. Permite el acceso a todos los archivos e inténtalo de nuevo.</string>
     <string name="common_open_failed_folder_not_created">No se pudo crear la carpeta de la biblioteca en esa ubicación. Elige otra ubicación.</string>
-    <string name="common_open_failed_unsupported_storage">Este almacenamiento no puede guardar los cambios de la biblioteca de forma segura: no puede crear un archivo sin arriesgarse a reemplazar uno que otro dispositivo acaba de escribir. Elige una carpeta en otra unidad u otro sistema de archivos.</string>
-    <string name="common_open_failed_needs_newer_app">Esta biblioteca tiene cambios hechos con una versión más reciente de No Papers Needed que esta versión no puede leer. Actualiza la aplicación e inténtalo de nuevo.</string>
+    <string name="common_open_failed_unsupported_storage">Este almacenamiento no puede guardar los cambios de la biblioteca de forma segura (no admite la creación exclusiva de archivos). Elige una carpeta en otra unidad u otro sistema de archivos.</string>
+    <string name="common_open_failed_needs_newer_app">Esta biblioteca tiene cambios hechos con una versión más reciente de No Papers Needed que esta versión no puede leer. Actualiza la app e inténtalo de nuevo.</string>
     <string name="common_open_failed_unreadable">No se pudo leer la biblioteca. Los detalles técnicos indican el motivo.</string>
     <string name="common_pick_folder_again">Elegir la carpeta de nuevo</string>
 
 
-    <string name="common_no_ai_tag_suggestions">Sin sugerencias: puede que el documento aún no tenga OCR</string>
-    <string name="common_no_ai_metadata_suggestions">Sin sugerencias: puede que el documento aún no tenga OCR</string>
+    <string name="common_no_ai_tag_suggestions">Sin sugerencias — puede que aún no se haya reconocido el texto</string>
+    <string name="common_no_ai_metadata_suggestions">Sin sugerencias — puede que aún no se haya reconocido el texto</string>
     <string name="common_ai_assistant_unreachable">No se pudo contactar con el asistente de IA: %1$s</string>
     <string name="common_ai_assistant_empty_answer">El asistente devolvió una respuesta vacía.</string>
     <string name="common_scan_imported">Escaneo importado</string>
@@ -99,16 +99,16 @@
     <string name="common_onboarding_cloud_title">Elige tu nube</string>
     <string name="common_onboarding_cloud_connect_failed">Tu biblioteca está lista en este dispositivo, pero no se pudo conectar a tu nube: %1$s. Conéctala en Ajustes, en Sincronización en la nube.</string>
     <string name="common_storage_access_title">Permitir el acceso al almacenamiento del dispositivo</string>
-    <string name="common_storage_access_help">No Papers Needed mantiene tu biblioteca como una carpeta normal en este dispositivo. Para leerla y escribir en ella, incluidos los archivos añadidos por otras aplicaciones como Syncthing, permite el acceso a todos los archivos.</string>
+    <string name="common_storage_access_help">No Papers Needed guarda tu biblioteca como una carpeta normal en este dispositivo. Para leerla y escribir en ella, incluidos los archivos añadidos por otras apps como Syncthing, permite el acceso a todos los archivos.</string>
     <string name="common_storage_access_grant">Permitir acceso</string>
     <string name="common_ok">Aceptar</string>
     <string name="common_folder_not_on_device">Esta carpeta no está en el almacenamiento del dispositivo. Elige una carpeta en el almacenamiento interno o en una tarjeta SD.</string>
-    <string name="common_folder_access_not_kept_watched">Android no permitió que la aplicación conservara el acceso a esa carpeta, así que la carpeta vigilada no cambió. Vuelve a elegirla o elige otra carpeta.</string>
+    <string name="common_folder_access_not_kept_watched">Android no permitió que la app conservara el acceso a esa carpeta, así que la carpeta vigilada no cambió. Vuelve a elegirla o selecciona otra.</string>
     <string name="common_folder_in_library_watched">Esa carpeta está dentro de la biblioteca, así que sus PDF ya forman parte de ella y la carpeta vigilada no cambió. Elige una carpeta fuera de la biblioteca.</string>
     <string name="common_settings_advanced">Avanzado</string>
-    <string name="common_settings_storage_access_missing">No se permite el acceso al almacenamiento del dispositivo. Los archivos añadidos por otras aplicaciones, como Syncthing, no serán visibles.</string>
+    <string name="common_settings_storage_access_missing">Falta el permiso de acceso al almacenamiento del dispositivo. Los archivos añadidos por otras apps, como Syncthing, no serán visibles.</string>
     <string name="common_already_running">No Papers Needed ya está abierto. Cambia a su ventana para continuar.</string>
-    <string name="common_command_running">Un comando de la línea de comandos está usando tu biblioteca. No Papers Needed se abrirá en cuanto termine.</string>
+    <string name="common_command_running">Un proceso de la línea de comandos está usando tu biblioteca. No Papers Needed se abrirá en cuanto termine.</string>
 
     <string name="common_import_failure_empty">el archivo está vacío</string>
     <string name="common_import_failure_images">no se pudo crear un PDF con las imágenes</string>

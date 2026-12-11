@@ -20,7 +20,7 @@
     <string name="common_rules_edit_title">Editar regla</string>
     <string name="common_rules_pattern">Patrón</string>
     <string name="common_rules_invalid_regex">Expresión regular no válida</string>
-    <string name="common_rules_tags_to_add">Etiquetas a añadir (separadas por comas)</string>
+    <string name="common_rules_tags_to_add">Etiquetas que añadir (separadas por comas)</string>
     <string name="common_rules_set_field">Definir %1$s (opcional)</string>
     <string name="common_rules_match_field">Campo de coincidencia</string>
     <string name="common_rules_algorithm">Algoritmo</string>
@@ -38,7 +38,7 @@
     <string name="common_tags_empty_subtitle">Añade etiquetas a los documentos para verlas aquí. Las etiquetas desaparecen automáticamente cuando ningún documento las usa.</string>
     <string name="common_tags_rename_title">Renombrar etiqueta</string>
     <string name="common_tags_new_name">Nombre nuevo</string>
-    <string name="common_tags_merge_title">Combinar &quot;%1$s&quot; con</string>
+    <string name="common_tags_merge_title">Combinar «%1$s» con</string>
     <string name="common_tags_merge">Combinar</string>
     <plurals name="common_tags_merge_many_title">
         <item quantity="one">Combinar %1$d etiqueta</item>
@@ -50,7 +50,7 @@
         <item quantity="other">Definir color para %1$d etiquetas</item>
     </plurals>
     <string name="common_tags_delete_title">Eliminar etiqueta</string>
-    <string name="common_tags_delete_message">¿Quitar &quot;%1$s&quot; de todos los documentos? Esta acción no se puede deshacer.</string>
+    <string name="common_tags_delete_message">¿Quitar «%1$s» de todos los documentos? Esta acción no se puede deshacer.</string>
     <plurals name="common_tags_delete_many_title">
         <item quantity="one">Eliminar %1$d etiqueta</item>
         <item quantity="other">Eliminar %1$d etiquetas</item>
@@ -64,7 +64,7 @@
     <string name="common_tags_actions">Acciones de etiqueta</string>
     <string name="common_tags_merge_into">Combinar con...</string>
     <string name="common_tags_color_style">Color / estilo</string>
-    <string name="common_tags_name_hierarchy">Nombre (rutas con puntos para la jerarquía)</string>
+    <string name="common_tags_name_hierarchy">Nombre (usa puntos para crear jerarquías)</string>
     <string name="common_tags_no_color">Sin color</string>
     <string name="common_tags_color_value">Color %1$s</string>
 
@@ -80,7 +80,7 @@
     <string name="common_trash_file_back">Su archivo ha vuelto a la carpeta. Restaura el documento para conservarlo.</string>
     <string name="common_trash_restore">Restaurar</string>
     <string name="common_trash_no_duplicates">Sin duplicados</string>
-    <string name="common_trash_no_duplicates_subtitle">Cada hash tiene una única ruta canónica.</string>
+    <string name="common_trash_no_duplicates_subtitle">Cada documento está en una sola ubicación.</string>
     <string name="common_trash_extra_copy">Copia adicional</string>
     <string name="common_trash_remove_extra">Quitar copia</string>
     <string name="common_trash_no_missing_files">No faltan archivos</string>
@@ -129,5 +129,5 @@
         <item quantity="one">Los documentos de la papelera se eliminan definitivamente tras %1$d día.</item>
         <item quantity="other">Los documentos de la papelera se eliminan definitivamente tras %1$d días.</item>
     </plurals>
-    <string name="common_trash_retention_help_immediate">Los documentos de la papelera se eliminan definitivamente en la próxima limpieza, que se hace al abrir la biblioteca o cuando cambia su carpeta.</string>
+    <string name="common_trash_retention_help_immediate">Los documentos de la papelera se eliminan definitivamente en la próxima limpieza (al abrir o actualizar la biblioteca).</string>
 </resources>

@@ -3,5 +3,5 @@
 <resources>
     <string name="accessibility_title">Accesibilidad</string>
     <string name="accessibility_reduce_motion">Reducir el movimiento</string>
-    <string name="accessibility_reduce_motion_help">Omitir las transiciones de páginas y listas y expandir los detalles al instante.</string>
+    <string name="accessibility_reduce_motion_help">Omite las transiciones de páginas y listas y expande los detalles al instante.</string>
 </resources>

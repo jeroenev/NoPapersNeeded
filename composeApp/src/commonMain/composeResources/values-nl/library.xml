@@ -157,12 +157,12 @@
     <string name="library_getting_started_tag">Geef een document een tag</string>
     <string name="library_getting_started_search">Zoek naar een woord in je documenten</string>
     <string name="library_getting_started_device">Gebruik je bibliotheek op een ander apparaat</string>
-    <string name="library_getting_started_inbox">Laat nieuwe documenten in een inbox wachten</string>
+    <string name="library_getting_started_inbox">Laat nieuwe documenten in de Inbox wachten</string>
     <string name="library_getting_started_assistant">Koppel een assistent (optioneel)</string>
-    <string name="library_getting_started_assistant_note">De assistent stuurt wat hij uit je documenten leest naar de AI-dienst die je kiest, die daarvoor kosten kan rekenen.</string>
+    <string name="library_getting_started_assistant_note">Stuurt de tekst van je documenten naar de AI-provider die je kiest (die daarvoor kosten kan rekenen).</string>
     <string name="library_getting_started_done">Gedaan</string>
     <string name="library_getting_started_to_do">Te doen</string>
-    <string name="library_trash_retention_zero_help">Bij 0 wordt de prullenbak bij de volgende opruiming geleegd. Die gebeurt als de bibliotheek wordt geopend of de map verandert.</string>
+    <string name="library_trash_retention_zero_help">Bij 0 wordt de prullenbak bij de volgende opruiming geleegd (bij het openen van de bibliotheek of een mapwijziging).</string>
     <plurals name="library_search_tip">
         <item quantity="one">De tekst van %1$d nieuw document is klaar. Zoek eens op een woord van een van de pagina's.</item>
         <item quantity="other">De tekst van %1$d nieuwe documenten is klaar. Zoek eens op een woord van een van hun pagina's.</item>

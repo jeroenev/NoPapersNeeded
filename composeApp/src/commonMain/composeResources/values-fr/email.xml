@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="email_title">Import des e-mails</string>
-    <string name="email_intro">Importe les pièces jointes d’une boîte IMAP pendant que l’application est ouverte. Le mot de passe reste dans le trousseau du système, jamais dans la bibliothèque.</string>
-    <string name="email_no_keyring">Cet appareil n’a pas de trousseau système pour garder le mot de passe de la messagerie, il ne peut donc pas importer d’e-mails.</string>
+    <string name="email_title">Import d’e-mails</string>
+    <string name="email_intro">Importe les pièces jointes d’une boîte IMAP pendant que l’application est ouverte. Votre mot de passe reste dans le trousseau du système.</string>
+    <string name="email_no_keyring">Aucun trousseau du système n’est disponible sur cet appareil ; l’import d’e-mails ne peut donc pas être utilisé.</string>
 
     <string name="email_account">Compte</string>
     <string name="email_enabled">Vérifier ce compte sur cet appareil</string>
-    <string name="email_enabled_help">Chaque appareil décide pour lui-même. Les vérifications ne tournent que pendant que No Papers Needed est ouvert ; rien n’est récupéré quand l’application est fermée.</string>
+    <string name="email_enabled_help">Paramètre propre à cet appareil. Les e-mails ne sont relevés que lorsque No Papers Needed est ouvert.</string>
     <string name="email_host">Serveur IMAP</string>
     <string name="email_port">Port</string>
     <string name="email_security">Sécurité de la connexion</string>
@@ -16,17 +16,17 @@
     <string name="email_username">Identifiant</string>
     <string name="email_password">Mot de passe</string>
     <string name="email_password_saved">Un mot de passe est enregistré dans le trousseau du système.</string>
-    <string name="email_password_help">Laissez vide pour garder le mot de passe enregistré ; un serveur ou un identifiant modifié le redemande. Il est stocké dans le trousseau du système, pas dans la bibliothèque.</string>
+    <string name="email_password_help">Laissez vide pour conserver le mot de passe enregistré (à ressaisir si le serveur ou l’identifiant change). Stocké dans le trousseau du système.</string>
     <string name="email_password_needed">Aucun mot de passe n’est enregistré pour ce compte sur cet appareil. Saisissez-le et enregistrez le compte.</string>
     <string name="email_folder">Dossier</string>
     <string name="email_folder_help">Le dossier de la boîte à lire, généralement INBOX.</string>
     <string name="email_allow_plain">Autoriser une connexion non chiffrée sur cet appareil</string>
-    <string name="email_allow_plain_help">À n’utiliser que si votre serveur ne propose ni SSL ni STARTTLS. Votre mot de passe circulerait sans protection.</string>
+    <string name="email_allow_plain_help">Uniquement si votre serveur ne prend pas en charge SSL ni STARTTLS. Votre mot de passe sera envoyé sans chiffrement.</string>
     <string name="email_interval">Vérifier toutes les</string>
     <string name="email_interval_help">Au moins 5 minutes. L’application vérifie pendant qu’elle est ouverte.</string>
 
     <string name="email_filters">Filtres</string>
-    <string name="email_filters_help">Un message est importé dès qu’un filtre correspond. Laissez la liste vide pour importer tout message ayant une pièce jointe prise en charge.</string>
+    <string name="email_filters_help">Importe les messages correspondant à au moins un filtre, ou tous ceux contenant une pièce jointe prise en charge si la liste est vide.</string>
     <string name="email_filter_from">L’expéditeur contient</string>
     <string name="email_filter_subject">L’objet contient</string>
     <string name="email_filter_attachment">Nom ou extension de la pièce jointe</string>
@@ -48,7 +48,7 @@
     <string name="email_never_checked">Pas encore vérifié</string>
     <string name="email_last_check">Dernière vérification : %1$s</string>
     <string name="email_last_error">Dernière erreur : %1$s</string>
-    <string name="email_login_refused_paused">Le serveur a refusé le mot de passe : cet appareil ne vérifie plus de lui-même tant que le mot de passe ou le compte ne change pas. « Vérifier maintenant » essaie toujours.</string>
+    <string name="email_login_refused_paused">Vérifications automatiques en pause suite au refus du mot de passe par le serveur. Modifiez le compte ou utilisez « Vérifier maintenant » pour réessayer.</string>
     <string name="email_checking">Vérification des e-mails…</string>
 
     <string name="email_saved">Compte e-mail enregistré.</string>

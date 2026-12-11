@@ -35,7 +35,7 @@
     <string name="common_tags_title">Tags</string>
     <string name="common_tags_new">Nieuwe tag</string>
     <string name="common_tags_empty_title">Nog geen tags</string>
-    <string name="common_tags_empty_subtitle">Voeg tags toe aan documenten om ze hier te zien. Tags verdwijnen automatisch wanneer geen enkel document ze gebruikt.</string>
+    <string name="common_tags_empty_subtitle">Voeg tags toe aan documenten om ze hier te zien. Ongebruikte tags verdwijnen automatisch.</string>
     <string name="common_tags_rename_title">Tag hernoemen</string>
     <string name="common_tags_new_name">Nieuwe naam</string>
     <string name="common_tags_merge_title">&quot;%1$s&quot; samenvoegen met</string>
@@ -129,5 +129,5 @@
         <item quantity="one">Documenten in de prullenbak worden na %1$d dag definitief verwijderd.</item>
         <item quantity="other">Documenten in de prullenbak worden na %1$d dagen definitief verwijderd.</item>
     </plurals>
-    <string name="common_trash_retention_help_immediate">Documenten in de prullenbak worden bij de volgende opruiming definitief verwijderd. Die gebeurt als de bibliotheek wordt geopend of de map verandert.</string>
+    <string name="common_trash_retention_help_immediate">Documenten in de prullenbak worden bij de volgende opruiming definitief verwijderd (bij het openen van de bibliotheek of een mapwijziging).</string>
 </resources>

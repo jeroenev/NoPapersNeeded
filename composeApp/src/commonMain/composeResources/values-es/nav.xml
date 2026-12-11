@@ -65,9 +65,9 @@
     <string name="nav_shortcut_doc_first_last">Ir a la primera o a la última página.</string>
     <string name="nav_shortcut_doc_zoom">Acercar, alejar o restablecer el zoom.</string>
     <string name="nav_shortcut_doc_next_doc">Abrir el documento anterior o siguiente.</string>
-    <string name="nav_shortcut_doc_save">Guardar los cambios en los datos del documento.</string>
+    <string name="nav_shortcut_doc_save">Guardar los cambios en los detalles del documento.</string>
     <string name="nav_shortcut_doc_find">Buscar una palabra en el texto del documento.</string>
-    <string name="nav_shortcut_doc_resize">Con el divisor seleccionado, ensanchar la página o los datos.</string>
+    <string name="nav_shortcut_doc_resize">Con el divisor seleccionado, ensanchar la página o los detalles.</string>
     <string name="nav_shortcut_assistant_send">Enviar la pregunta.</string>
     <string name="nav_shortcut_assistant_newline">Empezar una línea nueva en la pregunta.</string>
     <string name="nav_shortcut_command_palette">Abrir la paleta de comandos.</string>
@@ -79,5 +79,5 @@
     <string name="nav_shortcut_tip_long_press">Mantén pulsado un documento para empezar a seleccionar; luego haz clic en otros para añadirlos.</string>
     <string name="nav_shortcut_tip_right_click">Haz clic derecho en un documento para abrir su menú.</string>
     <string name="nav_shortcut_keys_ctrl_shift_l">Ctrl+Mayús+L</string>
-    <string name="nav_shortcut_lock_now">Bloquear la aplicación, si el bloqueo está activado.</string>
+    <string name="nav_shortcut_lock_now">Bloquear la app, si el bloqueo está activado.</string>
 </resources>

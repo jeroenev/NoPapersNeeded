@@ -34,8 +34,8 @@ class UiTextTest {
                 "update the app to make changes"
             val damaged = MetadataWriteBlocked(WriteBlock.JOURNAL_DAMAGED, "Object is empty")
             uiText(Res.string.detail_add_tag_failed, damaged.reasonText()).english() shouldBe
-                "Could not add the tag: the library's change history is missing a file that sync has not " +
-                "delivered yet, or one that was lost; the library is read-only until it is complete"
+                "Could not add the tag: the library's history is missing a file (still syncing or lost); " +
+                "the library is read-only until it arrives"
             val unread = MetadataWriteBlocked(WriteBlock.RECONCILE_FAILED, "No such file: .npn/journal")
             uiText(Res.string.detail_add_tag_failed, unread.reasonText()).english() shouldBe
                 "Could not add the tag: reading the library's change history failed; the library is " +
