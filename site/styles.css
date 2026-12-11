@@ -269,13 +269,6 @@ img {
   margin: 0 auto 16px;
 }
 
-.hero-sub {
-  font-size: 1rem;
-  color: var(--muted);
-  max-width: 60ch;
-  margin: 0 auto 34px;
-}
-
 .hero-cta {
   display: flex;
   flex-wrap: wrap;
@@ -303,53 +296,6 @@ img {
   border-radius: calc(var(--radius-lg) - 8px);
   width: 100%;
   border: 1px solid var(--line);
-}
-
-/* Pillars bar */
-.pillars {
-  padding: 28px 0 40px;
-  border-bottom: 1px solid var(--line);
-}
-
-.pillars-grid {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 20px;
-}
-
-.pillar {
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-md);
-  padding: 20px 22px;
-}
-
-.pillar-title {
-  font-weight: 700;
-  font-size: 0.98rem;
-  margin-bottom: 4px;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.pillar-title svg {
-  width: 18px;
-  height: 18px;
-  color: var(--teal);
-  flex-shrink: 0;
-}
-
-@media (prefers-color-scheme: dark) {
-  .pillar-title svg {
-    color: var(--apricot);
-  }
-}
-
-.pillar p {
-  font-size: 0.88rem;
-  color: var(--muted);
-  line-height: 1.5;
 }
 
 /* Section Layout */
@@ -444,8 +390,13 @@ section.section {
   line-height: 1.58;
 }
 
-/* A closer look — Screenshot Showcase */
+/* Screenshots under the features */
+.shot-wide {
+  margin-top: 56px;
+}
+
 .showcase-grid {
+  margin-top: 28px;
   display: grid;
   grid-template-columns: repeat(2, 1fr);
   gap: 28px;
@@ -492,7 +443,7 @@ section.section {
 
 /* Phone showcase */
 .phone-section {
-  margin-top: 64px;
+  margin-top: 56px;
   background: var(--surface-warm);
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
@@ -545,6 +496,20 @@ section.section {
 .phone-card figcaption {
   font-size: 0.9rem;
   font-weight: 600;
+  color: var(--muted);
+}
+
+/* Title and lead of the two split sections (your files, AI) */
+.split-title {
+  font-size: clamp(1.65rem, 3.2vw, 2.4rem);
+  font-weight: 800;
+  letter-spacing: -0.025em;
+  line-height: 1.18;
+  margin-bottom: 14px;
+}
+
+.split-lead {
+  font-size: 1.05rem;
   color: var(--muted);
 }
 
@@ -628,27 +593,232 @@ section.section {
 }
 
 /* Optional AI assistant section */
-.ai-banner {
+.ai-row {
+  display: grid;
+  grid-template-columns: 0.9fr 1.1fr;
+  gap: 56px;
+  align-items: center;
+  margin-bottom: 72px;
+}
+
+.ai-row-reverse {
+  grid-template-columns: 1.1fr 0.9fr;
+}
+
+.ai-row-reverse .ai-copy {
+  order: 2;
+}
+
+.ai-kicker {
+  display: inline-block;
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--indigo);
+  background: var(--indigo-soft);
+  padding: 4px 11px;
+  border-radius: 999px;
+  margin-bottom: 14px;
+}
+
+.ai-copy h3 {
+  font-size: clamp(1.4rem, 2.4vw, 1.85rem);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+  margin-bottom: 12px;
+}
+
+.ai-copy p {
+  font-size: 1.03rem;
+  color: var(--muted);
+}
+
+.ai-demo {
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
-  padding: 48px;
+  box-shadow: var(--shadow-md);
+  padding: 28px;
+}
+
+/* The example conversation */
+.chat-demo {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.chat-msg {
+  max-width: 88%;
+  padding: 14px 18px;
+  border-radius: 18px;
+  font-size: 0.95rem;
+  line-height: 1.55;
+}
+
+.chat-user {
+  align-self: flex-end;
+  background: var(--teal);
+  color: var(--ivory);
+  border-bottom-right-radius: 6px;
+}
+
+.chat-bot {
+  align-self: flex-start;
+  background: var(--surface-warm);
+  border: 1px solid var(--line);
+  border-bottom-left-radius: 6px;
+}
+
+.chat-sources {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.chat-sources-label {
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+  margin-right: 4px;
+}
+
+.source-chip {
+  font-size: 0.8rem;
+  font-weight: 600;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+}
+
+/* The auto-organize before and after */
+.file-demo {
+  display: grid;
+  grid-template-columns: 0.8fr auto 1.2fr;
+  gap: 16px;
+  align-items: center;
+}
+
+.file-before,
+.file-after {
+  border-radius: var(--radius-md);
+  padding: 18px;
+}
+
+.file-before {
+  background: var(--bg-alt);
+  border: 1px dashed var(--line-strong);
+}
+
+.file-after {
+  background: var(--surface-warm);
+  border: 1px solid var(--line);
+}
+
+.file-label {
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+  margin-bottom: 10px;
+}
+
+.file-name {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.8rem;
+  overflow-wrap: anywhere;
+  margin-bottom: 6px;
+}
+
+.file-empty {
+  font-size: 0.82rem;
+  color: var(--muted);
+  font-style: italic;
+}
+
+.file-arrow svg {
+  width: 26px;
+  height: 26px;
+  color: var(--sage);
+  display: block;
+}
+
+.file-fields {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 7px 14px;
+  font-size: 0.86rem;
+}
+
+.file-fields dt {
+  color: var(--muted);
+}
+
+.file-fields dd {
+  font-weight: 600;
+}
+
+.tag-pill {
+  display: inline-block;
+  font-size: 0.78rem;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: var(--teal-soft);
+  color: var(--teal);
+}
+
+@media (prefers-color-scheme: dark) {
+  .tag-pill {
+    color: var(--sage-light);
+  }
+}
+
+/* The three smaller points and the providers */
+.ai-extras {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 22px;
+  margin-bottom: 24px;
+}
+
+.ai-extra {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  padding: 24px;
   box-shadow: var(--shadow-sm);
 }
 
-.ai-top {
-  display: grid;
-  grid-template-columns: 1.15fr 0.85fr;
-  gap: 36px;
-  align-items: start;
-  margin-bottom: 36px;
+.ai-extra h3 {
+  font-size: 1.05rem;
+  font-weight: 700;
+  margin: 12px 0 6px;
 }
 
-.ai-providers {
+.ai-extra p {
+  font-size: 0.93rem;
+  color: var(--muted);
+}
+
+.ai-providers-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 18px 22px;
   background: var(--surface-warm);
   border: 1px solid var(--line);
   border-radius: var(--radius-md);
-  padding: 22px 24px;
 }
 
 .ai-providers-label {
@@ -657,13 +827,7 @@ section.section {
   text-transform: uppercase;
   letter-spacing: 0.1em;
   color: var(--muted);
-  margin-bottom: 12px;
-}
-
-.provider-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
+  margin-right: 6px;
 }
 
 .chip {
@@ -674,41 +838,6 @@ section.section {
   background: var(--surface);
   border: 1px solid var(--line-strong);
   color: var(--ink);
-}
-
-.ai-cards {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 20px;
-  margin-bottom: 28px;
-}
-
-.ai-card {
-  background: var(--surface-warm);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-md);
-  padding: 22px 24px;
-}
-
-.ai-card h3 {
-  font-size: 1.05rem;
-  font-weight: 700;
-  margin-bottom: 6px;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.ai-card p {
-  font-size: 0.93rem;
-  color: var(--muted);
-}
-
-.ai-note {
-  font-size: 0.9rem;
-  color: var(--muted);
-  padding-top: 20px;
-  border-top: 1px solid var(--line);
 }
 
 /* Downloads / Get It */
@@ -762,7 +891,7 @@ section.section {
 .os-card p {
   font-size: 0.94rem;
   color: var(--muted);
-  margin-bottom: 22px;
+  margin-bottom: 18px;
   flex-grow: 1;
 }
 
@@ -863,15 +992,21 @@ section.section {
 
 /* Responsive */
 @media (max-width: 980px) {
-  .pillars-grid {
-    grid-template-columns: repeat(2, 1fr);
-  }
   .features-grid {
     grid-template-columns: repeat(2, 1fr);
   }
   .folder-split,
-  .ai-top {
+  .ai-row,
+  .ai-row-reverse,
+  .ai-extras {
     grid-template-columns: 1fr;
+  }
+  .ai-row {
+    gap: 28px;
+    margin-bottom: 56px;
+  }
+  .ai-row-reverse .ai-copy {
+    order: 0;
   }
   .download-grid {
     grid-template-columns: 1fr;
@@ -888,19 +1023,22 @@ section.section {
   section.section {
     padding: 60px 0;
   }
-  .pillars-grid,
   .features-grid,
   .showcase-grid,
-  .ai-cards {
+  .file-demo {
     grid-template-columns: 1fr;
+  }
+  .file-arrow svg {
+    transform: rotate(90deg);
+    margin: 0 auto;
+  }
+  .ai-demo {
+    padding: 20px;
   }
   .phone-section {
     padding: 28px 20px;
   }
   .phone-trio {
     grid-template-columns: minmax(0, 260px);
-  }
-  .ai-banner {
-    padding: 28px 22px;
   }
 }
