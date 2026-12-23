@@ -38,7 +38,9 @@ class AiWireTest {
                     file.parentFile.mkdirs()
                     file.writeText(actual)
                 } else {
-                    withClue("${file.name} (NPN_WIRE_GOLDEN=1 rewrites it)") { actual shouldBe file.readText() }
+                    // Git on Windows checks the files out with CRLF.
+                    val recorded = file.readText().replace("\r\n", "\n")
+                    withClue("${file.name} (NPN_WIRE_GOLDEN=1 rewrites it)") { actual shouldBe recorded }
                 }
             }
         }
