@@ -34,6 +34,8 @@ dependencies {
     baselineProfile(projects.baselineprofile)
     androidTestImplementation(libs.androidx.test.junit)
     androidTestImplementation(libs.androidx.test.runner)
+    // Writes and opens the encrypted PDFs of EncryptedPdfTest.
+    androidTestImplementation(libs.pdfbox.android)
 }
 
 // --- Bundled rclone --------------------------------------------------------
@@ -276,6 +278,10 @@ android {
     packaging {
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
+            // Tables of BouncyCastle's post-quantum algorithms, 4 MB of the APK. pdfbox-android brings
+            // BouncyCastle for certificate-encrypted PDFs, which use none of them (EncryptedPdfTest).
+            excludes += "/org/bouncycastle/pqc/crypto/picnic/lowmc.properties"
+            excludes += "/org/bouncycastle/pqc/crypto/sike/*.properties"
         }
         // The bundled rclone is executed from nativeLibraryDir, which only holds a library when the
         // installer extracts it: with minSdk 30 AGP otherwise keeps every `.so` stored inside the APK
