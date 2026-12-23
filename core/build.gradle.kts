@@ -101,7 +101,6 @@ kotlin {
             dependencies {
                 implementation(libs.jna)
                 implementation(libs.pdfbox)
-                implementation(libs.pdfbox.xmpbox)
                 implementation(libs.ktor.client.cio)
                 // Email import is desktop-only: Android never sees Jakarta Mail on its classpath, nor
                 // the HTML parser that reads an HTML-only email's text for its PDF.
