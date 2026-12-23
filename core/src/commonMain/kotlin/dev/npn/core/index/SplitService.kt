@@ -3,10 +3,10 @@ package dev.npn.core.index
 import dev.npn.core.db.DocumentDao
 import dev.npn.core.db.DocumentEntity
 import dev.npn.core.db.isLive
-import dev.npn.core.fs.BytesFile
+import dev.npn.core.fs.DocumentFile
 import dev.npn.core.fs.LibraryFileSystem
 import dev.npn.core.fs.NpnPaths
-import dev.npn.core.fs.readDocument
+import dev.npn.core.fs.openDocument
 import dev.npn.core.fs.sha256Bytes
 import dev.npn.core.fs.withNameToken
 import dev.npn.core.pdf.PdfEngine
@@ -64,20 +64,25 @@ internal class SplitService(
             documentDao.getByDocId(docId)?.takeIf { it.isLive }
                 ?: return Result.Failed(SplitFailure.DOCUMENT_UNAVAILABLE)
         if (segments.size < 2) return Result.Failed(SplitFailure.INVALID_PARTS)
-        return runCatchingCancellable { splitLoaded(doc, segments) }.getOrElse {
+        return runCatchingCancellable {
+            // The file at the document's path may be another one since the index last looked; its parts
+            // would get this document's metadata, and the document would be trashed in its place.
+            fs.openDocument(doc.relPath, docId)?.use { splitOpened(doc, it, segments) }
+                ?: Result.Failed(SplitFailure.DOCUMENT_UNAVAILABLE)
+        }.getOrElse {
             log.warn("Reading ${sensitive(doc.relPath, DOCUMENT)} to split it failed", it)
             Result.Failed(SplitFailure.UNREADABLE_PDF)
         }
     }
 
-    private suspend fun splitLoaded(
+    private suspend fun splitOpened(
         doc: DocumentEntity,
+        document: DocumentFile,
         segments: List<IntRange>,
     ): Result {
-        // The file at the document's path may be another one since the index last looked; its parts
-        // would get this document's metadata, and the document would be trashed in its place.
-        val bytes = fs.readDocument(doc.relPath, doc.docId) ?: return Result.Failed(SplitFailure.DOCUMENT_UNAVAILABLE)
-        val pageCount = pdfEngine.open(BytesFile(bytes)).use { it.pageCount }
+        val pageCount =
+            document.read { file -> pdfEngine.open(file).use { it.pageCount } }
+                ?: return Result.Failed(SplitFailure.DOCUMENT_UNAVAILABLE)
         if (!coversEveryPage(segments, pageCount)) return Result.Failed(SplitFailure.INVALID_PARTS)
 
         val baseName = NpnPaths.stripPdfExtension(doc.fileName)
@@ -89,7 +94,10 @@ internal class SplitService(
             for ((i, segment) in segments.withIndex()) {
                 val outcome =
                     runCatchingCancellable {
-                        val partBytes = pdfEngine.extractPages(BytesFile(bytes), segment.toList())
+                        // Written over since it was opened, the file has another document's pages.
+                        val partBytes =
+                            document.read { pdfEngine.extractPages(it, segment.toList()) }
+                                ?: return Result.Failed(SplitFailure.DOCUMENT_UNAVAILABLE)
                         // Named for its bytes as well: two devices splitting one document make other
                         // bytes (a fresh PDF /ID), which must not meet under one name in the folder.
                         val name = withNameToken("$baseName.pdf", sha256Bytes(partBytes), label = "part ${i + 1}")

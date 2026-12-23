@@ -6,6 +6,7 @@ import dev.npn.core.db.OcrQueueEntity
 import dev.npn.core.db.QueueState
 import dev.npn.core.db.queueState
 import dev.npn.core.fs.LibraryFileSystem
+import dev.npn.core.fs.OpenFile
 import dev.npn.core.index.requireByDocId
 import dev.npn.core.model.OcrState
 import dev.npn.core.pdf.PdfFixtures
@@ -36,9 +37,9 @@ class OcrFacadeTest {
 
     private fun holding(fs: LibraryFileSystem): LibraryFileSystem =
         object : LibraryFileSystem by fs {
-            override suspend fun readBytes(relPath: String): ByteArray {
+            override suspend fun openFile(relPath: String): OpenFile {
                 if (holding && relPath == HELD_PATH) awaitCancellation()
-                return fs.readBytes(relPath)
+                return fs.openFile(relPath)
             }
         }
 

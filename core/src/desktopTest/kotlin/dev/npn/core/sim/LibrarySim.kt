@@ -138,6 +138,7 @@ internal class SimReplica(
 
     /** Abandon the session without closing it; its scope is cancelled, so `finally` blocks still run. */
     fun crash() {
+        fs.openFiles.clear()
         scopeJob?.cancel()
         scopeJob = null
         session = null
@@ -184,6 +185,7 @@ internal class SimReplica(
             return false
         }
         dying.kill()
+        fs.openFiles.clear()
         session = null
         scopeJob = null
         ocr.forgetWaiting()
@@ -197,6 +199,7 @@ internal class SimReplica(
     fun close() {
         val open = session ?: return
         world.run("close $installationId") { open.close() }
+        fs.openFiles.firstOrNull()?.let { error("the closed session left '${it.path}' open") }
         scopeJob?.cancel()
         scopeJob = null
         session = null

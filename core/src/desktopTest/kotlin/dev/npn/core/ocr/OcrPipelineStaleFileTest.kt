@@ -4,7 +4,9 @@ import dev.npn.core.app.AppSessionRig
 import dev.npn.core.db.OcrQueueEntity
 import dev.npn.core.db.QueueState
 import dev.npn.core.db.queueState
+import dev.npn.core.fs.BytesFile
 import dev.npn.core.fs.LibraryFileSystem
+import dev.npn.core.fs.OpenFile
 import dev.npn.core.index.MutableClock
 import dev.npn.core.index.WriteSettle
 import dev.npn.core.index.requireByDocId
@@ -90,6 +92,28 @@ class OcrPipelineStaleFileTest {
         }
 
     /**
+     * Pages are kept across attempts under the docId, and an engine may be paid per page: one drawn
+     * from a file written over since the run opened it is neither read nor kept.
+     */
+    @Test
+    fun aFileWrittenOverBetweenTwoPagesHasNoMoreOfThemRead() =
+        runTest {
+            val docId = rig.stageDoc("a.pdf", PdfFixtures.imageOnlyPdf(pages = 3))
+            val engine = OverwritingEngine { Files.write(rig.libRoot.resolve("a.pdf"), PdfFixtures.imageOnlyPdf()) }
+            val stale = mutableListOf<String>()
+
+            rig.pipeline("devA", engine, onStaleFile = { stale += it }).processNext()
+
+            engine.calls shouldBe 1
+            stale shouldContainExactly listOf(docId)
+            OcrSidecarFiles(rig.fs).writerKeysOf(docId).shouldBeEmpty()
+            val queue = rig.deviceDb.ocrQueueDao()
+            // The first page was read before the file changed.
+            queue.cachedPages(docId, engine.name, "eng").map { it.page } shouldContainExactly listOf(0)
+            queue.getByDocId(docId).shouldNotBeNull().attempts shouldBe 0
+        }
+
+    /**
      * A re-run asked for while a pass found the file changing is a request that pass never saw: it
      * stays on the row, owed, rather than going with the pass's wait for the rescan.
      */
@@ -101,11 +125,11 @@ class OcrPipelineStaleFileTest {
             val queue = rig.deviceDb.ocrQueueDao()
             val asking =
                 object : LibraryFileSystem by rig.fs {
-                    override suspend fun readBytes(relPath: String): ByteArray {
+                    override suspend fun openFile(relPath: String): OpenFile {
                         if (relPath == "a.pdf") {
                             queue.upsert(OcrQueueEntity(docId, QueueState.PENDING.column, updatedAt = 2, rerun = true))
                         }
-                        return rig.fs.readBytes(relPath)
+                        return rig.fs.openFile(relPath)
                     }
                 }
 
@@ -277,6 +301,26 @@ class OcrPipelineStaleFileTest {
                 .shouldBeNull()
         }
 
+    /** An OCR engine during whose every page [overwrite] runs. */
+    private class OverwritingEngine(
+        private val overwrite: () -> Unit,
+    ) : OcrEngine {
+        override val name = "mlkit"
+        var calls = 0
+
+        override suspend fun available() = true
+
+        override suspend fun recognizePng(
+            png: ByteArray,
+            lang: String,
+            runId: String?,
+        ): String {
+            calls++
+            overwrite()
+            return "page"
+        }
+    }
+
     /**
      * A library filesystem over which, while [armed], a read of [path] gets [bytes]: what a reader
      * sees of a file another app is rewriting in place.
@@ -289,8 +333,8 @@ class OcrPipelineStaleFileTest {
 
         fun over(fs: LibraryFileSystem): LibraryFileSystem =
             object : LibraryFileSystem by fs {
-                override suspend fun readBytes(relPath: String): ByteArray =
-                    if (armed && relPath == path) bytes else fs.readBytes(relPath)
+                override suspend fun openFile(relPath: String): OpenFile =
+                    if (armed && relPath == path) BytesFile(bytes) else fs.openFile(relPath)
             }
     }
 

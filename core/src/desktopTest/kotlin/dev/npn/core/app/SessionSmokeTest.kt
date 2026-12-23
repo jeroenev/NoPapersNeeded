@@ -1,5 +1,6 @@
 package dev.npn.core.app
 
+import dev.npn.core.fs.BytesFile
 import dev.npn.core.fs.FileMeta
 import dev.npn.core.fs.FsEvent
 import dev.npn.core.fs.LibraryFileSystem
@@ -81,7 +82,7 @@ class SessionSmokeTest {
             baked.shouldNotBeNull()
 
             val io = PdfBoxXmpIO()
-            val xmp = io.readXmp(baked)
+            val xmp = io.readXmp(BytesFile(baked))
             xmp.shouldNotBeNull()
             val parsed = XmpParser.parse(xmp)
             parsed.tags shouldBe listOf("receipt")

@@ -1,6 +1,7 @@
 package dev.npn.core.app
 
 import dev.npn.core.db.searchDocIds
+import dev.npn.core.fs.BytesFile
 import dev.npn.core.mail.MailImportResult
 import dev.npn.core.model.FieldKeys
 import dev.npn.core.pdf.PdfFixtures
@@ -90,7 +91,7 @@ class EmailMessageIdTest {
                 rig.session.content
                     .bakedCopyBytes(imported.docId)
                     .shouldNotBeNull()
-            val xmp = PdfBoxXmpIO().readXmp(baked).shouldNotBeNull()
+            val xmp = PdfBoxXmpIO().readXmp(BytesFile(baked)).shouldNotBeNull()
 
             XmpParser.parse(xmp).tags shouldBe listOf("receipt")
             xmp shouldNotContain FieldKeys.EMAIL_MESSAGE_ID

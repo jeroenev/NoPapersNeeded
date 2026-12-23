@@ -1,11 +1,14 @@
 package dev.npn.core.xmp
 
+import dev.npn.core.fs.BytesFile
 import dev.npn.core.fs.DocumentFacts
 import dev.npn.core.fs.LibraryFileSystem
 import dev.npn.core.fs.NpnPaths
+import dev.npn.core.fs.OpenFile
 import dev.npn.core.fs.TempDirTest
 import dev.npn.core.fs.custodyOver
 import dev.npn.core.fs.sha256Bytes
+import dev.npn.core.pdf.PdfFixtures
 import dev.npn.core.util.NpnLog
 import dev.npn.core.util.RecordingLog
 import io.kotest.assertions.withClue
@@ -71,7 +74,7 @@ class BakeServiceTest : TempDirTest("npn-bake-test") {
             // Library file unchanged.
             fs.readBytes("doc.pdf") shouldBe before
             // Baked copy carries metadata.
-            val readXmp = io.readXmp(baked)
+            val readXmp = io.readXmp(BytesFile(baked))
             readXmp.shouldNotBeNull()
             XmpParser.parse(readXmp).tags shouldBe listOf("t")
         }
@@ -112,16 +115,17 @@ class BakeServiceTest : TempDirTest("npn-bake-test") {
             // File in place, at its own path, with new content parseable and carrying metadata +
             // documentId=oldSha.
             fs.sha256("doc.pdf") shouldBe newSha
-            io.readXmp(fs.readBytes("doc.pdf")) shouldBe XmpSerializer.serialize(data.copy(documentId = oldSha))
+            io.readXmp(BytesFile(fs.readBytes("doc.pdf"))) shouldBe
+                XmpSerializer.serialize(data.copy(documentId = oldSha))
 
             // No temp litter, and the original moved aside is gone once the relink stands.
             noTempLitter().shouldBeTrue()
             noRecoveryLitter().shouldBeTrue()
         }
 
-    /** The bake reads the document's file once and hashes what it read, and the rewrite in memory. */
+    /** The bake opens the document's file once and hashes that open file, and the rewrite in memory. */
     @Test
-    fun aBakeReadsTheDocumentsFileOnceAndHashesNoFile() =
+    fun aBakeOpensTheDocumentsFileOnceAndReadsNoneWhole() =
         runTest {
             val oldSha = stage()
             val counting = Counting(fs)
@@ -134,7 +138,7 @@ class BakeServiceTest : TempDirTest("npn-bake-test") {
                 ).bakeInPlace("doc.pdf", oldSha, xmp(tags = listOf("t"))) { _, _ -> }
 
             result.shouldNotBeNull() shouldBe fs.sha256("doc.pdf")
-            counting.calls shouldBe listOf("read doc.pdf")
+            counting.calls shouldBe listOf("open doc.pdf")
         }
 
     /** A file that is not the document's is not baked as it: nothing is written and no relink emitted. */
@@ -145,6 +149,34 @@ class BakeServiceTest : TempDirTest("npn-bake-test") {
             fs.writeBytesOnce("doc.pdf", other)
             bakeWithoutRelink(BakeService(fs, io, custodyOver(fs)), "0".repeat(64)) shouldBe null
 
+            fs.readBytes("doc.pdf") shouldBe other
+            noTempLitter().shouldBeTrue()
+        }
+
+    /** An export, or a bake, of a file written over in place while the rewrite reads it is another file's. */
+    @Test
+    fun aFileWrittenOverWhileTheRewriteReadsItIsNotBaked() =
+        runTest {
+            val original = fixturePdf()
+            val other = PdfFixtures.embeddedTextPdf("another app's file, saved over the document")
+            val overwriting =
+                object : PdfXmpIO by io {
+                    override suspend fun writeBaked(
+                        pdf: OpenFile,
+                        xmp: String,
+                        keywords: List<String>,
+                        title: String?,
+                    ): ByteArray {
+                        Files.write(root.resolve("doc.pdf"), other)
+                        return io.writeBaked(pdf, xmp, keywords, title)
+                    }
+                }
+            val docId = stage(original)
+            val baking = BakeService(fs, overwriting, custodyOver(fs))
+            baking.bakeToBytes("doc.pdf", docId, xmp(tags = listOf("t"))) shouldBe null
+
+            Files.write(root.resolve("doc.pdf"), original)
+            bakeWithoutRelink(baking, docId) shouldBe null
             fs.readBytes("doc.pdf") shouldBe other
             noTempLitter().shouldBeTrue()
         }
@@ -228,10 +260,10 @@ class BakeServiceTest : TempDirTest("npn-bake-test") {
             // io that produces bytes that will not verify (strip metadata by returning a plain pdf).
             val brokenIo =
                 object : PdfXmpIO {
-                    override suspend fun readXmp(pdfBytes: ByteArray): String? = io.readXmp(pdfBytes)
+                    override suspend fun readXmp(pdf: OpenFile): String? = io.readXmp(pdf)
 
                     override suspend fun writeBaked(
-                        pdfBytes: ByteArray,
+                        pdf: OpenFile,
                         xmp: String,
                         keywords: List<String>,
                         title: String?,
@@ -572,11 +604,11 @@ class BakeServiceTest : TempDirTest("npn-bake-test") {
     ): Boolean {
         if (!fs.exists(path)) return false
         if (fs.sha256(path) == oldSha) return true
-        val xmp = io.readXmp(fs.readBytes(path)) ?: return false
+        val xmp = io.readXmp(BytesFile(fs.readBytes(path))) ?: return false
         return XmpParser.parse(xmp).documentId == oldSha
     }
 
-    /** [fs] recording every read and hash of a library PDF: `read <path>`, `sha256 <path>`. */
+    /** [fs] recording every PDF opened, read whole or hashed by path: `open <path>`, `read <path>`, `sha256 <path>`. */
     private class Counting(
         private val fs: LibraryFileSystem,
     ) : LibraryFileSystem by fs {
@@ -585,6 +617,11 @@ class BakeServiceTest : TempDirTest("npn-bake-test") {
         override suspend fun readBytes(relPath: String): ByteArray {
             if (NpnPaths.isPdf(relPath)) calls += "read $relPath"
             return fs.readBytes(relPath)
+        }
+
+        override suspend fun openFile(relPath: String): OpenFile {
+            if (NpnPaths.isPdf(relPath)) calls += "open $relPath"
+            return fs.openFile(relPath)
         }
 
         override suspend fun sha256(relPath: String): String {

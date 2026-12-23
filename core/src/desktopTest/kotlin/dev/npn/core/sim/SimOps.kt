@@ -78,6 +78,9 @@ enum class OpKind(
     SPLIT_SEEN_FAILING(1),
     RELINK_MISSING(2),
 
+    // A page or the thumbnail of a document, in the viewer that keeps documents open between pages.
+    VIEW(5),
+
     // The auto-match rules, whose field sets drive the storage-path rule, which moves documents on
     // every replica.
     RULE_SAVE(4),
@@ -269,6 +272,7 @@ internal class SimGenerator(
             OpKind.SPLIT -> splitAny(s)
             OpKind.SPLIT_SEEN_FAILING -> splitAny(s)?.let { splitSeenFailing(random, sim, syncScan, it) }
             OpKind.RELINK_MISSING -> relinkMissing(s)
+            OpKind.VIEW -> s.live.pickOrNull()?.let { view(random, sim, it) }
             OpKind.RULE_SAVE -> saveRule()
             OpKind.RULE_DELETE -> ruleAct("delete") { session, id -> session.rules.delete(id) }
             OpKind.RULE_TOGGLE -> ruleToggle()
@@ -286,7 +290,7 @@ internal class SimGenerator(
             OpKind.EXT_DROP_PDF -> extDrop()
             OpKind.EXT_CHUNKED_WRITE -> extChunked(s)
             OpKind.EXT_OVERWRITE -> s.live.pickOrNull()?.let(::extOverwrite)
-            OpKind.EXT_TOUCH -> s.live.pickOrNull()?.let(::extTouch)
+            OpKind.EXT_TOUCH -> s.live.pickOrNull()?.let { extTouch(sim, it) }
             OpKind.EXT_DELETE -> extDelete(s)
             OpKind.EXT_MOVE -> s.live.pickOrNull()?.let(::extMove)
             OpKind.EXT_BACKUP -> extBackup()
@@ -588,12 +592,6 @@ internal class SimGenerator(
         }
     }
 
-    private fun extTouch(doc: SimDoc) =
-        Planned.Control("external: touch ${doc.short()}, its bytes unchanged", instant = true) {
-            sim.fs.externalTouch(doc.relPath)
-            "done"
-        }
-
     private fun extDelete(s: Snapshot): Planned.Control? {
         val path =
             if (random.chance(25)) {
@@ -879,7 +877,7 @@ private fun pathIn(
 
 private fun hash(bytes: ByteArray) = sha256Bytes(bytes).take(ID)
 
-private fun SimDoc.short() = "${docId.take(ID)}@'$relPath'"
+internal fun SimDoc.short() = "${docId.take(ID)}@'$relPath'"
 
 private fun ImportOutcome.describe(): String =
     when (this) {
@@ -976,6 +974,14 @@ private val DURING_KINDS =
         OpKind.OCR_COMPLETE,
     )
 
+private fun extTouch(
+    sim: Simulation,
+    doc: SimDoc,
+) = Planned.Control("external: touch ${doc.short()}, its bytes unchanged", instant = true) {
+    sim.fs.externalTouch(doc.relPath)
+    "done"
+}
+
 /** The trashed documents of [s] whose bytes are at their path in [fs]. */
 private fun trashedInPlace(
     fs: InMemoryLibraryFileSystem,
@@ -1005,6 +1011,7 @@ private val CONCURRENT_KINDS =
         OpKind.SPLIT,
         OpKind.RULE_SAVE,
         OpKind.RELINK_MISSING,
+        OpKind.VIEW,
         OpKind.WATCHED_SWEEP,
     )
 private val WATCHED_KINDS =

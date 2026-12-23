@@ -5,6 +5,7 @@ import dev.npn.core.db.searchDocIds
 import dev.npn.core.fs.BeforeRemovalAt
 import dev.npn.core.fs.LibraryFileSystem
 import dev.npn.core.fs.NpnPaths
+import dev.npn.core.fs.OpenFile
 import dev.npn.core.fs.libraryPdfs
 import dev.npn.core.fs.replaceByRename
 import dev.npn.core.journal.JournalEvent
@@ -534,7 +535,7 @@ class BakeInPlaceTest {
         private val moment: Moment,
     ) {
         enum class Moment {
-            /** Right before the file at [path] is read. */
+            /** Right before the file at [path] is opened. */
             BEFORE_READ,
 
             /** Right after the bake wrote its rewritten copy beside it. */
@@ -545,9 +546,9 @@ class BakeInPlaceTest {
 
         fun over(fs: LibraryFileSystem): LibraryFileSystem =
             object : LibraryFileSystem by fs {
-                override suspend fun readBytes(relPath: String): ByteArray {
+                override suspend fun openFile(relPath: String): OpenFile {
                     if (moment == Moment.BEFORE_READ && relPath == path) replace(fs)
-                    return fs.readBytes(relPath)
+                    return fs.openFile(relPath)
                 }
 
                 override suspend fun writeBytesOnce(

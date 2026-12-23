@@ -284,9 +284,7 @@ internal class Simulation(
             trace += "   open failed (${failure.reason()}); faults cleared, opening again"
             fs.faults.disarmAll()
             runCatching { replica.open() }.exceptionOrNull()?.let {
-                fail(
-                    "opening the library failed again: ${it.reason()}",
-                )
+                fail("opening the library failed again: ${it.reason()}")
             }
         }
     }
@@ -451,6 +449,7 @@ internal class Simulation(
         checkTrashEntries()
         world.read("the fold") { lingeringOriginals(fs, replica.indexDb.fold(), live) }?.let { fail(it) }
         checkRowStats()
+        world.read("a page at rest") { pageNotShown(session, live) }?.let { fail(it) }
         world.read("the OCR queue") { pendingOcrNotQueued(replica.indexDb, replica.deviceDb) }?.let { fail(it) }
         // Every operation ended, and the rescans settled what a crash or a failure cut short.
         world.read("open intents") { replica.deviceDb.pendingOpDao().all() }.takeIf { it.isNotEmpty() }?.let { open ->

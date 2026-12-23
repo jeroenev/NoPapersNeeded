@@ -2,9 +2,9 @@ package dev.npn.core.pdf
 
 import dev.npn.core.db.DocumentDao
 import dev.npn.core.db.DocumentEntity
-import dev.npn.core.fs.BytesFile
 import dev.npn.core.fs.LibraryFileSystem
-import dev.npn.core.fs.readDocument
+import dev.npn.core.fs.OpenFile
+import dev.npn.core.fs.withDocument
 import dev.npn.core.util.NpnLog
 import dev.npn.core.util.Sensitive.Kind.DOCUMENT
 import dev.npn.core.util.runCatchingCancellable
@@ -56,24 +56,22 @@ internal class CreationDates(
     /** [row]'s creation date, or null when its file could not be read as the document's. */
     private suspend fun read(row: DocumentEntity): Long? {
         val read =
-            runCatchingCancellable { fs.readDocument(row.relPath, row.docId) }
+            runCatchingCancellable { fs.withDocument(row.relPath, row.docId) { dateOf(row, it.file) } }
                 .onFailure { log.warn("Reading ${sensitive(row.relPath, DOCUMENT)} for its creation date failed", it) }
-        if (read.isFailure) return null
-        val bytes = read.getOrNull()
-        if (bytes == null) {
-            onStaleFile()
-            return null
-        }
-        // A PDF that does not open has no date to give; its bytes never change, so mtime it is.
-        val named =
-            runCatchingCancellable {
-                renderGate.render {
-                    engine
-                        .open(
-                            BytesFile(bytes),
-                        ).use { it.creationDate }
-                }
-            }.getOrNull()
-        return named ?: row.mtime
+        if (read.isSuccess && read.getOrNull() == null) onStaleFile()
+        return read.getOrNull()
     }
+
+    /** The date [file], [row]'s own, names, or its mtime. */
+    private suspend fun dateOf(
+        row: DocumentEntity,
+        file: OpenFile,
+    ): Long =
+        runCatchingCancellable { renderGate.render { engine.open(file).use { it.creationDate } } }
+            .getOrElse {
+                // A PDF that does not open has no date to give; its bytes never change, so mtime it is.
+                // Read again first: one whose file stopped reading fails here, and is tried again later.
+                file.sha256()
+                null
+            } ?: row.mtime
 }

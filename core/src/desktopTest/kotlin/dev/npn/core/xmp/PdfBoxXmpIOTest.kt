@@ -1,5 +1,6 @@
 package dev.npn.core.xmp
 
+import dev.npn.core.fs.BytesFile
 import io.kotest.matchers.booleans.shouldBeTrue
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
@@ -38,9 +39,9 @@ class PdfBoxXmpIOTest {
                     reviewed = "true",
                 )
             val xmp = XmpSerializer.serialize(data)
-            val baked = io.writeBaked(fixturePdf(), xmp, data.tags, data.title)
+            val baked = io.writeBaked(BytesFile(fixturePdf()), xmp, data.tags, data.title)
 
-            io.readXmp(baked) shouldBe xmp
+            io.readXmp(BytesFile(baked)) shouldBe xmp
         }
 
     @Test
@@ -48,7 +49,7 @@ class PdfBoxXmpIOTest {
         runTest {
             val tags = listOf("a", "b", "c")
             val xmp = XmpSerializer.serialize(xmp(tags = tags, title = "Doc T"))
-            val baked = io.writeBaked(fixturePdf(), xmp, tags, "Doc T")
+            val baked = io.writeBaked(BytesFile(fixturePdf()), xmp, tags, "Doc T")
 
             org.apache.pdfbox.Loader.loadPDF(baked).use { doc ->
                 doc.documentInformation.keywords shouldBe "a, b, c"
@@ -60,14 +61,14 @@ class PdfBoxXmpIOTest {
     fun writeBakedThrowsOnGarbage() =
         runTest {
             assertFailsWith<Throwable> {
-                io.writeBaked("not a pdf".encodeToByteArray(), "<x/>", listOf("t"), null)
+                io.writeBaked(BytesFile("not a pdf".encodeToByteArray()), "<x/>", listOf("t"), null)
             }
         }
 
     @Test
     fun readXmpNullForPlainPdf() =
         runTest {
-            io.readXmp(fixturePdf()) shouldBe null
+            io.readXmp(BytesFile(fixturePdf())) shouldBe null
         }
 
     @Test
@@ -75,7 +76,7 @@ class PdfBoxXmpIOTest {
         runTest {
             val data = xmp(tags = listOf("interoptag"), documentId = "f".repeat(64))
             val xmp = XmpSerializer.serialize(data)
-            val baked = io.writeBaked(fixturePdf(), xmp, data.tags, null)
+            val baked = io.writeBaked(BytesFile(fixturePdf()), xmp, data.tags, null)
 
             // Metadata streams are typically stored uncompressed. Check the raw bytes first; if the
             // strings are not literally present (compression), fall back to the exported XMP.
@@ -86,7 +87,7 @@ class PdfBoxXmpIOTest {
                 rawHasSubject.shouldBeTrue()
                 rawHasTag.shouldBeTrue()
             } else {
-                val exported = io.readXmp(baked)
+                val exported = io.readXmp(BytesFile(baked))
                 exported.shouldNotBeNull()
                 exported.contains("dc:subject").shouldBeTrue()
                 exported.contains("interoptag").shouldBeTrue()
@@ -99,7 +100,7 @@ class PdfBoxXmpIOTest {
             val exiftool = onPathOrSkip("exiftool")
             val data = xmp(tags = listOf("exiftooltag"), title = "Exif Title")
             val xmp = XmpSerializer.serialize(data)
-            val baked = io.writeBaked(fixturePdf(), xmp, data.tags, data.title)
+            val baked = io.writeBaked(BytesFile(fixturePdf()), xmp, data.tags, data.title)
 
             val tmp = java.io.File.createTempFile("npn-exif", ".pdf")
             try {

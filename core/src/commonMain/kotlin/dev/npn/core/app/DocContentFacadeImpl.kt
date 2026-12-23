@@ -3,11 +3,10 @@ package dev.npn.core.app
 import dev.npn.core.db.DocumentEntity
 import dev.npn.core.db.NpnDatabase
 import dev.npn.core.db.isLive
-import dev.npn.core.fs.BytesFile
 import dev.npn.core.fs.LibraryFileSystem
 import dev.npn.core.fs.Sha256Digest
-import dev.npn.core.fs.readDocument
 import dev.npn.core.fs.toHexLower
+import dev.npn.core.fs.withDocument
 import dev.npn.core.index.JournalCoordinator
 import dev.npn.core.model.FieldKeys
 import dev.npn.core.pdf.PdfEngine
@@ -72,10 +71,9 @@ internal class DocContentFacadeImpl(
     private suspend fun readPageCount(docId: String): Int? {
         val doc = documentDao.getByDocId(docId) ?: return null
         doc.pageCount?.let { return it }
-        val bytes = fs.readDocument(doc.relPath, docId) ?: return null
-        return pdfEngine.open(BytesFile(bytes)).use { handle ->
-            handle.pageCount.also { documentDao.fillPageCount(docId, it) }
-        }
+        return fs
+            .withDocument(doc.relPath, docId) { document -> pdfEngine.open(document.file).use { it.pageCount } }
+            ?.also { documentDao.fillPageCount(docId, it) }
     }
 
     override suspend fun renderPage(

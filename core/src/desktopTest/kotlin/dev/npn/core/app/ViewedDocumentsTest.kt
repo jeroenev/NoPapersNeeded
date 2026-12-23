@@ -111,7 +111,7 @@ class ViewedDocumentsTest {
         val rig = Rig(this, keepOpen)
         block(rig)
         rig.viewed.close()
-        rig.fs.openFiles shouldBe 0
+        rig.fs.openFiles.size shouldBe 0
         rig.engine.closed shouldBe rig.engine.opened
     }
 
@@ -132,9 +132,9 @@ class ViewedDocumentsTest {
             delay(29.seconds)
             rig.turnTo(row, 1)
             delay(29.seconds)
-            rig.fs.openFiles shouldBe 1
+            rig.fs.openFiles.size shouldBe 1
             delay(2.seconds)
-            rig.fs.openFiles shouldBe 0
+            rig.fs.openFiles.size shouldBe 0
             rig.turnTo(row, 2)
             rig.engine.opened shouldBe 2
         }
@@ -146,7 +146,7 @@ class ViewedDocumentsTest {
             rows.forEach { rig.turnTo(it) }
             rig.turnTo(rows[0], 1)
             rig.turnTo(rig.add("d.pdf"))
-            rig.fs.openFiles shouldBe 3
+            rig.fs.openFiles.size shouldBe 3
             rig.engine.opened shouldBe 4
             rig.turnTo(rows[0], 2)
             rig.engine.opened shouldBe 4
@@ -160,7 +160,7 @@ class ViewedDocumentsTest {
         viewing(keepOpen = Duration.ZERO) { rig ->
             val row = rig.add("a.pdf")
             List(3) { page -> async { rig.turnTo(row, page) } }.awaitAll()
-            rig.fs.openFiles shouldBe 0
+            rig.fs.openFiles.size shouldBe 0
             rig.engine.opened shouldBe 1
         }
 
@@ -172,7 +172,7 @@ class ViewedDocumentsTest {
             rig.fs.move("a.pdf", "filed/a.pdf")
             rig.turnTo(rig.rowAt("filed/a.pdf", row.docId), 1)
             rig.engine.opened shouldBe 2
-            rig.fs.openFiles shouldBe 1
+            rig.fs.openFiles.size shouldBe 1
         }
 
     /** Trashed or deleted, there is no page to show, and the file is let go. */
@@ -183,7 +183,7 @@ class ViewedDocumentsTest {
             rig.turnTo(row)
             rig.fs.delete("a.pdf")
             rig.viewed.renderPage(row, 1, MAX_DIM) shouldBe null
-            rig.fs.openFiles shouldBe 0
+            rig.fs.openFiles.size shouldBe 0
         }
 
     /** A bake or a sync tool puts another file at the path, or a program writes over the one there. */
@@ -203,7 +203,7 @@ class ViewedDocumentsTest {
                 delay(1.seconds)
                 replace("a.pdf", other)
                 rig.viewed.renderPage(row, 1, MAX_DIM) shouldBe null
-                rig.fs.openFiles shouldBe 0
+                rig.fs.openFiles.size shouldBe 0
                 // The document's own bytes again, under a stat its row does not know: proven by their hash.
                 rig.fs.externalWriteAtomic("a.pdf", own)
             }
@@ -230,7 +230,7 @@ class ViewedDocumentsTest {
             rig.engine.drawing = { rig.fs.externalMove("a.pdf", "b.pdf") }
             rig.turnTo(row, 1)
             rig.staleFiles shouldBe 0
-            rig.fs.openFiles shouldBe 0
+            rig.fs.openFiles.size shouldBe 0
         }
 
     @Test
@@ -239,7 +239,7 @@ class ViewedDocumentsTest {
             val row = rig.add("a.pdf")
             rig.engine.drawing = { error("broken page") }
             assertFailsWith<IllegalStateException> { rig.viewed.renderPage(row, 0, MAX_DIM) }
-            rig.fs.openFiles shouldBe 0
+            rig.fs.openFiles.size shouldBe 0
             rig.engine.drawing = {}
             rig.turnTo(row)
         }

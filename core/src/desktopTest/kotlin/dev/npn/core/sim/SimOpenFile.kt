@@ -8,10 +8,10 @@ import dev.npn.core.fs.OpenFile
  * a rename or a delete, and sees a write in place. Used after it was closed, it fails.
  */
 internal class SimOpenFile(
-    private val path: String,
+    val path: String,
     private val node: InMemoryLibraryFileSystem.Node,
-    private val hash: suspend (InMemoryLibraryFileSystem.Node) -> String,
-    private val onClose: () -> Unit,
+    private val hash: suspend () -> String,
+    private val onClose: (SimOpenFile) -> Unit,
 ) : OpenFile {
     private var closed = false
 
@@ -29,11 +29,11 @@ internal class SimOpenFile(
 
     override suspend fun sha256(): String {
         check(!closed) { "$path is hashed after it was closed" }
-        return hash(node)
+        return hash()
     }
 
     override fun close() {
-        if (!closed) onClose()
+        if (!closed) onClose(this)
         closed = true
     }
 }

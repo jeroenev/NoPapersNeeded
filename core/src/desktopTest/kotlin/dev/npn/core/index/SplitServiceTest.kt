@@ -20,6 +20,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
+import java.nio.file.Files
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertFailsWith
@@ -91,6 +92,33 @@ class SplitServiceTest {
                 .observeQueue()
                 .first()
                 .shouldBeEmpty()
+        }
+
+    /** The later parts would be another file's pages, under this document's name and metadata. */
+    @Test
+    fun aFileWrittenOverBetweenTwoPartsTakesBackTheFirst() =
+        runTest {
+            val original = stageOriginal()
+            // One page, so the second part's is not even there.
+            val overwritten = PdfFixtures.embeddedTextPdf("another file")
+            val real = PdfBoxEngine()
+            var made = 0
+            val engine =
+                object : PdfEngine by real {
+                    override suspend fun extractPages(
+                        file: OpenFile,
+                        pageIndices: List<Int>,
+                    ): ByteArray {
+                        if (++made == 2) Files.write(rig.libRoot.resolve("contract.pdf"), overwritten)
+                        return real.extractPages(file, pageIndices)
+                    }
+                }
+
+            val result = SplitService(rig.fs, engine, rig.importService, dao).split(original.docId, listOf(0..0, 1..1))
+
+            result.shouldBeInstanceOf<SplitService.Result.Failed>().reason shouldBe SplitFailure.DOCUMENT_UNAVAILABLE
+            rig.fs.libraryPdfs() shouldBe listOf("contract.pdf")
+            rig.fs.readBytes("contract.pdf") shouldBe overwritten
         }
 
     /** Parts go through the import's placement, so a deleted document's old path does not swallow one. */

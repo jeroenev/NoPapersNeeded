@@ -268,7 +268,8 @@ only there, not in the log. ci.yml keeps running only the CI-sized test above, i
   finds the baked file settled and the original under its recovery name),
   multi-page imports and split (also one whose trash of the
   original fails while the sync tool scans the replica part-way, so a part it takes back may be on
-  the other devices already), the relink of a missing document to other bytes, auto-match rule saves, deletes and toggles (whose
+  the other devices already), the relink of a missing document to other bytes, pages and thumbnails
+  of a document drawn (`VIEW`), auto-match rule saves, deletes and toggles (whose
   field sets drive the storage-path rule, which moves documents on every replica), the watched folder
   where the replica has one (new, slowly written, known, overwritten and removed files, and sweeps,
   beside the importer each session runs with delete-after-import on or off), several operations at
@@ -291,6 +292,8 @@ After every step, on every replica:
   displaced by a third file at its path while it was undone (`BakeDisplacedException`, logged as a
   warning, the original kept under a recovery name), whoever wrote that file.
 - No operation throws such a bug either.
+- A page or thumbnail drawn of a document is drawn from its own bytes (`SimPdfEngine`'s pages name
+  their hash), and at rest a live document shows its page. A closed session leaves no file open.
 - Write-once: no object the app published changes bytes, and every journal object the app wrote is
   named by its hash.
 - A delete has a fact behind it: when the app takes a folder's last copy of a document's bytes (in

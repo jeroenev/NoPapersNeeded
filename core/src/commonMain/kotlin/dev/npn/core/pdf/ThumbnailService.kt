@@ -1,9 +1,8 @@
 package dev.npn.core.pdf
 
 import dev.npn.core.db.DocumentDao
-import dev.npn.core.fs.BytesFile
 import dev.npn.core.fs.LibraryFileSystem
-import dev.npn.core.fs.readDocument
+import dev.npn.core.fs.withDocument
 import dev.npn.core.util.runCatchingCancellable
 
 /**
@@ -47,16 +46,16 @@ internal class ThumbnailService(
     ): String? {
         store.existing(docId)?.let { return it }
 
-        val bytes = runCatchingCancellable { fs.readDocument(relPath, docId) }.getOrNull() ?: return null
-
         val (png, pageCount) =
             runCatchingCancellable {
-                // Gate the heavy open+render so 200 first-load thumbnails cannot run at once and
-                // freeze the UI; the gate caps concurrency and uses a CPU-bound dispatcher.
-                renderGate.render {
-                    engine.open(BytesFile(bytes)).use { handle ->
-                        // Render first: on Android the count then comes from the open renderer.
-                        handle.renderPagePngOrNull(0, MAX_DIM)?.let { png -> png to handle.pageCount }
+                fs.withDocument(relPath, docId) { document ->
+                    // Gate the heavy open+render so 200 first-load thumbnails cannot run at once and
+                    // freeze the UI; the gate caps concurrency and uses a CPU-bound dispatcher.
+                    renderGate.render {
+                        engine.open(document.file).use { handle ->
+                            // Render first: on Android the count then comes from the open renderer.
+                            handle.renderPagePngOrNull(0, MAX_DIM)?.let { png -> png to handle.pageCount }
+                        }
                     }
                 }
             }.getOrNull() ?: return null

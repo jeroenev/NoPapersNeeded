@@ -9,9 +9,9 @@ import dev.npn.core.db.OcrQueueEntity
 import dev.npn.core.db.QueueState
 import dev.npn.core.db.isLive
 import dev.npn.core.db.queueState
-import dev.npn.core.fs.BytesFile
+import dev.npn.core.fs.DocumentFile
 import dev.npn.core.fs.LibraryFileSystem
-import dev.npn.core.fs.readDocument
+import dev.npn.core.fs.withDocument
 import dev.npn.core.index.WriteSettle
 import dev.npn.core.model.OcrState
 import dev.npn.core.pdf.PdfEngine
@@ -303,9 +303,10 @@ internal class OcrPipeline(
             runCatchingCancellable {
                 // The sidecar is keyed by docId and is write-once and synced, so text from any other
                 // bytes would stick to this document everywhere.
-                val bytes = fs.readDocument(doc.relPath, doc.docId) ?: return OwnOcr.Stale
-                step = "ocr failed"
-                extractOrOcr(bytes, doc, aiRequested)
+                fs.withDocument(doc.relPath, doc.docId) { document ->
+                    step = "ocr failed"
+                    extractOrOcr(document, doc, aiRequested)
+                } ?: return OwnOcr.Stale
             }.getOrElse { failure ->
                 // A file moved or deleted since the index last looked is no failure of the document's
                 // either: the rescan asked for then finds where it went, or that it is gone. Charged,
@@ -357,13 +358,14 @@ internal class OcrPipeline(
         val lang: String,
     )
 
+    /** Null when [document]'s file stopped holding its bytes while its pages were read. */
     private suspend fun extractOrOcr(
-        bytes: ByteArray,
+        document: DocumentFile,
         doc: DocumentEntity,
         aiRequested: Boolean,
-    ): PageResult {
+    ): PageResult? {
         // Throws PdfOpenException on an invalid pdf.
-        return pdfEngine.open(BytesFile(bytes)).use { handle ->
+        return pdfEngine.open(document.file).use { handle ->
             // Chosen once, off the PDF's real page count (the doc row's may still be null on a
             // first run), so the whole document is transcribed by one engine and its sidecar's
             // engine label is the truth about every OCR'd page in it.
@@ -389,11 +391,14 @@ internal class OcrPipeline(
                     pages.add(embedded)
                 } else {
                     val text =
-                        read[i]
-                            ?: engine.recognizePng(handle.renderPagePng(i, RENDER_DIM), lang, runId = doc.docId).also {
+                        read[i] ?: run {
+                            // Checked per page: its text is kept as this document's from here on, and paid for.
+                            val png = document.read { handle.renderPagePng(i, RENDER_DIM) } ?: return null
+                            engine.recognizePng(png, lang, runId = doc.docId).also {
                                 // Kept until the run publishes: a later page failing must not cost this one again.
                                 ocrQueueDao.cachePage(OcrPageCacheEntity(doc.docId, engine.name, lang, i, it))
                             }
+                        }
                     pages.add(text)
                     usedOcr = true
                 }

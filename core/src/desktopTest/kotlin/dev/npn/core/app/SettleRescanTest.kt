@@ -1,8 +1,10 @@
 package dev.npn.core.app
 
+import dev.npn.core.fs.BytesFile
 import dev.npn.core.fs.FileMeta
 import dev.npn.core.fs.FsEvent
 import dev.npn.core.fs.LibraryFileSystem
+import dev.npn.core.fs.OpenFile
 import dev.npn.core.index.ScanReport
 import dev.npn.core.index.WriteSettle
 import dev.npn.core.pdf.PdfFixtures
@@ -58,10 +60,10 @@ class SettleRescanTest {
                 return fs.listAllIndexable().also { listings.incrementAndGet() }
             }
 
-            override suspend fun readBytes(relPath: String): ByteArray {
-                if (relPath != rewriting) return fs.readBytes(relPath)
+            override suspend fun openFile(relPath: String): OpenFile {
+                if (relPath != rewriting) return fs.openFile(relPath)
                 rewriting = null
-                return PdfFixtures.embeddedTextPdf("half written")
+                return BytesFile(PdfFixtures.embeddedTextPdf("half written"))
             }
 
             // No folder watch: every rescan here is one the test or the session itself asked for.

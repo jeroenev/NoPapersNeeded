@@ -6,7 +6,7 @@ package dev.npn.core.fs
  *
  * It stays the file that was opened: moved, deleted or replaced by a rename, it reads on as it was.
  * Written over in place it reads the new bytes, so whoever makes something of a document's bytes
- * checks for that.
+ * opens it through [withDocument], which checks for that.
  *
  * [read] blocks, as the PDF libraries that call it do, and may be called from several threads.
  */

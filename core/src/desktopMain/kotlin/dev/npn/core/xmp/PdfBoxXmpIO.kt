@@ -1,9 +1,10 @@
 package dev.npn.core.xmp
 
+import dev.npn.core.fs.OpenFile
+import dev.npn.core.pdf.loadPdf
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import org.apache.pdfbox.Loader
 import org.apache.pdfbox.pdmodel.common.PDMetadata
 import java.io.ByteArrayOutputStream
 
@@ -16,9 +17,9 @@ import java.io.ByteArrayOutputStream
 internal class PdfBoxXmpIO(
     private val io: CoroutineDispatcher = Dispatchers.IO,
 ) : PdfXmpIO {
-    override suspend fun readXmp(pdfBytes: ByteArray): String? =
+    override suspend fun readXmp(pdf: OpenFile): String? =
         withContext(io) {
-            Loader.loadPDF(pdfBytes).use { doc ->
+            loadPdf(pdf).use { doc ->
                 val meta = doc.documentCatalog?.metadata ?: return@withContext null
                 meta.exportXMPMetadata().use { input ->
                     val bytes = input.readBytes()
@@ -28,14 +29,14 @@ internal class PdfBoxXmpIO(
         }
 
     override suspend fun writeBaked(
-        pdfBytes: ByteArray,
+        pdf: OpenFile,
         xmp: String,
         keywords: List<String>,
         title: String?,
     ): ByteArray =
         withContext(io) {
-            // Loader.loadPDF throws IOException on invalid input, satisfying the "must throw" contract.
-            Loader.loadPDF(pdfBytes).use { doc ->
+            // It throws IOException on invalid input, satisfying the "must throw" contract.
+            loadPdf(pdf).use { doc ->
                 val xmpBytes = xmp.encodeToByteArray()
                 val metadata = PDMetadata(doc)
                 metadata.importXMPMetadata(xmpBytes)

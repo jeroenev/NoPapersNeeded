@@ -99,7 +99,7 @@ naming the import that closes it. Bottom up: `util`; `fs`, `model`, `work`, `sec
 | `core.history` | A document's history in the domain's words: `DocumentHistoryRecord`, `HistoryEntry` (built from a `JournalOp`), `HistoryOrigin`. Read by `core.app` and the assistant's tools. |
 | `core.index` | The rebuildable index and its maintenance. The executor: `JournalCoordinator`. The pure decisions it and its helpers carry out: `RescanDecision`, `FoldLifecycle`, `ImportDecision` (the row an import writes). The effects: `Indexer`, `MetadataAccumulator`, `FoldProjection`, `SourceSetValidator`, `ImportService`, `DuplicateResolver`, `SplitService`, `ScanReport`, `DeviceIdentity`, `DocumentPathReconciler`, `ExternalDocumentMoves`. |
 | `core.db` | Room entities and DAOs for the two databases: `NpnDatabase` (`index.db`) and `DeviceDatabase` (`device.db`). One file per DAO. `LegacyIndexTables` moves what older index schemas held into the journal or `device.db`. |
-| `core.fs` | `LibraryFileSystem` and its platform implementations; `OpenFile` (a file held open and read by position); `NpnPaths` (the `.npn/` layout, path classification, the path-safety gate, every temporary file name); `TempFileSweep`; `ContentIdentity`, `HexEncoding`; `TrashOps`; `DocumentCustody` (a document's bytes while the app takes its file: keep store, recovery names, durable notes). |
+| `core.fs` | `LibraryFileSystem` and its platform implementations; `OpenFile` (a file held open and read by position), `DocumentFile` (one proven a document's); `NpnPaths` (the `.npn/` layout, path classification, the path-safety gate, every temporary file name); `TempFileSweep`; `ContentIdentity`, `HexEncoding`; `TrashOps`; `DocumentCustody` (a document's bytes while the app takes its file: keep store, recovery names, durable notes). |
 | `core.model` | `Document.kt` (`ReviewMode`, `SystemProperty`), `OcrState`, `LibraryListing.kt` (`LibrarySort`, `SortField`, `ViewType`), `Field.kt` (`FieldType`, `FieldDef`, `FieldKeys` with the seeds and their versioned upgrade), `FieldValues.kt` (canonical forms), `AppLanguages`. |
 | `core.ocr` | `OcrEngine` and its implementations, `OcrEngineId`, `OcrEngineSelector`, `OcrPipeline`, `OcrVersions`, `OcrSidecar`, `OcrSidecarFiles`, `OcrSidecarName`. |
 | `core.pdf` | `PdfEngine`, `RenderGate`, `ThumbnailService`, `ThumbnailStore` (`DirThumbnailStore` on both JVMs). |
@@ -305,10 +305,10 @@ desktop nothing else rescans until the folder changes; Android rescans on every 
 ### 5.4 OCR
 
 The OCR queue in `device.db` records work owed per document. `OcrPipeline` drains it: picks the
-engine with `OcrEngineSelector`, reads the document's bytes through `readDocument` (which checks
-the hash), runs the engine, re-checks the hash before publishing a sidecar, indexes the text into
-FTS, and, only for a sidecar this device wrote for the run it settles, fires `onTextProduced` and
-then `onOcrProduced`. The auto-match rules hang on the first, automatic AI enrichment on the
+engine with `OcrEngineSelector`, reads the document's file through `withDocument` (section 5.8), which
+checks it is still the document's before each page goes to the engine and before the text is kept,
+publishes a sidecar, indexes the text into FTS, and, only for a sidecar this device wrote for the run
+it settles, fires `onTextProduced` and then `onOcrProduced`. The auto-match rules hang on the first, automatic AI enrichment on the
 second. Text adopted from a stored sidecar (a rescan's reconcile, another device's sidecar, a
 rebuilt index re-queueing every document) is indexed and fires neither.
 
@@ -439,12 +439,18 @@ A listing it cannot do is one `STORE_UNREADABLE` finding, not a problem per item
 screen runs it as the session's own work (`startVerification`, `verification`), so it outlives the
 screen, and its result waits until dismissed.
 
-### 5.8 Viewing a PDF
+### 5.8 Reading and viewing a PDF
 
 A PDF is read from its file, never into memory whole: `LibraryFileSystem.openFile` gives an
 `OpenFile`, read by position, and both `PdfEngine` adapters parse from one. It reads on as the file
 it was once that is moved, replaced or deleted. It is never memory-mapped: a file cut short under a
 mapping crashes the process.
+
+What is made of a document and kept as its own (a thumbnail, page count, creation date, OCR text,
+e-invoice fields, a baked copy) is made in `withDocument`: the open file is hashed as a stream, and
+the result counts only if the path still has its stat afterwards, or the open file its hash. A split
+asks the same per part (`DocumentFile.read`). Only what is made in memory stays there: a PDF
+built from images, split parts, and the baked bytes.
 
 `ViewedDocuments` keeps the documents being paged through open, so turning a page neither reads the
 file nor parses its structure again:
@@ -744,7 +750,7 @@ Kept by `Indexer` (its decisions in `RescanDecision` and `FoldLifecycle`), `Writ
 
 Kept by `BakeService`, `BakeRelink`, `DocContentFacadeImpl` and `FoldedState`:
 
-- Bake-in-place replaces only the bytes it read and hashed as the document's, while the file keeps
+- Bake-in-place replaces only the bytes it read and hashed as the document's (`withDocument`), while the file keeps
   the size and mtime it had then, and records a `relink` journal event for the new hash. It moves
   the original aside under a recovery name rather than deleting it, and puts back a file that turns
   out not to be the document's (another process or a sync tool replaced it after the bake's last

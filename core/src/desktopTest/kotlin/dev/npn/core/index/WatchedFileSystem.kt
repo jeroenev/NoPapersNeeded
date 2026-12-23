@@ -5,6 +5,7 @@ import dev.npn.core.db.NpnDatabase
 import dev.npn.core.fs.ExternalSource
 import dev.npn.core.fs.FileMeta
 import dev.npn.core.fs.LibraryFileSystem
+import dev.npn.core.fs.OpenFile
 
 /**
  * A [LibraryFileSystem] over a real one that records every call it makes and whether the calling
@@ -59,6 +60,11 @@ internal class WatchedFileSystem(
     override suspend fun readBytes(relPath: String): ByteArray {
         record("read", relPath)
         return delegate.readBytes(relPath)
+    }
+
+    override suspend fun openFile(relPath: String): OpenFile {
+        record("read", relPath)
+        return delegate.openFile(relPath)
     }
 
     override suspend fun sha256(relPath: String): String {

@@ -227,6 +227,8 @@ class MemoryThumbnailStore : ThumbnailStore {
         docId: String,
         png: ByteArray,
     ): String {
+        // Kept for good under the document's id, so never another file's page.
+        check(png.decodeToString() == "png:$docId:0") { "the thumbnail of $docId is ${png.decodeToString()}" }
         pngs[docId] = png
         return docId
     }
@@ -243,14 +245,15 @@ class MemoryThumbnailStore : ThumbnailStore {
 class SimXmpIO(
     private val sizes: SimSizes = SimSizes(),
 ) : PdfXmpIO {
-    override suspend fun readXmp(pdfBytes: ByteArray): String? = SimPdf.xmpOf(pdfBytes)
+    override suspend fun readXmp(pdf: OpenFile): String? = SimPdf.xmpOf(pdf.readAll())
 
     override suspend fun writeBaked(
-        pdfBytes: ByteArray,
+        pdf: OpenFile,
         xmp: String,
         keywords: List<String>,
         title: String?,
     ): ByteArray {
+        val pdfBytes = pdf.readAll()
         if (!SimPdf.isPdf(pdfBytes)) throw PdfOpenException("Not a simulated PDF")
         val label = "${SimPdf.labelOf(
             pdfBytes,

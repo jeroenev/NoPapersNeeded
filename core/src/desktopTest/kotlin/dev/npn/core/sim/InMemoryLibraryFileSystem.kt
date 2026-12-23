@@ -213,20 +213,14 @@ class InMemoryLibraryFileSystem(
         return io(FsMethod.READ, norm) { fileAt(norm).bytes.copyOf() }
     }
 
-    /** Files the app holds open; none may be left once its session is closed. */
-    var openFiles = 0
-        private set
+    /** The files the app holds open; none may be left once its session is closed. */
+    internal val openFiles = HashSet<SimOpenFile>()
 
     override suspend fun openFile(relPath: String): OpenFile {
         val norm = NpnPaths.normalize(relPath)
         val node = io(FsMethod.READ, norm) { fileAt(norm) }
-        openFiles++
-        return SimOpenFile(
-            norm,
-            node,
-            hash = { io(FsMethod.SHA256, norm) { sha256Bytes(it.bytes) } },
-            onClose = { openFiles-- },
-        )
+        val hash: suspend () -> String = { io(FsMethod.SHA256, norm) { sha256Bytes(node.bytes) } }
+        return SimOpenFile(norm, node, hash, onClose = openFiles::remove).also(openFiles::add)
     }
 
     override suspend fun readTail(

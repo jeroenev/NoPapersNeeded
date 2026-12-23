@@ -1,9 +1,10 @@
 package dev.npn.core.xmp
 
 import android.content.Context
-import com.tom_roush.pdfbox.pdmodel.PDDocument
 import com.tom_roush.pdfbox.pdmodel.common.PDMetadata
+import dev.npn.core.fs.OpenFile
 import dev.npn.core.pdf.PdfBoxAndroidInit
+import dev.npn.core.pdf.loadPdf
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -25,10 +26,10 @@ internal class PdfBoxAndroidXmpIO(
     private val context: Context,
     private val io: CoroutineDispatcher = Dispatchers.IO,
 ) : PdfXmpIO {
-    override suspend fun readXmp(pdfBytes: ByteArray): String? =
+    override suspend fun readXmp(pdf: OpenFile): String? =
         withContext(io) {
             PdfBoxAndroidInit.ensure(context)
-            PDDocument.load(pdfBytes).use { doc ->
+            loadPdf(context, pdf).use { doc ->
                 val meta = doc.documentCatalog?.metadata ?: return@withContext null
                 meta.exportXMPMetadata().use { input ->
                     val bytes = input.readBytes()
@@ -38,15 +39,15 @@ internal class PdfBoxAndroidXmpIO(
         }
 
     override suspend fun writeBaked(
-        pdfBytes: ByteArray,
+        pdf: OpenFile,
         xmp: String,
         keywords: List<String>,
         title: String?,
     ): ByteArray =
         withContext(io) {
             PdfBoxAndroidInit.ensure(context)
-            // PDDocument.load throws IOException on invalid input, satisfying the "must throw" contract.
-            PDDocument.load(pdfBytes).use { doc ->
+            // It throws IOException on invalid input, satisfying the "must throw" contract.
+            loadPdf(context, pdf).use { doc ->
                 val xmpBytes = xmp.encodeToByteArray()
                 val metadata = PDMetadata(doc, ByteArrayInputStream(xmpBytes))
                 doc.documentCatalog.metadata = metadata
