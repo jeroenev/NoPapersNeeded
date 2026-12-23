@@ -179,6 +179,11 @@ val testRecordings = providers.gradleProperty("npn.test.jfr").map { rootDir.reso
 tasks.withType<Test>().matching { it.name == "desktopTest" }.configureEach {
     maxParallelForks = testForks.get().coerceIn(1, 8)
     maxHeapSize = "512m"
+    // PackageCycleTest reads androidMain's sources too, which no classpath of this task carries.
+    inputs
+        .dir("src/androidMain/kotlin")
+        .withPropertyName("androidMainSources")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
     testRecordings.orNull?.let { dir ->
         dir.mkdirs()
         jvmArgs("-XX:StartFlightRecording=settings=profile,filename=${dir.absolutePath}/")

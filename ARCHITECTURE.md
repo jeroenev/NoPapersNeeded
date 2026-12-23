@@ -86,6 +86,11 @@ provider's folder is reached through cloud sync instead. Only a watched folder c
 
 One line per package. The rules each package enforces are in section 6.
 
+The packages form no import cycle, and `PackageCycleTest` fails on a new one in any main source set,
+naming the import that closes it. Bottom up: `util`; `fs`, `model`, `work`, `security`, `update`;
+`journal`; `db`; `pdf`, `pathrules`; `index`; `ocr`, `rules`, `sync`, `mail`, `xmp`, `einvoice`;
+`history`; `ai`; `settings`; `app` (one package with its `aiedit`); `watch`. `diagnostics` stands alone.
+
 | Package | Contents |
 |---|---|
 | `core.app` | The public session API and the orchestrators behind it. One contract file per concept: `LibrarySession.kt`, `Documents.kt`, `Metadata.kt`, `FieldRegistry.kt`, `Ingest.kt`, `Ocr.kt`, `LibrarySettings.kt`, `Maintenance.kt`, `WorkFacade.kt`, `DocContentFacade.kt`, `Filters.kt`; the facets another package implements have theirs there (`MailFacade`, `SyncFacade`, `AiChat`, `AiSuggest`). Implementations: `LibrarySessionImpl`, `SessionGraph`, `SessionOpening.kt`, `MetadataWriterImpl`, `DocLifecycleImpl` (with its pure `LifecyclePlan`), `OcrFacadeImpl`, `MaintenanceFacadeImpl`, `SessionWork`, `JournalReviewConfig`, `BakeRelink`. |
