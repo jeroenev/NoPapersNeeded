@@ -6,9 +6,9 @@ import dev.npn.core.ai.AiReasoningLevel
 import dev.npn.core.ai.AiRunCap
 import dev.npn.core.ai.AiSpendLimit
 import dev.npn.core.ai.AiTagging
-import dev.npn.core.app.LibrarySort
-import dev.npn.core.app.SortField
-import dev.npn.core.app.ViewType
+import dev.npn.core.model.LibrarySort
+import dev.npn.core.model.SortField
+import dev.npn.core.model.ViewType
 import dev.npn.core.ocr.OcrLanguages
 import dev.npn.core.security.AppLockSettings
 import dev.npn.core.security.LockAttempts

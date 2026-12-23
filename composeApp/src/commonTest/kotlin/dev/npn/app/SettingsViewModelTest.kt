@@ -11,12 +11,12 @@ import dev.npn.core.ai.AiProvider
 import dev.npn.core.ai.AiReasoningLevel
 import dev.npn.core.app.LibraryDiagnostics
 import dev.npn.core.app.StoragePathSetting
-import dev.npn.core.app.ViewType
 import dev.npn.core.diagnostics.Diagnostics
 import dev.npn.core.model.FieldDef
 import dev.npn.core.model.FieldKeys
 import dev.npn.core.model.FieldType
 import dev.npn.core.model.ReviewMode
+import dev.npn.core.model.ViewType
 import dev.npn.core.rules.AutoMatchRule
 import dev.npn.core.util.NpnLog
 import io.kotest.assertions.withClue

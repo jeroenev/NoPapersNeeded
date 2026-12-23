@@ -8,6 +8,7 @@ import dev.npn.core.fs.LibraryFileSystem
 import dev.npn.core.index.MutableClock
 import dev.npn.core.index.WriteSettle
 import dev.npn.core.index.requireByDocId
+import dev.npn.core.model.OcrState
 import dev.npn.core.pdf.PdfFixtures
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContainExactly

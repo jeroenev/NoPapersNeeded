@@ -6,6 +6,8 @@ import dev.npn.core.db.SourceFingerprint
 import dev.npn.core.db.SourceKind
 import dev.npn.core.db.SourceStatus
 import dev.npn.core.db.TempIndexDb
+import dev.npn.core.history.HistoryEntry
+import dev.npn.core.history.HistoryOrigin
 import dev.npn.core.journal.Hlc
 import dev.npn.core.journal.JournalCodec
 import dev.npn.core.journal.JournalEvent

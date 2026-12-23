@@ -25,14 +25,11 @@ import dev.npn.app.ui.common.undoAction
 import dev.npn.core.app.DocListItem
 import dev.npn.core.app.LibraryFilter
 import dev.npn.core.app.LibrarySession
-import dev.npn.core.app.LibrarySort
 import dev.npn.core.app.OcrStatus
 import dev.npn.core.app.ReminderBucket
 import dev.npn.core.app.SavedView
-import dev.npn.core.app.SortField
 import dev.npn.core.app.TagInfo
 import dev.npn.core.app.TrashReceipt
-import dev.npn.core.app.ViewType
 import dev.npn.core.app.WorkStage
 import dev.npn.core.app.effectiveReviewed
 import dev.npn.core.app.reviewQueueFilter
@@ -41,7 +38,10 @@ import dev.npn.core.fs.ExternalSource
 import dev.npn.core.index.IndexProgress
 import dev.npn.core.index.ScanReport
 import dev.npn.core.model.FieldDef
+import dev.npn.core.model.LibrarySort
 import dev.npn.core.model.ReviewMode
+import dev.npn.core.model.SortField
+import dev.npn.core.model.ViewType
 import dev.npn.core.model.reviewMarkerIsAuthoritative
 import dev.npn.core.settings.GridSizing
 import dev.npn.core.settings.SettingsRepository

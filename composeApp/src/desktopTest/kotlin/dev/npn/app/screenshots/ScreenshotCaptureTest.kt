@@ -21,11 +21,11 @@ import dev.npn.app.ui.nodes
 import dev.npn.app.ui.press
 import dev.npn.app.ui.texts
 import dev.npn.app.ui.type
-import dev.npn.core.app.LibrarySort
-import dev.npn.core.app.SortField
-import dev.npn.core.app.ViewType
 import dev.npn.core.app.jvmSessionDeps
 import dev.npn.core.model.FieldKeys
+import dev.npn.core.model.LibrarySort
+import dev.npn.core.model.SortField
+import dev.npn.core.model.ViewType
 import dev.npn.core.settings.AppDirs
 import dev.npn.core.settings.SessionSettings
 import dev.npn.core.util.NpnLog

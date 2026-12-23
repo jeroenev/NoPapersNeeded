@@ -5,7 +5,7 @@ import dev.npn.core.db.isLive
 import dev.npn.core.db.missingSentinel
 import dev.npn.core.fs.FileMeta
 import dev.npn.core.journal.propTest
-import dev.npn.core.ocr.OcrState
+import dev.npn.core.model.OcrState
 import io.kotest.matchers.shouldBe
 import io.kotest.property.Exhaustive
 import io.kotest.property.checkAll

@@ -7,6 +7,7 @@ import dev.npn.core.db.ReminderNotificationEntity
 import dev.npn.core.db.defs
 import dev.npn.core.db.toFieldDef
 import dev.npn.core.index.JournalCoordinator
+import dev.npn.core.journal.LibrarySettingKeys
 import dev.npn.core.model.FieldKeys
 import dev.npn.core.util.EpochClock
 import dev.npn.core.util.NpnLog

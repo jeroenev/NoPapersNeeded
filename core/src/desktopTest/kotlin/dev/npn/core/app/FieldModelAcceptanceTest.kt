@@ -13,6 +13,8 @@ import dev.npn.core.db.searchDocIds
 import dev.npn.core.index.requireDoc
 import dev.npn.core.model.FieldDef
 import dev.npn.core.model.FieldType
+import dev.npn.core.model.LibrarySort
+import dev.npn.core.model.SortField
 import dev.npn.core.pathrules.StoragePathContext
 import dev.npn.core.pathrules.StoragePathTemplate
 import dev.npn.core.pathrules.pathOrNull

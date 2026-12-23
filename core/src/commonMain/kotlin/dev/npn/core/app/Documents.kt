@@ -1,11 +1,14 @@
 package dev.npn.core.app
 
+import dev.npn.core.history.DocumentHistoryRecord
+import dev.npn.core.history.HistoryEntry
 import dev.npn.core.index.DuplicateReport
 import dev.npn.core.model.FieldKeys
+import dev.npn.core.model.LibrarySort
+import dev.npn.core.model.OcrState
 import dev.npn.core.model.ReviewMode
 import dev.npn.core.model.reviewMarkerIsAuthoritative
 import dev.npn.core.ocr.OcrEngineRef
-import dev.npn.core.ocr.OcrState
 import kotlinx.coroutines.flow.Flow
 
 /**

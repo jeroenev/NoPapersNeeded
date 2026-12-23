@@ -1,17 +1,17 @@
 package dev.npn.cli
 
 import dev.npn.core.app.DocListItem
-import dev.npn.core.app.DocumentHistoryRecord
 import dev.npn.core.app.ImportOutcome
 import dev.npn.core.app.LibraryDiagnostics
 import dev.npn.core.app.LibraryFilter
-import dev.npn.core.app.LibrarySort
 import dev.npn.core.app.RelocationOutcome
 import dev.npn.core.app.SavedView
 import dev.npn.core.app.TagInfo
+import dev.npn.core.history.DocumentHistoryRecord
 import dev.npn.core.index.ScanReport
 import dev.npn.core.index.WriteBlock
 import dev.npn.core.model.FieldDef
+import dev.npn.core.model.LibrarySort
 import dev.npn.core.model.ReviewMode
 import java.nio.file.Path
 

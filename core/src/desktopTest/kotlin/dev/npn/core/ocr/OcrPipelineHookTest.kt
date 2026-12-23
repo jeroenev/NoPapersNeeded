@@ -3,6 +3,7 @@ package dev.npn.core.ocr
 import dev.npn.core.db.OcrQueueEntity
 import dev.npn.core.db.QueueState
 import dev.npn.core.index.requireByDocId
+import dev.npn.core.model.OcrState
 import dev.npn.core.pdf.PdfFixtures
 import dev.npn.core.work.QueueDrainer
 import io.kotest.assertions.throwables.shouldThrow

@@ -7,7 +7,7 @@ import dev.npn.core.db.QueueState
 import dev.npn.core.db.queueState
 import dev.npn.core.fs.LibraryFileSystem
 import dev.npn.core.index.requireByDocId
-import dev.npn.core.ocr.OcrState
+import dev.npn.core.model.OcrState
 import dev.npn.core.pdf.PdfFixtures
 import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.nulls.shouldNotBeNull

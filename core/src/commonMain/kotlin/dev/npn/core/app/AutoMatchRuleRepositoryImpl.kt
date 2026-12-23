@@ -1,12 +1,13 @@
 package dev.npn.core.app
 
 import dev.npn.core.db.AutoMatchRuleDao
-import dev.npn.core.db.toRule
 import dev.npn.core.index.JournalCoordinator
+import dev.npn.core.journal.LibrarySettingKeys
 import dev.npn.core.journal.PendingOp
 import dev.npn.core.rules.AutoMatchRule
 import dev.npn.core.rules.AutoMatchRuleJson
 import dev.npn.core.rules.RuleApplier
+import dev.npn.core.rules.toRule
 import dev.npn.core.util.IdSource
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map

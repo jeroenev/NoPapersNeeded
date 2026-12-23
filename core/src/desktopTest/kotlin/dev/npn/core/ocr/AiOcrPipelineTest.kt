@@ -4,6 +4,7 @@ import dev.npn.core.db.OcrQueueEntity
 import dev.npn.core.db.QueueState
 import dev.npn.core.db.searchDocIds
 import dev.npn.core.index.requireByDocId
+import dev.npn.core.model.OcrState
 import dev.npn.core.pdf.PdfFixtures
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.nulls.shouldNotBeNull

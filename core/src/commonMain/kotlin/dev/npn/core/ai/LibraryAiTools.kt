@@ -4,7 +4,6 @@ import ai.koog.agents.core.tools.SimpleTool
 import ai.koog.agents.core.tools.ToolBase
 import ai.koog.agents.core.tools.annotations.LLMDescription
 import ai.koog.serialization.typeToken
-import dev.npn.core.app.HistoryEntry
 import dev.npn.core.db.DocumentDao
 import dev.npn.core.db.DocumentEntity
 import dev.npn.core.db.DocumentFieldDao
@@ -14,13 +13,14 @@ import dev.npn.core.db.FtsQuery
 import dev.npn.core.db.NpnDatabase
 import dev.npn.core.db.TagDao
 import dev.npn.core.db.isLive
+import dev.npn.core.history.HistoryEntry
 import dev.npn.core.journal.EventDecoderRegistry
 import dev.npn.core.model.FieldDef
 import dev.npn.core.model.FieldKeys
+import dev.npn.core.model.OcrState
 import dev.npn.core.model.ReviewMode
 import dev.npn.core.model.reviewMarkerIsAuthoritative
 import dev.npn.core.ocr.OcrEngineId
-import dev.npn.core.ocr.OcrState
 import dev.npn.core.util.NpnJson
 import dev.npn.core.util.runCatchingCancellable
 import kotlinx.datetime.LocalDate

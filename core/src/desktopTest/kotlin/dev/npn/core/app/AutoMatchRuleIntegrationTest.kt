@@ -1,7 +1,6 @@
 package dev.npn.core.app
 
 import dev.npn.core.db.AutoMatchRuleEntity
-import dev.npn.core.db.toRule
 import dev.npn.core.model.FieldDef
 import dev.npn.core.model.FieldKeys
 import dev.npn.core.model.FieldType
@@ -10,6 +9,7 @@ import dev.npn.core.rules.AutoMatchRule
 import dev.npn.core.rules.AutoMatchRuleJson
 import dev.npn.core.rules.MatchAlgorithm
 import dev.npn.core.rules.RuleField
+import dev.npn.core.rules.toRule
 import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe

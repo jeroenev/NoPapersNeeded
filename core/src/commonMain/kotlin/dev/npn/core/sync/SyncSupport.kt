@@ -3,6 +3,7 @@ package dev.npn.core.sync
 import dev.npn.core.db.KeyValueDao
 import dev.npn.core.db.SyncRemoteDao
 import dev.npn.core.db.SyncRemoteEntryEntity
+import dev.npn.core.journal.JournalDocView
 import dev.npn.core.util.reason
 import kotlinx.coroutines.CancellationException
 
@@ -61,17 +62,6 @@ interface SyncJournal {
     /** The document [docId]'s bytes became, its relink chain followed; [docId] when none superseded it. */
     suspend fun successorOf(docId: String): String
 }
-
-/** One document as the journal's fold has it, for planning. */
-data class JournalDocView(
-    /** Where its file is meant to be; null for no storage path, and for a document not shown. */
-    val intendedPath: String?,
-    /** The fold has it deleted, whatever an unrecorded import made of it on this device. */
-    val deleted: Boolean,
-    val trashed: Boolean,
-    /** The document a relink made of it (a bake's result), its chain followed; null when none did. */
-    val supersededBy: String? = null,
-)
 
 /**
  * The persisted remote manifest ([SyncRemoteEntryEntity]) with an in-memory mirror for the pass.

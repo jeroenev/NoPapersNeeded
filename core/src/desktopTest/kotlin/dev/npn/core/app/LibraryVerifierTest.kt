@@ -9,12 +9,12 @@ import dev.npn.core.fs.TempFileSweep
 import dev.npn.core.fs.sha256Bytes
 import dev.npn.core.index.AckRecord
 import dev.npn.core.index.AckRecords
+import dev.npn.core.journal.JournalDocView
 import dev.npn.core.journal.JournalPaths
 import dev.npn.core.sim.FsMethod
 import dev.npn.core.sim.InMemoryLibraryFileSystem
 import dev.npn.core.sim.SimFaultException
 import dev.npn.core.sim.SimFaults
-import dev.npn.core.sync.JournalDocView
 import dev.npn.core.util.EpochClock
 import dev.npn.core.util.NpnJson
 import io.kotest.assertions.withClue

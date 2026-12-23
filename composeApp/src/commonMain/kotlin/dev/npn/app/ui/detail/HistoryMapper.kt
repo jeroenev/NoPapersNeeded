@@ -2,9 +2,9 @@ package dev.npn.app.ui.detail
 
 import dev.npn.app.ui.common.UiText
 import dev.npn.app.ui.common.uiText
-import dev.npn.core.app.DocumentHistoryRecord
-import dev.npn.core.app.HistoryEntry
-import dev.npn.core.app.HistoryOrigin
+import dev.npn.core.history.DocumentHistoryRecord
+import dev.npn.core.history.HistoryEntry
+import dev.npn.core.history.HistoryOrigin
 import dev.npn.core.ocr.OcrEngineRef
 import no_papers_needed.composeapp.generated.resources.*
 

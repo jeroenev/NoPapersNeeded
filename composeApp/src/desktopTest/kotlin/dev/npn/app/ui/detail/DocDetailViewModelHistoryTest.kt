@@ -6,9 +6,9 @@ import dev.npn.app.MainDispatcherTest
 import dev.npn.app.collecting
 import dev.npn.app.liveDocDetailVm
 import dev.npn.app.ui.common.uiText
-import dev.npn.core.app.DocumentHistoryRecord
-import dev.npn.core.app.HistoryEntry
-import dev.npn.core.app.HistoryOrigin
+import dev.npn.core.history.DocumentHistoryRecord
+import dev.npn.core.history.HistoryEntry
+import dev.npn.core.history.HistoryOrigin
 import dev.npn.core.model.FieldKeys
 import dev.npn.core.testing.listItem
 import io.kotest.matchers.collections.shouldContainExactly

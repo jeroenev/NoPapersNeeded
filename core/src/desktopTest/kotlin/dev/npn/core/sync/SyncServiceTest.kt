@@ -2,6 +2,7 @@ package dev.npn.core.sync
 
 import dev.npn.core.index.IndexRig
 import dev.npn.core.index.MutableClock
+import dev.npn.core.journal.JournalDocView
 import io.kotest.matchers.booleans.shouldBeFalse
 import io.kotest.matchers.booleans.shouldBeTrue
 import io.kotest.matchers.nulls.shouldBeNull

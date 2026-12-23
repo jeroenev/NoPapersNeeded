@@ -20,6 +20,7 @@ import dev.npn.core.journal.HlcWatermarkAllocator
 import dev.npn.core.journal.JournalOp
 import dev.npn.core.journal.JournalPaths
 import dev.npn.core.journal.journalObjects
+import dev.npn.core.model.LibrarySort
 import dev.npn.core.ocr.FakeOcrEngine
 import dev.npn.core.ocr.OcrEngine
 import dev.npn.core.pathrules.StoragePathRule

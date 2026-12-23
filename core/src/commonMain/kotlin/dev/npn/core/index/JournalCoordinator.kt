@@ -5,11 +5,11 @@ import dev.npn.core.fs.FileMeta
 import dev.npn.core.journal.ContentAddressedJournalWriter
 import dev.npn.core.journal.FoldedState
 import dev.npn.core.journal.Hlc
+import dev.npn.core.journal.JournalDocView
 import dev.npn.core.journal.JournalEvent
 import dev.npn.core.journal.JournalOp
 import dev.npn.core.journal.PendingOp
 import dev.npn.core.journal.PublishedTransaction
-import dev.npn.core.sync.JournalDocView
 import dev.npn.core.util.EpochClock
 import dev.npn.core.util.NpnLog
 import dev.npn.core.util.Sensitive.Kind.DOCUMENT

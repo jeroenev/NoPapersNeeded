@@ -11,11 +11,11 @@ import dev.npn.app.ui.palette.PaletteSettingsEntry
 import dev.npn.app.ui.palette.PaletteTarget
 import dev.npn.app.ui.settings.SettingsCategoryId
 import dev.npn.core.app.LibraryFilter
-import dev.npn.core.app.LibrarySort
 import dev.npn.core.app.SavedView
-import dev.npn.core.app.SortField
 import dev.npn.core.app.TagInfo
-import dev.npn.core.app.ViewType
+import dev.npn.core.model.LibrarySort
+import dev.npn.core.model.SortField
+import dev.npn.core.model.ViewType
 import dev.npn.core.sync.SyncOutcome
 import dev.npn.core.sync.TransportAvailability
 import dev.npn.core.testing.doc

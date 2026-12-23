@@ -3,6 +3,7 @@ package dev.npn.core.app
 import dev.npn.core.db.LegacyIndexTables
 import dev.npn.core.db.NpnDatabase
 import dev.npn.core.index.JournalCoordinator
+import dev.npn.core.journal.LibrarySettingKeys
 import dev.npn.core.util.NpnJson
 import dev.npn.core.util.carriesUnknownData
 import kotlinx.coroutines.flow.Flow

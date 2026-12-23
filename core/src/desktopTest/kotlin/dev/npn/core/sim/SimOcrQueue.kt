@@ -2,7 +2,7 @@ package dev.npn.core.sim
 
 import dev.npn.core.db.DeviceDatabase
 import dev.npn.core.db.NpnDatabase
-import dev.npn.core.ocr.OcrState
+import dev.npn.core.model.OcrState
 
 /**
  * At rest, every live document the index has as waiting for OCR is on this device's queue: the row

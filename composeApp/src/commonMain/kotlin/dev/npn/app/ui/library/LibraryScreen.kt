@@ -72,7 +72,7 @@ import dev.npn.core.app.DocContentFacade
 import dev.npn.core.app.LibraryFilter
 import dev.npn.core.app.LibrarySession
 import dev.npn.core.app.SavedView
-import dev.npn.core.app.ViewType
+import dev.npn.core.model.ViewType
 import dev.npn.core.model.reviewMarkerIsAuthoritative
 import dev.npn.core.settings.SettingsRepository
 import io.github.vinceglb.filekit.dialogs.FileKitMode

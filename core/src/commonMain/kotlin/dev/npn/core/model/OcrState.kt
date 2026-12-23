@@ -1,4 +1,4 @@
-package dev.npn.core.ocr
+package dev.npn.core.model
 
 /**
  * Where a document stands in the OCR pipeline, as a closed vocabulary and the one source of its
@@ -12,12 +12,12 @@ package dev.npn.core.ocr
  *
  * - [NONE]: no queue row, or a `done` one. A rebuilt index starts every row here, whatever the
  *   queue holds, until `OcrFacadeImpl.reconcileAfterRescan` after the next rescan queues the
- *   document (no row, or `done`) or copies the row's `pending` or `failed` over. [OcrPipeline]
+ *   document (no row, or `done`) or copies the row's `pending` or `failed` over. `OcrPipeline`
  *   puts a [PENDING] document back here, with its row deleted, once it is trashed or deleted.
  * - [PENDING]: row `pending`, a run owed now or after its backoff. Set when a run is queued: an
  *   import (`ImportService`), a re-run or AI request or a rescan's queueing (`OcrFacadeImpl`),
- *   and by [OcrPipeline]'s failed pass below the attempt cap that indexed no text.
- * - [FAILED]: row `failed`, given up on at the attempt cap with no text indexed; [OcrPipeline]'s
+ *   and by `OcrPipeline`'s failed pass below the attempt cap that indexed no text.
+ * - [FAILED]: row `failed`, given up on at the attempt cap with no text indexed; `OcrPipeline`'s
  *   last failed pass sets both. A re-run queues it again ([PENDING]).
  * - [DONE] / [ADOPTED]: text is indexed, from this device's sidecar or another's
  *   (`OcrPipeline.indexAndMarkSelected`, from a drained run or a rescan's adoption). The row is
@@ -39,7 +39,7 @@ enum class OcrState(
     /** This device produced the indexed text. */
     DONE("done"),
 
-    /** This device tried and gave up after [OcrPipeline.MAX_ATTEMPTS]. */
+    /** This device tried and gave up after [dev.npn.core.ocr.OcrPipeline.MAX_ATTEMPTS]. */
     FAILED("failed"),
 
     /** Indexed text came from another device's sidecar, not from a run here. */

@@ -1,12 +1,12 @@
 package dev.npn.cli
 
-import dev.npn.core.app.HistoryOrigin
 import dev.npn.core.app.LibraryFilter
-import dev.npn.core.app.LibrarySort
 import dev.npn.core.app.SavedView
-import dev.npn.core.app.SortField
+import dev.npn.core.history.HistoryOrigin
 import dev.npn.core.index.WriteBlock
-import dev.npn.core.ocr.OcrState
+import dev.npn.core.model.LibrarySort
+import dev.npn.core.model.OcrState
+import dev.npn.core.model.SortField
 import dev.npn.core.settings.CliAccess
 import dev.npn.core.util.NpnJson
 import kotlinx.serialization.json.jsonObject

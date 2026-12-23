@@ -7,7 +7,7 @@ import dev.npn.app.ui.common.SettingsSection
 import dev.npn.app.ui.common.SwitchRow
 import dev.npn.app.ui.common.UiLanguage
 import dev.npn.app.ui.common.appLanguageName
-import dev.npn.core.app.ViewType
+import dev.npn.core.model.ViewType
 import no_papers_needed.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.stringResource
 

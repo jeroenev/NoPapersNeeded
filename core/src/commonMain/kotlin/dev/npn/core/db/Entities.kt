@@ -5,7 +5,7 @@ import androidx.room3.Entity
 import androidx.room3.Fts5
 import androidx.room3.Index
 import androidx.room3.PrimaryKey
-import dev.npn.core.ocr.OcrState
+import dev.npn.core.model.OcrState
 
 // The index's entities (NpnDatabase): a disposable cache whose builders fall back to a destructive
 // migration. The entities of DeviceDatabase, which is never dropped, live in DeviceEntities.kt.

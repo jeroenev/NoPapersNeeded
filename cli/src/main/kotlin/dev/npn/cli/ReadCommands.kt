@@ -12,10 +12,10 @@ import com.github.ajalt.clikt.parameters.types.int
 import com.github.ajalt.clikt.parameters.types.restrictTo
 import dev.npn.core.app.DocListItem
 import dev.npn.core.app.LibraryFilter
-import dev.npn.core.app.LibrarySort
-import dev.npn.core.app.SortField
 import dev.npn.core.app.reviewQueueFilter
 import dev.npn.core.model.FieldDef
+import dev.npn.core.model.LibrarySort
+import dev.npn.core.model.SortField
 import dev.npn.core.util.reason
 import java.io.IOException
 import java.nio.file.Files

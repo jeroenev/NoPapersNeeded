@@ -1,6 +1,7 @@
 package dev.npn.core.app
 
 import dev.npn.core.db.TempIndexDb
+import dev.npn.core.history.HistoryOrigin
 import dev.npn.core.journal.Hlc
 import dev.npn.core.journal.JournalEvent
 import dev.npn.core.journal.JournalEventVersions

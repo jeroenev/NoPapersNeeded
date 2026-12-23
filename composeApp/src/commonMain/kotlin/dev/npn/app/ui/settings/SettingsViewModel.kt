@@ -21,7 +21,6 @@ import dev.npn.core.ai.AiSelfTest
 import dev.npn.core.ai.AiSelfTestReport
 import dev.npn.core.app.LibraryFilter
 import dev.npn.core.app.LibrarySession
-import dev.npn.core.app.LibrarySort
 import dev.npn.core.app.ReminderSettings
 import dev.npn.core.mail.MailAccount
 import dev.npn.core.mail.MailCheckReport
@@ -30,6 +29,7 @@ import dev.npn.core.mail.MailSaveOutcome
 import dev.npn.core.mail.MailState
 import dev.npn.core.mail.MailTestOutcome
 import dev.npn.core.model.FieldDef
+import dev.npn.core.model.LibrarySort
 import dev.npn.core.model.ReviewMode
 import dev.npn.core.pathrules.StoragePathContext
 import dev.npn.core.pathrules.StoragePathExpansion

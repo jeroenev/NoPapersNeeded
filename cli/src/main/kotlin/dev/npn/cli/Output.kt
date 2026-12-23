@@ -1,17 +1,17 @@
 package dev.npn.cli
 
 import dev.npn.core.app.DocListItem
-import dev.npn.core.app.DocumentHistoryRecord
-import dev.npn.core.app.HistoryEntry
-import dev.npn.core.app.HistoryOrigin
 import dev.npn.core.app.SavedView
-import dev.npn.core.app.SortField
 import dev.npn.core.app.TagInfo
 import dev.npn.core.db.FtsQuery
+import dev.npn.core.history.DocumentHistoryRecord
+import dev.npn.core.history.HistoryEntry
+import dev.npn.core.history.HistoryOrigin
 import dev.npn.core.index.WriteBlock
 import dev.npn.core.model.FieldDef
 import dev.npn.core.model.FieldKeys
-import dev.npn.core.ocr.OcrState
+import dev.npn.core.model.OcrState
+import dev.npn.core.model.SortField
 import dev.npn.core.settings.CliAccess
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.Transient

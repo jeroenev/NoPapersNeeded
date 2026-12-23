@@ -14,7 +14,6 @@ import dev.npn.core.app.LibraryDiagnostics
 import dev.npn.core.app.LibraryVerificationProgress
 import dev.npn.core.app.LibraryVerificationReport
 import dev.npn.core.app.LibraryVerificationRun
-import dev.npn.core.app.MailFacade
 import dev.npn.core.app.MaintenanceFacade
 import dev.npn.core.app.OcrFacade
 import dev.npn.core.app.OcrStatus
@@ -29,7 +28,6 @@ import dev.npn.core.app.ReviewConfigFacade
 import dev.npn.core.app.SplitOutcome
 import dev.npn.core.app.StoragePathFacade
 import dev.npn.core.app.StoragePathSetting
-import dev.npn.core.app.SyncFacade
 import dev.npn.core.app.TrashRetentionFacade
 import dev.npn.core.app.TrashSettings
 import dev.npn.core.app.WorkFacade
@@ -41,6 +39,7 @@ import dev.npn.core.index.ScanReport
 import dev.npn.core.mail.MailAccount
 import dev.npn.core.mail.MailCheckReport
 import dev.npn.core.mail.MailDeviceChoices
+import dev.npn.core.mail.MailFacade
 import dev.npn.core.mail.MailSaveOutcome
 import dev.npn.core.mail.MailState
 import dev.npn.core.mail.MailTestOutcome
@@ -53,6 +52,7 @@ import dev.npn.core.sync.OAuthStatus
 import dev.npn.core.sync.RcloneProvider
 import dev.npn.core.sync.SetupFailure
 import dev.npn.core.sync.SetupStep
+import dev.npn.core.sync.SyncFacade
 import dev.npn.core.sync.SyncHealth
 import dev.npn.core.sync.SyncOutcome
 import dev.npn.core.sync.SyncStatus

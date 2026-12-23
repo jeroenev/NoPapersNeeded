@@ -1,5 +1,6 @@
 package dev.npn.core.sync
 
+import dev.npn.core.journal.JournalDocView
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder

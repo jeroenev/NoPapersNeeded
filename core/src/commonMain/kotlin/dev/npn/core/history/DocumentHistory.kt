@@ -1,4 +1,4 @@
-package dev.npn.core.app
+package dev.npn.core.history
 
 import dev.npn.core.journal.JournalOp
 import dev.npn.core.model.SystemProperty
@@ -17,7 +17,7 @@ data class DocumentHistoryRecord(
 /**
  * Who made a history change, as the user may learn it: this installation, one this library syncs
  * with, or [UNKNOWN] for a change older than this installation's record of its own writes
- * ([LocalJournalActors]), which may be either. The journal's raw device ids stay in `core`.
+ * ([dev.npn.core.app.LocalJournalActors]), which may be either. The journal's raw device ids stay in `core`.
  */
 enum class HistoryOrigin {
     THIS_DEVICE,

@@ -20,6 +20,7 @@ import dev.npn.core.index.JournalCoordinator
 import dev.npn.core.index.PendingIntents
 import dev.npn.core.index.ScanReport
 import dev.npn.core.index.SplitService
+import dev.npn.core.journal.JournalDocView
 import dev.npn.core.journal.PendingOp
 import dev.npn.core.model.SystemProperty
 import dev.npn.core.ocr.OcrEngineSelector
@@ -29,7 +30,6 @@ import dev.npn.core.pdf.CreationDates
 import dev.npn.core.pdf.RenderGate
 import dev.npn.core.pdf.ThumbnailService
 import dev.npn.core.rules.RuleApplier
-import dev.npn.core.sync.JournalDocView
 import dev.npn.core.sync.SyncEngine
 import dev.npn.core.sync.SyncHooks
 import dev.npn.core.sync.SyncJournal

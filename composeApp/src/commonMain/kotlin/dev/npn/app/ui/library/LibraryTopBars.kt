@@ -44,11 +44,11 @@ import dev.npn.app.ui.common.SelectionTopBar
 import dev.npn.app.ui.common.TooltipIconButton
 import dev.npn.app.ui.common.TopBarAction
 import dev.npn.app.ui.common.TopBarActions
-import dev.npn.core.app.LibrarySort
-import dev.npn.core.app.SortField
-import dev.npn.core.app.ViewType
 import dev.npn.core.model.FieldDef
+import dev.npn.core.model.LibrarySort
 import dev.npn.core.model.ReviewMode
+import dev.npn.core.model.SortField
+import dev.npn.core.model.ViewType
 import dev.npn.core.model.labelFor
 import dev.npn.core.model.reviewMarkerIsAuthoritative
 import no_papers_needed.composeapp.generated.resources.*

@@ -5,6 +5,7 @@ import dev.npn.core.db.QueueState
 import dev.npn.core.db.documentEntity
 import dev.npn.core.db.searchDocIds
 import dev.npn.core.index.MutableClock
+import dev.npn.core.model.OcrState
 import dev.npn.core.pdf.PdfFixtures
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.collections.shouldHaveSize

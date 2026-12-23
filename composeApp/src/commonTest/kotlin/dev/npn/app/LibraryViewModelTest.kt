@@ -6,13 +6,13 @@ import dev.npn.app.ui.library.LibraryDialog
 import dev.npn.app.ui.library.LibraryQuery
 import dev.npn.app.ui.library.LibraryViewModel
 import dev.npn.core.app.LibraryFilter
-import dev.npn.core.app.LibrarySort
 import dev.npn.core.app.SavedView
-import dev.npn.core.app.SortField
 import dev.npn.core.app.TagInfo
-import dev.npn.core.app.ViewType
 import dev.npn.core.model.FieldKeys
+import dev.npn.core.model.LibrarySort
 import dev.npn.core.model.ReviewMode
+import dev.npn.core.model.SortField
+import dev.npn.core.model.ViewType
 import dev.npn.core.testing.doc
 import dev.npn.core.testing.listItem
 import io.kotest.matchers.collections.shouldContainExactly

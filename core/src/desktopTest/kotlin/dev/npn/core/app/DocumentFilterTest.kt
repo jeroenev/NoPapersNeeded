@@ -10,7 +10,9 @@ import dev.npn.core.index.rowAtPath
 import dev.npn.core.model.FieldDef
 import dev.npn.core.model.FieldKeys
 import dev.npn.core.model.FieldType
+import dev.npn.core.model.LibrarySort
 import dev.npn.core.model.ReviewMode
+import dev.npn.core.model.SortField
 import dev.npn.core.ocr.FakeOcrEngine
 import dev.npn.core.ocr.OcrEngineSelector
 import dev.npn.core.ocr.OcrPipeline

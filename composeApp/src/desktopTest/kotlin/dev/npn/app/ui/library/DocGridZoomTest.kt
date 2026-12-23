@@ -11,7 +11,7 @@ import dev.npn.app.ui.closing
 import dev.npn.app.ui.onUiThread
 import dev.npn.app.ui.themedScene
 import dev.npn.core.app.LibraryFilter
-import dev.npn.core.app.LibrarySort
+import dev.npn.core.model.LibrarySort
 import dev.npn.core.model.ReviewMode
 import dev.npn.core.settings.GridSizing
 import dev.npn.core.testing.FakeDocContentFacade

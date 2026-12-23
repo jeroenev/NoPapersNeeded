@@ -1,7 +1,7 @@
 package dev.npn.app
 
 import dev.npn.core.ai.AiProvider
-import dev.npn.core.app.ViewType
+import dev.npn.core.model.ViewType
 import dev.npn.core.settings.SettingsCodec
 import dev.npn.core.settings.SettingsRepository
 import dev.npn.core.settings.SettingsSnapshot

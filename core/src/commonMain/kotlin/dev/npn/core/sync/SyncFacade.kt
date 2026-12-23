@@ -1,11 +1,5 @@
-package dev.npn.core.app
+package dev.npn.core.sync
 
-import dev.npn.core.sync.CloudSetup
-import dev.npn.core.sync.CloudSyncConfig
-import dev.npn.core.sync.SyncHealth
-import dev.npn.core.sync.SyncOutcome
-import dev.npn.core.sync.SyncStatus
-import dev.npn.core.sync.TransportAvailability
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 

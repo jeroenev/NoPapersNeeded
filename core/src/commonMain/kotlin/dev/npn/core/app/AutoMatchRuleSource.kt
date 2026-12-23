@@ -1,11 +1,12 @@
 package dev.npn.core.app
 
 import dev.npn.core.db.AutoMatchRuleDao
-import dev.npn.core.db.toEntity
-import dev.npn.core.db.toRule
 import dev.npn.core.index.JournalCoordinator
+import dev.npn.core.journal.LibrarySettingKeys
 import dev.npn.core.rules.AutoMatchRule
 import dev.npn.core.rules.AutoMatchRuleJson
+import dev.npn.core.rules.toEntity
+import dev.npn.core.rules.toRule
 import dev.npn.core.util.NpnLog
 import dev.npn.core.util.warn
 import kotlinx.coroutines.flow.MutableStateFlow

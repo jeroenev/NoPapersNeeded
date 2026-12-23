@@ -3,7 +3,7 @@ package dev.npn.core.index
 import dev.npn.core.db.DocumentEntity
 import dev.npn.core.fs.FileMeta
 import dev.npn.core.fs.NpnPaths
-import dev.npn.core.ocr.OcrState
+import dev.npn.core.model.OcrState
 
 /** The row an import writes for the document it placed, and the follow-ups that row asks for. */
 internal class ImportedRow(

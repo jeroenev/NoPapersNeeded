@@ -1,7 +1,5 @@
 package dev.npn.core.journal
 
-import dev.npn.core.app.LibrarySettingKeys
-
 /**
  * The marker that keeps a tag the user created ([dev.npn.core.app.TagAdmin.createTag]) listed while
  * no document carries it: a per-tag LWW setting ([LibrarySettingKeys.KEPT_TAG_PREFIX]), set by the

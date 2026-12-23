@@ -5,12 +5,12 @@ import dev.npn.core.app.ImportOutcome
 import dev.npn.core.app.ImportTally
 import dev.npn.core.app.IngestFacade
 import dev.npn.core.app.LibraryFilter
-import dev.npn.core.app.LibrarySort
 import dev.npn.core.app.appSessionTest
 import dev.npn.core.fs.ExternalSource
 import dev.npn.core.fs.TempDirTest
+import dev.npn.core.model.LibrarySort
+import dev.npn.core.model.OcrState
 import dev.npn.core.ocr.OcrEngine
-import dev.npn.core.ocr.OcrState
 import dev.npn.core.pdf.PdfFixtures
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe

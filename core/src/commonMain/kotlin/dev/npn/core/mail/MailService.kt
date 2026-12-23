@@ -1,6 +1,5 @@
 package dev.npn.core.mail
 
-import dev.npn.core.app.MailFacade
 import dev.npn.core.util.EpochClock
 import dev.npn.core.util.NpnLog
 import dev.npn.core.util.info

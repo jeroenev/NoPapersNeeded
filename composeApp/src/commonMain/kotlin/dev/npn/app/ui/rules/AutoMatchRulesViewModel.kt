@@ -10,8 +10,8 @@ import dev.npn.app.ui.common.uiText
 import dev.npn.core.app.DocListItem
 import dev.npn.core.app.LibraryFilter
 import dev.npn.core.app.LibrarySession
-import dev.npn.core.app.LibrarySort
 import dev.npn.core.model.FieldDef
+import dev.npn.core.model.LibrarySort
 import dev.npn.core.rules.AutoMatchRule
 import dev.npn.core.rules.MatchAlgorithm
 import dev.npn.core.rules.RuleField

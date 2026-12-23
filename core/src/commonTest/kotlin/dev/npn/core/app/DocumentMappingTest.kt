@@ -2,9 +2,9 @@ package dev.npn.core.app
 
 import dev.npn.core.db.DocumentEntity
 import dev.npn.core.model.FieldKeys
+import dev.npn.core.model.OcrState
 import dev.npn.core.ocr.OcrEngineId
 import dev.npn.core.ocr.OcrEngineRef
-import dev.npn.core.ocr.OcrState
 import io.kotest.matchers.shouldBe
 import kotlin.test.Test
 

@@ -4,6 +4,8 @@ import dev.npn.core.ai.AiChat
 import dev.npn.core.ai.AiSuggest
 import dev.npn.core.app.aiedit.AiEditQueueFacade
 import dev.npn.core.index.WriteBlock
+import dev.npn.core.mail.MailFacade
+import dev.npn.core.sync.SyncFacade
 import dev.npn.core.util.NpnLog
 import kotlinx.coroutines.flow.StateFlow
 

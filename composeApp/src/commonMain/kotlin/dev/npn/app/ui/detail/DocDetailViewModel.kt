@@ -28,9 +28,9 @@ import dev.npn.core.app.TrashReceipt
 import dev.npn.core.app.reusableFieldValues
 import dev.npn.core.index.SplitFailure
 import dev.npn.core.model.FieldDef
+import dev.npn.core.model.OcrState
 import dev.npn.core.model.ReviewMode
 import dev.npn.core.ocr.OcrEngineRef
-import dev.npn.core.ocr.OcrState
 import dev.npn.core.settings.SettingsRepository
 import dev.npn.core.settings.aiConfigured
 import dev.npn.core.util.NpnLog

@@ -5,9 +5,9 @@ import dev.npn.core.fs.FileMeta
 import dev.npn.core.fs.LibraryFileSystem
 import dev.npn.core.fs.NpnPaths
 import dev.npn.core.index.AckRecords
+import dev.npn.core.journal.JournalDocView
 import dev.npn.core.journal.JournalPath
 import dev.npn.core.journal.JournalPaths
-import dev.npn.core.sync.JournalDocView
 import dev.npn.core.util.EpochClock
 import dev.npn.core.util.NpnLog
 import dev.npn.core.util.runCatchingCancellable

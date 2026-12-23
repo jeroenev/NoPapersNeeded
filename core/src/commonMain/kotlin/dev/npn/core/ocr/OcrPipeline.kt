@@ -12,6 +12,7 @@ import dev.npn.core.db.queueState
 import dev.npn.core.fs.LibraryFileSystem
 import dev.npn.core.fs.readDocument
 import dev.npn.core.index.WriteSettle
+import dev.npn.core.model.OcrState
 import dev.npn.core.pdf.PdfEngine
 import dev.npn.core.util.EpochClock
 import dev.npn.core.util.SystemEpochClock

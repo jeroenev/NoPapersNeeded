@@ -1,10 +1,10 @@
 package dev.npn.core.index
 
-import dev.npn.core.app.LibrarySettingKeys
 import dev.npn.core.db.ProjectionStatus
 import dev.npn.core.fs.JvmLibraryFileSystem
 import dev.npn.core.fs.LibraryFileSystem
 import dev.npn.core.fs.NpnPaths
+import dev.npn.core.journal.LibrarySettingKeys
 import dev.npn.core.journal.PendingOp
 import dev.npn.core.model.FieldKeys
 import dev.npn.core.model.ReviewMode

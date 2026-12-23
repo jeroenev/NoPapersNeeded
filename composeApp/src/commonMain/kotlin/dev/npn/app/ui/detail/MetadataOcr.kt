@@ -62,9 +62,9 @@ import dev.npn.app.ui.common.reducedMotion
 import dev.npn.app.ui.common.resolve
 import dev.npn.app.ui.common.uiText
 import dev.npn.core.app.OcrVersion
+import dev.npn.core.model.OcrState
 import dev.npn.core.ocr.OcrEngineId
 import dev.npn.core.ocr.OcrEngineRef
-import dev.npn.core.ocr.OcrState
 import kotlinx.coroutines.delay
 import no_papers_needed.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.StringResource

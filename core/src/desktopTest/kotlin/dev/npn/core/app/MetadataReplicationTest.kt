@@ -11,6 +11,7 @@ import dev.npn.core.journal.JournalSourceRead
 import dev.npn.core.journal.StorageV2Reader
 import dev.npn.core.journal.compactAsAnEarlierBuild
 import dev.npn.core.journal.journalObjects
+import dev.npn.core.model.LibrarySort
 import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.nulls.shouldNotBeNull

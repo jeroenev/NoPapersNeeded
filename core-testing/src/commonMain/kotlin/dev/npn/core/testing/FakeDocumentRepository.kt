@@ -2,15 +2,15 @@ package dev.npn.core.testing
 
 import dev.npn.core.app.Doc
 import dev.npn.core.app.DocListItem
-import dev.npn.core.app.DocumentHistoryRecord
 import dev.npn.core.app.DocumentRepository
 import dev.npn.core.app.LibraryFilter
-import dev.npn.core.app.LibrarySort
+import dev.npn.core.history.DocumentHistoryRecord
 import dev.npn.core.index.DuplicateReport
 import dev.npn.core.model.FieldKeys
+import dev.npn.core.model.LibrarySort
+import dev.npn.core.model.OcrState
 import dev.npn.core.model.ReviewMode
 import dev.npn.core.ocr.OcrEngineRef
-import dev.npn.core.ocr.OcrState
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map

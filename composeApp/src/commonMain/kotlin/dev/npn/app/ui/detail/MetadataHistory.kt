@@ -36,7 +36,7 @@ import androidx.compose.ui.unit.dp
 import dev.npn.app.ui.common.HelpText
 import dev.npn.app.ui.common.formatEpochDateTime
 import dev.npn.app.ui.common.resolve
-import dev.npn.core.app.HistoryEntry
+import dev.npn.core.history.HistoryEntry
 import no_papers_needed.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource

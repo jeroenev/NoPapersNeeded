@@ -14,11 +14,11 @@ import dev.npn.core.app.ImportOutcome
 import dev.npn.core.app.ImportTally
 import dev.npn.core.app.LibraryFilter
 import dev.npn.core.app.LibrarySession
-import dev.npn.core.app.LibrarySort
 import dev.npn.core.fs.ExternalSource
 import dev.npn.core.index.IndexProgress
+import dev.npn.core.model.LibrarySort
+import dev.npn.core.model.OcrState
 import dev.npn.core.ocr.OcrLanguages
-import dev.npn.core.ocr.OcrState
 import dev.npn.core.settings.SettingsRepository
 import dev.npn.core.sync.SyncStatus
 import dev.npn.core.util.NpnLog

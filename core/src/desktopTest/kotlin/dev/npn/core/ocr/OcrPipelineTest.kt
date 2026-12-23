@@ -8,6 +8,7 @@ import dev.npn.core.db.searchDocIds
 import dev.npn.core.index.MutableClock
 import dev.npn.core.index.requireByDocId
 import dev.npn.core.index.requireDoc
+import dev.npn.core.model.OcrState
 import dev.npn.core.pdf.PdfFixtures
 import dev.npn.core.work.QueueDrainer
 import dev.npn.core.work.backoffMs

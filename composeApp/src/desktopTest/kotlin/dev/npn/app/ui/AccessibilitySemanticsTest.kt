@@ -24,7 +24,7 @@ import dev.npn.app.ui.common.reducedMotion
 import dev.npn.app.ui.library.GridZoom
 import dev.npn.app.ui.library.LibraryTopBar
 import dev.npn.app.ui.settings.AppearanceSettingsPane
-import dev.npn.core.app.ViewType
+import dev.npn.core.model.ViewType
 import dev.npn.core.settings.SettingsSnapshot
 import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.comparables.shouldBeGreaterThanOrEqualTo

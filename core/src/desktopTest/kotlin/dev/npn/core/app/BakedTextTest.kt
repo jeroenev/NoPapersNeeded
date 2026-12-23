@@ -4,6 +4,7 @@ import dev.npn.core.ai.AiConfig
 import dev.npn.core.ai.AiProvider
 import dev.npn.core.ai.FakeSseGateway
 import dev.npn.core.db.AiEnrichedEntity
+import dev.npn.core.model.OcrState
 import dev.npn.core.ocr.FakeOcrEngine
 import dev.npn.core.ocr.OcrEngineId
 import dev.npn.core.ocr.OcrEngineRef
@@ -11,7 +12,6 @@ import dev.npn.core.ocr.OcrSidecar
 import dev.npn.core.ocr.OcrSidecarCodec
 import dev.npn.core.ocr.OcrSidecarFiles
 import dev.npn.core.ocr.OcrSidecarName
-import dev.npn.core.ocr.OcrState
 import dev.npn.core.pdf.PdfFixtures
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldNotContain

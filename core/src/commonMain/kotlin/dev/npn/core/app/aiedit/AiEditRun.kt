@@ -11,12 +11,12 @@ import dev.npn.core.app.DocumentRepository
 import dev.npn.core.app.FieldRegistry
 import dev.npn.core.app.LibraryFilter
 import dev.npn.core.app.LibrarySession
-import dev.npn.core.app.LibrarySort
 import dev.npn.core.app.MetadataWriter
 import dev.npn.core.app.SavedView
 import dev.npn.core.app.TagRepository
 import dev.npn.core.app.displayTitleOf
 import dev.npn.core.app.reviewQueueFilter
+import dev.npn.core.model.LibrarySort
 import dev.npn.core.model.ReviewMode
 import dev.npn.core.util.IdSource
 import kotlinx.coroutines.flow.Flow

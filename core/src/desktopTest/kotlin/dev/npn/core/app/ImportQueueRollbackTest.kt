@@ -6,8 +6,8 @@ import dev.npn.core.fs.LibraryFileSystem
 import dev.npn.core.fs.VerifiedPublicationFailedException
 import dev.npn.core.journal.JournalPath
 import dev.npn.core.journal.JournalPaths
+import dev.npn.core.model.OcrState
 import dev.npn.core.ocr.FakeOcrEngine
-import dev.npn.core.ocr.OcrState
 import dev.npn.core.pdf.PdfDocumentHandle
 import dev.npn.core.pdf.PdfEngine
 import dev.npn.core.pdf.PdfFixtures

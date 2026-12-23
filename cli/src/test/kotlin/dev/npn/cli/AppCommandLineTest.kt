@@ -2,9 +2,9 @@ package dev.npn.cli
 
 import dev.npn.core.app.LibraryFilter
 import dev.npn.core.app.LibrarySession
-import dev.npn.core.app.LibrarySort
 import dev.npn.core.app.jvmSessionDeps
 import dev.npn.core.app.openSession
+import dev.npn.core.model.LibrarySort
 import dev.npn.core.settings.AppDirs
 import dev.npn.core.settings.CliAccess
 import dev.npn.core.settings.SessionSettings

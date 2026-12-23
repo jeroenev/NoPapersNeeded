@@ -1,5 +1,6 @@
 package dev.npn.core.app
 
+import dev.npn.core.journal.LibrarySettingKeys
 import dev.npn.core.mail.MailAccount
 import dev.npn.core.mail.MailPostAction
 import dev.npn.core.mail.MailSecurity

@@ -1,12 +1,12 @@
 package dev.npn.core.app.aiedit
 
 import dev.npn.core.app.LibraryFilter
-import dev.npn.core.app.LibrarySort
 import dev.npn.core.app.SavedView
-import dev.npn.core.app.SortField
 import dev.npn.core.app.reviewQueueFilter
 import dev.npn.core.model.FieldKeys
+import dev.npn.core.model.LibrarySort
 import dev.npn.core.model.ReviewMode
+import dev.npn.core.model.SortField
 import dev.npn.core.testing.listItem
 import io.kotest.assertions.withClue
 import io.kotest.matchers.collections.shouldContainExactly

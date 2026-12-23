@@ -2,6 +2,7 @@ package dev.npn.core.app
 
 import dev.npn.core.db.KeyValueDao
 import dev.npn.core.db.KeyValueEntity
+import dev.npn.core.history.HistoryOrigin
 import dev.npn.core.journal.Hlc
 import dev.npn.core.journal.JournalEvent
 

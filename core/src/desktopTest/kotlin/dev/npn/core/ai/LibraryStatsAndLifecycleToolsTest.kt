@@ -12,9 +12,9 @@ import dev.npn.core.journal.Hlc
 import dev.npn.core.journal.JournalCodec
 import dev.npn.core.journal.JournalEvent
 import dev.npn.core.journal.JournalOp
+import dev.npn.core.model.OcrState
 import dev.npn.core.model.ReviewMode
 import dev.npn.core.model.SystemProperty
-import dev.npn.core.ocr.OcrState
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.string.shouldNotContain

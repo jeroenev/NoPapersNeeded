@@ -1,6 +1,6 @@
 package dev.npn.core.db
 
-import dev.npn.core.ocr.OcrState
+import dev.npn.core.model.OcrState
 
 /**
  * A document row for a test to insert: what the test names, and filler a fold would have written

@@ -4,6 +4,7 @@ import dev.npn.core.db.AutoMatchRuleEntity
 import dev.npn.core.fs.TrashOps
 import dev.npn.core.index.MutableClock
 import dev.npn.core.index.requireDoc
+import dev.npn.core.journal.LibrarySettingKeys
 import dev.npn.core.journal.PendingOp
 import dev.npn.core.pdf.PdfFixtures
 import dev.npn.core.rules.AutoMatchRule

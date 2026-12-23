@@ -2,6 +2,7 @@ package dev.npn.core.sync
 
 import dev.npn.core.fs.NpnPaths
 import dev.npn.core.fs.withNameToken
+import dev.npn.core.journal.JournalDocView
 
 /** What kind of remote file a [ManifestEntry] describes. */
 enum class ManifestKind {

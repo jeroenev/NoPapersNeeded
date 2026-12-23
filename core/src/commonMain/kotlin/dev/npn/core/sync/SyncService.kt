@@ -1,6 +1,5 @@
 package dev.npn.core.sync
 
-import dev.npn.core.app.SyncFacade
 import dev.npn.core.db.KeyValueDao
 import dev.npn.core.util.EpochClock
 import dev.npn.core.util.NpnJson

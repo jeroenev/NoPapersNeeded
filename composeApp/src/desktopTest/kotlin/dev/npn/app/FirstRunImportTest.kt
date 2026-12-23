@@ -11,7 +11,7 @@ import dev.npn.app.ui.onboarding.FirstRunViewModel
 import dev.npn.core.app.ImportFailure
 import dev.npn.core.app.ImportOutcome
 import dev.npn.core.fs.ExternalSource
-import dev.npn.core.ocr.OcrState
+import dev.npn.core.model.OcrState
 import dev.npn.core.testing.doc
 import dev.npn.core.testing.listItem
 import io.kotest.matchers.collections.shouldContainExactly

@@ -4,6 +4,7 @@ import dev.npn.core.fs.sha256Bytes
 import dev.npn.core.index.requireDoc
 import dev.npn.core.journal.JournalOp
 import dev.npn.core.model.FieldKeys
+import dev.npn.core.model.LibrarySort
 import dev.npn.core.pdf.PdfFixtures
 import io.kotest.assertions.withClue
 import io.kotest.matchers.collections.shouldBeEmpty

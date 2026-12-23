@@ -5,10 +5,10 @@ import dev.npn.app.FakeSessionTest
 import dev.npn.app.collecting
 import dev.npn.core.ai.AiFieldMode
 import dev.npn.core.app.LibraryFilter
-import dev.npn.core.app.LibrarySort
 import dev.npn.core.app.SavedView
 import dev.npn.core.app.aiedit.EditScope
 import dev.npn.core.model.FieldKeys
+import dev.npn.core.model.LibrarySort
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.shouldBe

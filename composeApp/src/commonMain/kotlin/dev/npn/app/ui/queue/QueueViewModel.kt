@@ -8,7 +8,6 @@ import dev.npn.app.ui.common.uiText
 import dev.npn.core.app.LibrarySession
 import dev.npn.core.app.QueuedEditRun
 import dev.npn.core.app.QueuedWork
-import dev.npn.core.app.SyncFacade
 import dev.npn.core.app.WorkBlock
 import dev.npn.core.app.WorkCapabilities
 import dev.npn.core.app.WorkFacade
@@ -18,6 +17,7 @@ import dev.npn.core.mail.MailFailureReason
 import dev.npn.core.mail.MailProgress
 import dev.npn.core.settings.SettingsRepository
 import dev.npn.core.settings.aiConfigured
+import dev.npn.core.sync.SyncFacade
 import dev.npn.core.sync.SyncOutcome
 import dev.npn.core.sync.SyncRunSummary
 import kotlinx.coroutines.flow.StateFlow
