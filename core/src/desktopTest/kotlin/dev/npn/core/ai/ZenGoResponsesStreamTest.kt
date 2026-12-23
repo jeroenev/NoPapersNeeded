@@ -119,4 +119,17 @@ class ZenGoResponsesStreamTest {
                     "event: ping\ndata: {\"type\":\"ping\"}\n"
             FakeSseGateway.serving(truncated) { streamOneTurn("gpt-5.6-luna", it) }.isFailure shouldBe true
         }
+
+    @Test
+    fun anAnswerTheEndpointCutShortFailsWithItsReason() =
+        runTest {
+            val cut =
+                FakeSseGateway.zenGoResponsesStream().substringBefore("event: response.completed") +
+                    "event: response.incomplete\ndata: {\"type\":\"response.incomplete\",\"response\":" +
+                    "{\"incomplete_details\":{\"reason\":\"max_output_tokens\"}}}\n\n"
+            FakeSseGateway
+                .serving(cut) { streamOneTurn("gpt-5.6-luna", it) }
+                .exceptionOrNull()
+                ?.message shouldBe "The answer was cut short: max_output_tokens"
+        }
 }

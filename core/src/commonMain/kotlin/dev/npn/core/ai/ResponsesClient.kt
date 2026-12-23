@@ -31,9 +31,13 @@ internal class ResponsesClient(
                         event.obj("item")?.let { items[event.long("output_index") ?: items.size.toLong()] = it }
                     }
 
-                    // Incomplete is an answer the model's own limit cut short: there is no more to come.
-                    "response.completed", "response.incomplete" -> {
+                    "response.completed" -> {
                         response = event.obj("response") ?: AiRequest.NO_PARAMS
+                    }
+
+                    "response.incomplete" -> {
+                        val reason = event.obj("response")?.obj("incomplete_details")?.text("reason")
+                        throw failedWith("The answer was cut short: ${reason ?: "no reason given"}")
                     }
 
                     "response.failed" -> {

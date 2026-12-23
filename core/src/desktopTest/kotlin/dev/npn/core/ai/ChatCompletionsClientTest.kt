@@ -63,7 +63,10 @@ class ChatCompletionsClientTest {
                 )
             for ((chunk, message) in cases) {
                 withClue(chunk) {
-                    shouldThrow<AiEndpointException> { stream(delta("\"content\":\"hi\""), "data: $chunk") }
+                    val text = delta("\"content\":\"hi\"")
+                    shouldThrow<AiEndpointException> { stream(text, "data: $chunk") }.message shouldBe message
+                    // Nor after the answer said it was finished.
+                    shouldThrow<AiEndpointException> { stream(text, FINISH, "data: $chunk", DONE) }
                         .message shouldBe message
                 }
             }

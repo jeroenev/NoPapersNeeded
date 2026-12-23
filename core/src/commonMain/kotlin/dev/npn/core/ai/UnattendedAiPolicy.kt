@@ -81,8 +81,9 @@ internal class UnattendedAiPolicy(
     suspend fun paused(): Boolean = paused(readConfigWithoutKey())
 
     private suspend fun mayRun(turnedOn: (AiConfig) -> Boolean): Boolean {
-        val config = readConfigWithoutKey()
-        return config.configured && turnedOn(config) && !paused(config) && readConfig().usable
+        val allowed: suspend (AiConfig) -> Boolean = { it.configured && turnedOn(it) && !paused(it) }
+        // Asked again with the key: the user may have turned it off while the keyring was locked.
+        return allowed(readConfigWithoutKey()) && readConfig().let { it.usable && allowed(it) }
     }
 
     private suspend fun paused(config: AiConfig): Boolean =

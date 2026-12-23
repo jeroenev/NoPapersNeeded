@@ -166,13 +166,8 @@ internal class ChatCompletionsClient(
     private companion object {
         const val DONE = "[DONE]"
 
-        /** What a frame after the finished answer says; nothing when it is not even JSON. */
-        fun decodeTrailer(data: String): JsonObject =
-            try {
-                decodeAnswer(data)
-            } catch (_: AiEndpointException) {
-                AiRequest.NO_PARAMS
-            }
+        /** What a frame after the finished answer says, an error among it; nothing when it is not even JSON. */
+        fun decodeTrailer(data: String): JsonObject = if (isObject(data)) decodeAnswer(data) else AiRequest.NO_PARAMS
     }
 }
 

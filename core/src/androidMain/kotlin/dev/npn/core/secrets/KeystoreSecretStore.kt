@@ -60,7 +60,10 @@ internal class KeystoreSecretStore(
                     StandardCopyOption.REPLACE_EXISTING,
                     StandardCopyOption.ATOMIC_MOVE,
                 )
-                FileChannel.open(dir.toPath(), StandardOpenOption.READ).use { it.force(true) }
+                // The name of the file, and of its directory, which may be new too.
+                for (named in listOfNotNull(dir, dir.parentFile)) {
+                    FileChannel.open(named.toPath(), StandardOpenOption.READ).use { it.force(true) }
+                }
             } finally {
                 tmp.delete()
             }

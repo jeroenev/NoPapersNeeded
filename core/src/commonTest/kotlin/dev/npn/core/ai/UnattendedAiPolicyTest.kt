@@ -94,4 +94,16 @@ class UnattendedAiPolicyTest {
 
             policy.paused() shouldBe false
         }
+
+    @Test
+    fun turningItOffWhileTheKeyIsWaitedForCountsAtOnce() =
+        runTest {
+            val policy =
+                UnattendedAiPolicy(
+                    readConfig = { config.copy(ocrAuto = false) },
+                    readConfigWithoutKey = { config },
+                )
+
+            policy.autoOcr() shouldBe false
+        }
 }
