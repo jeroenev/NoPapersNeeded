@@ -55,25 +55,35 @@ internal class UnattendedAiPolicy(
     /** Whether this process spends nothing unattended, as if the limit were reached. */
     private val held: Boolean = false,
     private val readConfig: suspend () -> AiConfig,
+    /**
+     * The same without its key. What the toggles or the limit already rule out is decided on this, so
+     * reading a document with the local engine never waits for the user to unlock their keyring.
+     */
+    private val readConfigWithoutKey: suspend () -> AiConfig = readConfig,
 ) {
     /**
      * May the vision model be this replica's automatic OCR engine? The engine's own
      * availability (`OcrEngine.available`) is checked by the selector; this is purely the
      * permission to spend.
      */
-    suspend fun autoOcr(): Boolean = readConfig().let { it.usable && it.ocrAuto && !paused(it) }
+    suspend fun autoOcr(): Boolean = mayRun { it.ocrAuto }
 
     /**
      * Should a document this replica just OCR'd be queued for enrichment (tags, empty fields)
      * without review? Ignores the limit, so a document OCR'd while it holds is still enriched later.
      */
-    suspend fun autoEnrich(): Boolean = readConfig().let { it.configured && it.autoOnOcr }
+    suspend fun autoEnrich(): Boolean = readConfigWithoutKey().let { it.configured && it.autoOnOcr }
 
     /** May the enrichment queue spend now: [autoEnrich], the key readable, and the limit not reached. */
-    suspend fun mayEnrichNow(): Boolean = readConfig().let { it.usable && it.autoOnOcr && !paused(it) }
+    suspend fun mayEnrichNow(): Boolean = mayRun { it.autoOnOcr }
 
     /** Whether the spending limit, or a process that is [held], holds automatic AI back right now. */
-    suspend fun paused(): Boolean = paused(readConfig())
+    suspend fun paused(): Boolean = paused(readConfigWithoutKey())
+
+    private suspend fun mayRun(turnedOn: (AiConfig) -> Boolean): Boolean {
+        val config = readConfigWithoutKey()
+        return config.configured && turnedOn(config) && !paused(config) && readConfig().usable
+    }
 
     private suspend fun paused(config: AiConfig): Boolean =
         held || AiSpendLimit.reached(spentLast30Days(), config.unattendedLimitUsd)

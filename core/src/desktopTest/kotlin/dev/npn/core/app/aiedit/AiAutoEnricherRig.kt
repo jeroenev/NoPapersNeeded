@@ -82,7 +82,7 @@ internal class Rig(
             ai = ai,
             meta = meta,
             fieldRegistry = fieldRegistry,
-            policy = UnattendedAiPolicy(spentLast30Days = { spentLast30Days }) { config },
+            policy = UnattendedAiPolicy(spentLast30Days = { spentLast30Days }, readConfig = { config }),
             clock = clock,
             health = health,
             canWrite = { canWrite() },

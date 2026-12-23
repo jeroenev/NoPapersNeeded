@@ -9,8 +9,11 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.FileOutputStream
+import java.nio.channels.FileChannel
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
+import java.nio.file.StandardOpenOption
 import java.security.KeyStore
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -45,13 +48,19 @@ internal class KeystoreSecretStore(
             dir.mkdirs()
             val tmp = File.createTempFile("secret", null, dir)
             try {
-                tmp.writeBytes(byteArrayOf(cipher.iv.size.toByte()) + cipher.iv + encrypted)
+                // On the device before anyone removes another copy of the secret: reading it back
+                // proves nothing, as that reads the cache.
+                FileOutputStream(tmp).use {
+                    it.write(byteArrayOf(cipher.iv.size.toByte()) + cipher.iv + encrypted)
+                    it.fd.sync()
+                }
                 Files.move(
                     tmp.toPath(),
                     file(account).toPath(),
                     StandardCopyOption.REPLACE_EXISTING,
                     StandardCopyOption.ATOMIC_MOVE,
                 )
+                FileChannel.open(dir.toPath(), StandardOpenOption.READ).use { it.force(true) }
             } finally {
                 tmp.delete()
             }

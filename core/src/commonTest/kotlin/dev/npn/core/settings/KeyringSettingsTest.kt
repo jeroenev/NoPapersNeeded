@@ -1,6 +1,7 @@
 package dev.npn.core.settings
 
 import dev.npn.core.ai.AiProvider
+import dev.npn.core.ai.UnattendedAiPolicy
 import dev.npn.core.secrets.SecretFailure
 import dev.npn.core.secrets.SecretStoreException
 import dev.npn.core.testing.FakeSecretStore
@@ -191,6 +192,28 @@ class KeyringSettingsTest {
             unlocked.complete(Unit)
             reading.join()
             settings.settings.value.run { aiApiKey to aiModel } shouldBe ("sk-1" to "m")
+        }
+
+    /** The local OCR engine is chosen on these answers, so they may not wait for a locked keyring. */
+    @Test
+    fun automaticAiThatIsOffOrHeldNeverAsksTheKeyring() =
+        runTest {
+            started().edit { it.copy(aiEnabled = true, aiApiKey = "sk-1", aiModel = "m", aiAutoOnOcr = true) }
+            keyring.loads.clear()
+            val session = SessionSettings.from(started(), systemLanguage = { "en" })
+
+            fun policy(held: Boolean) =
+                UnattendedAiPolicy(
+                    held = held,
+                    readConfig = session.aiConfig,
+                    readConfigWithoutKey = session.aiConfigWithoutKey,
+                )
+
+            policy(held = false).autoOcr() shouldBe false
+            policy(held = false).autoEnrich() shouldBe true
+            policy(held = true).mayEnrichNow() shouldBe false
+            keyring.loads.shouldBeEmpty()
+            policy(held = false).mayEnrichNow() shouldBe true
         }
 
     /** A settings file: what [edit] persisted, over a restart, through the real codec. */

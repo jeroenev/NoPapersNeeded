@@ -127,6 +127,7 @@ internal class SessionGraph(
             spentLast30Days = { aiLedger.totals(deps.clock.nowMillis() - AI_SPEND_WINDOW_MS) },
             held = deps.settings.holdUnattendedAi,
             readConfig = deps.settings.aiConfig,
+            readConfigWithoutKey = deps.settings.aiConfigWithoutKey,
         )
 
     /**

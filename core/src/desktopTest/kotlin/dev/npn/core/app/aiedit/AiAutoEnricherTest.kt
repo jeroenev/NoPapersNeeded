@@ -384,7 +384,7 @@ class AiAutoEnricherSessionTest {
                     ai = ai,
                     meta = rig.session.meta,
                     fieldRegistry = rig.session.fieldRegistry,
-                    policy = UnattendedAiPolicy { ACTIVE },
+                    policy = UnattendedAiPolicy(readConfig = { ACTIVE }),
                     clock = rig.clock,
                     health = EndpointHealth(),
                     canWrite = { true },

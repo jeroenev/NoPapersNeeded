@@ -14,6 +14,8 @@ class SessionSettings(
     /** What this device kept as settings for library behaviour, adopted by a library that has none. */
     val legacyLibrarySettings: suspend () -> LegacyLibrarySettings = { LegacyLibrarySettings() },
     val aiConfig: suspend () -> AiConfig = { AiConfig.DISABLED },
+    /** [aiConfig] as far as it is known without its key, which can wait for the user to unlock their keyring. */
+    val aiConfigWithoutKey: suspend () -> AiConfig = aiConfig,
     /**
      * Whether this process spends nothing on AI that nobody asked it for here: no automatic vision
      * OCR, no enrichment drain, no queued edit run, each waiting as for a reached spending limit.
@@ -38,6 +40,7 @@ class SessionSettings(
                 ocrLanguage = { OcrLanguages.effective(settings.settings.value.ocrLanguage, systemLanguage()) },
                 legacyLibrarySettings = settings::legacyLibrarySettings,
                 aiConfig = { settings.withApiKey().toAiConfig(systemLanguage()) },
+                aiConfigWithoutKey = { settings.settings.value.toAiConfig(systemLanguage()) },
                 holdUnattendedAi = holdUnattendedAi,
             )
     }
