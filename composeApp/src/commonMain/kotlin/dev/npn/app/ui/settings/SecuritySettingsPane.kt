@@ -18,6 +18,9 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.createSavedStateHandle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.npn.app.platform.LocalAppLockAuthenticator
 import dev.npn.app.platform.appLockRecoveryFile
 import dev.npn.app.platform.commandLineInvocation
@@ -45,10 +48,16 @@ internal const val MIN_APP_LOCK_SECRET_LENGTH = 4
  */
 @Composable
 internal fun SecuritySettingsPane(
-    state: SettingsPaneState,
-    actions: SettingsPaneActions,
+    host: SettingsPaneHost,
+    vm: SecuritySettingsViewModel =
+        viewModel {
+            SecuritySettingsViewModel(host.settings, host.appLock, createSavedStateHandle(), host.screen.sink)
+        },
 ) {
-    val lock = state.settings.snapshot.appLock
+    val snapshot by vm.snapshot.collectAsStateWithLifecycle()
+    val openDialog by vm.dialog.collectAsStateWithLifecycle()
+    val check by vm.check.collectAsStateWithLifecycle()
+    val lock = snapshot.appLock
     val deviceAuth = LocalAppLockAuthenticator.current
     val deviceAuthAvailable = remember(deviceAuth) { deviceAuth?.isAvailable() == true }
     val recoveryFile = appLockRecoveryFile()
@@ -62,27 +71,27 @@ internal fun SecuritySettingsPane(
             checked = lock.enabled,
             onCheckedChange = { enabled ->
                 if (enabled) {
-                    actions.openSecurityDialog(SecurityDialog.SetPin)
+                    vm.openSecurityDialog(SecurityDialog.SetPin)
                 } else {
-                    actions.setAppLockEnabled(false)
+                    vm.setAppLockEnabled(false)
                 }
             },
         )
         if (lock.enabled) {
             SettingsActionRow(
                 label = stringResource(Res.string.security_lock_now),
-                onClick = actions::lockAppNow,
+                onClick = vm::lockAppNow,
             )
             SettingsActionRow(
                 label = stringResource(Res.string.security_change_pin),
-                onClick = actions::changeAppLockPin,
+                onClick = vm::changeAppLockPin,
             )
             Dropdown(
                 selected = lockTimeoutLabel(lock.timeout),
                 options = LockTimeout.choices,
                 optionLabel = { lockTimeoutLabel(it) },
                 label = stringResource(Res.string.security_lock_after),
-                onSelect = actions::setAppLockTimeout,
+                onSelect = vm::setAppLockTimeout,
             )
             if (deviceAuthAvailable) HelpText(stringResource(Res.string.security_device_help))
         }
@@ -91,9 +100,9 @@ internal fun SecuritySettingsPane(
 
     commandLineInvocation()?.let { invocation ->
         CommandLineSection(
-            access = state.settings.snapshot.cliAccess,
+            access = snapshot.cliAccess,
             invocation = invocation,
-            onAccess = actions::setCliAccess,
+            onAccess = vm::setCliAccess,
         )
     }
 
@@ -107,7 +116,7 @@ internal fun SecuritySettingsPane(
         )
     }
 
-    when (val dialog = state.securityDialog) {
+    when (val dialog = openDialog) {
         null -> {}
 
         is SecurityDialog.ConfirmCurrent -> {
@@ -121,23 +130,23 @@ internal fun SecuritySettingsPane(
                         },
                     ),
                 numeric = lock.numeric,
-                check = state.securityCheck,
+                check = check,
                 deviceAuthAvailable = deviceAuthAvailable,
-                onConfirm = actions::confirmAppLockChange,
+                onConfirm = vm::confirmAppLockChange,
                 onDevice = {
                     deviceAuth?.authenticate(title = confirmTitle, subtitle = deviceSubtitle) { proved ->
-                        if (proved) actions.confirmAppLockChangeWithDevice()
+                        if (proved) vm.confirmAppLockChangeWithDevice()
                     }
                 },
-                onDismiss = { actions.openSecurityDialog(null) },
+                onDismiss = { vm.openSecurityDialog(null) },
             )
         }
 
         SecurityDialog.SetPin, SecurityDialog.ChangePin -> {
             SecurityDialogContent(
                 dialog = dialog,
-                onDismiss = { actions.openSecurityDialog(null) },
-                onSave = actions::setAppLockPin,
+                onDismiss = { vm.openSecurityDialog(null) },
+                onSave = vm::setAppLockPin,
             )
         }
     }

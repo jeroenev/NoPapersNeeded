@@ -8,7 +8,7 @@ import kotlinx.serialization.Serializable
 /**
  * The app-lock dialog Settings has open, or none. [SetPin] is offered when the lock is turned on,
  * [ConfirmCurrent] before a lock that is on is changed, and [ChangePin] once that check passed for
- * a new PIN. The settings viewmodel keeps it, so a recreated screen or a change of language leaves
+ * a new PIN. [SecuritySettingsViewModel] keeps it, so a recreated screen or a change of language leaves
  * it open; what is typed into it is the dialog's own unsaved `remember` buffer.
  */
 @Serializable

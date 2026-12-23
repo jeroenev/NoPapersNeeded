@@ -30,13 +30,6 @@ import dev.npn.core.pathrules.StoragePathContext
 import dev.npn.core.pathrules.StoragePathExpansion
 import dev.npn.core.pathrules.StoragePathTemplate
 import dev.npn.core.rules.AutoMatchRule
-import dev.npn.core.security.AppLock
-import dev.npn.core.security.AppLockSettings
-import dev.npn.core.security.LockCredential
-import dev.npn.core.security.LockCrypto
-import dev.npn.core.security.LockTimeout
-import dev.npn.core.security.UnlockResult
-import dev.npn.core.settings.CliAccess
 import dev.npn.core.settings.SettingsRepository
 import dev.npn.core.settings.SettingsSnapshot
 import dev.npn.core.settings.toAiConfig
@@ -68,7 +61,6 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.withContext
 import no_papers_needed.composeapp.generated.resources.*
 
 /**
@@ -109,18 +101,6 @@ class SettingsViewModel(
     private val outliving: CoroutineScope? = null,
     /** Where a copied report goes; injectable so its success and failure are testable. */
     private val copy: suspend (String) -> Unit = ::copyToClipboard,
-    /**
-     * The app lock: Settings checks the current secret against it (and its backoff) before the lock
-     * is changed, and locks it on request.
-     */
-    private val lock: AppLock,
-    /**
-     * Make the salted hash a new app-lock secret is stored as. Injected so a test need not pay the
-     * production PBKDF2 cost; production always uses [LockCrypto.create].
-     */
-    private val createLockCredential: (String) -> LockCredential = { LockCrypto.create(it) },
-    /** Where the slow hash runs, never the main thread. */
-    private val lockDispatcher: CoroutineDispatcher = Dispatchers.Default,
     /** Where the diagnostics report's counts and log scrub run; a test passes its dispatcher. */
     compute: CoroutineDispatcher = Dispatchers.Default,
     /** The recent log tail; a test avoids touching the real log file. */
@@ -261,24 +241,6 @@ class SettingsViewModel(
 
     internal fun openFieldDialog(dialog: FieldDialog?) = fieldDialog.set(dialog)
 
-    /** The app-lock set-or-change dialog, kept through recreation as the field dialog is. */
-    private val securityDialog = saved.uiState<SecurityDialog?>(SECURITY_DIALOG_KEY, null)
-
-    /** The current secret's check, while [securityDialog] asks for it. */
-    private val securityCheck = MutableStateFlow(SecurityCheck())
-
-    /**
-     * The current secret was confirmed for a new one, so the next [setAppLockPin] may replace it.
-     * Never saved: a restored process asks again.
-     */
-    private var pinChangeConfirmed = false
-
-    internal fun openSecurityDialog(dialog: SecurityDialog?) {
-        if (dialog != SecurityDialog.ChangePin) pinChangeConfirmed = false
-        securityCheck.value = SecurityCheck()
-        securityDialog.set(dialog)
-    }
-
     /** The bundle a "Report a problem" tap built, from building to handed-off. */
     private val problemReporter =
         ProblemReporter(viewModelScope, compute, ::message) {
@@ -396,12 +358,10 @@ class SettingsViewModel(
                 combine(
                     fields,
                     fieldUsage,
-                    combine(fieldDialog.flow, securityDialog.flow, securityCheck, ::Triple),
+                    fieldDialog.flow,
                     problemReport,
-                ) { defs, usage, dialogs, report ->
-                    val (dialog, security, check) = dialogs
-                    PaneExtras(defs, usage, dialog, security, check, report)
-                },
+                    ::PaneExtras,
+                ),
                 verification,
                 ::Pair,
             ),
@@ -417,8 +377,6 @@ class SettingsViewModel(
                 cloud = core.cloud,
                 rules = core.rules,
                 verification = verify,
-                securityDialog = extras.security,
-                securityCheck = extras.securityCheck,
                 problemReport = extras.problemReport,
             )
         }.stateIn(
@@ -433,7 +391,6 @@ class SettingsViewModel(
                 fieldUsage.value,
                 fieldDialog.value,
                 rules = rules.value,
-                securityDialog = securityDialog.value,
                 problemReport = problemReport.value,
             ),
         )
@@ -442,8 +399,6 @@ class SettingsViewModel(
         val fields: List<FieldDef>,
         val usage: Map<String, Int>,
         val dialog: FieldDialog?,
-        val security: SecurityDialog?,
-        val securityCheck: SecurityCheck,
         val problemReport: ProblemReportState,
     )
 
@@ -465,120 +420,6 @@ class SettingsViewModel(
 
     override fun edit(transform: (SettingsSnapshot) -> SettingsSnapshot) =
         launchReporting(Res.string.common_save_setting_failed) { settings.edit(transform) }
-
-    /**
-     * Turning the lock on opens the dialog that picks a secret; it is enabled by [setAppLockPin].
-     * Turning it off asks for the current secret first, then drops the stored hash with it.
-     */
-    override fun setAppLockEnabled(enabled: Boolean) {
-        if (enabled) {
-            openSecurityDialog(SecurityDialog.SetPin)
-        } else {
-            requestLockChange(LockChange.TurnOff)
-        }
-    }
-
-    override fun setAppLockTimeout(timeout: LockTimeout) = requestLockChange(LockChange.Timeout(timeout))
-
-    override fun changeAppLockPin() = requestLockChange(LockChange.ChangePin)
-
-    override fun setAppLockPin(pin: String) {
-        if (pin.length < MIN_APP_LOCK_SECRET_LENGTH) {
-            message(uiText(Res.string.security_pin_too_short))
-            return
-        }
-        // A lock that is on takes a new secret only from someone who just gave the current one.
-        if (settings.settings.value.appLock.enabled && !pinChangeConfirmed) {
-            requestLockChange(LockChange.ChangePin)
-            return
-        }
-        viewModelScope.launch {
-            val saved =
-                reporting(Res.string.common_save_setting_failed) {
-                    // PBKDF2 is deliberately slow; hashing on the main thread would freeze the dialog.
-                    // The hashing is inside the report so a rejected input cannot escape as a crash.
-                    val credential = withContext(lockDispatcher) { createLockCredential(pin) }
-                    val numeric = AppLockSettings.isNumeric(pin)
-                    settings.edit {
-                        it.copy(appLock = it.appLock.copy(enabled = true, credential = credential, numeric = numeric))
-                    }
-                }
-            if (saved) openSecurityDialog(null)
-        }
-    }
-
-    override fun confirmAppLockChange(secret: String) {
-        val change = (securityDialog.value as? SecurityDialog.ConfirmCurrent)?.change ?: return
-        if (secret.isEmpty() || securityCheck.value.checking) return
-        securityCheck.value = SecurityCheck(checking = true)
-        viewModelScope.launch {
-            // The same check, and the same count of wrong secrets, as the lock screen's.
-            val result = withContext(lockDispatcher) { lock.unlockWithSecret(secret) }
-            // Only a matching secret confirms; a lock that reads as off here is the setting still
-            // on its way to it, not a reason to skip the check.
-            if (result == UnlockResult.Success) {
-                lockChangeConfirmed(change)
-            } else {
-                securityCheck.value = SecurityCheck(outcome = result)
-            }
-        }
-    }
-
-    override fun confirmAppLockChangeWithDevice() {
-        val change = (securityDialog.value as? SecurityDialog.ConfirmCurrent)?.change ?: return
-        lock.unlockWithSystem()
-        lockChangeConfirmed(change)
-    }
-
-    override fun lockAppNow() = lock.lockNow()
-
-    override fun setCliAccess(access: CliAccess) {
-        if (access.exceeds(settings.settings.value.cliAccess)) {
-            requestLockChange(LockChange.CommandLine(access))
-        } else {
-            saveCliAccess(access)
-        }
-    }
-
-    private fun saveCliAccess(access: CliAccess) =
-        launchReporting(Res.string.common_save_setting_failed) { settings.edit { it.copy(cliAccess = access) } }
-
-    /** Ask for the current secret before [change]; a lock that is off has none to ask for. */
-    private fun requestLockChange(change: LockChange) {
-        if (settings.settings.value.appLock.enabled) {
-            openSecurityDialog(SecurityDialog.ConfirmCurrent(change))
-        } else {
-            lockChangeConfirmed(change)
-        }
-    }
-
-    private fun lockChangeConfirmed(change: LockChange) {
-        when (change) {
-            LockChange.ChangePin -> {
-                openSecurityDialog(SecurityDialog.ChangePin)
-                pinChangeConfirmed = true
-            }
-
-            LockChange.TurnOff -> {
-                openSecurityDialog(null)
-                launchReporting(Res.string.common_save_setting_failed) {
-                    settings.edit { it.copy(appLock = it.appLock.copy(enabled = false, credential = null)) }
-                }
-            }
-
-            is LockChange.Timeout -> {
-                openSecurityDialog(null)
-                launchReporting(Res.string.common_save_setting_failed) {
-                    settings.edit { it.copy(appLock = it.appLock.copy(timeout = change.timeout)) }
-                }
-            }
-
-            is LockChange.CommandLine -> {
-                openSecurityDialog(null)
-                saveCliAccess(change.access)
-            }
-        }
-    }
 
     override fun setStoragePathTemplate(template: String) = typedTemplate.type(template)
 
@@ -853,7 +694,6 @@ class SettingsViewModel(
         const val PICKED_KEY = "settings.picked"
         const val CATEGORY_QUERY_KEY = "settings.categoryQuery"
         const val FIELD_DIALOG_KEY = "settings.fieldDialog"
-        const val SECURITY_DIALOG_KEY = "settings.securityDialog"
     }
 }
 

@@ -11,7 +11,6 @@ import dev.npn.core.settings.CliAccess
 import dev.npn.core.util.MonotonicClock
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
-import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
@@ -34,7 +33,7 @@ class SettingsAppLockTest : FakeSessionTest() {
     private val lock =
         AppLock(lockSettings, MonotonicClock { 0L }).also { it.unlockWithSecret(pin) shouldBe UnlockResult.Success }
 
-    private fun TestScope.vm() = settingsVm(lock = lock, lockDispatcher = dispatcher).also { collecting(it.paneState) }
+    private fun vm() = securitySettingsVm(settings, dispatcher, lock)
 
     @Test
     fun turningTheLockOffAsksForTheCurrentPin() =
@@ -44,17 +43,17 @@ class SettingsAppLockTest : FakeSessionTest() {
             model.setAppLockEnabled(false)
             advanceUntilIdle()
             settings.settings.value.appLock.enabled shouldBe true
-            model.paneState.value.securityDialog shouldBe SecurityDialog.ConfirmCurrent(LockChange.TurnOff)
+            model.dialog.value shouldBe SecurityDialog.ConfirmCurrent(LockChange.TurnOff)
 
             model.confirmAppLockChange("1357")
             advanceUntilIdle()
             settings.settings.value.appLock.enabled shouldBe true
-            model.paneState.value.securityCheck.outcome shouldBe UnlockResult.WrongSecret
+            model.check.value.outcome shouldBe UnlockResult.WrongSecret
 
             model.confirmAppLockChange(pin)
             advanceUntilIdle()
             settings.settings.value.appLock.enabled shouldBe false
-            model.paneState.value.securityDialog shouldBe null
+            model.dialog.value shouldBe null
         }
 
     @Test
@@ -80,18 +79,18 @@ class SettingsAppLockTest : FakeSessionTest() {
             model.setAppLockPin("9999")
             advanceUntilIdle()
             settings.settings.value.appLock.credential shouldBe credential
-            model.paneState.value.securityDialog shouldBe SecurityDialog.ConfirmCurrent(LockChange.ChangePin)
+            model.dialog.value shouldBe SecurityDialog.ConfirmCurrent(LockChange.ChangePin)
 
             model.confirmAppLockChange(pin)
             advanceUntilIdle()
-            model.paneState.value.securityDialog shouldBe SecurityDialog.ChangePin
+            model.dialog.value shouldBe SecurityDialog.ChangePin
             model.setAppLockPin("9999")
             advanceUntilIdle()
 
             val saved = settings.settings.value.appLock
             LockCrypto.verify("9999", checkNotNull(saved.credential)) shouldBe true
             saved.numeric shouldBe true
-            model.paneState.value.securityDialog shouldBe null
+            model.dialog.value shouldBe null
         }
 
     @Test
@@ -119,7 +118,7 @@ class SettingsAppLockTest : FakeSessionTest() {
             model.confirmAppLockChange(pin)
             advanceUntilIdle()
 
-            model.paneState.value.securityCheck.outcome
+            model.check.value.outcome
                 .shouldBeInstanceOf<UnlockResult.TooManyAttempts>()
             settings.settings.value.appLock.enabled shouldBe true
             lock.state.value.failedAttempts shouldBe 4
@@ -133,32 +132,32 @@ class SettingsAppLockTest : FakeSessionTest() {
             model.setCliAccess(CliAccess.READ_WRITE)
             advanceUntilIdle()
             settings.settings.value.cliAccess shouldBe CliAccess.OFF
-            model.paneState.value.securityDialog shouldBe
+            model.dialog.value shouldBe
                 SecurityDialog.ConfirmCurrent(LockChange.CommandLine(CliAccess.READ_WRITE))
 
             model.confirmAppLockChange(pin)
             advanceUntilIdle()
             settings.settings.value.cliAccess shouldBe CliAccess.READ_WRITE
-            model.paneState.value.securityDialog shouldBe null
+            model.dialog.value shouldBe null
 
             // Taking access away asks for nothing.
             model.setCliAccess(CliAccess.READ_ONLY)
             advanceUntilIdle()
             settings.settings.value.cliAccess shouldBe CliAccess.READ_ONLY
-            model.paneState.value.securityDialog shouldBe null
+            model.dialog.value shouldBe null
         }
 
     @Test
     fun withoutALockCommandLineAccessIsSetAtOnce() =
         runTest(dispatcher) {
             val off = FakeSettingsRepository()
-            val model = settingsVm(off, lockDispatcher = dispatcher).also { collecting(it.paneState) }
+            val model = securitySettingsVm(off, dispatcher)
 
             model.setCliAccess(CliAccess.READ_ONLY)
             advanceUntilIdle()
 
             off.settings.value.cliAccess shouldBe CliAccess.READ_ONLY
-            model.paneState.value.securityDialog shouldBe null
+            model.dialog.value shouldBe null
         }
 
     @Test
@@ -173,7 +172,7 @@ class SettingsAppLockTest : FakeSessionTest() {
     fun aDigitsOnlyPinOffersANumberPadAndAnyOtherDoesNot() =
         runTest(dispatcher) {
             val off = FakeSettingsRepository()
-            val model = settingsVm(off, lockDispatcher = dispatcher).also { collecting(it.paneState) }
+            val model = securitySettingsVm(off, dispatcher)
 
             model.setAppLockPin("abcd")
             advanceUntilIdle()

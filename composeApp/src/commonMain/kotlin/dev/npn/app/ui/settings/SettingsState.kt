@@ -13,8 +13,6 @@ import dev.npn.core.app.LibraryVerificationReport
 import dev.npn.core.app.ReminderSettings
 import dev.npn.core.app.TrashSettings
 import dev.npn.core.model.FieldDef
-import dev.npn.core.security.LockTimeout
-import dev.npn.core.settings.CliAccess
 import dev.npn.core.settings.SettingsSnapshot
 import dev.npn.core.settings.toAiConfig
 import dev.npn.core.sync.CloudSyncConfig
@@ -144,46 +142,6 @@ interface SettingsActions : ProblemReportActions {
      * and a failed write is reported as a message.
      */
     fun edit(transform: (SettingsSnapshot) -> SettingsSnapshot)
-
-    /**
-     * Turn the app lock on (which opens its PIN dialog) or off (once the current PIN is confirmed,
-     * [confirmAppLockChange]). Off drops the stored hash; the library folder itself is never
-     * encrypted, so this changes only how the app opens.
-     */
-    fun setAppLockEnabled(enabled: Boolean)
-
-    /**
-     * Choose how long the app may stay in the background before it locks again, once the current
-     * PIN is confirmed.
-     */
-    fun setAppLockTimeout(timeout: LockTimeout)
-
-    /** Pick a new PIN for the lock that is on, once the current one is confirmed. */
-    fun changeAppLockPin()
-
-    /**
-     * Store [pin]'s salted hash and enable the lock; the secret itself is never persisted. Replacing
-     * the PIN of a lock that is on needs the current one confirmed first ([changeAppLockPin]).
-     */
-    fun setAppLockPin(pin: String)
-
-    /**
-     * Check [secret] as the current PIN for the change the open confirmation asks about, and make
-     * the change when it matches. Wrong PINs count against the lock's backoff, as on the lock screen.
-     */
-    fun confirmAppLockChange(secret: String)
-
-    /** The device's own unlock (biometrics or screen lock) proved the user: make the change. */
-    fun confirmAppLockChangeWithDevice()
-
-    /** Lock the app now; it asks for the PIN to come back. */
-    fun lockAppNow()
-
-    /**
-     * What the command line may do on this device. More access than now asks for the current PIN
-     * first while the app lock is on, as changing the lock does; less never asks.
-     */
-    fun setCliAccess(access: CliAccess)
 
     /**
      * Edit the library's storage-path template. Each saved value is a journal event every replica

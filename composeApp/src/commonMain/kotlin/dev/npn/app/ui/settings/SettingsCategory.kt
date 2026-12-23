@@ -74,10 +74,6 @@ internal data class SettingsPaneState(
     val rules: List<AutoMatchRule>? = null,
     /** The library check's live state, and its last result. */
     val verification: LibraryVerificationState = LibraryVerificationState(),
-    /** The app-lock dialog Settings has open, if any. */
-    val securityDialog: SecurityDialog? = null,
-    /** The check of the current secret [securityDialog] asks for. */
-    val securityCheck: SecurityCheck = SecurityCheck(),
     /** A "Report a problem" bundle the About pane writes and shares. */
     val problemReport: ProblemReportState = ProblemReportState.Idle,
 )
@@ -89,9 +85,6 @@ internal interface SettingsPaneActions :
     SettingsNavigation {
     /** Open the field manager's [dialog], or change what it holds; null closes it. */
     fun openFieldDialog(dialog: FieldDialog?)
-
-    /** Open the app-lock dialog, or close the open one with null. */
-    fun openSecurityDialog(dialog: SecurityDialog?)
 }
 
 /**
@@ -368,7 +361,7 @@ internal val SettingsCategories: List<SettingsCategory> =
                     } else {
                         emptyList()
                     },
-            content = { _, state, actions -> SecuritySettingsPane(state, actions) },
+            content = { host, _, _ -> SecuritySettingsPane(host) },
         ),
         SettingsCategory(
             id = SettingsCategoryId.ABOUT,

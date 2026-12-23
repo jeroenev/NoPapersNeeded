@@ -110,7 +110,6 @@ fun SettingsScreen(
             SettingsViewModel(
                 settings,
                 session,
-                lock = appLock,
                 saved = createSavedStateHandle(),
                 outliving = outliving,
             )
@@ -191,8 +190,6 @@ fun SettingsScreen(
                 ReminderSettingsActions by vm,
                 SettingsNavigation by navigation {
                 override fun openFieldDialog(dialog: FieldDialog?) = vm.openFieldDialog(dialog)
-
-                override fun openSecurityDialog(dialog: SecurityDialog?) = vm.openSecurityDialog(dialog)
             }
         }
 

@@ -10,7 +10,7 @@ import dev.npn.app.ui.settings.CloudSetupActions
 import dev.npn.app.ui.settings.EmailSettingsViewModel
 import dev.npn.app.ui.settings.FieldDialog
 import dev.npn.app.ui.settings.ReviewMigration
-import dev.npn.app.ui.settings.SecurityDialog
+import dev.npn.app.ui.settings.SecuritySettingsViewModel
 import dev.npn.app.ui.settings.SettingsCategoryId
 import dev.npn.app.ui.settings.SettingsNavigation
 import dev.npn.app.ui.settings.SettingsPaneActions
@@ -23,13 +23,11 @@ import dev.npn.core.ai.AiProvider
 import dev.npn.core.model.FieldDef
 import dev.npn.core.model.ReviewMode
 import dev.npn.core.security.AppLock
-import dev.npn.core.security.LockCredential
 import dev.npn.core.security.LockCrypto
-import dev.npn.core.security.LockTimeout
-import dev.npn.core.settings.CliAccess
 import dev.npn.core.settings.SettingsSnapshot
 import dev.npn.core.sync.RcloneProvider
 import dev.npn.core.util.MonotonicClock
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 
@@ -40,14 +38,9 @@ internal fun SessionFakes.settingsVm(
     saved: SavedStateHandle = SavedStateHandle(),
     outliving: CoroutineScope? = null,
     copy: suspend (String) -> Unit = ::copyToClipboard,
-    compute: kotlinx.coroutines.CoroutineDispatcher = Dispatchers.Default,
+    compute: CoroutineDispatcher = Dispatchers.Default,
     readLog: suspend (Long) -> String = { "" },
     oauthApps: CloudOAuthApps = CloudOAuthApps.NONE,
-    lock: AppLock = AppLock(settings.settings.value.appLock, MonotonicClock { 0L }),
-    createLockCredential: (
-        String,
-    ) -> LockCredential = { LockCrypto.create(it, iterations = LockCrypto.MIN_ITERATIONS) },
-    lockDispatcher: kotlinx.coroutines.CoroutineDispatcher = Dispatchers.Default,
 ) = SettingsViewModel(
     settings,
     session,
@@ -57,14 +50,23 @@ internal fun SessionFakes.settingsVm(
     oauthApps = oauthApps,
     outliving = outliving,
     copy = copy,
-    lock = lock,
-    createLockCredential = createLockCredential,
-    lockDispatcher = lockDispatcher,
     compute = compute,
     readLog = readLog,
 )
 
 internal fun SessionFakes.emailSettingsVm() = EmailSettingsViewModel(session.mail)
+
+/** A Security pane viewmodel that makes a new secret's hash at the cheapest cost allowed. */
+internal fun securitySettingsVm(
+    settings: FakeSettingsRepository,
+    lockDispatcher: CoroutineDispatcher,
+    lock: AppLock = AppLock(settings.settings.value.appLock, MonotonicClock { 0L }),
+) = SecuritySettingsViewModel(
+    settings,
+    lock,
+    createLockCredential = { LockCrypto.create(it, iterations = LockCrypto.MIN_ITERATIONS) },
+    lockDispatcher = lockDispatcher,
+)
 
 /** What a settings pane shows for [snapshot], with no AI models, self-test or fields loaded. */
 internal fun paneState(
@@ -83,23 +85,7 @@ internal fun paneState(
 internal open class NoSettingsPaneActions : SettingsPaneActions {
     override fun edit(transform: (SettingsSnapshot) -> SettingsSnapshot) = Unit
 
-    override fun setAppLockEnabled(enabled: Boolean) = Unit
-
     override fun setEInvoiceFields(enabled: Boolean) = Unit
-
-    override fun setAppLockTimeout(timeout: LockTimeout) = Unit
-
-    override fun setAppLockPin(pin: String) = Unit
-
-    override fun changeAppLockPin() = Unit
-
-    override fun confirmAppLockChange(secret: String) = Unit
-
-    override fun confirmAppLockChangeWithDevice() = Unit
-
-    override fun lockAppNow() = Unit
-
-    override fun setCliAccess(access: CliAccess) = Unit
 
     override fun setStoragePathTemplate(template: String) = Unit
 
@@ -181,8 +167,6 @@ internal open class NoSettingsPaneActions : SettingsPaneActions {
     override fun openFieldDialog(dialog: FieldDialog?) = Unit
 
     override fun openDocument(docId: String) = Unit
-
-    override fun openSecurityDialog(dialog: SecurityDialog?) = Unit
 }
 
 /** A setup wizard that does nothing, for a pane rendered without a view model. */
