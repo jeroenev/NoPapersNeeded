@@ -12,7 +12,9 @@ import dev.npn.core.db.SourceStatus
 import dev.npn.core.fs.FileMeta
 import dev.npn.core.fs.LibraryFileSystem
 import dev.npn.core.fs.NpnPaths
+import dev.npn.core.fs.Sha256Digest
 import dev.npn.core.fs.sha256Bytes
+import dev.npn.core.fs.toHexLower
 import dev.npn.core.journal.CanonicalJournalEvent
 import dev.npn.core.journal.EventDecoderRegistry
 import dev.npn.core.journal.FoldedState
@@ -119,6 +121,15 @@ internal class MetadataAccumulator(
     /** [sourceSetFingerprint] kept up to date per changed source rather than recomputed; see [AppliedSourceSet]. */
     private val appliedSet = AppliedSourceSet()
 
+    /**
+     * The [listingFingerprint] of the last pass that read the journal folder whole, for
+     * [reconcileIfChanged] to skip a listing that pass has read. Null before the first, after one that
+     * failed or was cut short, once the sources it recorded are forgotten, and once one more is
+     * recorded outside a pass: that one's file may be gone by the next, the listing as it was. In
+     * memory only: a new session reads the folder once.
+     */
+    private var readListing: String? = null
+
     /** What each listed journal path is, worked out once per path rather than per question and pass. */
     private val pathMemo = JournalPathMemo()
 
@@ -195,6 +206,7 @@ internal class MetadataAccumulator(
      * applied before that no longer reads as valid fails without being recorded.
      */
     suspend fun record(staged: StagedSource): RecordedSource {
+        readListing = null
         appliedSet.changing(staged.relPath, staged.existing)
         return when (val result = staged.read) {
             is JournalSourceRead.Accepted -> {
@@ -255,20 +267,23 @@ internal class MetadataAccumulator(
      * forgotten, as a device that never saw it never knew it.
      */
     suspend fun forgetSources() {
+        readListing = null
         appliedSet.forget()
         dao.clearAccumulator()
     }
 
     /**
      * Read the metadata directory and bring the persisted source/event tables up to date with it.
-     * Shared by [reconcile] and [reconcileOnOpen]; decides nothing about the fold itself.
+     * Shared by [reconcile] and [reconcileOnOpen]; decides nothing about the fold itself. [listing] is
+     * the folder as just listed, by a caller that looked at it first.
      */
-    private suspend fun runReconcilePass(): ReconcilePass {
+    private suspend fun runReconcilePass(listing: List<FileMeta>? = null): ReconcilePass {
+        readListing = null
         val projectionCleared = dao.state()?.projectionVersion != PROJECTION_VERSION
         if (projectionCleared) {
             forgetSources()
         }
-        val entries = fs.listAllUnder(NpnPaths.JOURNAL_DIR)
+        val entries = listing ?: fs.listAllUnder(NpnPaths.JOURNAL_DIR)
         val info = pathMemo.forListing(entries.map { it.relPath })
         validator.newerStore(entries, info::getValue)?.let { fail(WriteBlock.NEWER_FORMAT, it) }
         validator.invalidObjectPath(entries, info::getValue)?.let { fail(WriteBlock.JOURNAL_DAMAGED, it) }
@@ -294,11 +309,36 @@ internal class MetadataAccumulator(
                 dao.forgetSource(it.path)
             }
         }
+        readListing = listingFingerprint(entries)
         return ReconcilePass(projectionCleared, ingest)
     }
 
-    suspend fun reconcile(currentState: FoldedState? = null): MetadataReconciliation {
-        val pass = runReconcilePass()
+    /**
+     * [reconcile], or null when the journal folder lists exactly what the last pass read: the same
+     * paths, each file with the same size and mtime, which is all a pass goes by to find a source new,
+     * changed or gone. For the periodic pass, whose cost otherwise grows with every edit ever made.
+     *
+     * A pass repairs one thing besides the folder's own changes, a projection an earlier pass left
+     * behind, so an unchanged listing counts only while the stored one is ready and of this build's
+     * version. A failed pass, or one whose projection failed, is the caller's to know of: it owes a
+     * full refold, and does not ask here.
+     */
+    suspend fun reconcileIfChanged(currentState: FoldedState?): MetadataReconciliation? {
+        val listing = fs.listAllUnder(NpnPaths.JOURNAL_DIR)
+        if (readListing != null && readListing == listingFingerprint(listing) && projectionReady()) return null
+        return reconcile(currentState, listing)
+    }
+
+    private suspend fun projectionReady(): Boolean =
+        dao.state()?.let {
+            it.projectionVersion == PROJECTION_VERSION && it.migrationState == ProjectionStatus.READY
+        } == true
+
+    suspend fun reconcile(
+        currentState: FoldedState? = null,
+        listing: List<FileMeta>? = null,
+    ): MetadataReconciliation {
+        val pass = runReconcilePass(listing)
         // Only a pass that purely ADDED events onto an intact live fold extends it: a wiped
         // projection (whose tables went with it), a re-ingested (mutated) source or a richer copy of
         // a stored event, or no fold to extend all fold again in full. A gone source changes no
@@ -481,6 +521,7 @@ internal class MetadataAccumulator(
     }
 
     suspend fun recordLocalSource(local: LocalSource) {
+        readListing = null
         appliedSet.changing(local.source.path) { dao.source(local.source.path) }
         dao.ingest(local.source, local.events, local.actor)
     }
@@ -539,6 +580,20 @@ internal class MetadataAccumulator(
          */
         const val PROJECTION_VERSION = 15
     }
+}
+
+/**
+ * A digest of a listing of the journal folder: every path in listing order, with the size and mtime
+ * of each file. A folder's own mtime is left out, as a staging file that came and went moves it.
+ */
+private fun listingFingerprint(entries: List<FileMeta>): String {
+    val digest = Sha256Digest()
+    for (entry in entries) {
+        val stat = if (entry.isDirectory) "/" else "\u0000${entry.size}\u0000${entry.mtimeMillis}"
+        val line = "${entry.relPath}$stat\n".encodeToByteArray()
+        digest.update(line, 0, line.size)
+    }
+    return digest.digest().toHexLower()
 }
 
 /** The events of [read] that its ingest [inserted]: the ones no fold has seen yet. */

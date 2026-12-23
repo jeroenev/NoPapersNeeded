@@ -516,13 +516,19 @@ internal class JournalCoordinator(
         locked {
             if (current) {
                 latching {
-                    val reconciliation = if (refoldPending) null else accumulator.reconcile(folded)
-                    val reconciled = reconciliation?.state
-                    when {
-                        reconciliation == null -> {
-                            recoverDurableProjection()
+                    if (refoldPending) {
+                        recoverDurableProjection()
+                        return@latching
+                    }
+                    val reconciliation =
+                        if (blocked != null) {
+                            accumulator.reconcile(folded)
+                        } else {
+                            // The folder lists what the last pass read, and nothing is owed.
+                            accumulator.reconcileIfChanged(folded) ?: return@latching
                         }
-
+                    val reconciled = reconciliation.state
+                    when {
                         // Nothing on disk changed and this session has never needed the fold: there is
                         // nothing to project, and replaying the journal just to prove that is what made
                         // the periodic tick as expensive as a boot.

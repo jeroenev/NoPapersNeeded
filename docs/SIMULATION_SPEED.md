@@ -224,7 +224,8 @@ Item 5 in detail, each a separate behaviour-neutral change with its own measurem
   each reading every source (`allSources`) and classifying every path, even when nothing changed.
   Fixes: a cheap "nothing changed since the last pass" check, a fingerprint of the listing, before
   the full pass; or a `SessionDeps`-injectable interval. The virtual day is 14% of CPU and the
-  reconcile pass 11% inclusive.
+  reconcile pass 11% inclusive. The check is in since 2026-12-23
+  (`MetadataAccumulator.reconcileIfChanged`); its effect on a seed is not measured.
 - **SQLite statement preparation**, about 8% of CPU. The reconcile pass and the OCR sidecar
   reconcile issue many small queries. Batch them, or read once per pass.
 - **Path classification** (11%) and **journal decode** (8%). `JournalPathMemo` is the precedent: it

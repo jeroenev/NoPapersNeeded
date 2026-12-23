@@ -294,7 +294,10 @@ Journal changes are routed apart from PDFs, so journal sync never scans or hashe
   documents to their intended paths (`DocumentPathReconciler`), records restores (section 6.4),
   sweeps day-old temporary files (`TempFileSweep`) and reports (`ScanReport`).
 
-Watch services and sync providers may omit events, so the 15-minute tick reconciles as well. On
+Watch services and sync providers may omit events, so the 15-minute tick reconciles as well. While
+the journal folder lists what the last whole pass read (same paths, sizes and mtimes), that pass
+owed nothing and the stored projection is ready, it stops at the listing
+(`MetadataAccumulator.reconcileIfChanged`); a rescan always does the whole pass. On
 desktop nothing else rescans until the folder changes; Android rescans on every resume.
 
 ### 5.4 OCR

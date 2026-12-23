@@ -1,6 +1,7 @@
 package dev.npn.core.index
 
 import dev.npn.core.db.ProjectionStatus
+import dev.npn.core.db.StatementLog
 import dev.npn.core.fs.JvmLibraryFileSystem
 import dev.npn.core.fs.LibraryFileSystem
 import dev.npn.core.fs.NpnPaths
@@ -283,6 +284,122 @@ class ReconcilePerfTest {
             freshAccumulator().reconcile(currentState = null).state shouldBe null
         }
 
+    /**
+     * With the fold live, as after any write, an unchanged folder costs the tick its listing and one
+     * row: no source row is read, however many edits the journal holds.
+     */
+    @Test
+    fun aTickOverAnUnchangedListingReadsNoSourceRow() =
+        runTest {
+            val log = StatementLog()
+            IndexRig.create(log).use { rig ->
+                val docId = rig.indexed("a.pdf", "alpha")
+                val coordinator = rig.coordinator()
+                coordinator.refreshState()
+                coordinator.commitAndApply(listOf(PendingOp.tagAdd(docId, "invoice")))
+                // The commit's own object is new to the listing: this tick is a whole pass.
+                coordinator.reconcileMetadata()
+                log.clear()
+
+                coordinator.reconcileMetadata()
+
+                log.statements.filter { "metadata_sources" in it || "metadata_events" in it } shouldBe emptyList()
+                // Room looks for what the pass before changed in a transaction of its own, as late as it likes.
+                log.statements.filter { WRITE.containsMatchIn(it) && ROOMS_OWN !in it } shouldBe emptyList()
+            }
+        }
+
+    /** What a tick finds after one it skipped is read as before: a new object, then one lost. */
+    @Test
+    fun aTickAfterASkippedOneStillFindsWhatChanged() =
+        runTest {
+            val docId = seedReadyLibrary()
+            val coordinator = reopen()
+            coordinator.refreshState()
+            repeat(2) { coordinator.reconcileMetadata() }
+
+            clock.advance()
+            val published = rig.writer("device-two").commit(listOf(PendingOp.tagAdd(docId, "urgent")))
+            coordinator.reconcileMetadata()
+            db.tagDao().tagsForDocument(docId) shouldContainExactly listOf("invoice", "urgent")
+
+            Files.delete(libRoot.resolve(published.relPath))
+            repeat(2) { assertFailsWith<MetadataWriteBlocked> { coordinator.reconcileMetadata() } }
+        }
+
+    /**
+     * An object the watcher took in between two ticks, gone again before the second (a sync tool
+     * rolling back), leaves the listing the first one read, and the index an event no file holds.
+     */
+    @Test
+    fun aTickBlocksOnAnObjectTakenInAndLostSinceTheLastOne() =
+        runTest {
+            val docId = seedReadyLibrary()
+            val coordinator = reopen()
+            coordinator.refreshState()
+            // The bucket the object lands in is listed already, so only the object comes and goes.
+            val published = rig.writer("device-two").commit(listOf(PendingOp.tagAdd(docId, "urgent")))
+            val bytes = Files.readAllBytes(libRoot.resolve(published.relPath))
+            Files.delete(libRoot.resolve(published.relPath))
+            coordinator.reconcileMetadata()
+
+            Files.write(libRoot.resolve(published.relPath), bytes)
+            coordinator.ingestObject(published.relPath)
+            Files.delete(libRoot.resolve(published.relPath))
+
+            assertFailsWith<MetadataWriteBlocked> { coordinator.reconcileMetadata() }
+        }
+
+    /** An object store only a newer build knows has no file this build reads, and still blocks. */
+    @Test
+    fun aTickAfterASkippedOneSeesANewerObjectStore() =
+        runTest {
+            seedReadyLibrary()
+            val coordinator = reopen()
+            coordinator.refreshState()
+            repeat(2) { coordinator.reconcileMetadata() }
+
+            Files.createDirectories(libRoot.resolve("${NpnPaths.JOURNAL_DIR}/objects-v9-aa"))
+
+            assertFailsWith<MetadataWriteBlocked> { coordinator.reconcileMetadata() }.block shouldBe
+                WriteBlock.NEWER_FORMAT
+        }
+
+    /** A block lifts at the first tick that reads the journal whole again, the listing as it was before it. */
+    @Test
+    fun aTickLiftsABlockThoughTheListingIsTheOneReadBeforeIt() =
+        runTest {
+            seedReadyLibrary()
+            val coordinator = reopen()
+            coordinator.refreshState()
+            coordinator.reconcileMetadata()
+            val newer = libRoot.resolve("${NpnPaths.JOURNAL_DIR}/objects-v9-aa")
+            Files.createDirectories(newer)
+            assertFailsWith<MetadataWriteBlocked> { coordinator.reconcileMetadata() }
+
+            Files.delete(newer)
+            coordinator.reconcileMetadata()
+
+            coordinator.writeBlock.value shouldBe null
+        }
+
+    /** A projection an earlier pass left behind is not ready, so an unchanged listing does not count. */
+    @Test
+    fun aTickOverAnUnchangedListingStillFinishesAnUnreadyProjection() =
+        runTest {
+            seedReadyLibrary()
+            val coordinator = reopen()
+            coordinator.refreshState()
+            coordinator.commitAndApply(listOf(PendingOp.settingSet("later", "on")))
+            coordinator.reconcileMetadata()
+            val dao = db.metadataProjectionDao()
+            dao.upsertState(dao.state().shouldNotBeNull().copy(migrationState = ProjectionStatus.RECONCILING))
+
+            coordinator.reconcileMetadata()
+
+            dao.state().shouldNotBeNull().migrationState shouldBe ProjectionStatus.READY
+        }
+
     @Test
     fun removedSourceTriggersFullReprojectionAndValidation() =
         runTest {
@@ -307,4 +424,9 @@ class ReconcilePerfTest {
                 .shouldNotBeNull()
                 .migrationState shouldBe ProjectionStatus.FAILED
         }
+
+    private companion object {
+        val WRITE = Regex("^\\s*(INSERT|UPDATE|DELETE|REPLACE)\\b")
+        const val ROOMS_OWN = "room_table_modification_log"
+    }
 }
