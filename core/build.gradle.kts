@@ -189,6 +189,14 @@ tasks.withType<Test>().matching { it.name == "desktopTest" }.configureEach {
     }
 }
 
+// RcloneAndroidBackendsTest compares the Android engine's backends with the ones the wizard offers.
+tasks.withType<Test>().matching { it.name == "desktopTest" }.configureEach {
+    inputs
+        .file(rootProject.layout.projectDirectory.file("androidApp/rclone/main.go"))
+        .withPropertyName("androidRcloneMain")
+        .withPathSensitivity(PathSensitivity.NONE)
+}
+
 // Mutation testing over the desktop target (docs/MUTATION_TESTING.md): on demand only, locally or
 // through mutation.yml, never in `check`. -Pnpn.mutation.packages=a.b,c.d picks other packages (each with
 // its subpackages), -Pnpn.mutation.threads the number of test processes.

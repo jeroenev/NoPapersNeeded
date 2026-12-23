@@ -66,6 +66,8 @@ conventions and invariants, [AGENTS.md](AGENTS.md). The user-facing overview is 
 - Cloud sync uses a bundled rclone. Building the Android app cross-compiles it into the APK,
   which needs Go 1.26+ on `PATH` and Android NDK 29 (`sdkmanager --install "ndk;29.0.14206865"`);
   `-Pnpn.rclone.skip=true` builds without the engine for fast iteration, never for a release.
+  `androidApp/rclone/main.go` lists the backends that go into the APK: the ones the setup wizard
+  offers (`RcloneCatalog`), so a new provider needs a line in both (`RcloneAndroidBackendsTest`).
   Desktop packaging downloads the pinned rclone release (`:desktopApp:downloadRclone`) into the
   app image. The uber-jar carries no app resources, so it looks for `rclone` on `PATH`.
   The APK carries the engine for `arm64-v8a` only (the phones the app targets); an x86_64 emulator

@@ -1,12 +1,16 @@
 import org.gradle.api.DefaultTask
 import org.gradle.api.GradleException
 import org.gradle.api.file.DirectoryProperty
+import org.gradle.api.file.RegularFileProperty
 import org.gradle.api.provider.ListProperty
 import org.gradle.api.provider.Property
 import org.gradle.api.tasks.CacheableTask
 import org.gradle.api.tasks.Input
+import org.gradle.api.tasks.InputFile
 import org.gradle.api.tasks.Internal
 import org.gradle.api.tasks.OutputDirectory
+import org.gradle.api.tasks.PathSensitive
+import org.gradle.api.tasks.PathSensitivity
 import org.gradle.api.tasks.TaskAction
 import org.gradle.process.ExecOperations
 import java.io.File
@@ -43,7 +47,8 @@ dependencies {
 // cross-compiled into the APK. Android may only execute files from an app's native library
 // directory, so the executable travels as `jniLibs/<abi>/librclone.so` and is run from there (the
 // same trick RoundSync uses). cgo is mandatory: without the NDK's libc, a pure-Go build has no
-// working DNS on Android.
+// working DNS on Android. rclone/main.go picks the backends and commands that go in: the whole of
+// rclone is half as large again.
 //
 // `-Pnpn.rclone.skip=true` produces a build without the engine (fast local iteration on anything
 // that does not touch sync); a release must not use it.
@@ -69,6 +74,11 @@ abstract class BuildRcloneAndroidTask
     ) : DefaultTask() {
         @get:Input
         abstract val version: Property<String>
+
+        /** The engine's `main` package: rclone's own, with the backends and commands the app uses. */
+        @get:InputFile
+        @get:PathSensitive(PathSensitivity.NONE)
+        abstract val mainSource: RegularFileProperty
 
         @get:Input
         abstract val ndkVersion: Property<String>
@@ -112,6 +122,7 @@ abstract class BuildRcloneAndroidTask
             if (!File(work, "go.mod").exists()) {
                 runCommand("go", "mod", "init", "npn-rclone", workDir = work)
             }
+            mainSource.get().asFile.copyTo(File(work, "main.go"), overwrite = true)
             runCommand("go", "get", "github.com/rclone/rclone@${version.get()}", workDir = work)
             for (abi in abis.get()) {
                 val out = File(outputDir.get().asFile, abi).apply { mkdirs() }
@@ -125,7 +136,7 @@ abstract class BuildRcloneAndroidTask
                     "-buildid= -s -w -X github.com/rclone/rclone/fs.Version=${version.get()}",
                     "-o",
                     File(out, "librclone.so").absolutePath,
-                    "github.com/rclone/rclone",
+                    ".",
                     workDir = work,
                     environment = abiEnvironment(abi, toolchain),
                 )
@@ -213,6 +224,7 @@ val buildRcloneAndroid =
         description = "Cross-compiles the bundled rclone for each Android ABI into jniLibs."
         enabled = !rcloneSkip
         version.set(rcloneVersion)
+        mainSource.set(layout.projectDirectory.file("rclone/main.go"))
         ndkVersion.set(rcloneNdkVersion)
         apiLevel.set(rcloneAndroidApi)
         abis.set(rcloneAbis)
@@ -286,7 +298,7 @@ android {
         // The bundled rclone is executed from nativeLibraryDir, which only holds a library when the
         // installer extracts it: with minSdk 30 AGP otherwise keeps every `.so` stored inside the APK
         // (`extractNativeLibs="false"`), and the engine would be missing on every phone. Extracted
-        // libraries are also stored compressed, which keeps the ~90 MB engine from bloating the APK.
+        // libraries are also stored compressed, which keeps the ~60 MB engine from bloating the APK.
         jniLibs {
             useLegacyPackaging = true
         }

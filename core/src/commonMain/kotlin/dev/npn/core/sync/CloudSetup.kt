@@ -178,6 +178,9 @@ data class OAuthStatus(
  * The eight first-choice providers lead the picker; everything a user would have to know rclone to
  * ask for is [Choice.advanced] and waits behind "more providers", so the common case is not buried.
  * [Choice.browserSignIn] is likewise curated knowledge rclone's own metadata does not carry.
+ *
+ * Android's rclone is built with these backends only, so a new choice is also an import in
+ * `androidApp/rclone/main.go`.
  */
 object RcloneCatalog {
     data class Choice(
