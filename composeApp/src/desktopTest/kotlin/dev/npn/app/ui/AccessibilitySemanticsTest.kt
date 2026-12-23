@@ -15,7 +15,6 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import dev.npn.app.EnglishLocaleTest
 import dev.npn.app.NoSettingsPaneActions
-import dev.npn.app.paneState
 import dev.npn.app.ui.common.BackTopBar
 import dev.npn.app.ui.common.ProvideReducedMotion
 import dev.npn.app.ui.common.TagEditor
@@ -24,6 +23,7 @@ import dev.npn.app.ui.common.reducedMotion
 import dev.npn.app.ui.library.GridZoom
 import dev.npn.app.ui.library.LibraryTopBar
 import dev.npn.app.ui.settings.AppearanceSettingsPane
+import dev.npn.app.ui.settings.SettingsPaneState
 import dev.npn.core.model.ViewType
 import dev.npn.core.settings.SettingsSnapshot
 import io.kotest.matchers.collections.shouldContain
@@ -99,7 +99,7 @@ class AccessibilitySemanticsTest : EnglishLocaleTest() {
                     }
                 }
             themedScene(WIDTH, HEIGHT) {
-                Column { AppearanceSettingsPane(paneState(snapshot), actions) }
+                Column { AppearanceSettingsPane(SettingsPaneState(snapshot), actions) }
             }.closing {
                 render()
                 val motionSwitch =

@@ -24,11 +24,9 @@ class SettingsAiSelfTestTest : MainDispatcherTest() {
     private fun TestScope.vm(
         settings: FakeSettingsRepository,
         selfTest: suspend (AiConfig) -> AiSelfTestReport,
-    ) = SettingsViewModel(
-        settings,
-        FakeLibrarySession(),
-        selfTest,
-    ).also { collecting(it.paneState) }
+    ) = aiSettingsVm(settings, SettingsViewModel(settings, FakeLibrarySession()), selfTest = selfTest).also {
+        collecting(it.state)
+    }
 
     /** The self-test asks the endpoint the screen shows, typed values included. */
     @Test
@@ -62,8 +60,8 @@ class SettingsAiSelfTestTest : MainDispatcherTest() {
             runCurrent()
 
             settings.settingsFlow.value.aiOcrAuto shouldBe true
-            model.paneState.value.aiSelfTest.report shouldBe null
-            model.paneState.value.aiSelfTest.running shouldBe false
+            model.state.value.selfTest.report shouldBe null
+            model.state.value.selfTest.running shouldBe false
         }
 
     @Test
@@ -81,7 +79,7 @@ class SettingsAiSelfTestTest : MainDispatcherTest() {
             runCurrent()
 
             settings.settingsFlow.value.aiOcrAuto shouldBe true
-            model.paneState.value.aiSelfTest.report shouldBe null
+            model.state.value.selfTest.report shouldBe null
             advanceUntilIdle()
             settings.settingsFlow.value.aiModel shouldBe "replacement-vision-model"
             settings.settingsFlow.value.aiOcrAuto shouldBe true
@@ -107,15 +105,15 @@ class SettingsAiSelfTestTest : MainDispatcherTest() {
             val model = vm(settings) { report(AiCheckStatus.FAILED) }
             model.runAiSelfTest()
             runCurrent()
-            model.paneState.value.aiSelfTest.running shouldBe true
+            model.state.value.selfTest.running shouldBe true
 
             settings.updateSettings { it.copy(aiModel = "replacement-vision-model") }
             gate.complete(Unit)
             advanceUntilIdle()
 
             settings.settingsFlow.value.aiOcrAuto shouldBe true
-            model.paneState.value.aiSelfTest.report shouldBe null
-            model.paneState.value.aiSelfTest.running shouldBe false
+            model.state.value.selfTest.report shouldBe null
+            model.state.value.selfTest.running shouldBe false
         }
 
     private fun report(vision: AiCheckStatus) =
@@ -139,8 +137,8 @@ class SettingsAiSelfTestTest : MainDispatcherTest() {
             advanceUntilIdle()
 
             settings.settingsFlow.value.aiOcrAuto shouldBe false
-            model.paneState.value.aiSelfTest.aiOcrTurnedOff shouldBe true
-            model.paneState.value.aiSelfTest.running shouldBe false
+            model.state.value.selfTest.aiOcrTurnedOff shouldBe true
+            model.state.value.selfTest.running shouldBe false
         }
 
     @Test
@@ -153,8 +151,8 @@ class SettingsAiSelfTestTest : MainDispatcherTest() {
             model.runAiSelfTest()
             advanceUntilIdle()
 
-            model.paneState.value.aiSelfTest.aiOcrTurnedOff shouldBe false
-            model.paneState.value.aiSelfTest.running shouldBe false
+            model.state.value.selfTest.aiOcrTurnedOff shouldBe false
+            model.state.value.selfTest.running shouldBe false
             messages shouldContainExactly
                 listOf(failure(Res.string.common_save_setting_failed, "read-only file system"))
         }
@@ -170,7 +168,7 @@ class SettingsAiSelfTestTest : MainDispatcherTest() {
                 advanceUntilIdle()
 
                 settings.settingsFlow.value.aiOcrAuto shouldBe true
-                model.paneState.value.aiSelfTest.aiOcrTurnedOff shouldBe false
+                model.state.value.selfTest.aiOcrTurnedOff shouldBe false
             }
         }
 
@@ -184,8 +182,8 @@ class SettingsAiSelfTestTest : MainDispatcherTest() {
             model.runAiSelfTest()
             advanceUntilIdle()
 
-            model.paneState.value.aiSelfTest.aiOcrTurnedOff shouldBe false
-            model.paneState.value.aiSelfTest.report
+            model.state.value.selfTest.aiOcrTurnedOff shouldBe false
+            model.state.value.selfTest.report
                 ?.statusOf(AiCheck.VISION) shouldBe AiCheckStatus.FAILED
         }
 }

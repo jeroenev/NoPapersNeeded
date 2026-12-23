@@ -8,6 +8,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.npn.app.BuildInfo
 import dev.npn.app.platform.checksForUpdates
 import dev.npn.app.ui.common.HelpText
@@ -24,9 +26,12 @@ private const val SPONSORS_URL = "https://github.com/sponsors/jeroenev"
 
 @Composable
 internal fun AboutSettingsPane(
-    state: SettingsPaneState,
-    actions: SettingsPaneActions,
+    host: SettingsPaneHost,
+    vm: AboutSettingsViewModel =
+        viewModel { AboutSettingsViewModel(host.settings, host.session, host.screen.aiDrafts, host.screen.sink) },
 ) {
+    val snapshot by vm.snapshot.collectAsStateWithLifecycle()
+    val problemReport by vm.problemReporter.state.collectAsStateWithLifecycle()
     val uriHandler = LocalUriHandler.current
     var whatsNew by rememberSaveable { mutableStateOf(false) }
     SettingsSection(title = null) {
@@ -49,8 +54,8 @@ internal fun AboutSettingsPane(
             SwitchRow(
                 label = stringResource(Res.string.common_settings_update_check),
                 help = stringResource(Res.string.common_settings_update_check_help),
-                checked = state.settings.snapshot.updateCheckEnabled,
-                onCheckedChange = { on -> actions.edit { it.copy(updateCheckEnabled = on) } },
+                checked = snapshot.updateCheckEnabled,
+                onCheckedChange = vm::setUpdateCheck,
             )
         }
     }
@@ -62,12 +67,12 @@ internal fun AboutSettingsPane(
         )
     }
     SettingsSection(title = null) {
-        if (state.problemReport !is ProblemReportState.Idle) {
+        if (problemReport !is ProblemReportState.Idle) {
             HelpText(stringResource(Res.string.common_settings_report_problem_building))
         } else {
             SettingsActionRow(
                 label = stringResource(Res.string.common_settings_report_problem),
-                onClick = actions::reportProblem,
+                onClick = vm.problemReporter::reportProblem,
                 help = stringResource(Res.string.common_settings_report_problem_help),
             )
         }
@@ -79,5 +84,5 @@ internal fun AboutSettingsPane(
         )
     }
 
-    ProblemReportHandler(state.problemReport, actions)
+    ProblemReportHandler(problemReport, vm.problemReporter)
 }

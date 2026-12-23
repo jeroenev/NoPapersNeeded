@@ -3,7 +3,6 @@ package dev.npn.app.ui.settings
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import dev.npn.app.platform.FolderPick
-import dev.npn.app.platform.recentLogTail
 import dev.npn.app.ui.common.MessageSink
 import dev.npn.app.ui.common.MessagesViewModel
 import dev.npn.app.ui.common.WhileSubscribedTimeout
@@ -11,26 +10,11 @@ import dev.npn.app.ui.common.newViewModelScope
 import dev.npn.app.ui.common.reasonText
 import dev.npn.app.ui.common.uiState
 import dev.npn.app.ui.common.uiText
-import dev.npn.app.ui.diagnostics.ProblemReporter
-import dev.npn.app.ui.diagnostics.buildProblemReport
-import dev.npn.core.ai.AiConfig
-import dev.npn.core.ai.AiModelCatalog
-import dev.npn.core.ai.AiProvider
-import dev.npn.core.ai.AiSelfTest
-import dev.npn.core.ai.AiSelfTestReport
 import dev.npn.core.app.LibrarySession
 import dev.npn.core.settings.SettingsRepository
 import dev.npn.core.settings.SettingsSnapshot
-import dev.npn.core.settings.toAiConfig
-import dev.npn.core.util.runCatchingCancellable
 import dev.npn.core.watch.liesInLibrary
-import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -48,68 +32,21 @@ import no_papers_needed.composeapp.generated.resources.*
  * "Could not update …" snackbar instead of being silently swallowed — every write is routed
  * through [launchReporting].
  */
-@Suppress("LargeClass") // Grew past the cap as develop merged several panes' logic; splitting it out is a follow-up.
 class SettingsViewModel(
     private val settings: SettingsRepository,
     session: LibrarySession,
-    /**
-     * How the AI self-test is run. Injectable so [runAiSelfTest]'s consequence — switching AI page
-     * reading off — is testable without an endpoint; production always uses [AiSelfTest.run].
-     */
-    private val selfTest: suspend (AiConfig) -> AiSelfTestReport = AiSelfTest::run,
     /** Whether a folder lies in the library; see [liesInLibrary]. */
     private val inLibrary: suspend (folder: String, library: String) -> Boolean = ::liesInLibrary,
     /** What the screen's back-stack entry saves for a restored process; a new one opens it afresh. */
     saved: SavedStateHandle = SavedStateHandle(),
-    /** Where the diagnostics report's counts and log scrub run; a test passes its dispatcher. */
-    compute: CoroutineDispatcher = Dispatchers.Default,
-    /** The recent log tail; a test avoids touching the real log file. */
-    readLog: suspend (Long) -> String = ::recentLogTail,
     /** The screen's messages, which its panes' viewmodels send theirs through too. */
     internal val sink: MessageSink = MessageSink(),
 ) : MessagesViewModel(newViewModelScope(), sink),
     SettingsActions {
-    private val aiSpend = session.aiSpend
+    /** What is typed into the AI endpoint's fields, which the About pane's problem report reads too. */
+    internal val aiDrafts = AiEndpointDrafts(settings, viewModelScope, sink)
+
     private val maintenance = session.maintenance
-
-    private val typedText: Map<TextSetting, TypedSetting<String>> =
-        TextSetting.entries.associateWith { setting ->
-            TypedSetting(viewModelScope) { value ->
-                reporting(Res.string.common_save_setting_failed) { settings.edit { setting.with(it, value) } }
-            }
-        }
-
-    /** This device's settings with what is typed and not saved yet in place of the saved values. */
-    private val typedSettings: Flow<SettingsSnapshot> =
-        combine(
-            settings.settings,
-            combine(typedText.map { (setting, typed) -> typed.draft.map { setting to it } }) { it.toList() },
-        ) { snapshot, drafts -> snapshot.withTyped(drafts) }
-
-    /** [snapshot] with what is typed into each text field right now in place of the saved values. */
-    private fun withTypedNow(snapshot: SettingsSnapshot): SettingsSnapshot =
-        snapshot.withTyped(typedText.map { (setting, typed) -> setting to typed.draft.value })
-
-    private val state: StateFlow<SettingsUiState> =
-        combine(
-            typedSettings,
-            aiSpend.summary,
-        ) { snapshot, spend ->
-            SettingsUiState(
-                snapshot = snapshot,
-                aiSpend = spend,
-            )
-        }.stateIn(viewModelScope, WhileSubscribedTimeout, SettingsUiState(snapshot = settings.settings.value))
-
-    /** Models offered by the configured provider, fetched on demand via [loadAiModels]. */
-    private val aiModels = MutableStateFlow(AiModelListState())
-
-    private var aiModelsJob: Job? = null
-
-    /** Verdicts of the last AI self-test, run on demand via [runAiSelfTest]. */
-    private val aiSelfTest = MutableStateFlow(AiSelfTestState())
-
-    private var aiSelfTestJob: Job? = null
 
     /**
      * The pane picked on a wide window, where picking one is a selection rather than navigation
@@ -130,121 +67,18 @@ class SettingsViewModel(
 
     fun searchCategories(query: String) = categoryQueryState.set(query)
 
-    /** The bundle a "Report a problem" tap built, from building to handed-off. */
-    private val problemReporter =
-        ProblemReporter(viewModelScope, compute, ::message) {
-            buildProblemReport(shownSettings(), session, readLog, session.log)
-        }
-    private val problemReport = problemReporter.state
-
     init {
         viewModelScope.launch { reportVerificationFailures() }
     }
 
-    /** Everything a settings pane shows, as one value. */
+    /** What the panes without a viewmodel of their own show. */
     internal val paneState: StateFlow<SettingsPaneState> =
-        combine(
-            state,
-            aiModels,
-            aiSelfTest,
-            problemReport,
-        ) { ui, models, selfTest, report ->
-            SettingsPaneState(
-                settings = ui,
-                aiModels = models,
-                aiSelfTest = selfTest,
-                problemReport = report,
-            )
-        }.stateIn(
-            viewModelScope,
-            WhileSubscribedTimeout,
-            SettingsPaneState(
-                state.value,
-                aiModels.value,
-                aiSelfTest.value,
-                problemReport = problemReport.value,
-            ),
-        )
+        settings.settings
+            .map(::SettingsPaneState)
+            .stateIn(viewModelScope, WhileSubscribedTimeout, SettingsPaneState(settings.settings.value))
 
     override fun edit(transform: (SettingsSnapshot) -> SettingsSnapshot) =
         launchReporting(Res.string.common_save_setting_failed) { settings.edit(transform) }
-
-    override fun type(
-        setting: TextSetting,
-        value: String,
-    ) = typedText.getValue(setting).type(value)
-
-    override fun doneTyping(setting: TextSetting) = typedText.getValue(setting).flush()
-
-    override fun setAiProvider(provider: AiProvider) =
-        launchReporting(Res.string.common_save_setting_failed) {
-            aiModelsJob?.cancel()
-            aiModels.value = AiModelListState()
-            if (settings.settings.first().aiProvider != provider) {
-                typedText.getValue(TextSetting.AI_BASE_URL).discard()
-                typedText.getValue(TextSetting.AI_API_KEY).discard()
-            }
-            settings.edit {
-                if (it.aiProvider == provider) it else it.copy(aiProvider = provider, aiBaseUrl = "", aiApiKey = "")
-            }
-        }
-
-    /** The settings as the screen shows them, typed values included, for a request made from it. */
-    private suspend fun shownSettings(): SettingsSnapshot = withTypedNow(settings.settings.first())
-
-    override fun loadAiModels() {
-        aiModelsJob?.cancel()
-        aiModelsJob =
-            viewModelScope.launch {
-                aiModels.value = AiModelListState(loading = true)
-                val config = shownSettings().toAiConfig()
-                aiModels.value =
-                    runCatchingCancellable { AiModelCatalog.listModels(config) }.fold(
-                        onSuccess = { AiModelListState(models = it) },
-                        onFailure = { AiModelListState(error = it.reasonText()) },
-                    )
-            }
-    }
-
-    override fun runAiSelfTest() {
-        aiSelfTestJob?.cancel()
-        aiSelfTestJob =
-            viewModelScope.launch {
-                aiSelfTest.value = AiSelfTestState(running = true)
-                val config = shownSettings().toAiConfig()
-                val report = selfTest(config)
-                // The endpoint can be edited while its paid probes run. Its verdict applies only
-                // to what was tested, never to the replacement model or its OCR preference.
-                if (shownSettings().toAiConfig() != config) {
-                    aiSelfTest.value = AiSelfTestState()
-                    return@launch
-                }
-                val turnedOff = report.provesAiOcrCannotWork && config.ocrAuto && turnOffAiOcr(config)
-                val expected = if (turnedOff) config.copy(ocrAuto = false) else config
-                aiSelfTest.value =
-                    if (shownSettings().toAiConfig() == expected) {
-                        AiSelfTestState(report = report, aiOcrTurnedOff = turnedOff)
-                    } else {
-                        AiSelfTestState()
-                    }
-            }
-    }
-
-    /** Switch AI page reading off; true once it is, false (and reported) when the write failed. */
-    private suspend fun turnOffAiOcr(tested: AiConfig): Boolean {
-        var turnedOff = false
-        val saved =
-            reporting(Res.string.common_save_setting_failed) {
-                settings.edit { current ->
-                    // Recheck inside the repository's serialized edit: another settings write may
-                    // have landed while this one waited. Include unsaved endpoint typing too.
-                    val shown = withTypedNow(current)
-                    turnedOff = shown.toAiConfig() == tested
-                    if (turnedOff) current.copy(aiOcrAuto = false) else current
-                }
-            }
-        return saved && turnedOff
-    }
 
     /** Say once why a check failed, whichever screen started it, and clear it so no other says it again. */
     private suspend fun reportVerificationFailures() {
@@ -254,18 +88,6 @@ class SettingsViewModel(
             message(uiText(Res.string.common_settings_verify_failed, failure.reasonText()))
         }
     }
-
-    override fun reportProblem() = problemReporter.reportProblem()
-
-    override fun problemReportHandled() = problemReporter.problemReportHandled()
-
-    override fun problemReportFailed(failure: Throwable) = problemReporter.problemReportFailed(failure)
-
-    override fun resetAiSpend() =
-        launchReporting(Res.string.common_settings_ai_spend_reset_failed) {
-            aiSpend.reset()
-            message(uiText(Res.string.common_settings_ai_spend_reset_done))
-        }
 
     /** A library folder was picked that has no path on the device (a cloud provider's). */
     fun folderNotOnDevice() = message(uiText(Res.string.common_folder_not_on_device))
@@ -297,7 +119,3 @@ class SettingsViewModel(
         const val CATEGORY_QUERY_KEY = "settings.categoryQuery"
     }
 }
-
-/** This snapshot with each typed value of [drafts] in place of the saved one. */
-private fun SettingsSnapshot.withTyped(drafts: List<Pair<TextSetting, String?>>): SettingsSnapshot =
-    drafts.fold(this) { snapshot, (setting, typed) -> typed?.let { setting.with(snapshot, it) } ?: snapshot }

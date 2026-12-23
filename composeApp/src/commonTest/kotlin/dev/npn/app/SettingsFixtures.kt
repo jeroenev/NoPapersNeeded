@@ -4,8 +4,8 @@ import androidx.lifecycle.SavedStateHandle
 import dev.npn.app.platform.FolderPick
 import dev.npn.app.platform.copyToClipboard
 import dev.npn.app.ui.common.MessageSink
-import dev.npn.app.ui.settings.AiModelListState
-import dev.npn.app.ui.settings.AiSelfTestState
+import dev.npn.app.ui.settings.AboutSettingsViewModel
+import dev.npn.app.ui.settings.AiSettingsViewModel
 import dev.npn.app.ui.settings.CloudOAuthApps
 import dev.npn.app.ui.settings.CloudSetupActions
 import dev.npn.app.ui.settings.CloudSyncSettingsViewModel
@@ -17,11 +17,9 @@ import dev.npn.app.ui.settings.SettingsCategoryId
 import dev.npn.app.ui.settings.SettingsNavigation
 import dev.npn.app.ui.settings.SettingsPaneActions
 import dev.npn.app.ui.settings.SettingsPaneHost
-import dev.npn.app.ui.settings.SettingsPaneState
-import dev.npn.app.ui.settings.SettingsUiState
 import dev.npn.app.ui.settings.SettingsViewModel
-import dev.npn.app.ui.settings.TextSetting
-import dev.npn.core.ai.AiProvider
+import dev.npn.core.ai.AiConfig
+import dev.npn.core.ai.AiSelfTestReport
 import dev.npn.core.security.AppLock
 import dev.npn.core.security.LockCrypto
 import dev.npn.core.settings.SettingsSnapshot
@@ -36,15 +34,11 @@ internal fun SessionFakes.settingsVm(
     settings: FakeSettingsRepository = this.settings,
     session: FakeLibrarySession = this.session,
     saved: SavedStateHandle = SavedStateHandle(),
-    compute: CoroutineDispatcher = Dispatchers.Default,
-    readLog: suspend (Long) -> String = { "" },
 ) = SettingsViewModel(
     settings,
     session,
     inLibrary = { folder, library -> folder == library || folder.startsWith("$library/") },
     saved = saved,
-    compute = compute,
-    readLog = readLog,
 )
 
 internal fun SessionFakes.emailSettingsVm() = EmailSettingsViewModel(session.mail)
@@ -89,6 +83,23 @@ internal fun documentSettingsVm(
     saved,
 )
 
+/** An AI pane viewmodel over [screen]'s drafts and messages. */
+internal fun aiSettingsVm(
+    settings: FakeSettingsRepository,
+    screen: SettingsViewModel,
+    session: FakeLibrarySession = FakeLibrarySession(),
+    selfTest: suspend (AiConfig) -> AiSelfTestReport = { error("no self-test expected") },
+) = AiSettingsViewModel(settings, session.aiSpend, screen.aiDrafts, screen.sink, selfTest)
+
+/** An About pane viewmodel over [screen]'s drafts and messages. */
+internal fun aboutSettingsVm(
+    settings: FakeSettingsRepository,
+    session: FakeLibrarySession,
+    screen: SettingsViewModel,
+    compute: CoroutineDispatcher,
+    readLog: suspend (Long) -> String = { "" },
+) = AboutSettingsViewModel(settings, session, screen.aiDrafts, screen.sink, compute, readLog)
+
 /** A Security pane viewmodel that makes a new secret's hash at the cheapest cost allowed. */
 internal fun securitySettingsVm(
     settings: FakeSettingsRepository,
@@ -101,38 +112,9 @@ internal fun securitySettingsVm(
     lockDispatcher = lockDispatcher,
 )
 
-/** What a settings pane shows for [snapshot], with no AI models or self-test loaded. */
-internal fun paneState(snapshot: SettingsSnapshot) =
-    SettingsPaneState(
-        settings = SettingsUiState(snapshot = snapshot),
-        aiModels = AiModelListState(),
-        aiSelfTest = AiSelfTestState(),
-    )
-
 /** Settings pane actions that do nothing; a test overrides the ones it watches. */
 internal open class NoSettingsPaneActions : SettingsPaneActions {
     override fun edit(transform: (SettingsSnapshot) -> SettingsSnapshot) = Unit
-
-    override fun type(
-        setting: TextSetting,
-        value: String,
-    ) = Unit
-
-    override fun doneTyping(setting: TextSetting) = Unit
-
-    override fun setAiProvider(provider: AiProvider) = Unit
-
-    override fun loadAiModels() = Unit
-
-    override fun runAiSelfTest() = Unit
-
-    override fun resetAiSpend() = Unit
-
-    override fun reportProblem() = Unit
-
-    override fun problemReportHandled() = Unit
-
-    override fun problemReportFailed(failure: Throwable) = Unit
 
     override fun watchedFolderPicked(pick: FolderPick) = Unit
 

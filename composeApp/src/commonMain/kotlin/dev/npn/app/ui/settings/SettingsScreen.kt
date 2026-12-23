@@ -371,6 +371,7 @@ private fun LoadPanesAhead(host: SettingsPaneHost) {
     documents.state.collectAsStateWithLifecycle()
     documents.fieldUsage.collectAsStateWithLifecycle()
     cloudSyncSettingsViewModel(host).state.collectAsStateWithLifecycle()
+    aiSettingsViewModel(host).state.collectAsStateWithLifecycle()
 }
 
 @Composable

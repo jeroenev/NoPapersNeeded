@@ -10,7 +10,6 @@ import androidx.compose.ui.semantics.getOrNull
 import dev.npn.app.EnglishLocaleTest
 import dev.npn.app.FreshFakes
 import dev.npn.app.NoSettingsPaneActions
-import dev.npn.app.paneState
 import dev.npn.app.settingsPaneHost
 import dev.npn.app.ui.closing
 import dev.npn.app.ui.hostedScene
@@ -44,6 +43,7 @@ class SettingsSearchCoverageTest : EnglishLocaleTest() {
     /** The labels [category]'s pane shows, and what search knows of it. */
     private fun render(category: SettingsCategory): Pair<List<String>, SettingsCategoryLabels> {
         val fakes = FreshFakes()
+        fakes.settings.updateSettings { it.everythingShown() }
         // The library's own fields are no settings: search does not find them.
         fakes.session.fieldRegistry.defs.value = emptyList()
         fakes.session.reviewConfig.reviewModeFlow.value = ReviewMode.INBOX_WORKFLOW
@@ -53,7 +53,13 @@ class SettingsSearchCoverageTest : EnglishLocaleTest() {
             hostedScene(WIDTH, HEIGHT) {
                 NpnTheme(darkTheme = false) {
                     search = settingsCategoryLabels().single { it.category.id == category.id }
-                    Column { category.content(host, EVERYTHING_SHOWN, NoSettingsPaneActions()) }
+                    Column {
+                        category.content(
+                            host,
+                            SettingsPaneState(fakes.settings.settings.value),
+                            NoSettingsPaneActions(),
+                        )
+                    }
                 }
             }
         return scene.closing {
@@ -83,22 +89,19 @@ class SettingsSearchCoverageTest : EnglishLocaleTest() {
             }.filter { it.isNotBlank() && it !in NOT_SETTINGS }
             .distinct()
 
+    /** Every pane at its fullest: AI on with an editable endpoint, a watched folder, manual OCR languages. */
+    private fun SettingsSnapshot.everythingShown() =
+        copy(
+            libraryLocation = "/library",
+            watchedFolder = "/inbox",
+            ocrLanguage = "eng",
+            aiEnabled = true,
+            aiProvider = AiProvider.CUSTOM,
+        )
+
     private companion object {
         const val WIDTH = 900
         const val HEIGHT = 4_000
-
-        /** Every pane at its fullest: AI on with an editable endpoint, a watched folder, manual OCR languages. */
-        val EVERYTHING_SHOWN =
-            paneState(
-                SettingsSnapshot(
-                    installationId = "test",
-                    libraryLocation = "/library",
-                    watchedFolder = "/inbox",
-                    ocrLanguage = "eng",
-                    aiEnabled = true,
-                    aiProvider = AiProvider.CUSTOM,
-                ),
-            )
 
         /** Shown, but not the name of a setting: the button that adds a typed OCR language code. */
         val NOT_SETTINGS = setOf("Add")

@@ -41,15 +41,15 @@ class UnattendedPausedStateTest {
 
     @Test
     fun theLimitReachedWithAutomaticAiOnShowsThePause() {
-        SettingsUiState(snapshot = snapshot, aiSpend = spent(10.0)).aiUnattendedPaused shouldBe true
-        SettingsUiState(snapshot = snapshot, aiSpend = spent(9.99)).aiUnattendedPaused shouldBe false
+        AiSettingsState(snapshot = snapshot, spend = spent(10.0)).aiUnattendedPaused shouldBe true
+        AiSettingsState(snapshot = snapshot, spend = spent(9.99)).aiUnattendedPaused shouldBe false
     }
 
     @Test
     fun noPauseIsShownWithoutAutomaticAiOrWithoutALimit() {
-        SettingsUiState(snapshot = snapshot.copy(aiOcrAuto = false), aiSpend = spent(50.0)).aiUnattendedPaused shouldBe
+        AiSettingsState(snapshot = snapshot.copy(aiOcrAuto = false), spend = spent(50.0)).aiUnattendedPaused shouldBe
             false
-        SettingsUiState(snapshot = snapshot.copy(aiUnattendedLimitUsd = 0), aiSpend = spent(50.0))
+        AiSettingsState(snapshot = snapshot.copy(aiUnattendedLimitUsd = 0), spend = spent(50.0))
             .aiUnattendedPaused shouldBe false
     }
 }

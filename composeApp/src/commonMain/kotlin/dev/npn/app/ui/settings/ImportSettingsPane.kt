@@ -57,8 +57,8 @@ internal fun ImportSettingsPane(
 ) {
     SettingsSection(title = stringResource(Res.string.common_settings_watched_folder)) {
         WatchedFolderSettings(
-            watchedFolder = state.settings.snapshot.watchedFolder,
-            deleteAfterImport = state.settings.snapshot.watchedFolderDeleteAfterImport,
+            watchedFolder = state.snapshot.watchedFolder,
+            deleteAfterImport = state.snapshot.watchedFolderDeleteAfterImport,
             onPick = actions::watchedFolderPicked,
             onStopWatching = { actions.edit { it.copy(watchedFolder = null) } },
             onSetDeleteAfterImport = { on -> actions.edit { it.copy(watchedFolderDeleteAfterImport = on) } },
@@ -68,7 +68,7 @@ internal fun ImportSettingsPane(
     SettingsSection(title = stringResource(Res.string.common_settings_ocr)) {
         if (ocrHasLanguageSetting()) {
             OcrLanguageSettings(
-                setting = state.settings.snapshot.ocrLanguage,
+                setting = state.snapshot.ocrLanguage,
                 onChange = { value -> actions.edit { it.copy(ocrLanguage = value) } },
             )
         } else {

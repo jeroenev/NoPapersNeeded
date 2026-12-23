@@ -29,6 +29,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.npn.app.ui.common.ConfirmDialog
 import dev.npn.app.ui.common.Dropdown
 import dev.npn.app.ui.common.ExpanderRow
@@ -59,6 +61,20 @@ import org.jetbrains.compose.resources.stringResource
 private val SelfTestSpacing = 8.dp
 private val CheckIconSize = 20.dp
 
+/** The AI pane's viewmodel, in the settings screen's store. */
+@Composable
+internal fun aiSettingsViewModel(host: SettingsPaneHost): AiSettingsViewModel =
+    viewModel { AiSettingsViewModel(host.settings, host.session.aiSpend, host.screen.aiDrafts, host.screen.sink) }
+
+@Composable
+internal fun AiSettingsPane(
+    host: SettingsPaneHost,
+    vm: AiSettingsViewModel = aiSettingsViewModel(host),
+) {
+    val state by vm.state.collectAsStateWithLifecycle()
+    AiSettingsContent(state, vm, host.navigation::openAiSpendKind)
+}
+
 /**
  * The AI assistant pane: a provider picker (Koog-backed providers first, the fully manual
  * OpenAI-compatible option last), provider-appropriate endpoint fields, a model picker fed by the
@@ -67,29 +83,29 @@ private val CheckIconSize = 20.dp
  * Collapsed to just the enable switch until AI is turned on: the only progressive disclosure in
  * settings that is worth its click, because none of the configuration below means anything with
  * the feature off. Every change persists without an explicit save; what is typed into the endpoint
- * fields once typing pauses or the field is left ([SettingsActions.type]).
+ * fields once typing pauses or the field is left ([AiSettingsActions.type]).
  */
 @Composable
-internal fun AiSettingsPane(
-    state: SettingsPaneState,
-    actions: SettingsPaneActions,
+internal fun AiSettingsContent(
+    state: AiSettingsState,
+    actions: AiSettingsActions,
+    onOpenSpendKind: (kind: String) -> Unit,
 ) {
-    val settings = state.settings
     SettingsSection(title = null) {
         SwitchRow(
             label = stringResource(Res.string.common_settings_enable_ai),
             help = stringResource(Res.string.common_settings_ai_help),
-            checked = settings.snapshot.aiEnabled,
+            checked = state.snapshot.aiEnabled,
             onCheckedChange = { on -> actions.edit { it.copy(aiEnabled = on) } },
         )
-        if (settings.snapshot.aiEnabled) {
-            AiEndpointSettings(state = settings, models = state.aiModels, actions = actions)
-            AiBehaviourSettings(state = settings, actions = actions)
+        if (state.snapshot.aiEnabled) {
+            AiEndpointSettings(state, actions)
+            AiBehaviourSettings(state, actions)
             // Last, because it is a verdict on everything above it.
-            AiSelfTestSection(state = settings, selfTest = state.aiSelfTest, onRun = actions::runAiSelfTest)
+            AiSelfTestSection(state.aiConfigured, state.selfTest, onRun = actions::runAiSelfTest)
             AiSpendSection(
-                spend = settings.aiSpend,
-                onOpenKind = actions::openAiSpendKind,
+                spend = state.spend,
+                onOpenKind = onOpenSpendKind,
                 onReset = actions::resetAiSpend,
             )
         }
@@ -99,9 +115,8 @@ internal fun AiSettingsPane(
 /** Which service the requests go to, and with what credentials. */
 @Composable
 private fun AiEndpointSettings(
-    state: SettingsUiState,
-    models: AiModelListState,
-    actions: SettingsActions,
+    state: AiSettingsState,
+    actions: AiSettingsActions,
 ) {
     // setAiProvider stays a named method (it clears the stale model list), unlike the plain
     // field edits below.
@@ -132,7 +147,7 @@ private fun AiEndpointSettings(
     AiModelField(
         provider = state.snapshot.aiProvider,
         model = state.snapshot.aiModel,
-        models = models,
+        models = state.models,
         onSetModel = { model -> actions.type(TextSetting.AI_MODEL, model) },
         onDone = { actions.doneTyping(TextSetting.AI_MODEL) },
         onLoadModels = actions::loadAiModels,
@@ -142,8 +157,8 @@ private fun AiEndpointSettings(
 /** How hard the model thinks, how many tags it may propose, and whether it runs unattended. */
 @Composable
 private fun AiBehaviourSettings(
-    state: SettingsUiState,
-    actions: SettingsActions,
+    state: AiSettingsState,
+    actions: AiSettingsActions,
 ) {
     // The unattended post-OCR enrichment switch. It lives here (and is therefore only reachable
     // once AI is on) because it spends the same endpoint; the help text spells out that it writes
@@ -189,7 +204,7 @@ private fun AiBehaviourSettings(
                 stringResource(
                     Res.string.common_settings_ai_unattended_paused,
                     formatUsd(
-                        state.aiSpend.last30Days
+                        state.spend.last30Days
                             .spendTotal()
                             .pricedUsd,
                     ),
@@ -249,12 +264,12 @@ private fun AiBehaviourSettings(
  */
 @Composable
 private fun AiSelfTestSection(
-    state: SettingsUiState,
+    configured: Boolean,
     selfTest: AiSelfTestState,
     onRun: () -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(SelfTestSpacing)) {
-        OutlinedButton(onClick = onRun, enabled = state.aiConfigured && !selfTest.running) {
+        OutlinedButton(onClick = onRun, enabled = configured && !selfTest.running) {
             Text(
                 text =
                     stringResource(

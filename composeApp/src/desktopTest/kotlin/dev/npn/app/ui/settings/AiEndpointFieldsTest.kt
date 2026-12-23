@@ -13,8 +13,6 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.text.AnnotatedString
 import dev.npn.app.EnglishLocaleTest
-import dev.npn.app.NoSettingsPaneActions
-import dev.npn.app.paneState
 import dev.npn.app.ui.closing
 import dev.npn.app.ui.editableText
 import dev.npn.app.ui.isEditable
@@ -92,7 +90,7 @@ class AiEndpointFieldsTest : EnglishLocaleTest() {
         MODEL("Model", "qwen3:8", TextSetting.AI_MODEL),
     }
 
-    private inner class Pane : NoSettingsPaneActions() {
+    private inner class Pane : AiSettingsActions {
         /** The settings as saved; never caught up here, as a slow write would not be yet. */
         var persisted by mutableStateOf(
             SettingsSnapshot(
@@ -109,7 +107,7 @@ class AiEndpointFieldsTest : EnglishLocaleTest() {
         val scene =
             ImageComposeScene(WIDTH, HEIGHT) {
                 NpnTheme(darkTheme = false) {
-                    Column { AiSettingsPane(paneState(persisted), this@Pane) }
+                    Column { AiSettingsContent(AiSettingsState(persisted), this@Pane, onOpenSpendKind = {}) }
                 }
             }
 
@@ -151,6 +149,16 @@ class AiEndpointFieldsTest : EnglishLocaleTest() {
         override fun doneTyping(setting: TextSetting) {
             done += setting
         }
+
+        override fun edit(transform: (SettingsSnapshot) -> SettingsSnapshot) = Unit
+
+        override fun setAiProvider(provider: AiProvider) = Unit
+
+        override fun loadAiModels() = Unit
+
+        override fun runAiSelfTest() = Unit
+
+        override fun resetAiSpend() = Unit
     }
 
     private fun pane(block: Pane.() -> Unit) {

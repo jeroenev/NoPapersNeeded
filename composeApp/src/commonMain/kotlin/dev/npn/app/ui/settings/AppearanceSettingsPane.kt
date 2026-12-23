@@ -25,7 +25,7 @@ internal fun AppearanceSettingsPane(
             selected =
                 stringResource(
                     Res.string.common_settings_default_view,
-                    viewTypeLabel(state.settings.snapshot.defaultViewType),
+                    viewTypeLabel(state.snapshot.defaultViewType),
                 ),
             options = ViewType.entries,
             optionLabel = { viewTypeLabel(it) },
@@ -35,7 +35,7 @@ internal fun AppearanceSettingsPane(
         SwitchRow(
             label = stringResource(Res.string.common_settings_landscape_columns),
             help = stringResource(Res.string.common_settings_landscape_columns_help),
-            checked = state.settings.snapshot.landscapeListColumns,
+            checked = state.snapshot.landscapeListColumns,
             onCheckedChange = { on -> actions.edit { it.copy(landscapeListColumns = on) } },
         )
     }
@@ -44,14 +44,14 @@ internal fun AppearanceSettingsPane(
         SwitchRow(
             label = stringResource(Res.string.accessibility_reduce_motion),
             help = stringResource(Res.string.accessibility_reduce_motion_help),
-            checked = state.settings.snapshot.reducedMotion,
+            checked = state.snapshot.reducedMotion,
             onCheckedChange = { on -> actions.edit { it.copy(reducedMotion = on) } },
         )
     }
 
     SettingsSection(title = stringResource(Res.string.common_settings_language)) {
         Dropdown(
-            selected = appLanguageName(state.settings.snapshot.appLanguage),
+            selected = appLanguageName(state.snapshot.appLanguage),
             options = APP_LANGUAGES,
             optionLabel = { appLanguageName(it) },
             onSelect = { lang -> actions.edit { it.copy(appLanguage = lang) } },

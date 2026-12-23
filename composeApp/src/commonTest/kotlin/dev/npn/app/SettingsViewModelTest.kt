@@ -2,20 +2,12 @@ package dev.npn.app
 
 import dev.npn.app.platform.FolderPick
 import dev.npn.app.ui.common.uiText
-import dev.npn.app.ui.diagnostics.ProblemReportState
 import dev.npn.app.ui.settings.SettingsCategoryId
 import dev.npn.core.ai.AiProvider
 import dev.npn.core.ai.AiReasoningLevel
-import dev.npn.core.app.LibraryDiagnostics
-import dev.npn.core.diagnostics.Diagnostics
 import dev.npn.core.model.ViewType
-import dev.npn.core.util.NpnLog
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.shouldBe
-import io.kotest.matchers.string.shouldContain
-import io.kotest.matchers.string.shouldNotContain
-import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -24,8 +16,7 @@ import no_papers_needed.composeapp.generated.resources.*
 import kotlin.test.Test
 
 class SettingsViewModelTest : FakeSessionTest() {
-    private fun vm(compute: CoroutineDispatcher = Dispatchers.Default) =
-        settingsVm(settings, session, compute = compute)
+    private fun vm() = settingsVm()
 
     /**
      * A restored process shows Settings as the user left it: the pane picked on a wide window and
@@ -43,71 +34,6 @@ class SettingsViewModelTest : FakeSessionTest() {
             val restored = screen.recreate(this, { model -> combine(model.picked, model.categoryQuery, ::Pair) })
             restored.picked.value shouldBe SettingsCategoryId.DOCUMENTS
             restored.categoryQuery.value shouldBe "field"
-        }
-
-    @Test
-    fun reportingAProblemBuildsAReadyBundleAndClearsItOnceHandedOff() =
-        runTest(dispatcher) {
-            session.maintenance.diagnosticsValue = LibraryDiagnostics(liveDocuments = 3, tags = 2, journalObjects = 9)
-            val model = vm(compute = dispatcher)
-            collecting(model.paneState)
-            advanceUntilIdle()
-
-            model.reportProblem()
-            advanceUntilIdle()
-
-            val ready = model.paneState.value.problemReport as ProblemReportState.Ready
-            ready.fileName shouldBe "npn-diagnostics-${BuildInfo.VERSION}.txt"
-            ready.text shouldContain "Documents: 3"
-            ready.text shouldContain "Journal objects: 9"
-            ready.issueUrl shouldContain Diagnostics.ISSUE_BASE
-
-            model.problemReportHandled()
-            advanceUntilIdle()
-            model.paneState.value.problemReport shouldBe ProblemReportState.Idle
-        }
-
-    /**
-     * A broken library is what a report is often for: counting it fails, and the bundle still
-     * comes, without the library's section and with the log that says why.
-     */
-    @Test
-    fun aLibraryThatCannotBeCountedStillGivesABundle() =
-        runTest(dispatcher) {
-            session.maintenance.failDiagnostics = { throw IllegalStateException("journal unreadable") }
-            val logged = mutableListOf<String>()
-            session.log = NpnLog { _, message, _ -> logged += message }
-            val model = vm(compute = dispatcher)
-            collecting(model.paneState)
-            advanceUntilIdle()
-
-            model.reportProblem()
-            advanceUntilIdle()
-
-            val ready = model.paneState.value.problemReport as ProblemReportState.Ready
-            ready.text shouldContain "Version: ${BuildInfo.VERSION}"
-            ready.text shouldNotContain "## Library"
-            ready.text shouldContain "## Cloud sync"
-            logged shouldContainExactly listOf("Collecting the library counts for a problem report failed")
-        }
-
-    @Test
-    fun failedReportSaveShowsTheReasonAndAllowsRetry() =
-        runTest(dispatcher) {
-            val model = vm(compute = dispatcher)
-            collecting(model.paneState)
-            val messages = collecting(model.messages.map { it.text })
-            model.reportProblem()
-            advanceUntilIdle()
-
-            model.problemReportFailed(IllegalStateException("disk full"))
-            advanceUntilIdle()
-            model.paneState.value.problemReport shouldBe ProblemReportState.Idle
-            messages shouldContainExactly listOf(failure(Res.string.common_settings_report_problem_failed, "disk full"))
-
-            model.reportProblem()
-            advanceUntilIdle()
-            (model.paneState.value.problemReport is ProblemReportState.Ready) shouldBe true
         }
 
     @Test
@@ -173,8 +99,7 @@ class SettingsViewModelTest : FakeSessionTest() {
             val model = vm()
             collecting(model.paneState)
             advanceUntilIdle()
-            val state = model.paneState.value.settings
-            val s = state.snapshot
+            val s = model.paneState.value.snapshot
             s.libraryLocation shouldBe "/home/lib"
             s.appLanguage shouldBe "nl"
             s.ocrLanguage shouldBe "nld"
@@ -197,10 +122,10 @@ class SettingsViewModelTest : FakeSessionTest() {
             val model = vm()
             collecting(model.paneState)
             advanceUntilIdle()
-            model.paneState.value.settings.snapshot.ocrLanguage shouldBe null
+            model.paneState.value.snapshot.ocrLanguage shouldBe null
             settings.updateSettings { it.copy(ocrLanguage = "fra") }
             advanceUntilIdle()
-            model.paneState.value.settings.snapshot.ocrLanguage shouldBe "fra"
+            model.paneState.value.snapshot.ocrLanguage shouldBe "fra"
         }
 
     @Test
@@ -227,10 +152,10 @@ class SettingsViewModelTest : FakeSessionTest() {
             advanceUntilIdle()
             model.edit { it.copy(appLanguage = "nl") }
             advanceUntilIdle()
-            model.paneState.value.settings.snapshot.appLanguage shouldBe "nl"
+            model.paneState.value.snapshot.appLanguage shouldBe "nl"
             model.edit { it.copy(appLanguage = null) }
             advanceUntilIdle()
-            model.paneState.value.settings.snapshot.appLanguage shouldBe null
+            model.paneState.value.snapshot.appLanguage shouldBe null
             settings.settingsFlow.value.appLanguage shouldBe null
         }
 

@@ -14,12 +14,13 @@ import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.vector.ImageVector
+import dev.npn.app.platform.FolderPick
 import dev.npn.app.platform.appLockRecoveryFile
 import dev.npn.app.platform.commandLineInvocation
 import dev.npn.app.platform.ocrHasLanguageSetting
 import dev.npn.app.platform.supportsEmailImport
 import dev.npn.app.ui.automation.AutomationSettingsPane
-import dev.npn.app.ui.diagnostics.ProblemReportState
+import dev.npn.core.settings.SettingsSnapshot
 import kotlinx.serialization.Serializable
 import no_papers_needed.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.StringResource
@@ -52,18 +53,29 @@ enum class SettingsCategoryId {
     }
 }
 
-/**
- * Everything a settings pane may show, bundled so the registry can hand every category the same
- * argument. Panes read what they use and ignore the rest; adding a dependency touches this class
- * and one pane instead of threading a parameter through the whole screen.
- */
-internal data class SettingsPaneState(
-    val settings: SettingsUiState,
-    val aiModels: AiModelListState,
-    val aiSelfTest: AiSelfTestState,
-    /** A "Report a problem" bundle the About pane writes and shares. */
-    val problemReport: ProblemReportState = ProblemReportState.Idle,
+/** What a settings pane without a viewmodel of its own shows: this device's settings. */
+internal class SettingsPaneState(
+    val snapshot: SettingsSnapshot,
 )
+
+/**
+ * What the settings panes change. [SettingsViewModel] implements it; a device setting is one
+ * [edit], the library's settings and the settings that need logic around them have their own.
+ */
+interface SettingsActions {
+    /**
+     * The single write path for a plain setting: the pane edits one field with
+     * `edit { it.copy(field = value) }`. Clamping and defaults are applied inside the repository,
+     * and a failed write is reported as a message.
+     */
+    fun edit(transform: (SettingsSnapshot) -> SettingsSnapshot)
+
+    /**
+     * A folder was picked to watch: its location replaces the watched folder, while a folder whose
+     * access Android would not keep, or one in the library, leaves the one before and says so.
+     */
+    fun watchedFolderPicked(pick: FolderPick)
+}
 
 /** What a settings pane can do: change a setting ([SettingsActions]), or open what one leads to. */
 internal interface SettingsPaneActions :
@@ -279,7 +291,7 @@ internal val SettingsCategories: List<SettingsCategory> =
                     // The reasoning and tag-limit controls sit behind this disclosure.
                     Res.string.common_settings_advanced,
                 ),
-            content = { _, state, actions -> AiSettingsPane(state, actions) },
+            content = { host, _, _ -> AiSettingsPane(host) },
             advancedKeywords =
                 listOf(
                     Res.string.common_settings_advanced,
@@ -361,7 +373,7 @@ internal val SettingsCategories: List<SettingsCategory> =
                     Res.string.common_settings_report_problem,
                     Res.string.common_settings_report_problem_help,
                 ),
-            content = { _, state, actions -> AboutSettingsPane(state, actions) },
+            content = { host, _, _ -> AboutSettingsPane(host) },
         ),
     )
 
