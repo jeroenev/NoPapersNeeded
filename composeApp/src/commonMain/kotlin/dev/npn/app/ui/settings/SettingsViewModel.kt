@@ -3,7 +3,6 @@ package dev.npn.app.ui.settings
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import dev.npn.app.platform.FolderPick
-import dev.npn.app.platform.copyToClipboard
 import dev.npn.app.platform.recentLogTail
 import dev.npn.app.ui.common.MessageSink
 import dev.npn.app.ui.common.MessagesViewModel
@@ -26,9 +25,6 @@ import dev.npn.core.app.ReminderSettings
 import dev.npn.core.model.FieldDef
 import dev.npn.core.model.LibrarySort
 import dev.npn.core.model.ReviewMode
-import dev.npn.core.pathrules.StoragePathContext
-import dev.npn.core.pathrules.StoragePathExpansion
-import dev.npn.core.pathrules.StoragePathTemplate
 import dev.npn.core.rules.AutoMatchRule
 import dev.npn.core.settings.SettingsRepository
 import dev.npn.core.settings.SettingsSnapshot
@@ -99,8 +95,6 @@ class SettingsViewModel(
      * wizard signed in to and never finished with; none, and that is left to the next wizard run.
      */
     private val outliving: CoroutineScope? = null,
-    /** Where a copied report goes; injectable so its success and failure are testable. */
-    private val copy: suspend (String) -> Unit = ::copyToClipboard,
     /** Where the diagnostics report's counts and log scrub run; a test passes its dispatcher. */
     compute: CoroutineDispatcher = Dispatchers.Default,
     /** The recent log tail; a test avoids touching the real log file. */
@@ -110,21 +104,14 @@ class SettingsViewModel(
 ) : MessagesViewModel(newViewModelScope(), sink),
     SettingsActions,
     ReminderSettingsActions {
-    private val content = session.content
     private val aiSpend = session.aiSpend
     private val reviewConfig = session.reviewConfig
-    private val storagePath = session.storagePath
     private val trashRetention = session.trashRetention
     private val reminders = session.reminders
     private val fieldRegistry = session.fieldRegistry
     private val sync = session.sync
     private val maintenance = session.maintenance
     private val documents = session.documents
-
-    private val typedTemplate =
-        TypedSetting<String>(viewModelScope) { template ->
-            reporting(Res.string.common_save_setting_failed) { storagePath.setStoragePathTemplate(template) }
-        }
 
     private val typedRetention =
         TypedSetting<Int>(viewModelScope, savesOnPause = false) { days ->
@@ -170,18 +157,14 @@ class SettingsViewModel(
 
     private val state: StateFlow<SettingsUiState> =
         combine(
-            combine(typedSettings, storagePath.storagePath, typedTemplate.draft) { snapshot, path, template ->
-                Triple(snapshot, path, template)
-            },
+            typedSettings,
             combine(trashRetention.trashRetentionDays, typedRetention.draft) { days, typedDays -> days to typedDays },
             reminderDraft,
             aiSpend.summary,
             fieldRegistry.eInvoiceFields,
-        ) { (snapshot, path, template), (days, typedDays), reminder, spend, eInvoice ->
+        ) { snapshot, (days, typedDays), reminder, spend, eInvoice ->
             SettingsUiState(
                 snapshot = snapshot,
-                storagePathTemplate = template ?: path.template ?: DEFAULT_STORAGE_PATH_TEMPLATE,
-                storagePathEnabled = path.enabled,
                 trashRetentionDays = typedDays ?: days,
                 reminderEnabled = reminder.settings.enabled,
                 reminderFieldKeys = reminder.settings.fieldKeys.toSet(),
@@ -307,23 +290,6 @@ class SettingsViewModel(
             CloudSyncState(config, status, engine, outcome, setup, cloud.available, health, docs)
         }
 
-    /** Whether the open check's report was just copied, for the dialog's own confirmation. */
-    private val verificationCopied = MutableStateFlow(false)
-
-    /**
-     * The library check's live state. The check is the session's own work ([verifyLibrary] starts it
-     * there), so it goes on when this screen closes, and its result waits here for the next one.
-     */
-    private val verification: Flow<LibraryVerificationState> =
-        combine(maintenance.verification, verificationCopied) { run, copied ->
-            LibraryVerificationState(
-                running = run.running,
-                progress = run.progress,
-                report = run.report,
-                reportCopied = copied,
-            )
-        }
-
     init {
         viewModelScope.launch { reportVerificationFailures() }
     }
@@ -354,18 +320,8 @@ class SettingsViewModel(
             aiModels,
             aiSelfTest,
             combine(reviewMode, cloudState, rules, ::SettingsCore),
-            combine(
-                combine(
-                    fields,
-                    fieldUsage,
-                    fieldDialog.flow,
-                    problemReport,
-                    ::PaneExtras,
-                ),
-                verification,
-                ::Pair,
-            ),
-        ) { ui, models, selfTest, core, (extras, verify) ->
+            combine(fields, fieldUsage, fieldDialog.flow, problemReport, ::PaneExtras),
+        ) { ui, models, selfTest, core, extras ->
             SettingsPaneState(
                 settings = ui,
                 aiModels = models,
@@ -376,7 +332,6 @@ class SettingsViewModel(
                 fieldDialog = extras.dialog,
                 cloud = core.cloud,
                 rules = core.rules,
-                verification = verify,
                 problemReport = extras.problemReport,
             )
         }.stateIn(
@@ -420,31 +375,6 @@ class SettingsViewModel(
 
     override fun edit(transform: (SettingsSnapshot) -> SettingsSnapshot) =
         launchReporting(Res.string.common_save_setting_failed) { settings.edit(transform) }
-
-    override fun setStoragePathTemplate(template: String) = typedTemplate.type(template)
-
-    override fun setStoragePathEnabled(enabled: Boolean) =
-        launchReporting(Res.string.common_save_setting_failed) {
-            if (enabled) {
-                // Arm the template the screen shows, saved or not: a draft still waiting for its
-                // pause, or the default a library without a template is shown. Read here rather than
-                // off `state`, which can be stale when nothing is collecting it.
-                val template =
-                    typedTemplate.draft.value
-                        ?: storagePath.storagePath.first().template
-                        ?: DEFAULT_STORAGE_PATH_TEMPLATE
-                val types = fieldRegistry.current().associate { it.key to it.type }
-                val expansion = StoragePathTemplate.expand(template, StoragePathContext.sample(types))
-                if (expansion is StoragePathExpansion.Invalid) {
-                    message(uiText(Res.string.common_settings_storage_rule_stays_off, expansion.error.text()))
-                    return@launchReporting
-                }
-                storagePath.setStoragePathTemplate(template)
-                // Saved: a draft of it, left by a failed save or still waiting for its pause, is done.
-                typedTemplate.saved(template)
-            }
-            storagePath.setStoragePathEnabled(enabled)
-        }
 
     override fun setTrashRetentionDays(days: Int?) =
         if (days ==
@@ -585,11 +515,6 @@ class SettingsViewModel(
         }
     }
 
-    override fun verifyLibrary() {
-        verificationCopied.value = false
-        maintenance.startVerification()
-    }
-
     /** Say once why a check failed, whichever screen started it, and clear it so no other says it again. */
     private suspend fun reportVerificationFailures() {
         maintenance.verification.collect { run ->
@@ -599,41 +524,11 @@ class SettingsViewModel(
         }
     }
 
-    override fun cancelLibraryVerification() {
-        if (!maintenance.verification.value.running) return
-        maintenance.cancelVerification()
-        message(uiText(Res.string.common_settings_verify_cancelled))
-    }
-
-    override fun dismissLibraryVerification() {
-        verificationCopied.value = false
-        maintenance.clearVerification()
-    }
-
-    override fun copyLibraryVerificationReport(text: String) =
-        launchReporting(Res.string.common_settings_verify_copy_failed) {
-            copy(text)
-            verificationCopied.value = true
-            message(uiText(Res.string.common_settings_verify_copied))
-        }
-
     override fun reportProblem() = problemReporter.reportProblem()
 
     override fun problemReportHandled() = problemReporter.problemReportHandled()
 
     override fun problemReportFailed(failure: Throwable) = problemReporter.problemReportFailed(failure)
-
-    override fun clearThumbnailCache() =
-        launchReporting(Res.string.common_settings_clear_thumbnails_failed) {
-            val cleared = content.clearThumbnailCache()
-            message(
-                if (cleared > 0) {
-                    uiText(Res.plurals.common_settings_thumbnails_cleared, cleared, cleared)
-                } else {
-                    uiText(Res.string.common_settings_thumbnail_cache_empty)
-                },
-            )
-        }
 
     override fun resetAiSpend() =
         launchReporting(Res.string.common_settings_ai_spend_reset_failed) {

@@ -16,6 +16,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.npn.app.platform.isAppPrivateLocation
 import dev.npn.app.ui.common.ExpanderRow
 import dev.npn.app.ui.common.HelpText
@@ -41,16 +43,33 @@ import org.jetbrains.compose.resources.stringResource
 private const val STORAGE_PATH_VARIABLES =
     "{title}, {doc_date}, {doc_date:yyyy-MM}, {docType}, {correspondent}, {tags}, {field:key}, {field:key:yyyy}"
 
+/** The Library pane's viewmodel, in the settings screen's store. */
+@Composable
+internal fun librarySettingsViewModel(host: SettingsPaneHost): LibrarySettingsViewModel =
+    viewModel {
+        val session = host.session
+        LibrarySettingsViewModel(
+            host.settings,
+            session.storagePath,
+            session.fieldRegistry,
+            session.maintenance,
+            session.content,
+            session.sync,
+            host.screen.sink,
+        )
+    }
+
 /**
  * Where documents live: which folder is the library and how PDFs are laid out inside it. Behind
  * Advanced: the derived thumbnail cache that can be thrown away at any time.
  */
 @Composable
 internal fun LibrarySettingsPane(
-    state: SettingsPaneState,
-    actions: SettingsPaneActions,
+    host: SettingsPaneHost,
+    vm: LibrarySettingsViewModel = librarySettingsViewModel(host),
 ) {
-    val location = state.settings.snapshot.libraryLocation
+    val state by vm.state.collectAsStateWithLifecycle()
+    val location = state.libraryLocation
     // A library on shared storage, which Android's all-files grant governs; a cloud library's
     // working copy is in the app's own storage, which no grant governs.
     val needsGrant = location != null && !isAppPrivateLocation(location)
@@ -72,24 +91,24 @@ internal fun LibrarySettingsPane(
         }
         SettingsActionRow(
             label = stringResource(Res.string.common_settings_change_library),
-            onClick = actions::changeLibrary,
+            onClick = host.navigation::changeLibrary,
         )
-        AddDeviceAction(state)
-        VerifyLibraryAction(state.verification, actions)
+        AddDeviceAction(state.cloud, location)
+        VerifyLibraryAction(state.verification, vm, host.navigation::openDocument)
         SettingsActionRow(
             label = stringResource(Res.string.common_settings_devices),
-            onClick = actions::openDevices,
+            onClick = host.navigation::openDevices,
             help = stringResource(Res.string.common_settings_devices_help),
         )
     }
 
     SettingsSection(title = stringResource(Res.string.common_settings_storage)) {
         StoragePathRuleEditor(
-            template = state.settings.storagePathTemplate,
-            enabled = state.settings.storagePathEnabled,
-            fieldTypes = state.fields.associate { it.key to it.type },
-            onTemplateChange = actions::setStoragePathTemplate,
-            onEnabledChange = actions::setStoragePathEnabled,
+            template = state.storagePathTemplate,
+            enabled = state.storagePathEnabled,
+            fieldTypes = state.fieldTypes,
+            onTemplateChange = vm::setStoragePathTemplate,
+            onEnabledChange = vm::setStoragePathEnabled,
         )
     }
 
@@ -102,7 +121,7 @@ internal fun LibrarySettingsPane(
         if (advanced) {
             SettingsActionRow(
                 label = stringResource(Res.string.common_settings_clear_thumbnail_cache),
-                onClick = actions::clearThumbnailCache,
+                onClick = vm::clearThumbnailCache,
                 help = stringResource(Res.string.common_settings_thumbnail_cache_help),
             )
         }
@@ -179,7 +198,8 @@ internal fun StoragePathRuleEditor(
 @Composable
 private fun VerifyLibraryAction(
     verification: LibraryVerificationState,
-    actions: SettingsPaneActions,
+    vm: LibrarySettingsViewModel,
+    onOpenDocument: (String) -> Unit,
 ) {
     if (verification.running) {
         val progress = verification.progress
@@ -198,7 +218,7 @@ private fun VerifyLibraryAction(
                     LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                 }
             }
-            OutlinedButton(onClick = actions::cancelLibraryVerification) {
+            OutlinedButton(onClick = vm::cancelLibraryVerification) {
                 Text(text = stringResource(Res.string.common_settings_verify_cancel))
             }
         }
@@ -206,16 +226,16 @@ private fun VerifyLibraryAction(
     }
     SettingsActionRow(
         label = stringResource(Res.string.common_settings_verify_library),
-        onClick = actions::verifyLibrary,
+        onClick = vm::verifyLibrary,
         help = stringResource(Res.string.common_settings_verify_help),
     )
     verification.report?.let { report ->
         VerifyLibraryReportDialog(
             report = report,
             copied = verification.reportCopied,
-            onCopy = actions::copyLibraryVerificationReport,
-            onOpenDocument = actions::openDocument,
-            onDismiss = actions::dismissLibraryVerification,
+            onCopy = vm::copyLibraryVerificationReport,
+            onOpenDocument = onOpenDocument,
+            onDismiss = vm::dismissLibraryVerification,
         )
     }
 }

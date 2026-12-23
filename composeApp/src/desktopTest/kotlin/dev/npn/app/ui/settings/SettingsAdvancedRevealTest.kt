@@ -4,17 +4,15 @@ package dev.npn.app.ui.settings
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.ImageComposeScene
 import dev.npn.app.EnglishLocaleTest
-import dev.npn.app.NoSettingsPaneActions
-import dev.npn.app.paneState
+import dev.npn.app.FreshFakes
+import dev.npn.app.settingsPaneHost
 import dev.npn.app.ui.closing
+import dev.npn.app.ui.hostedScene
 import dev.npn.app.ui.nodes
 import dev.npn.app.ui.onUiThread
 import dev.npn.app.ui.texts
 import dev.npn.app.ui.theme.NpnTheme
-import dev.npn.core.model.ReviewMode
-import dev.npn.core.settings.SettingsSnapshot
 import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.collections.shouldNotContain
 import kotlin.test.Test
@@ -32,18 +30,13 @@ class SettingsAdvancedRevealTest : EnglishLocaleTest() {
         }
 
     private fun labels(reveal: Boolean): List<String> {
+        val host = FreshFakes().settingsPaneHost()
         val scene =
-            ImageComposeScene(WIDTH, HEIGHT) {
+            hostedScene(WIDTH, HEIGHT) {
                 NpnTheme(darkTheme = false) {
                     CompositionLocalProvider(LocalRevealAdvanced provides reveal) {
                         Column {
-                            LibrarySettingsPane(
-                                paneState(
-                                    SettingsSnapshot(installationId = "test", libraryLocation = "/library"),
-                                    reviewMode = ReviewMode.UNTAGGED_ONLY,
-                                ),
-                                NoSettingsPaneActions(),
-                            )
+                            LibrarySettingsPane(host)
                         }
                     }
                 }

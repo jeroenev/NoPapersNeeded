@@ -7,17 +7,23 @@ import dev.npn.app.ui.settings.CloudSyncState
 import dev.npn.app.ui.settings.FolderProblem
 import dev.npn.app.ui.settings.SettingsViewModel
 import dev.npn.core.sync.CloudSyncConfig
+import dev.npn.core.sync.ConflictKind
 import dev.npn.core.sync.FolderContents
 import dev.npn.core.sync.OAuthStatus
 import dev.npn.core.sync.RcloneOption
 import dev.npn.core.sync.RcloneProvider
 import dev.npn.core.sync.SetupFailure
 import dev.npn.core.sync.SetupStep
+import dev.npn.core.sync.SyncConflict
 import dev.npn.core.sync.SyncFailure
+import dev.npn.core.sync.SyncHealth
 import dev.npn.core.sync.SyncOutcome
 import dev.npn.core.sync.SyncReport
+import dev.npn.core.sync.SyncRunSummary
 import dev.npn.core.sync.SyncStatus
 import dev.npn.core.sync.TransportAvailability
+import dev.npn.core.testing.doc
+import dev.npn.core.testing.listItem
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.nulls.shouldBeNull
@@ -122,6 +128,28 @@ class SettingsViewModelCloudSyncTest : FakeSessionTest() {
             advanceUntilIdle()
             model.cloudState.outcome.shouldBeNull()
             model.cloudState.status.running shouldBe true
+        }
+
+    @Test
+    fun conflictDocumentsFollowEditsAndRemoval() =
+        runTest(dispatcher) {
+            val conflict = SyncConflict("a", "a.pdf", ConflictKind.TARGET_OCCUPIED)
+            val report = SyncReport(startedAt = 1, durationMillis = 1, conflicts = listOf(conflict))
+            session.sync.healthFlow.value = SyncHealth(lastPass = SyncRunSummary(1, 2, report))
+            session.documents.documents.value = listOf(listItem(doc("a", title = "Before")))
+            val model = vm()
+            advanceUntilIdle()
+            model.cloudState.conflictDocuments["a"]
+                ?.title shouldBe "Before"
+
+            session.documents.documents.value = listOf(listItem(doc("a", title = "After")))
+            advanceUntilIdle()
+            model.cloudState.conflictDocuments["a"]
+                ?.title shouldBe "After"
+
+            session.documents.documents.value = emptyList()
+            advanceUntilIdle()
+            model.cloudState.conflictDocuments shouldBe emptyMap()
         }
 
     @Test

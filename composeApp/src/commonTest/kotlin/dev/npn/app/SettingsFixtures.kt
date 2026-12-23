@@ -3,12 +3,14 @@ package dev.npn.app
 import androidx.lifecycle.SavedStateHandle
 import dev.npn.app.platform.FolderPick
 import dev.npn.app.platform.copyToClipboard
+import dev.npn.app.ui.common.MessageSink
 import dev.npn.app.ui.settings.AiModelListState
 import dev.npn.app.ui.settings.AiSelfTestState
 import dev.npn.app.ui.settings.CloudOAuthApps
 import dev.npn.app.ui.settings.CloudSetupActions
 import dev.npn.app.ui.settings.EmailSettingsViewModel
 import dev.npn.app.ui.settings.FieldDialog
+import dev.npn.app.ui.settings.LibrarySettingsViewModel
 import dev.npn.app.ui.settings.ReviewMigration
 import dev.npn.app.ui.settings.SecuritySettingsViewModel
 import dev.npn.app.ui.settings.SettingsCategoryId
@@ -37,7 +39,6 @@ internal fun SessionFakes.settingsVm(
     session: FakeLibrarySession = this.session,
     saved: SavedStateHandle = SavedStateHandle(),
     outliving: CoroutineScope? = null,
-    copy: suspend (String) -> Unit = ::copyToClipboard,
     compute: CoroutineDispatcher = Dispatchers.Default,
     readLog: suspend (Long) -> String = { "" },
     oauthApps: CloudOAuthApps = CloudOAuthApps.NONE,
@@ -49,12 +50,27 @@ internal fun SessionFakes.settingsVm(
     newRemoteName = { type -> "$type-1" },
     oauthApps = oauthApps,
     outliving = outliving,
-    copy = copy,
     compute = compute,
     readLog = readLog,
 )
 
 internal fun SessionFakes.emailSettingsVm() = EmailSettingsViewModel(session.mail)
+
+internal fun librarySettingsVm(
+    session: FakeLibrarySession,
+    settings: FakeSettingsRepository = FakeSettingsRepository(),
+    sink: MessageSink = MessageSink(),
+    copy: suspend (String) -> Unit = ::copyToClipboard,
+) = LibrarySettingsViewModel(
+    settings,
+    session.storagePath,
+    session.fieldRegistry,
+    session.maintenance,
+    session.content,
+    session.sync,
+    sink,
+    copy,
+)
 
 /** A Security pane viewmodel that makes a new secret's hash at the cheapest cost allowed. */
 internal fun securitySettingsVm(
@@ -87,10 +103,6 @@ internal open class NoSettingsPaneActions : SettingsPaneActions {
 
     override fun setEInvoiceFields(enabled: Boolean) = Unit
 
-    override fun setStoragePathTemplate(template: String) = Unit
-
-    override fun setStoragePathEnabled(enabled: Boolean) = Unit
-
     override fun setTrashRetentionDays(days: Int?) = Unit
 
     override fun doneTypingTrashRetention() = Unit
@@ -108,8 +120,6 @@ internal open class NoSettingsPaneActions : SettingsPaneActions {
 
     override fun runAiSelfTest() = Unit
 
-    override fun clearThumbnailCache() = Unit
-
     override fun resetAiSpend() = Unit
 
     override fun probeTransport() = Unit
@@ -121,14 +131,6 @@ internal open class NoSettingsPaneActions : SettingsPaneActions {
     override fun problemReportFailed(failure: Throwable) = Unit
 
     override fun syncNow() = Unit
-
-    override fun verifyLibrary() = Unit
-
-    override fun cancelLibraryVerification() = Unit
-
-    override fun dismissLibraryVerification() = Unit
-
-    override fun copyLibraryVerificationReport(text: String) = Unit
 
     override fun setCloudAutomatic(on: Boolean) = Unit
 

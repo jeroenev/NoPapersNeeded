@@ -10,7 +10,6 @@ import dev.npn.app.ui.settings.SettingsCategoryId
 import dev.npn.core.ai.AiProvider
 import dev.npn.core.ai.AiReasoningLevel
 import dev.npn.core.app.LibraryDiagnostics
-import dev.npn.core.app.StoragePathSetting
 import dev.npn.core.diagnostics.Diagnostics
 import dev.npn.core.model.FieldDef
 import dev.npn.core.model.FieldKeys
@@ -144,26 +143,6 @@ class SettingsViewModelTest : FakeSessionTest() {
         }
 
     @Test
-    fun clearingTheThumbnailCacheSaysWhatItCleared() =
-        runTest(dispatcher) {
-            val model = vm()
-            val messages = collecting(model.messages.map { it.text })
-
-            session.content.clearedThumbnails = 3
-            model.clearThumbnailCache()
-            advanceUntilIdle()
-            session.content.clearedThumbnails = 0
-            model.clearThumbnailCache()
-            advanceUntilIdle()
-
-            messages shouldContainExactly
-                listOf(
-                    uiText(Res.plurals.common_settings_thumbnails_cleared, 3, 3),
-                    uiText(Res.string.common_settings_thumbnail_cache_empty),
-                )
-        }
-
-    @Test
     fun aWatchedFolderWhoseAccessIsNotKeptLeavesTheOneBeforeAndSaysSo() =
         runTest(dispatcher) {
             settings.updateSettings { it.copy(watchedFolder = "/inbox") }
@@ -223,8 +202,6 @@ class SettingsViewModelTest : FakeSessionTest() {
                     aiMaxNewTagsPerDoc = 7,
                 )
             }
-            session.storagePath.storagePathFlow.value =
-                StoragePathSetting("{doc_date:yyyy}/{title}.pdf", enabled = true)
             session.trashRetention.days.value = 14
             val model = vm()
             collecting(model.paneState)
@@ -237,8 +214,6 @@ class SettingsViewModelTest : FakeSessionTest() {
             state.trashRetentionDays shouldBe 14
             s.defaultViewType shouldBe ViewType.GRID
             s.landscapeListColumns shouldBe true
-            state.storagePathTemplate shouldBe "{doc_date:yyyy}/{title}.pdf"
-            state.storagePathEnabled shouldBe true
             s.aiEnabled shouldBe true
             s.aiProvider shouldBe AiProvider.OLLAMA
             s.aiBaseUrl shouldBe "http://localhost:11434"

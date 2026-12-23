@@ -2,19 +2,12 @@ package dev.npn.app
 
 import androidx.lifecycle.viewModelScope
 import dev.npn.app.ui.common.uiText
-import dev.npn.app.ui.settings.SettingsViewModel
+import dev.npn.app.ui.settings.LibrarySettingsViewModel
 import dev.npn.core.app.LibraryVerificationProblem
 import dev.npn.core.app.LibraryVerificationProgress
 import dev.npn.core.app.LibraryVerificationReport
 import dev.npn.core.app.VerificationPhase
 import dev.npn.core.app.VerificationProblemKind
-import dev.npn.core.sync.ConflictKind
-import dev.npn.core.sync.SyncConflict
-import dev.npn.core.sync.SyncHealth
-import dev.npn.core.sync.SyncReport
-import dev.npn.core.sync.SyncRunSummary
-import dev.npn.core.testing.doc
-import dev.npn.core.testing.listItem
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.shouldBe
@@ -29,10 +22,10 @@ import kotlinx.coroutines.test.runTest
 import no_papers_needed.composeapp.generated.resources.*
 import kotlin.test.Test
 
-/** The library check as the settings screen drives it: progress, a result, cancel and failure. */
+/** The library check as the Library settings pane drives it: progress, a result, cancel and failure. */
 @OptIn(ExperimentalCoroutinesApi::class)
-class SettingsViewModelVerificationTest : FakeSessionTest() {
-    private fun TestScope.vm(): SettingsViewModel = settingsVm(session = session).also { collecting(it.paneState) }
+class SettingsLibraryCheckTest : FakeSessionTest() {
+    private fun TestScope.vm(): LibrarySettingsViewModel = librarySettingsVm(session).also { collecting(it.state) }
 
     private fun report(): LibraryVerificationReport =
         LibraryVerificationReport(
@@ -52,28 +45,6 @@ class SettingsViewModelVerificationTest : FakeSessionTest() {
         )
 
     @Test
-    fun conflictDocumentsFollowEditsAndRemoval() =
-        runTest(dispatcher) {
-            val conflict = SyncConflict("a", "a.pdf", ConflictKind.TARGET_OCCUPIED)
-            val report = SyncReport(startedAt = 1, durationMillis = 1, conflicts = listOf(conflict))
-            session.sync.healthFlow.value = SyncHealth(lastPass = SyncRunSummary(1, 2, report))
-            session.documents.documents.value = listOf(listItem(doc("a", title = "Before")))
-            val model = vm()
-            advanceUntilIdle()
-            model.paneState.value.cloud.conflictDocuments["a"]
-                ?.title shouldBe "Before"
-
-            session.documents.documents.value = listOf(listItem(doc("a", title = "After")))
-            advanceUntilIdle()
-            model.paneState.value.cloud.conflictDocuments["a"]
-                ?.title shouldBe "After"
-
-            session.documents.documents.value = emptyList()
-            advanceUntilIdle()
-            model.paneState.value.cloud.conflictDocuments shouldBe emptyMap()
-        }
-
-    @Test
     fun aCheckReportsProgressAndThenItsResult() =
         runTest(dispatcher) {
             val model = vm()
@@ -85,7 +56,7 @@ class SettingsViewModelVerificationTest : FakeSessionTest() {
             advanceUntilIdle()
 
             session.maintenance.verificationRuns shouldBe 1
-            val state = model.paneState.value.verification
+            val state = model.state.value.verification
             state.running shouldBe false
             state.progress.shouldBeNull()
             state.report shouldBe session.maintenance.verificationReport
@@ -109,7 +80,7 @@ class SettingsViewModelVerificationTest : FakeSessionTest() {
             advanceUntilIdle()
 
             session.maintenance.verificationRuns shouldBe 1
-            next.paneState.value.verification.report shouldBe session.maintenance.verificationReport
+            next.state.value.verification.report shouldBe session.maintenance.verificationReport
         }
 
     @Test
@@ -122,13 +93,13 @@ class SettingsViewModelVerificationTest : FakeSessionTest() {
 
             model.verifyLibrary()
             runCurrent()
-            model.paneState.value.verification.running shouldBe true
+            model.state.value.verification.running shouldBe true
 
             model.cancelLibraryVerification()
             advanceUntilIdle()
 
-            model.paneState.value.verification.running shouldBe false
-            model.paneState.value.verification.report
+            model.state.value.verification.running shouldBe false
+            model.state.value.verification.report
                 .shouldBeNull()
             messages shouldBe listOf(uiText(Res.string.common_settings_verify_cancelled))
             gate.complete(Unit)
@@ -137,16 +108,31 @@ class SettingsViewModelVerificationTest : FakeSessionTest() {
     @Test
     fun aFailedRunIsReportedAndLeavesNoReport() =
         runTest(dispatcher) {
-            val model = vm()
+            val screen = settingsVm(session = session)
+            val model = librarySettingsVm(session, sink = screen.sink).also { collecting(it.state) }
             session.maintenance.verifyFailure = { error("library is on fire") }
             val messages = collecting(model.messages.map { it.text })
 
             model.verifyLibrary()
             advanceUntilIdle()
 
-            model.paneState.value.verification.running shouldBe false
-            model.paneState.value.verification.report
+            model.state.value.verification.running shouldBe false
+            model.state.value.verification.report
                 .shouldBeNull()
+            messages.single() shouldBe failure(Res.string.common_settings_verify_failed, "library is on fire")
+        }
+
+    /** A check goes on after its pane is left: one that fails is said whichever pane is open by then. */
+    @Test
+    fun aRunThatFailsWithoutItsPaneOpenIsReported() =
+        runTest(dispatcher) {
+            val screen = settingsVm(session = session)
+            val messages = collecting(screen.messages.map { it.text })
+            session.maintenance.verifyFailure = { error("library is on fire") }
+
+            session.maintenance.startVerification()
+            advanceUntilIdle()
+
             messages.single() shouldBe failure(Res.string.common_settings_verify_failed, "library is on fire")
         }
 
@@ -158,13 +144,13 @@ class SettingsViewModelVerificationTest : FakeSessionTest() {
 
             model.verifyLibrary()
             advanceUntilIdle()
-            model.paneState.value.verification.report shouldBe session.maintenance.verificationReport
+            model.state.value.verification.report shouldBe session.maintenance.verificationReport
 
             model.dismissLibraryVerification()
             advanceUntilIdle()
-            model.paneState.value.verification.report
+            model.state.value.verification.report
                 .shouldBeNull()
-            model.paneState.value.verification.running shouldBe false
+            model.state.value.verification.running shouldBe false
         }
 
     @Test
@@ -172,8 +158,8 @@ class SettingsViewModelVerificationTest : FakeSessionTest() {
         runTest(dispatcher) {
             session.maintenance.verificationReport = report()
             val copied = mutableListOf<String>()
-            val modelWithCopy = settingsVm(session = session, copy = { copied += it })
-            collecting(modelWithCopy.paneState)
+            val modelWithCopy = librarySettingsVm(session, copy = { copied += it })
+            collecting(modelWithCopy.state)
 
             modelWithCopy.verifyLibrary()
             advanceUntilIdle()
@@ -181,22 +167,22 @@ class SettingsViewModelVerificationTest : FakeSessionTest() {
             advanceUntilIdle()
 
             copied shouldBe listOf("a report")
-            modelWithCopy.paneState.value.verification.reportCopied shouldBe true
+            modelWithCopy.state.value.verification.reportCopied shouldBe true
         }
 
     @Test
     fun aFailedCopyIsReportedInsteadOfClaimingTheReportWasCopied() =
         runTest(dispatcher) {
             session.maintenance.verificationReport = report()
-            val model = settingsVm(session = session, copy = { error("clipboard closed") })
-            collecting(model.paneState)
+            val model = librarySettingsVm(session, copy = { error("clipboard closed") })
+            collecting(model.state)
             val messages = collecting(model.messages.map { it.text })
 
             model.copyLibraryVerificationReport("a report")
             advanceUntilIdle()
 
             messages.single() shouldBe failure(Res.string.common_settings_verify_copy_failed, "clipboard closed")
-            model.paneState.value.verification.reportCopied shouldBe false
+            model.state.value.verification.reportCopied shouldBe false
         }
 
     @Test
@@ -210,8 +196,8 @@ class SettingsViewModelVerificationTest : FakeSessionTest() {
             // No runCurrent(): the job exists but has not run its body yet.
             model.cancelLibraryVerification()
 
-            model.paneState.value.verification.running shouldBe false
-            model.paneState.value.verification.progress
+            model.state.value.verification.running shouldBe false
+            model.state.value.verification.progress
                 .shouldBeNull()
             gate.complete(Unit)
         }
@@ -231,7 +217,7 @@ class SettingsViewModelVerificationTest : FakeSessionTest() {
             session.maintenance.verificationRuns shouldBe 1
             gate.complete(Unit)
             advanceUntilIdle()
-            model.paneState.value.verification.report
+            model.state.value.verification.report
                 ?.problems
                 .orEmpty()
                 .shouldBeEmpty()

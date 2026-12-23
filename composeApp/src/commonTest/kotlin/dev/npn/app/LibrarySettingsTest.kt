@@ -1,7 +1,6 @@
 package dev.npn.app
 
 import dev.npn.app.ui.common.uiText
-import dev.npn.app.ui.settings.SettingsCategoryId
 import dev.npn.app.ui.settings.text
 import dev.npn.core.app.StoragePathSetting
 import dev.npn.core.model.FieldDef
@@ -15,7 +14,6 @@ import dev.npn.core.pathrules.pathOrNull
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
@@ -23,19 +21,37 @@ import kotlinx.coroutines.test.runTest
 import no_papers_needed.composeapp.generated.resources.*
 import kotlin.test.Test
 
-/** The storage path rule on the Settings screen: its template, its preview and turning it on. */
-class SettingsStoragePathTest : FakeSessionTest() {
+/**
+ * The Library settings pane's storage path rule (its template, its preview and turning it on) and its
+ * thumbnail cache.
+ */
+class LibrarySettingsTest : FakeSessionTest() {
     /** A restored process shows the storage rule as the user typed it, saved when the old screen went. */
     @Test
     fun aRestoredProcessShowsTheTypedTemplate() =
         runTest(dispatcher) {
-            val screen = recreatable { settingsVm(session = session, saved = it) }
-            screen.vm.pick(SettingsCategoryId.IMPORT)
+            val screen = recreatable { librarySettingsVm(session) }
             screen.vm.setStoragePathTemplate("{docType}/{title}.pdf")
             runCurrent()
 
-            val restored = screen.recreate(this, { combine(it.paneState, it.picked, ::Pair) })
-            restored.paneState.value.settings.storagePathTemplate shouldBe "{docType}/{title}.pdf"
+            val restored = screen.recreate(this, { it.state })
+            restored.state.value.storagePathTemplate shouldBe "{docType}/{title}.pdf"
+        }
+
+    @Test
+    fun thePaneShowsTheLibrarysRule() =
+        runTest(dispatcher) {
+            settings.updateSettings { it.copy(libraryLocation = "/home/lib") }
+            session.storagePath.storagePathFlow.value =
+                StoragePathSetting("{doc_date:yyyy}/{title}.pdf", enabled = true)
+            val model = librarySettingsVm(session, settings)
+            collecting(model.state)
+            advanceUntilIdle()
+
+            val state = model.state.value
+            state.libraryLocation shouldBe "/home/lib"
+            state.storagePathTemplate shouldBe "{doc_date:yyyy}/{title}.pdf"
+            state.storagePathEnabled shouldBe true
         }
 
     @Test
@@ -72,7 +88,7 @@ class SettingsStoragePathTest : FakeSessionTest() {
             session.fieldRegistry.defs.value += invoiceDate
             val template = "{field:invoiceDate:yyyy}/{title}.pdf"
             session.storagePath.storagePathFlow.value = StoragePathSetting(template)
-            val model = settingsVm(session = session)
+            val model = librarySettingsVm(session)
             val types =
                 session.fieldRegistry.defs.value
                     .associate { it.key to it.type }
@@ -94,7 +110,7 @@ class SettingsStoragePathTest : FakeSessionTest() {
     @Test
     fun storagePathEditsWriteThroughTheLibrary() =
         runTest(dispatcher) {
-            val model = settingsVm(session = session)
+            val model = librarySettingsVm(session)
             model.setStoragePathTemplate("{docType}/{title}.pdf")
             model.setStoragePathEnabled(true)
             advanceUntilIdle()
@@ -105,20 +121,20 @@ class SettingsStoragePathTest : FakeSessionTest() {
     @Test
     fun aTemplateIsSavedOnceTypingPauses() =
         runTest(dispatcher) {
-            val model = settingsVm(session = session)
-            collecting(model.paneState)
+            val model = librarySettingsVm(session)
+            collecting(model.state)
             for (typed in listOf("{d", "{docType}", "{docType}/{title}.pdf")) {
                 model.setStoragePathTemplate(typed)
                 runCurrent()
                 // The screen follows every keystroke before anything is saved.
-                model.paneState.value.settings.storagePathTemplate shouldBe typed
+                model.state.value.storagePathTemplate shouldBe typed
             }
             session.storagePath.templateWrites shouldBe emptyList()
 
             advanceUntilIdle()
 
             session.storagePath.templateWrites shouldContainExactly listOf("{docType}/{title}.pdf")
-            model.paneState.value.settings.storagePathTemplate shouldBe "{docType}/{title}.pdf"
+            model.state.value.storagePathTemplate shouldBe "{docType}/{title}.pdf"
         }
 
     /** A template whose save failed stays on screen as typed, and the failure is said. */
@@ -126,14 +142,14 @@ class SettingsStoragePathTest : FakeSessionTest() {
     fun aTemplateWhoseSaveFailsStaysAsTyped() =
         runTest(dispatcher) {
             session.storagePath.failTemplate = { error("read-only file system") }
-            val model = settingsVm(session = session)
-            collecting(model.paneState)
+            val model = librarySettingsVm(session)
+            collecting(model.state)
             val messages = collecting(model.messages.map { it.text })
 
             model.setStoragePathTemplate("{docType}/{title}.pdf")
             advanceUntilIdle()
 
-            model.paneState.value.settings.storagePathTemplate shouldBe "{docType}/{title}.pdf"
+            model.state.value.storagePathTemplate shouldBe "{docType}/{title}.pdf"
             messages shouldContainExactly
                 listOf(failure(Res.string.common_save_setting_failed, "read-only file system"))
 
@@ -145,13 +161,13 @@ class SettingsStoragePathTest : FakeSessionTest() {
             // Saved, it is no draft any more: the screen follows the library's template again.
             session.storagePath.storagePathFlow.value = StoragePathSetting("{title}.pdf", true)
             runCurrent()
-            model.paneState.value.settings.storagePathTemplate shouldBe "{title}.pdf"
+            model.state.value.storagePathTemplate shouldBe "{title}.pdf"
         }
 
     @Test
     fun enablingArmsTheTemplateTheScreenShows() =
         runTest(dispatcher) {
-            val model = settingsVm(session = session)
+            val model = librarySettingsVm(session)
             model.setStoragePathEnabled(true)
             advanceUntilIdle()
             session.storagePath.storagePathFlow.value shouldBe StoragePathSetting("{doc_date:yyyy}/{title}.pdf", true)
@@ -164,7 +180,7 @@ class SettingsStoragePathTest : FakeSessionTest() {
     @Test
     fun enablingAnInvalidTemplateSaysWhyTheRuleStaysOff() =
         runTest(dispatcher) {
-            val model = settingsVm(session = session)
+            val model = librarySettingsVm(session)
             val messages = collecting(model.messages.map { it.text })
 
             model.setStoragePathTemplate("{author}/{title}.pdf")
@@ -179,6 +195,26 @@ class SettingsStoragePathTest : FakeSessionTest() {
                     ),
                 )
             session.storagePath.storagePathFlow.value.enabled shouldBe false
+        }
+
+    @Test
+    fun clearingTheThumbnailCacheSaysWhatItCleared() =
+        runTest(dispatcher) {
+            val model = librarySettingsVm(session)
+            val messages = collecting(model.messages.map { it.text })
+
+            session.content.clearedThumbnails = 3
+            model.clearThumbnailCache()
+            advanceUntilIdle()
+            session.content.clearedThumbnails = 0
+            model.clearThumbnailCache()
+            advanceUntilIdle()
+
+            messages shouldContainExactly
+                listOf(
+                    uiText(Res.plurals.common_settings_thumbnails_cleared, 3, 3),
+                    uiText(Res.string.common_settings_thumbnail_cache_empty),
+                )
         }
 
     private companion object {

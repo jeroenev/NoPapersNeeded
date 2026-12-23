@@ -72,8 +72,6 @@ internal data class SettingsPaneState(
     val cloud: CloudSyncState = CloudSyncState(),
     /** The library's auto-match rules in run order; null until they load. */
     val rules: List<AutoMatchRule>? = null,
-    /** The library check's live state, and its last result. */
-    val verification: LibraryVerificationState = LibraryVerificationState(),
     /** A "Report a problem" bundle the About pane writes and shares. */
     val problemReport: ProblemReportState = ProblemReportState.Idle,
 )
@@ -132,7 +130,7 @@ internal val SettingsCategories: List<SettingsCategory> =
                     Res.string.common_settings_verify_library,
                     Res.string.common_settings_devices,
                 ),
-            content = { _, state, actions -> LibrarySettingsPane(state, actions) },
+            content = { host, _, _ -> LibrarySettingsPane(host) },
             advancedKeywords =
                 listOf(
                     Res.string.common_settings_advanced,

@@ -8,8 +8,6 @@ import dev.npn.core.ai.AiSelfTest
 import dev.npn.core.ai.AiSelfTestReport
 import dev.npn.core.ai.AiSpendLimit
 import dev.npn.core.ai.AiSpendSummary
-import dev.npn.core.app.LibraryVerificationProgress
-import dev.npn.core.app.LibraryVerificationReport
 import dev.npn.core.app.ReminderSettings
 import dev.npn.core.app.TrashSettings
 import dev.npn.core.model.FieldDef
@@ -21,8 +19,6 @@ import dev.npn.core.sync.SyncOutcome
 import dev.npn.core.sync.SyncStatus
 import dev.npn.core.sync.TransportAvailability
 
-internal const val DEFAULT_STORAGE_PATH_TEMPLATE = "{doc_date:yyyy}/{title}.pdf"
-
 /**
  * What the settings screen shows: this device's settings ([snapshot]; the defaults until they load)
  * and the library's own settings, synced through its journal. In both, an unsaved edit of a setting
@@ -30,8 +26,6 @@ internal const val DEFAULT_STORAGE_PATH_TEMPLATE = "{doc_date:yyyy}/{title}.pdf"
  */
 data class SettingsUiState(
     val snapshot: SettingsSnapshot = SettingsSnapshot(installationId = ""),
-    val storagePathTemplate: String = DEFAULT_STORAGE_PATH_TEMPLATE,
-    val storagePathEnabled: Boolean = false,
     val trashRetentionDays: Int = TrashSettings.DEFAULT_TRASH_RETENTION_DAYS,
     val reminderEnabled: Boolean = false,
     val reminderFieldKeys: Set<String> = emptySet(),
@@ -79,18 +73,6 @@ data class CloudSyncState(
 /** A document a conflict can be linked to, by the title the user knows it by. */
 data class ConflictDocument(
     val title: String,
-)
-
-/**
- * The library check's state: [running] while it walks, [progress] for the count, and [report] once
- * a run ended cleanly (null until one did, and after a failed or cancelled one).
- */
-data class LibraryVerificationState(
-    val running: Boolean = false,
-    val progress: LibraryVerificationProgress? = null,
-    val report: LibraryVerificationReport? = null,
-    /** Whether the open result was just copied, for a confirmation the dialog itself shows. */
-    val reportCopied: Boolean = false,
 )
 
 /**
@@ -144,20 +126,6 @@ interface SettingsActions : ProblemReportActions {
     fun edit(transform: (SettingsSnapshot) -> SettingsSnapshot)
 
     /**
-     * Edit the library's storage-path template. Each saved value is a journal event every replica
-     * keeps, so a keystroke only updates what the screen shows, and the template is saved once
-     * typing pauses. Leaving the screen during that pause still saves it. A template whose save
-     * failed stays on screen as typed, for the next edit or [setStoragePathEnabled] to save.
-     */
-    fun setStoragePathTemplate(template: String)
-
-    /**
-     * Arm or disarm the storage-path rule. Arming saves the template shown if it expands, and
-     * otherwise says why the rule stays off.
-     */
-    fun setStoragePathEnabled(enabled: Boolean)
-
-    /**
      * Edit how many days the library's trash keeps a document; null while the field holds no number
      * in range, which leaves the last one unsaved. Saved only when the field loses focus
      * ([doneTypingTrashRetention]) or the screen is left, never on a pause: the purge acts on each
@@ -209,9 +177,6 @@ interface SettingsActions : ProblemReportActions {
      */
     fun runAiSelfTest()
 
-    /** Drop all cached thumbnails so they regenerate at the current render quality, and say so. */
-    fun clearThumbnailCache()
-
     /** Delete this library's AI spend ledger on this device after the user confirms it. */
     fun resetAiSpend()
 
@@ -220,21 +185,6 @@ interface SettingsActions : ProblemReportActions {
 
     /** Run a cloud sync pass now and keep its outcome for the pane; progress streams through the status. */
     fun syncNow()
-
-    /**
-     * Check the library folder against itself, reporting progress in [LibraryVerificationState].
-     * Nothing is changed; a cancelled or failed run leaves no report.
-     */
-    fun verifyLibrary()
-
-    /** Stop the library check that is running, if any. */
-    fun cancelLibraryVerification()
-
-    /** Close the library check's result, keeping nothing. */
-    fun dismissLibraryVerification()
-
-    /** Copy [text] (a rendered library check report) to the system clipboard, and say so. */
-    fun copyLibraryVerificationReport(text: String)
 
     /** Turn this library's automatic passes on or off. */
     fun setCloudAutomatic(on: Boolean)

@@ -26,6 +26,7 @@ import dev.npn.app.ui.common.SettingsSection
 import dev.npn.app.ui.common.SwitchRow
 import dev.npn.app.ui.common.formatEpochDateTime
 import dev.npn.app.ui.onboarding.AddDeviceGuideDialog
+import dev.npn.core.sync.CloudSyncConfig
 import dev.npn.core.sync.EngineProblem
 import dev.npn.core.sync.SyncFailure
 import dev.npn.core.sync.SyncHealth
@@ -81,7 +82,7 @@ internal fun CloudSyncSettingsPane(
     SettingsSection(title = null) {
         HelpText(stringResource(Res.string.common_settings_cloud_help))
         EngineStatus(cloud.transport, onCheck = actions::probeTransport)
-        AddDeviceAction(state)
+        AddDeviceAction(config, state.settings.snapshot.libraryLocation)
     }
 
     // The wizard also takes over when it is open for an already-configured remote (the "change
@@ -126,7 +127,10 @@ internal fun CloudSyncSettingsPane(
  * settings mention using it on more than one device.
  */
 @Composable
-internal fun AddDeviceAction(state: SettingsPaneState) {
+internal fun AddDeviceAction(
+    cloud: CloudSyncConfig,
+    libraryLocation: String?,
+) {
     var showGuide by rememberSaveable { mutableStateOf(false) }
     SettingsActionRow(
         label = stringResource(Res.string.onboarding_add_device),
@@ -134,10 +138,9 @@ internal fun AddDeviceAction(state: SettingsPaneState) {
         help = stringResource(Res.string.onboarding_add_device_help),
     )
     if (showGuide) {
-        val config = state.cloud.config
         AddDeviceGuideDialog(
-            cloudFolder = config.remote?.takeIf { config.configured }?.let(::cloudFolderLabel),
-            libraryLocation = state.settings.snapshot.libraryLocation,
+            cloudFolder = cloud.remote?.takeIf { cloud.configured }?.let(::cloudFolderLabel),
+            libraryLocation = libraryLocation,
             onDismiss = { showGuide = false },
         )
     }

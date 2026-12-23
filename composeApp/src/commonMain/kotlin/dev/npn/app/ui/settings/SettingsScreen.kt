@@ -295,6 +295,7 @@ private fun SettingsScaffold(
                 )
             }
         }
+    if (wide) LoadPanesAhead(host)
     Scaffold(
         topBar = {
             SettingsTopBar(
@@ -358,6 +359,16 @@ private fun SettingsScaffold(
             }
         }
     }
+}
+
+/**
+ * Keeps the panes that read the library loaded while they are one click away in the list beside them,
+ * so picking one shows its values at once rather than the defaults first. A compact window, where a
+ * pane is a screen of its own, loads only the one it shows.
+ */
+@Composable
+private fun LoadPanesAhead(host: SettingsPaneHost) {
+    librarySettingsViewModel(host).state.collectAsStateWithLifecycle()
 }
 
 @Composable
