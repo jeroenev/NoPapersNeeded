@@ -1,9 +1,5 @@
 package dev.npn.core.ai
 
-import ai.koog.prompt.message.Message
-import ai.koog.prompt.message.MessagePart
-import ai.koog.prompt.message.RequestMetaInfo
-import ai.koog.prompt.message.ResponseMetaInfo
 import dev.npn.core.db.TempIndexDb
 import dev.npn.core.util.NpnJson
 import io.kotest.matchers.collections.shouldContainExactly
@@ -40,9 +36,9 @@ class AiChatSessionTest {
                     AiChatSession("full", "Saved chat", 1L),
                 )
             ChatSessions(chats).save(stored)
-            RoomChatHistoryProvider(chats).store(
+            ChatHistoryStore(chats).store(
                 "full",
-                listOf(Message.Assistant("answer", ResponseMetaInfo.Empty)),
+                listOf(AiMessage.Assistant("answer")),
             )
 
             val listed = AiFacadeImpl(db, chats) { AiConfig() }.chatSessions()
@@ -59,9 +55,9 @@ class AiChatSessionTest {
             val facade = AiFacadeImpl(db, chats) { AiConfig() }
             val session = facade.createChatSession()
             assertFails { facade.ask(session.id, "Which invoices are overdue?").collect() }
-            RoomChatHistoryProvider(chats).store(
+            ChatHistoryStore(chats).store(
                 session.id,
-                listOf(Message.Assistant("answer", ResponseMetaInfo.Empty)),
+                listOf(AiMessage.Assistant("answer")),
             )
 
             facade.clearChatSession(session.id)
@@ -81,9 +77,9 @@ class AiChatSessionTest {
     @Test
     fun aClearedPreSessionsChatStaysListedUntitled() =
         runTest {
-            RoomChatHistoryProvider(chats).store(
+            ChatHistoryStore(chats).store(
                 LEGACY_ID,
-                listOf(Message.Assistant("answer", ResponseMetaInfo.Empty)),
+                listOf(AiMessage.Assistant("answer")),
             )
             val facade = AiFacadeImpl(db, chats) { AiConfig() }
 
@@ -114,9 +110,9 @@ class AiChatSessionTest {
                     AiChatSession("c", "Electricity bills", 0L),
                 ),
             )
-            val history = RoomChatHistoryProvider(chats)
+            val history = ChatHistoryStore(chats)
             listOf("a", "b", "c").forEach {
-                history.store(it, listOf(Message.Assistant("answer", ResponseMetaInfo.Empty)))
+                history.store(it, listOf(AiMessage.Assistant("answer")))
             }
 
             AiFacadeImpl(db, chats) { AiConfig() }.chatSessions().map { it.title } shouldContainExactly
@@ -137,22 +133,22 @@ class AiChatSessionTest {
                     AiChatSession("c", "New chat", 0L),
                 ),
             )
-            val history = RoomChatHistoryProvider(chats)
+            val history = ChatHistoryStore(chats)
             history.store(
                 "a",
                 listOf(
-                    Message.User("New chat", RequestMetaInfo.Empty),
-                    Message.Assistant("answer", ResponseMetaInfo.Empty),
+                    AiMessage.User("New chat"),
+                    AiMessage.Assistant("answer"),
                 ),
             )
             history.store(
                 "b",
                 listOf(
-                    Message.User("Assistant chat", RequestMetaInfo.Empty),
-                    Message.Assistant("answer", ResponseMetaInfo.Empty),
+                    AiMessage.User("Assistant chat"),
+                    AiMessage.Assistant("answer"),
                 ),
             )
-            history.store("c", listOf(Message.Assistant("answer", ResponseMetaInfo.Empty)))
+            history.store("c", listOf(AiMessage.Assistant("answer")))
 
             AiFacadeImpl(db, chats) { AiConfig() }.chatSessions().map { it.title } shouldContainExactly
                 listOf("New chat", "Assistant chat", null)
@@ -188,9 +184,9 @@ class AiChatSessionTest {
     @Test
     fun thePreSessionsChatStaysListedAfterAnotherSessionIsAskedIn() =
         runTest {
-            RoomChatHistoryProvider(chats).store(
+            ChatHistoryStore(chats).store(
                 LEGACY_ID,
-                listOf(Message.Assistant("answer", ResponseMetaInfo.Empty)),
+                listOf(AiMessage.Assistant("answer")),
             )
             val facade = AiFacadeImpl(db, chats) { AiConfig() }
             val fresh = facade.createChatSession()
@@ -207,9 +203,9 @@ class AiChatSessionTest {
     @Test
     fun askingInThePreSessionsChatStoresItTitledByTheQuestion() =
         runTest {
-            RoomChatHistoryProvider(chats).store(
+            ChatHistoryStore(chats).store(
                 LEGACY_ID,
-                listOf(Message.Assistant("answer", ResponseMetaInfo.Empty)),
+                listOf(AiMessage.Assistant("answer")),
             )
             val facade = AiFacadeImpl(db, chats) { AiConfig() }
 
@@ -222,9 +218,9 @@ class AiChatSessionTest {
     @Test
     fun deletingThePreSessionsChatRemovesItForGood() =
         runTest {
-            RoomChatHistoryProvider(chats).store(
+            ChatHistoryStore(chats).store(
                 LEGACY_ID,
-                listOf(Message.Assistant("answer", ResponseMetaInfo.Empty)),
+                listOf(AiMessage.Assistant("answer")),
             )
             val facade = AiFacadeImpl(db, chats) { AiConfig() }
             assertFails { facade.ask("other", "Which invoices are overdue?").collect() }
@@ -267,18 +263,14 @@ class AiChatSessionTest {
     @Test
     fun chatTranscriptRendersToolResultsInsteadOfBlankUserTurns() =
         runTest {
-            RoomChatHistoryProvider(chats).store(
+            ChatHistoryStore(chats).store(
                 "tool-history",
                 listOf(
-                    Message.User("find tax", RequestMetaInfo.Empty),
-                    Message.Assistant(
-                        MessagePart.Tool.Call("call-1", "search_documents", "{\"query\":\"tax\"}"),
-                        ResponseMetaInfo.Empty,
+                    AiMessage.User("find tax"),
+                    AiMessage.Assistant(
+                        listOf(AiPart.ToolCall("call-1", "search_documents", "{\"query\":\"tax\"}")),
                     ),
-                    Message.User(
-                        MessagePart.Tool.Result("call-1", "search_documents", "found one"),
-                        RequestMetaInfo.Empty,
-                    ),
+                    AiMessage.ToolResult("call-1", "search_documents", "found one"),
                 ),
             )
 
@@ -296,6 +288,6 @@ class AiChatSessionTest {
         /** The conversation id builds from before sessions existed stored their one chat under. */
         const val LEGACY_ID = "main"
 
-        const val SESSION_LIST_KEY = "${RoomChatHistoryProvider.KEY_PREFIX}session-metadata"
+        const val SESSION_LIST_KEY = "${ChatHistoryStore.KEY_PREFIX}session-metadata"
     }
 }

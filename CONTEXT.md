@@ -131,7 +131,7 @@ the domain vocabulary.
   run's full answer); each finalised assistant bubble carries only its own
   docRefs; finalising keeps whatever partial text streamed.
 - The transcript is display state only. The next ask sees the conversation the
-  session persisted (`RoomChatHistoryProvider`), not this fold — the caller
+  session persisted (`ChatHistoryStore`), not this fold — the caller
   passes a session id and a question, never a history.
 - `EditPhase`-style presentation state stays out of `ChatTranscript` — the
   reducer is pure, with no snackbar/message/effect logic.

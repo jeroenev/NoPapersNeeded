@@ -1,6 +1,6 @@
 package dev.npn.core.app
 
-import dev.npn.core.ai.RoomChatHistoryProvider
+import dev.npn.core.ai.ChatHistoryStore
 import dev.npn.core.db.DeviceDatabase
 import dev.npn.core.db.LegacyIndexTables
 import dev.npn.core.db.defs
@@ -112,7 +112,7 @@ private val DEVICE_KEYS = listOf(DeviceIdentity.KEY_DEVICE_ID)
 
 /** Move what an index from before [DeviceDatabase] kept for this device into the device database. */
 private suspend fun moveDeviceState(deps: SessionDeps) =
-    LegacyIndexTables.moveDeviceState(deps.db, deps.deviceDb, DEVICE_KEYS, RoomChatHistoryProvider.KEY_PREFIX)
+    LegacyIndexTables.moveDeviceState(deps.db, deps.deviceDb, DEVICE_KEYS, ChatHistoryStore.KEY_PREFIX)
 
 /**
  * The journal writer: storage-v2 content-addressed objects are the only format this build writes

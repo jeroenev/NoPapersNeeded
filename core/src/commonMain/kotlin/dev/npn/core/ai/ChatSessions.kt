@@ -20,7 +20,7 @@ import kotlin.uuid.Uuid
 internal class ChatSessions(
     private val kv: KeyValueDao,
     private val ownWrite: suspend (suspend () -> Unit) -> Unit = { it() },
-    private val conversations: RoomChatHistoryProvider = RoomChatHistoryProvider(kv, ownWrite),
+    private val conversations: ChatHistoryStore = ChatHistoryStore(kv, ownWrite),
     private val clock: EpochClock = SystemEpochClock,
 ) {
     private val json = NpnJson.Persisted
@@ -129,7 +129,7 @@ internal class ChatSessions(
     }
 
     private companion object {
-        const val KEY = "${RoomChatHistoryProvider.KEY_PREFIX}session-metadata"
+        const val KEY = "${ChatHistoryStore.KEY_PREFIX}session-metadata"
         val LEGACY_PLACEHOLDER_TITLES = setOf("New chat", "Assistant chat")
 
         /** The conversation id builds from before sessions existed stored their one chat under. */

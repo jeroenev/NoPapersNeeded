@@ -3,7 +3,6 @@ package dev.npn.core.ai
 import ai.koog.prompt.llm.LLMCapability
 import ai.koog.prompt.llm.LLMProvider
 import ai.koog.prompt.llm.LLModel
-import ai.koog.prompt.message.Message
 import ai.koog.prompt.message.ResponseMetaInfo
 import ai.koog.prompt.streaming.StreamFrame
 import dev.npn.core.db.KeyValueEntity
@@ -29,7 +28,7 @@ class ChatStorageFailureTest {
     @Test
     fun anUnreadableSessionListCannotBeReplacedByANewQuestion() =
         runTest {
-            val key = "${RoomChatHistoryProvider.KEY_PREFIX}session-metadata"
+            val key = "${ChatHistoryStore.KEY_PREFIX}session-metadata"
             val stored = """[{"id":"saved","title":{},"updatedAt":1}]"""
             chats.put(KeyValueEntity(key, stored))
             val facade = AiFacadeImpl(temp.db, chats) { AiConfig() }
@@ -50,10 +49,10 @@ class ChatStorageFailureTest {
             ChatSessions(chats).save(
                 listOf(AiChatSession("broken", "New chat", 2L), AiChatSession("ok", "Something", 1L)),
             )
-            val brokenKey = "${RoomChatHistoryProvider.KEY_PREFIX}broken"
+            val brokenKey = "${ChatHistoryStore.KEY_PREFIX}broken"
             val stored = """[{"type":"future-message","content":"saved conversation"}]"""
             chats.put(KeyValueEntity(brokenKey, stored))
-            RoomChatHistoryProvider(chats).store("ok", listOf(Message.Assistant("answer", ResponseMetaInfo.Empty)))
+            ChatHistoryStore(chats).store("ok", listOf(AiMessage.Assistant("answer")))
             val facade = AiFacadeImpl(temp.db, chats) { AiConfig() }
 
             facade.chatSessions().map { it.id } shouldContainExactly listOf("broken", "ok")
@@ -67,11 +66,11 @@ class ChatStorageFailureTest {
     @Test
     fun anUnreadableTranscriptCannotBeReplacedByANewAnswer() =
         runTest {
-            val key = "${RoomChatHistoryProvider.KEY_PREFIX}saved"
+            val key = "${ChatHistoryStore.KEY_PREFIX}saved"
             // A message type from a build this one cannot decode is still user content.
             val stored = """[{"type":"future-message","content":"saved conversation"}]"""
             chats.put(KeyValueEntity(key, stored))
-            val history = RoomChatHistoryProvider(chats)
+            val history = ChatHistoryStore(chats)
             val executor =
                 ScriptedExecutor(
                     listOf(

@@ -47,7 +47,7 @@ internal class AiFacadeImpl(
     private val configProvider: suspend () -> AiConfig,
 ) : AiChat,
     AiSuggest {
-    private val chatHistoryStore = RoomChatHistoryProvider(chats, ownWrite)
+    private val chatHistoryStore = ChatHistoryStore(chats, ownWrite)
     private val sessions = ChatSessions(chats, ownWrite, chatHistoryStore, clock)
 
     private val runtimes = AiRuntimeCache()
@@ -77,7 +77,7 @@ internal class AiFacadeImpl(
                 KoogChatAgent(
                     executor = runtime.executor,
                     model = runtime.model,
-                    historyProvider = chatHistoryStore,
+                    history = chatHistoryStore,
                     toolSet = LibraryAiTools.toolSetFor(db, fields, reviewMode),
                     systemPrompt = AiPrompts.chatSystem(promptContext(config), fields),
                     maxIterations = MAX_AGENT_ITERATIONS,

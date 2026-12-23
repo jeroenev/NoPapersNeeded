@@ -1,6 +1,5 @@
 package dev.npn.core.ai
 
-import ai.koog.agents.chatMemory.feature.ChatHistoryProvider
 import ai.koog.agents.chatMemory.feature.ChatMemory
 import ai.koog.agents.core.agent.AIAgent
 import ai.koog.agents.core.agent.functionalStrategy
@@ -44,7 +43,7 @@ internal class KoogChatAgent(
     private val executor: PromptExecutor,
     private val model: LLModel,
     /** Where the conversation is loaded from and stored back to, keyed by conversation id. */
-    private val historyProvider: ChatHistoryProvider,
+    private val history: ChatHistoryStore,
     private val toolSet: LibraryToolSet,
     private val params: LLMParams?,
     private val systemPrompt: String,
@@ -137,7 +136,7 @@ internal class KoogChatAgent(
                     toolRegistry = toolRegistry,
                 ) {
                     install(ChatMemory) {
-                        chatHistoryProvider = historyProvider
+                        chatHistoryProvider = KoogChatMemory(history)
                         addPreProcessor(ChatHistoryWindow.memory)
                     }
                 }

@@ -6,7 +6,6 @@ import ai.koog.prompt.llm.LLMProvider
 import ai.koog.prompt.llm.LLModel
 import ai.koog.prompt.message.Message
 import ai.koog.prompt.message.MessagePart
-import ai.koog.prompt.message.RequestMetaInfo
 import ai.koog.prompt.message.ResponseMetaInfo
 import ai.koog.prompt.streaming.StreamFrame
 import dev.npn.core.db.TempIndexDb
@@ -52,7 +51,7 @@ class KoogChatAgentTest {
     ) = KoogChatAgent(
         executor,
         model,
-        RoomChatHistoryProvider(db.keyValueDao()),
+        ChatHistoryStore(db.keyValueDao()),
         LibraryAiTools.toolSetFor(db, FieldKeys.seedDefinitions()),
         null,
         "system",
@@ -131,7 +130,7 @@ class KoogChatAgentTest {
                 KoogChatAgent(
                     executor,
                     model,
-                    RoomChatHistoryProvider(db.keyValueDao()),
+                    ChatHistoryStore(db.keyValueDao()),
                     LibraryToolSet(library.tools, cancelled),
                     null,
                     "system",
@@ -325,10 +324,10 @@ class KoogChatAgentTest {
                 )
             agent(executor).run("hi", "session-1").collectList()
 
-            RoomChatHistoryProvider(db.keyValueDao())
+            ChatHistoryStore(db.keyValueDao())
                 .load("session-1")
-                .filterIsInstance<Message.Assistant>()
-                .map { it.textContent() } shouldContainExactly listOf("Hi there")
+                .filterIsInstance<AiMessage.Assistant>()
+                .map { it.text } shouldContainExactly listOf("Hi there")
         }
 
     @Test
@@ -364,22 +363,15 @@ class KoogChatAgentTest {
         runTest {
             val output = "r".repeat(2_000)
             val earlier =
-                listOf(Message.System("system", RequestMetaInfo.Empty)) +
-                    (1..3).flatMap { n ->
-                        listOf(
-                            Message.User("question $n", RequestMetaInfo.Empty),
-                            Message.Assistant(
-                                listOf(MessagePart.Tool.Call("call-$n", "search_documents", "{}")),
-                                ResponseMetaInfo.Empty,
-                            ),
-                            Message.User(
-                                MessagePart.Tool.Result("call-$n", "search_documents", output),
-                                RequestMetaInfo.Empty,
-                            ),
-                            Message.Assistant("answer $n", ResponseMetaInfo.Empty),
-                        )
-                    }
-            RoomChatHistoryProvider(db.keyValueDao()).store("session-1", earlier)
+                (1..3).flatMap { n ->
+                    listOf(
+                        AiMessage.User("question $n"),
+                        AiMessage.Assistant(listOf(AiPart.ToolCall("call-$n", "search_documents", "{}"))),
+                        AiMessage.ToolResult("call-$n", "search_documents", output),
+                        AiMessage.Assistant("answer $n"),
+                    )
+                }
+            ChatHistoryStore(db.keyValueDao()).store("session-1", earlier)
             val executor = scriptedExecutor(listOf(textFrames("answer 4")))
 
             agent(executor).run("question 4", "session-1").collectList()
@@ -392,10 +384,9 @@ class KoogChatAgentTest {
                 .filterIsInstance<MessagePart.Tool.Result>()
                 .map { it.output == output } shouldContainExactly listOf(false, false, true)
             // Kept: every result as it was.
-            RoomChatHistoryProvider(db.keyValueDao())
+            ChatHistoryStore(db.keyValueDao())
                 .load("session-1")
-                .flatMap { it.parts }
-                .filterIsInstance<MessagePart.Tool.Result>()
+                .filterIsInstance<AiMessage.ToolResult>()
                 .map { it.output } shouldContainExactly List(3) { output }
         }
 

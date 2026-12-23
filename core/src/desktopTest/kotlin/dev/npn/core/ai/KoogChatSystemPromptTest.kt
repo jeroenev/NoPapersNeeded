@@ -4,7 +4,6 @@ import ai.koog.prompt.llm.LLMCapability
 import ai.koog.prompt.llm.LLMProvider
 import ai.koog.prompt.llm.LLModel
 import ai.koog.prompt.message.Message
-import ai.koog.prompt.message.RequestMetaInfo
 import ai.koog.prompt.message.ResponseMetaInfo
 import ai.koog.prompt.streaming.StreamFrame
 import dev.npn.core.db.TempIndexDb
@@ -49,17 +48,16 @@ class KoogChatSystemPromptTest {
         runTest {
             val earlier =
                 listOf(
-                    Message.System("system v1", RequestMetaInfo.Empty),
-                    Message.User("question 1", RequestMetaInfo.Empty),
-                    Message.Assistant("answer 1", ResponseMetaInfo.Empty),
+                    AiMessage.User("question 1"),
+                    AiMessage.Assistant("answer 1"),
                 )
-            RoomChatHistoryProvider(db.keyValueDao()).store("session-1", earlier)
+            ChatHistoryStore(db.keyValueDao()).store("session-1", earlier)
             val executor = ScriptedExecutor(listOf(textFrames("answer 2").asFlow()))
 
             KoogChatAgent(
                 executor,
                 model,
-                RoomChatHistoryProvider(db.keyValueDao()),
+                ChatHistoryStore(db.keyValueDao()),
                 LibraryAiTools.toolSetFor(db, FieldKeys.seedDefinitions()),
                 null,
                 "system v2",
@@ -69,10 +67,6 @@ class KoogChatSystemPromptTest {
             executor.prompts
                 .single()
                 .messages
-                .filterIsInstance<Message.System>()
-                .map { it.textContent() } shouldContainExactly listOf("system v2")
-            RoomChatHistoryProvider(db.keyValueDao())
-                .load("session-1")
                 .filterIsInstance<Message.System>()
                 .map { it.textContent() } shouldContainExactly listOf("system v2")
         }
