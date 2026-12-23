@@ -69,7 +69,6 @@ internal data class SettingsPaneState(
     val fieldUsage: Map<String, Int>,
     /** The field manager's open dialog, if any. */
     val fieldDialog: FieldDialog? = null,
-    val cloud: CloudSyncState = CloudSyncState(),
     /** The library's auto-match rules in run order; null until they load. */
     val rules: List<AutoMatchRule>? = null,
     /** A "Report a problem" bundle the About pane writes and shares. */
@@ -264,7 +263,7 @@ internal val SettingsCategories: List<SettingsCategory> =
                     Res.string.common_sync_health_title,
                     Res.string.common_sync_health_retry,
                 ),
-            content = { _, state, actions -> CloudSyncSettingsPane(state, actions) },
+            content = { host, _, _ -> CloudSyncSettingsPane(host) },
         ),
         SettingsCategory(
             id = SettingsCategoryId.AI,

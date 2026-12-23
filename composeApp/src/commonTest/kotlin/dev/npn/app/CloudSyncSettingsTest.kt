@@ -3,9 +3,8 @@ package dev.npn.app
 import androidx.lifecycle.ViewModelStore
 import dev.npn.app.ui.settings.CloudOAuthApps
 import dev.npn.app.ui.settings.CloudSetupState
-import dev.npn.app.ui.settings.CloudSyncState
+import dev.npn.app.ui.settings.CloudSyncSettingsViewModel
 import dev.npn.app.ui.settings.FolderProblem
-import dev.npn.app.ui.settings.SettingsViewModel
 import dev.npn.core.sync.CloudSyncConfig
 import dev.npn.core.sync.ConflictKind
 import dev.npn.core.sync.FolderContents
@@ -30,36 +29,39 @@ import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import no_papers_needed.composeapp.generated.resources.*
 import kotlin.test.Test
+import kotlin.time.Duration.Companion.minutes
 
 /**
- * The cloud sync corner of [SettingsViewModel]: probing the transfer engine, the library's own
- * remote and schedule, the setup wizard and asking for a pass, all against [FakeSyncFacade]. Split
- * from [SettingsViewModelTest] to keep either class within bounds.
+ * The Cloud sync settings pane ([CloudSyncSettingsViewModel]): probing the transfer engine, the
+ * library's own remote and schedule, the setup wizard and asking for a pass, all against
+ * [FakeSyncFacade].
  */
 @OptIn(ExperimentalCoroutinesApi::class)
-class SettingsViewModelCloudSyncTest : FakeSessionTest() {
+class CloudSyncSettingsTest : FakeSessionTest() {
     private val setup = FakeCloudSetup()
 
     /** A viewmodel over [session] whose pane state is collected, as the screen collects it. */
-    private fun TestScope.vm(oauthApps: CloudOAuthApps = CloudOAuthApps.NONE): SettingsViewModel =
-        settingsVm(session = session, oauthApps = oauthApps).also { collecting(it.paneState) }
+    private fun TestScope.vm(oauthApps: CloudOAuthApps = CloudOAuthApps.NONE): CloudSyncSettingsViewModel =
+        cloudSyncSettingsVm(session, oauthApps).also { collecting(it.state) }
 
     /** A [vm] whose library sets up a cloud remote through [setup]; without one the wizard is unavailable. */
-    private fun TestScope.wizardVm(oauthApps: CloudOAuthApps = CloudOAuthApps.NONE): SettingsViewModel {
+    private fun TestScope.wizardVm(oauthApps: CloudOAuthApps = CloudOAuthApps.NONE): CloudSyncSettingsViewModel {
         session.sync.setup = setup
         return vm(oauthApps)
     }
 
     /** Open the wizard and choose [provider], sending its form when [submit]; the caller runs what follows. */
     private fun TestScope.choose(
-        model: SettingsViewModel,
+        model: CloudSyncSettingsViewModel,
         provider: RcloneProvider,
         submit: Boolean = true,
     ) {
@@ -68,8 +70,6 @@ class SettingsViewModelCloudSyncTest : FakeSessionTest() {
         model.cloud.chooseProvider(provider)
         if (submit) model.cloud.submit()
     }
-
-    private val SettingsViewModel.cloudState: CloudSyncState get() = paneState.value.cloud
 
     @Test
     fun onlyTheLatestProbeMayAnswer() =
@@ -82,20 +82,21 @@ class SettingsViewModelCloudSyncTest : FakeSessionTest() {
             model.probeTransport()
             runCurrent()
             session.sync.probes shouldBe 1
-            model.cloudState.transport.shouldBeNull()
+            model.state.value.transport
+                .shouldBeNull()
 
             // ...and the one for the finished path, which answers straight away.
             session.sync.availabilityGate = null
             session.sync.availability = TransportAvailability.Available("v1.70")
             model.probeTransport()
             advanceUntilIdle()
-            model.cloudState.transport shouldBe TransportAvailability.Available("v1.70")
+            model.state.value.transport shouldBe TransportAvailability.Available("v1.70")
 
             // The stale probe finishing late must not write over that answer.
             session.sync.availability = TransportAvailability.NotInstalled("/half/typed")
             gate.complete(Unit)
             advanceUntilIdle()
-            model.cloudState.transport shouldBe TransportAvailability.Available("v1.70")
+            model.state.value.transport shouldBe TransportAvailability.Available("v1.70")
             session.sync.probes shouldBe 2
         }
 
@@ -108,7 +109,7 @@ class SettingsViewModelCloudSyncTest : FakeSessionTest() {
             model.syncNow()
             advanceUntilIdle()
 
-            model.cloudState.outcome shouldBe SyncOutcome.Failed(SyncFailure.UNKNOWN, "engine exploded")
+            model.state.value.outcome shouldBe SyncOutcome.Failed(SyncFailure.UNKNOWN, "engine exploded")
             session.sync.manualSyncs shouldBe 1
         }
 
@@ -121,13 +122,37 @@ class SettingsViewModelCloudSyncTest : FakeSessionTest() {
 
             model.syncNow()
             advanceUntilIdle()
-            model.cloudState.outcome shouldBe SyncOutcome.Completed(report)
+            model.state.value.outcome shouldBe SyncOutcome.Completed(report)
 
             // An automatic pass starts: its result is what the status shows from here on.
             session.sync.statusFlow.value = SyncStatus(running = true)
             advanceUntilIdle()
-            model.cloudState.outcome.shouldBeNull()
-            model.cloudState.status.running shouldBe true
+            model.state.value.outcome
+                .shouldBeNull()
+            model.state.value.status.running shouldBe true
+        }
+
+    /** The outcome goes with a pass that starts while another pane is open, and its status unobserved. */
+    @Test
+    fun aLaterPassClearsTheOutcomeWithoutThePaneOpen() =
+        runTest(dispatcher) {
+            val model = cloudSyncSettingsVm(session)
+            val outcome = SyncOutcome.Completed(SyncReport(startedAt = 1L, durationMillis = 2L))
+            session.sync.outcome = outcome
+            model.syncNow()
+            advanceUntilIdle()
+            model.state.first { it.outcome != null }.outcome shouldBe outcome
+            advanceTimeBy(1.minutes)
+
+            session.sync.statusFlow.value = SyncStatus(running = true)
+            advanceUntilIdle()
+            session.sync.statusFlow.value = SyncStatus()
+            advanceUntilIdle()
+
+            collecting(model.state)
+            advanceUntilIdle()
+            model.state.value.outcome
+                .shouldBeNull()
         }
 
     @Test
@@ -139,17 +164,17 @@ class SettingsViewModelCloudSyncTest : FakeSessionTest() {
             session.documents.documents.value = listOf(listItem(doc("a", title = "Before")))
             val model = vm()
             advanceUntilIdle()
-            model.cloudState.conflictDocuments["a"]
+            model.state.value.conflictDocuments["a"]
                 ?.title shouldBe "Before"
 
             session.documents.documents.value = listOf(listItem(doc("a", title = "After")))
             advanceUntilIdle()
-            model.cloudState.conflictDocuments["a"]
+            model.state.value.conflictDocuments["a"]
                 ?.title shouldBe "After"
 
             session.documents.documents.value = emptyList()
             advanceUntilIdle()
-            model.cloudState.conflictDocuments shouldBe emptyMap()
+            model.state.value.conflictDocuments shouldBe emptyMap()
         }
 
     @Test
@@ -163,7 +188,7 @@ class SettingsViewModelCloudSyncTest : FakeSessionTest() {
             model.cloud.available shouldBe true
             model.cloud.start()
             advanceUntilIdle()
-            model.cloudState.setup shouldBe CloudSetupState.Providers(listOf(chosen))
+            model.state.value.setup shouldBe CloudSetupState.Providers(listOf(chosen))
 
             model.cloud.chooseProvider(chosen)
             model.cloud.setValue("client_secret", "sekret")
@@ -178,7 +203,7 @@ class SettingsViewModelCloudSyncTest : FakeSessionTest() {
                     params = mapOf("client_id" to "default-id", "client_secret" to "sekret"),
                 )
             // The question rclone asked is what the form shows next.
-            (model.cloudState.setup as CloudSetupState.Form).question?.option?.name shouldBe "client_id"
+            (model.state.value.setup as CloudSetupState.Form).question?.option?.name shouldBe "client_id"
         }
 
     @Test
@@ -197,12 +222,12 @@ class SettingsViewModelCloudSyncTest : FakeSessionTest() {
             runCurrent()
 
             setup.answers.single() shouldBe FakeCloudSetup.AnswerCall("drive", "oauth-state", "true")
-            (model.cloudState.setup as CloudSetupState.SigningIn).authUrl shouldBe "http://127.0.0.1:53682/auth"
+            (model.state.value.setup as CloudSetupState.SigningIn).authUrl shouldBe "http://127.0.0.1:53682/auth"
             setup.oauthStatusCalls shouldBe 1
 
             gate.complete(Unit)
             advanceUntilIdle()
-            model.cloudState.setup shouldBe CloudSetupState.Folders(remote = "drive:", path = "")
+            model.state.value.setup shouldBe CloudSetupState.Folders(remote = "drive:", path = "")
         }
 
     @Test
@@ -230,7 +255,7 @@ class SettingsViewModelCloudSyncTest : FakeSessionTest() {
                     FakeCloudSetup.AnswerCall("drive", "client_id_warning", "true"),
                     FakeCloudSetup.AnswerCall("drive", "oauth-state", "true"),
                 )
-            model.cloudState.setup shouldBe CloudSetupState.Folders(remote = "drive:", path = "")
+            model.state.value.setup shouldBe CloudSetupState.Folders(remote = "drive:", path = "")
         }
 
     @Test
@@ -255,7 +280,7 @@ class SettingsViewModelCloudSyncTest : FakeSessionTest() {
                     ),
                 )
             setup.answers.single() shouldBe FakeCloudSetup.AnswerCall("drive", "oauth-state", "true")
-            model.cloudState.setup shouldBe CloudSetupState.Folders(remote = "drive:", path = "")
+            model.state.value.setup shouldBe CloudSetupState.Folders(remote = "drive:", path = "")
         }
 
     @Test
@@ -287,7 +312,7 @@ class SettingsViewModelCloudSyncTest : FakeSessionTest() {
             advanceUntilIdle()
 
             setup.answers.single() shouldBe FakeCloudSetup.AnswerCall("drive", "state-1", "abc")
-            model.cloudState.setup shouldBe CloudSetupState.Folders(remote = "drive:", path = "")
+            model.state.value.setup shouldBe CloudSetupState.Folders(remote = "drive:", path = "")
         }
 
     @Test
@@ -300,7 +325,7 @@ class SettingsViewModelCloudSyncTest : FakeSessionTest() {
 
             choose(model, chosen)
             advanceUntilIdle()
-            model.cloudState.setup shouldBe
+            model.state.value.setup shouldBe
                 CloudSetupState.Folders(
                     remote = "drive:",
                     path = "",
@@ -316,8 +341,9 @@ class SettingsViewModelCloudSyncTest : FakeSessionTest() {
 
             // The library's own setting on this device, not the device's: another library keeps its own.
             session.sync.configFlow.value.remote shouldBe "drive:NoPapersNeeded"
-            model.cloudState.config.remote shouldBe "drive:NoPapersNeeded"
-            model.cloudState.setup.shouldBeNull()
+            model.state.value.config.remote shouldBe "drive:NoPapersNeeded"
+            model.state.value.setup
+                .shouldBeNull()
             // Its remote is the library's now: closing the wizard later leaves it be.
             model.cloud.start()
             advanceUntilIdle()
@@ -337,7 +363,7 @@ class SettingsViewModelCloudSyncTest : FakeSessionTest() {
             advanceUntilIdle()
 
             // The drive's top level: everything the user stores, so not offered at all.
-            (model.cloudState.setup as CloudSetupState.Folders).usable shouldBe false
+            (model.state.value.setup as CloudSetupState.Folders).usable shouldBe false
             model.cloud.useFolder()
             advanceUntilIdle()
             session.sync.configFlow.value.remote
@@ -348,7 +374,7 @@ class SettingsViewModelCloudSyncTest : FakeSessionTest() {
             advanceUntilIdle()
             model.cloud.useFolder()
             advanceUntilIdle()
-            (model.cloudState.setup as CloudSetupState.Folders).problem shouldBe FolderProblem.OTHER_FILES
+            (model.state.value.setup as CloudSetupState.Folders).problem shouldBe FolderProblem.OTHER_FILES
             session.sync.configFlow.value.remote
                 .shouldBeNull()
 
@@ -371,7 +397,7 @@ class SettingsViewModelCloudSyncTest : FakeSessionTest() {
             model.cloud.createFolder("NoPapersNeeded")
             advanceUntilIdle()
 
-            val folders = model.cloudState.setup as CloudSetupState.Folders
+            val folders = model.state.value.setup as CloudSetupState.Folders
             folders.problem shouldBe FolderProblem.CREATE_FAILED
             folders.detail shouldBe "quota exceeded"
             folders.path shouldBe ""
@@ -402,13 +428,13 @@ class SettingsViewModelCloudSyncTest : FakeSessionTest() {
             val model = wizardVm()
             choose(model, provider(options = emptyList()))
             runCurrent()
-            (model.cloudState.setup is CloudSetupState.SigningIn) shouldBe true
+            (model.state.value.setup is CloudSetupState.SigningIn) shouldBe true
 
             model.cloud.start()
             advanceUntilIdle()
 
             setup.stopOauthCalls shouldBe 1
-            model.cloudState.setup shouldBe CloudSetupState.Providers(emptyList())
+            model.state.value.setup shouldBe CloudSetupState.Providers(emptyList())
         }
 
     @Test
@@ -421,7 +447,7 @@ class SettingsViewModelCloudSyncTest : FakeSessionTest() {
             model.setCloudAutomatic(true)
             model.setCloudInterval(60)
             advanceUntilIdle()
-            model.cloudState.config shouldBe
+            model.state.value.config shouldBe
                 CloudSyncConfig(enabled = true, remote = "drive-1:Lib", intervalMinutes = 60)
 
             session.sync.configureFailure = IllegalStateException("disk full")
@@ -447,7 +473,7 @@ class SettingsViewModelCloudSyncTest : FakeSessionTest() {
             setup.madeFolders.single() shouldBe FakeCloudSetup.FolderCall("drive:", "NoPapersNeeded")
             // "Use this folder" then means the folder just made, not the top level beside it.
             setup.folderLists.last() shouldBe FakeCloudSetup.FolderCall("drive:", "NoPapersNeeded")
-            (model.cloudState.setup as CloudSetupState.Folders).usable shouldBe true
+            (model.state.value.setup as CloudSetupState.Folders).usable shouldBe true
         }
 
     @Test
@@ -465,7 +491,8 @@ class SettingsViewModelCloudSyncTest : FakeSessionTest() {
             model.cloud.cancel()
             advanceUntilIdle()
 
-            model.cloudState.setup.shouldBeNull()
+            model.state.value.setup
+                .shouldBeNull()
             setup.stopOauthCalls shouldBe 1
         }
 
@@ -478,7 +505,7 @@ class SettingsViewModelCloudSyncTest : FakeSessionTest() {
 
             choose(model, provider(options = emptyList(), browserSignIn = true), submit = false)
             advanceUntilIdle()
-            (model.cloudState.setup as CloudSetupState.Form).question?.option?.name shouldBe "config_change_team_drive"
+            (model.state.value.setup as CloudSetupState.Form).question?.option?.name shouldBe "config_change_team_drive"
 
             model.cloud.cancel()
             advanceUntilIdle()
@@ -495,9 +522,9 @@ class SettingsViewModelCloudSyncTest : FakeSessionTest() {
         runTest(dispatcher) {
             session.sync.setup = setup
             setup.beginResult = { question("config_change_team_drive", "teamdrive", type = "bool") }
-            val model = settingsVm(session = session, outliving = backgroundScope)
+            val model = cloudSyncSettingsVm(session, outliving = backgroundScope)
             val store = ViewModelStore().apply { put("settings", model) }
-            collecting(model.paneState)
+            collecting(model.state)
 
             choose(model, provider(options = emptyList(), browserSignIn = true), submit = false)
             advanceUntilIdle()
@@ -519,13 +546,13 @@ class SettingsViewModelCloudSyncTest : FakeSessionTest() {
 
             choose(model, chosen)
             advanceUntilIdle()
-            model.cloudState.setup shouldBe CloudSetupState.Failed(SetupFailure.ENGINE, "quota")
+            model.state.value.setup shouldBe CloudSetupState.Failed(SetupFailure.ENGINE, "quota")
 
             model.cloud.start()
             advanceUntilIdle()
 
             setup.deletedRemotes shouldContainExactly listOf("drive-1")
-            model.cloudState.setup shouldBe CloudSetupState.Providers(listOf(chosen))
+            model.state.value.setup shouldBe CloudSetupState.Providers(listOf(chosen))
             // The next run's remote is forgotten on its own way out, and only once.
             model.cloud.chooseProvider(chosen)
             model.cloud.submit()
@@ -543,14 +570,14 @@ class SettingsViewModelCloudSyncTest : FakeSessionTest() {
 
             model.cloud.start()
             advanceUntilIdle()
-            model.cloudState.setup shouldBe CloudSetupState.Failed(SetupFailure.ENGINE, "engine down")
+            model.state.value.setup shouldBe CloudSetupState.Failed(SetupFailure.ENGINE, "engine down")
 
             setup.providersFailure = null
             val chosen = provider()
             setup.providersResult = listOf(chosen)
             model.cloud.start()
             advanceUntilIdle()
-            model.cloudState.setup shouldBe CloudSetupState.Providers(listOf(chosen))
+            model.state.value.setup shouldBe CloudSetupState.Providers(listOf(chosen))
         }
 
     @Test
@@ -561,7 +588,8 @@ class SettingsViewModelCloudSyncTest : FakeSessionTest() {
             model.cloud.available shouldBe false
             model.cloud.start()
             advanceUntilIdle()
-            model.cloudState.setup.shouldBeNull()
+            model.state.value.setup
+                .shouldBeNull()
         }
 
     @Test
@@ -577,7 +605,8 @@ class SettingsViewModelCloudSyncTest : FakeSessionTest() {
             // The remote the wizard made for this library goes from the engine's configuration,
             // and with it the sign-in token.
             setup.deletedRemotes shouldContainExactly listOf("drive-1")
-            model.cloudState.setup.shouldBeNull()
+            model.state.value.setup
+                .shouldBeNull()
         }
 
     private fun provider(

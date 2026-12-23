@@ -8,6 +8,7 @@ import dev.npn.app.ui.settings.AiModelListState
 import dev.npn.app.ui.settings.AiSelfTestState
 import dev.npn.app.ui.settings.CloudOAuthApps
 import dev.npn.app.ui.settings.CloudSetupActions
+import dev.npn.app.ui.settings.CloudSyncSettingsViewModel
 import dev.npn.app.ui.settings.EmailSettingsViewModel
 import dev.npn.app.ui.settings.FieldDialog
 import dev.npn.app.ui.settings.LibrarySettingsViewModel
@@ -38,18 +39,13 @@ internal fun SessionFakes.settingsVm(
     settings: FakeSettingsRepository = this.settings,
     session: FakeLibrarySession = this.session,
     saved: SavedStateHandle = SavedStateHandle(),
-    outliving: CoroutineScope? = null,
     compute: CoroutineDispatcher = Dispatchers.Default,
     readLog: suspend (Long) -> String = { "" },
-    oauthApps: CloudOAuthApps = CloudOAuthApps.NONE,
 ) = SettingsViewModel(
     settings,
     session,
     inLibrary = { folder, library -> folder == library || folder.startsWith("$library/") },
     saved = saved,
-    newRemoteName = { type -> "$type-1" },
-    oauthApps = oauthApps,
-    outliving = outliving,
     compute = compute,
     readLog = readLog,
 )
@@ -70,6 +66,19 @@ internal fun librarySettingsVm(
     session.sync,
     sink,
     copy,
+)
+
+internal fun cloudSyncSettingsVm(
+    session: FakeLibrarySession,
+    oauthApps: CloudOAuthApps = CloudOAuthApps.NONE,
+    outliving: CoroutineScope? = null,
+) = CloudSyncSettingsViewModel(
+    session.sync,
+    session.documents,
+    FakeSettingsRepository(),
+    outliving,
+    newRemoteName = { type -> "$type-1" },
+    oauthApps = oauthApps,
 )
 
 /** A Security pane viewmodel that makes a new secret's hash at the cheapest cost allowed. */
@@ -122,21 +131,11 @@ internal open class NoSettingsPaneActions : SettingsPaneActions {
 
     override fun resetAiSpend() = Unit
 
-    override fun probeTransport() = Unit
-
     override fun reportProblem() = Unit
 
     override fun problemReportHandled() = Unit
 
     override fun problemReportFailed(failure: Throwable) = Unit
-
-    override fun syncNow() = Unit
-
-    override fun setCloudAutomatic(on: Boolean) = Unit
-
-    override fun setCloudInterval(minutes: Int) = Unit
-
-    override val cloudSetup: CloudSetupActions = NoCloudSetupActions
 
     override fun saveField(def: FieldDef) = Unit
 

@@ -19,6 +19,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.npn.app.ui.common.ConfirmDialog
 import dev.npn.app.ui.common.Dropdown
 import dev.npn.app.ui.common.HelpText
@@ -49,6 +51,19 @@ private const val MAX_LISTED_PROBLEMS = 5
 /** The gap between the controls of one group, as [SettingsSection] spaces its own. */
 private val ItemSpacing = 8.dp
 
+/** The Cloud sync pane's viewmodel, in the settings screen's store. */
+@Composable
+internal fun cloudSyncSettingsViewModel(host: SettingsPaneHost): CloudSyncSettingsViewModel =
+    viewModel {
+        CloudSyncSettingsViewModel(
+            host.session.sync,
+            host.session.documents,
+            host.settings,
+            host.outliving,
+            host.screen.sink,
+        )
+    }
+
 /**
  * Cloud synchronization through the bundled rclone, for this library on this device. With no remote
  * configured the pane is the in-app setup wizard (provider, sign-in, folder); once one is chosen it
@@ -57,14 +72,15 @@ private val ItemSpacing = 8.dp
  */
 @Composable
 internal fun CloudSyncSettingsPane(
-    state: SettingsPaneState,
-    actions: SettingsPaneActions,
+    host: SettingsPaneHost,
+    vm: CloudSyncSettingsViewModel = cloudSyncSettingsViewModel(host),
 ) {
-    val cloud = state.cloud
+    val cloud by vm.state.collectAsStateWithLifecycle()
+    val snapshot by vm.snapshot.collectAsStateWithLifecycle()
     val config = cloud.config
     // Ask whether the engine is usable when the pane opens.
     DisposableEffect(Unit) {
-        actions.probeTransport()
+        vm.probeTransport()
         onDispose {}
     }
     val configured = config.configured
@@ -72,7 +88,7 @@ internal fun CloudSyncSettingsPane(
     // A wizard already open (the user left mid-sign-in and came back) is resumed, not restarted, and
     // cancelling leaves it idle until the user asks again, so this must not key on the wizard state.
     DisposableEffect(configured, cloud.setupAvailable) {
-        if (!configured && cloud.setupAvailable && cloud.setup == null) actions.cloudSetup.start()
+        if (!configured && cloud.setupAvailable && cloud.setup == null) vm.cloud.start()
         onDispose {}
     }
     val available = cloud.transport is TransportAvailability.Available
@@ -81,8 +97,8 @@ internal fun CloudSyncSettingsPane(
 
     SettingsSection(title = null) {
         HelpText(stringResource(Res.string.common_settings_cloud_help))
-        EngineStatus(cloud.transport, onCheck = actions::probeTransport)
-        AddDeviceAction(config, state.settings.snapshot.libraryLocation)
+        EngineStatus(cloud.transport, onCheck = vm::probeTransport)
+        AddDeviceAction(config, snapshot.libraryLocation)
     }
 
     // The wizard also takes over when it is open for an already-configured remote (the "change
@@ -90,14 +106,14 @@ internal fun CloudSyncSettingsPane(
     if (cloud.setup != null || !configured) {
         SettingsSection(title = stringResource(Res.string.common_settings_cloud_setup_title)) {
             if (cloud.setupAvailable) {
-                CloudSetupWizard(cloud.setup, actions.cloudSetup)
+                CloudSetupWizard(cloud.setup, vm.cloud)
             } else {
                 HelpText(stringResource(Res.string.common_settings_cloud_setup_unavailable))
             }
         }
     } else {
         SettingsSection(title = stringResource(Res.string.common_settings_cloud_remote)) {
-            ConnectedRemote(config.remote.orEmpty(), actions.cloudSetup, available, editable)
+            ConnectedRemote(config.remote.orEmpty(), vm.cloud, available, editable)
         }
         SettingsSection(title = stringResource(Res.string.common_settings_cloud_schedule)) {
             SwitchRow(
@@ -106,18 +122,18 @@ internal fun CloudSyncSettingsPane(
                 checked = config.enabled,
                 // Turning it on needs a working engine; turning it off must always work.
                 enabled = config.enabled || available,
-                onCheckedChange = actions::setCloudAutomatic,
+                onCheckedChange = vm::setCloudAutomatic,
             )
             Dropdown(
                 selected = intervalLabel(config.intervalMinutes),
                 options = INTERVAL_OPTIONS,
                 optionLabel = { intervalLabel(it) },
-                onSelect = actions::setCloudInterval,
+                onSelect = vm::setCloudInterval,
                 label = stringResource(Res.string.common_settings_cloud_interval),
             )
         }
         SettingsSection(title = stringResource(Res.string.common_sync_health_title)) {
-            SyncHealthSection(cloud, available, actions::syncNow, actions::openDocument)
+            SyncHealthSection(cloud, available, vm::syncNow, host.navigation::openDocument)
         }
     }
 }

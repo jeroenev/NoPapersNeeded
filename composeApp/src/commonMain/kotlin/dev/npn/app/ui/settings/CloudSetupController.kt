@@ -224,7 +224,7 @@ interface CloudSetupActions {
 }
 
 /**
- * The cloud setup wizard's state machine, split out of [SettingsViewModel] so neither class carries
+ * The cloud setup wizard's state machine, split out of [CloudSyncSettingsViewModel] so neither class carries
  * more functions than detekt allows. It owns the conversation with [CloudSetup] and nothing else:
  * the scope and the session knobs (the setup engine, the current remote, keeping and clearing it)
  * are injected, so the controller holds no reference to the view model, settings store or session.

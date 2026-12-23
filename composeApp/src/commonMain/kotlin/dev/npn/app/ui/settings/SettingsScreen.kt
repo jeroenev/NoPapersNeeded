@@ -111,7 +111,6 @@ fun SettingsScreen(
                 settings,
                 session,
                 saved = createSavedStateHandle(),
-                outliving = outliving,
             )
         },
 ) {
@@ -369,6 +368,7 @@ private fun SettingsScaffold(
 @Composable
 private fun LoadPanesAhead(host: SettingsPaneHost) {
     librarySettingsViewModel(host).state.collectAsStateWithLifecycle()
+    cloudSyncSettingsViewModel(host).state.collectAsStateWithLifecycle()
 }
 
 @Composable

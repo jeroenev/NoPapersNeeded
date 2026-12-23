@@ -19,7 +19,6 @@ import dev.npn.core.ai.AiModelCatalog
 import dev.npn.core.ai.AiProvider
 import dev.npn.core.ai.AiSelfTest
 import dev.npn.core.ai.AiSelfTestReport
-import dev.npn.core.app.LibraryFilter
 import dev.npn.core.app.LibrarySession
 import dev.npn.core.app.ReminderSettings
 import dev.npn.core.model.FieldDef
@@ -29,30 +28,17 @@ import dev.npn.core.rules.AutoMatchRule
 import dev.npn.core.settings.SettingsRepository
 import dev.npn.core.settings.SettingsSnapshot
 import dev.npn.core.settings.toAiConfig
-import dev.npn.core.sync.CloudSyncConfig
-import dev.npn.core.sync.EngineProblem
-import dev.npn.core.sync.SyncFailure
-import dev.npn.core.sync.SyncOutcome
-import dev.npn.core.sync.SyncStatus
-import dev.npn.core.sync.TransportAvailability
-import dev.npn.core.util.reason
 import dev.npn.core.util.runCatchingCancellable
 import dev.npn.core.watch.liesInLibrary
 import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -83,18 +69,6 @@ class SettingsViewModel(
     private val inLibrary: suspend (folder: String, library: String) -> Boolean = ::liesInLibrary,
     /** What the screen's back-stack entry saves for a restored process; a new one opens it afresh. */
     saved: SavedStateHandle = SavedStateHandle(),
-    /**
-     * The name the cloud setup wizard gives a remote it creates for a provider type: unique per setup,
-     * so connecting a second account (or a second library) never overwrites the first one's sign-in.
-     */
-    newRemoteName: (type: String) -> String = ::newCloudRemoteName,
-    /** The OAuth apps a remote the cloud setup wizard creates signs in through. */
-    oauthApps: CloudOAuthApps = CloudOAuthApps.BUILT_IN,
-    /**
-     * A scope that outlives this viewmodel (the app's), where [onCleared] forgets a remote the cloud
-     * wizard signed in to and never finished with; none, and that is left to the next wizard run.
-     */
-    private val outliving: CoroutineScope? = null,
     /** Where the diagnostics report's counts and log scrub run; a test passes its dispatcher. */
     compute: CoroutineDispatcher = Dispatchers.Default,
     /** The recent log tail; a test avoids touching the real log file. */
@@ -109,9 +83,7 @@ class SettingsViewModel(
     private val trashRetention = session.trashRetention
     private val reminders = session.reminders
     private val fieldRegistry = session.fieldRegistry
-    private val sync = session.sync
     private val maintenance = session.maintenance
-    private val documents = session.documents
 
     private val typedRetention =
         TypedSetting<Int>(viewModelScope, savesOnPause = false) { days ->
@@ -231,87 +203,9 @@ class SettingsViewModel(
         }
     private val problemReport = problemReporter.state
 
-    /**
-     * How the last manual sync ended; null while none was asked for, one is under way, or a later
-     * (automatic) pass has started since — its result is what the status then shows.
-     */
-    private val syncOutcome = MutableStateFlow<SyncOutcome?>(null)
-
-    /** Live cloud sync state: what is running, and how the last pass ended. */
-    private val syncStatus: Flow<SyncStatus> = sync.status.onEach { if (it.running) syncOutcome.value = null }
-
-    /** Whether the transfer engine answers, probed on demand via [probeTransport]. */
-    private val transport = MutableStateFlow<TransportAvailability?>(null)
-
-    private var probeJob: Job? = null
-
-    /** The in-app setup wizard (provider, sign-in, folder) behind the pane's controls. */
-    internal val cloud =
-        CloudSetupController(
-            scope = viewModelScope,
-            setup = { sync.setup },
-            readRemote = { sync.config.first().remote },
-            persistRemote = { remote -> configureCloud { it.copy(remote = remote) } },
-            disconnectRemote = ::disconnectCloud,
-            newRemoteName = newRemoteName,
-            oauthApps = oauthApps,
-        )
-
-    override val cloudSetup: CloudSetupActions get() = cloud
-
-    /**
-     * The documents the last pass's conflicts name, when the library still shows them: a conflict is
-     * easier to act on with a title than with the remote path it kept.
-     */
-    @OptIn(ExperimentalCoroutinesApi::class)
-    private val conflictDocuments: Flow<Map<String, ConflictDocument>> =
-        sync.health
-            .map { health -> health.conflicts.mapNotNull { it.docId }.distinct() }
-            .distinctUntilChanged()
-            .flatMapLatest { ids ->
-                if (ids.isEmpty()) {
-                    flowOf(emptyMap())
-                } else {
-                    documents.observeDocuments(LibraryFilter(docIds = ids), LibrarySort()).map { items ->
-                        items.associate { item ->
-                            item.doc.docId to ConflictDocument(item.doc.displayTitle)
-                        }
-                    }
-                }
-            }
-
-    private val cloudState: Flow<CloudSyncState> =
-        combine(
-            combine(sync.config, syncStatus, ::Pair),
-            combine(transport, syncOutcome, ::Pair),
-            combine(sync.health, conflictDocuments, ::Pair),
-            cloud.state,
-        ) { (config, status), (engine, outcome), (health, docs), setup ->
-            CloudSyncState(config, status, engine, outcome, setup, cloud.available, health, docs)
-        }
-
     init {
         viewModelScope.launch { reportVerificationFailures() }
     }
-
-    private fun configureCloud(change: (CloudSyncConfig) -> CloudSyncConfig) =
-        launchReporting(Res.string.common_save_setting_failed) { sync.configure(change) }
-
-    override fun setCloudAutomatic(on: Boolean) = configureCloud { it.copy(enabled = on) }
-
-    override fun setCloudInterval(minutes: Int) = configureCloud { it.copy(intervalMinutes = minutes) }
-
-    /**
-     * Stop syncing this library and forget the remote's sign-in on this device: the remote the wizard
-     * created for it goes from the engine's configuration, tokens and all. A connection string has
-     * no stored remote to forget.
-     */
-    private fun disconnectCloud(remote: String) =
-        launchReporting(Res.string.common_settings_cloud_disconnect_failed) {
-            sync.configure { it.copy(remote = null, enabled = false) }
-            val colon = remote.indexOf(':')
-            if (colon > 0) sync.setup?.deleteRemote(remote.substring(0, colon))
-        }
 
     /** Everything a settings pane shows, as one value. */
     internal val paneState: StateFlow<SettingsPaneState> =
@@ -319,7 +213,7 @@ class SettingsViewModel(
             state,
             aiModels,
             aiSelfTest,
-            combine(reviewMode, cloudState, rules, ::SettingsCore),
+            combine(reviewMode, rules, ::SettingsCore),
             combine(fields, fieldUsage, fieldDialog.flow, problemReport, ::PaneExtras),
         ) { ui, models, selfTest, core, extras ->
             SettingsPaneState(
@@ -330,7 +224,6 @@ class SettingsViewModel(
                 fields = extras.fields,
                 fieldUsage = extras.usage,
                 fieldDialog = extras.dialog,
-                cloud = core.cloud,
                 rules = core.rules,
                 problemReport = extras.problemReport,
             )
@@ -493,28 +386,6 @@ class SettingsViewModel(
         return saved && turnedOff
     }
 
-    override fun probeTransport() {
-        probeJob?.cancel()
-        probeJob =
-            viewModelScope.launch {
-                transport.value =
-                    runCatchingCancellable { sync.transportAvailability() }.getOrElse { failure ->
-                        TransportAvailability.Failed(EngineProblem.ERROR, failure.reason())
-                    }
-            }
-    }
-
-    /** The facade is not supposed to throw, but a UI scope must not be the thing that finds out. */
-    override fun syncNow() {
-        viewModelScope.launch {
-            syncOutcome.value = null
-            syncOutcome.value =
-                runCatchingCancellable { sync.syncNow() }.getOrElse { failure ->
-                    SyncOutcome.Failed(SyncFailure.UNKNOWN, failure.reason())
-                }
-        }
-    }
-
     /** Say once why a check failed, whichever screen started it, and clear it so no other says it again. */
     private suspend fun reportVerificationFailures() {
         maintenance.verification.collect { run ->
@@ -576,15 +447,6 @@ class SettingsViewModel(
             reviewConfig.setReviewMode(ReviewMode.INBOX_WORKFLOW)
         }
 
-    override fun onCleared() {
-        // Leaving the screen mid-run (a question after sign-in, or the folder step) would leave the
-        // remote it signed in to, token and all, in the engine's configuration, where nothing would
-        // ever remove it: forget it where the leaving cannot cut that short.
-        val setup = sync.setup
-        if (setup != null) outliving?.launch { cloud.forgetUnfinished(setup) }
-        super.onCleared()
-    }
-
     private companion object {
         const val PICKED_KEY = "settings.picked"
         const val CATEGORY_QUERY_KEY = "settings.categoryQuery"
@@ -599,6 +461,5 @@ private fun SettingsSnapshot.withTyped(drafts: List<Pair<TextSetting, String?>>)
 /** The library's settings combined for the pane registry. */
 private data class SettingsCore(
     val reviewMode: ReviewMode,
-    val cloud: CloudSyncState,
     val rules: List<AutoMatchRule>?,
 )

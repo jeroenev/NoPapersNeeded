@@ -13,11 +13,6 @@ import dev.npn.core.app.TrashSettings
 import dev.npn.core.model.FieldDef
 import dev.npn.core.settings.SettingsSnapshot
 import dev.npn.core.settings.toAiConfig
-import dev.npn.core.sync.CloudSyncConfig
-import dev.npn.core.sync.SyncHealth
-import dev.npn.core.sync.SyncOutcome
-import dev.npn.core.sync.SyncStatus
-import dev.npn.core.sync.TransportAvailability
 
 /**
  * What the settings screen shows: this device's settings ([snapshot]; the defaults until they load)
@@ -50,30 +45,6 @@ data class SettingsUiState(
                 (snapshot.aiAutoOnOcr || snapshot.aiOcrAuto) &&
                 AiSpendLimit.reached(aiSpend.last30Days, snapshot.aiUnattendedLimitUsd)
 }
-
-/**
- * What the cloud sync pane shows: this library's remote and schedule on this device ([config]), the
- * live pass ([status]), whether the transfer engine answers ([transport], null until the pane
- * asked), how the last manual "sync now" ended ([outcome], cleared when any new pass starts), and
- * the setup wizard's step ([setup], null while it is closed) on a device that wired one
- * ([setupAvailable]). [health] is the status read as the screen says it, and [conflictDocuments]
- * names the documents its conflicts still point at, when they exist.
- */
-data class CloudSyncState(
-    val config: CloudSyncConfig = CloudSyncConfig.DISABLED,
-    val status: SyncStatus = SyncStatus(),
-    val transport: TransportAvailability? = null,
-    val outcome: SyncOutcome? = null,
-    val setup: CloudSetupState? = null,
-    val setupAvailable: Boolean = false,
-    val health: SyncHealth = SyncHealth(),
-    val conflictDocuments: Map<String, ConflictDocument> = emptyMap(),
-)
-
-/** A document a conflict can be linked to, by the title the user knows it by. */
-data class ConflictDocument(
-    val title: String,
-)
 
 /**
  * Transient state of the AI self-test: [report] is the last run's verdicts (null until one has
@@ -179,21 +150,6 @@ interface SettingsActions : ProblemReportActions {
 
     /** Delete this library's AI spend ledger on this device after the user confirms it. */
     fun resetAiSpend()
-
-    /** Ask the transfer engine whether it is usable; the pane asks when it opens. Only the latest probe answers. */
-    fun probeTransport()
-
-    /** Run a cloud sync pass now and keep its outcome for the pane; progress streams through the status. */
-    fun syncNow()
-
-    /** Turn this library's automatic passes on or off. */
-    fun setCloudAutomatic(on: Boolean)
-
-    /** How often automatic passes run for this library, in minutes. */
-    fun setCloudInterval(minutes: Int)
-
-    /** The in-app cloud setup wizard: provider, sign-in, folder. */
-    val cloudSetup: CloudSetupActions
 
     /** Turn the library's E-invoice fields on (adding them) or off (keeping them, reading no more). */
     fun setEInvoiceFields(enabled: Boolean)
