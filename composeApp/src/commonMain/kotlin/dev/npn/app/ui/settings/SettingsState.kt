@@ -8,9 +8,6 @@ import dev.npn.core.ai.AiSelfTest
 import dev.npn.core.ai.AiSelfTestReport
 import dev.npn.core.ai.AiSpendLimit
 import dev.npn.core.ai.AiSpendSummary
-import dev.npn.core.app.ReminderSettings
-import dev.npn.core.app.TrashSettings
-import dev.npn.core.model.FieldDef
 import dev.npn.core.settings.SettingsSnapshot
 import dev.npn.core.settings.toAiConfig
 
@@ -21,14 +18,6 @@ import dev.npn.core.settings.toAiConfig
  */
 data class SettingsUiState(
     val snapshot: SettingsSnapshot = SettingsSnapshot(installationId = ""),
-    val trashRetentionDays: Int = TrashSettings.DEFAULT_TRASH_RETENTION_DAYS,
-    val reminderEnabled: Boolean = false,
-    val reminderFieldKeys: Set<String> = emptySet(),
-    val reminderLeadDays: Int = ReminderSettings.DEFAULT_LEAD_DAYS,
-    /** Whether this device shows reminder notifications; the other reminder settings are the library's. */
-    val reminderNotifiesHere: Boolean = true,
-    /** The library's E-invoice fields setting ([dev.npn.core.app.FieldRegistry.eInvoiceFields]). */
-    val eInvoiceFields: Boolean = false,
     /** The two spend windows the AI pane shows, read from this library's ledger on this device. */
     val aiSpend: AiSpendSummary = AiSpendSummary.EMPTY,
 ) {
@@ -80,9 +69,6 @@ enum class TextSetting(
     AI_MODEL({ snapshot, value -> snapshot.copy(aiModel = value) }),
 }
 
-/** Choice offered by the 1->2 (UNTAGGED_ONLY -> INBOX_WORKFLOW) migration prompt. */
-enum class ReviewMigration { MARK_ALL, MARK_TAGGED, MARK_NONE }
-
 /**
  * What the settings panes change. [SettingsViewModel] implements it; a device setting is one
  * [edit], the library's settings and the settings that need logic around them have their own.
@@ -95,18 +81,6 @@ interface SettingsActions : ProblemReportActions {
      * and a failed write is reported as a message.
      */
     fun edit(transform: (SettingsSnapshot) -> SettingsSnapshot)
-
-    /**
-     * Edit how many days the library's trash keeps a document; null while the field holds no number
-     * in range, which leaves the last one unsaved. Saved only when the field loses focus
-     * ([doneTypingTrashRetention]) or the screen is left, never on a pause: the purge acts on each
-     * saved value at once and for good, on every device, so a number passed on the way to another
-     * (the 1 of 14) must not be saved.
-     */
-    fun setTrashRetentionDays(days: Int?)
-
-    /** The trash retention field lost focus: save what was typed in it now. */
-    fun doneTypingTrashRetention()
 
     /**
      * Type [value] into the field of a device [setting]. It shows at once, and is saved once typing
@@ -151,56 +125,9 @@ interface SettingsActions : ProblemReportActions {
     /** Delete this library's AI spend ledger on this device after the user confirms it. */
     fun resetAiSpend()
 
-    /** Turn the library's E-invoice fields on (adding them) or off (keeping them, reading no more). */
-    fun setEInvoiceFields(enabled: Boolean)
-
-    fun saveField(def: FieldDef)
-
-    fun removeField(
-        key: String,
-        clearValues: Boolean,
-    )
-
-    /** Swap [key] with its neighbour in registry order; a move past either end is a no-op. */
-    fun moveField(
-        key: String,
-        delta: Int,
-    )
-
-    /** Switch to UNTAGGED_ONLY. No migration prompt (the stored reviewed flag is ignored). */
-    fun setUntaggedOnlyMode()
-
-    /**
-     * Switch to INBOX_WORKFLOW, running the chosen one-shot migration of the reviewed marker.
-     * Order: run the migration writes first, then set the mode, so the flag state is ready when
-     * the mode flips.
-     */
-    fun setInboxWorkflowMode(migration: ReviewMigration)
-
     /**
      * A folder was picked to watch: its location replaces the watched folder, while a folder whose
      * access Android would not keep, or one in the library, leaves the one before and says so.
      */
     fun watchedFolderPicked(pick: FolderPick)
-}
-
-/** The library's reminder settings, split from [SettingsActions] because that interface is already large. */
-interface ReminderSettingsActions {
-    /** Turn the library's reminders on or off; turning them on chooses the seeded due date when available. */
-    fun setRemindersEnabled(enabled: Boolean) = Unit
-
-    /** Watch or stop watching the DATE field [key] for reminders. */
-    fun setReminderField(
-        key: String,
-        selected: Boolean,
-    ) = Unit
-
-    /** How many days before a due date the notification window opens; null while the field holds no valid number. */
-    fun setReminderLeadDays(days: Int?) = Unit
-
-    /** The lead-days field lost focus: save what was typed in it now. */
-    fun doneTypingReminderLead() = Unit
-
-    /** Whether this device shows reminder notifications; other devices keep their own choice. */
-    fun setReminderNotifiesHere(notify: Boolean) = Unit
 }

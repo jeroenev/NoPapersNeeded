@@ -23,9 +23,9 @@ import dev.npn.app.FakeLibrarySession
 import dev.npn.app.ui.common.uiState
 import dev.npn.app.ui.detail.OcrEngineRow
 import dev.npn.app.ui.rules.AutoMatchRulesScreen
+import dev.npn.app.ui.settings.DocumentSettingsViewModel
 import dev.npn.app.ui.settings.FieldDialog
 import dev.npn.app.ui.settings.FieldsSettingsPane
-import dev.npn.app.ui.settings.SettingsViewModel
 import dev.npn.app.ui.tags.TagManagementScreen
 import dev.npn.app.ui.theme.NpnTheme
 import dev.npn.app.ui.trash.TrashScreen
@@ -222,7 +222,7 @@ class ScreenRestorationTest : EnglishLocaleTest() {
         label: String,
     ) = FieldDef(key, label, FieldType.TEXT, showByDefault = false, aiEnabled = false, position = 0)
 
-    /** Keeps the field manager's dialog as the settings viewmodel does ([SettingsViewModel.openFieldDialog]). */
+    /** Keeps the field manager's dialog as the pane's viewmodel does ([DocumentSettingsViewModel.openFieldDialog]). */
     private class FieldDialogs(
         saved: SavedStateHandle,
     ) : ViewModel() {

@@ -9,6 +9,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.createSavedStateHandle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.npn.app.platform.canShowReminderNotifications
 import dev.npn.app.platform.rememberNotificationSettingsAction
 import dev.npn.app.ui.common.CheckboxRow
@@ -24,51 +27,69 @@ import dev.npn.core.model.ReviewMode
 import no_papers_needed.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.stringResource
 
+/** The Documents pane's viewmodel, in the settings screen's store. */
+@Composable
+internal fun documentSettingsViewModel(host: SettingsPaneHost): DocumentSettingsViewModel =
+    viewModel {
+        val session = host.session
+        DocumentSettingsViewModel(
+            session.fieldRegistry,
+            session.reviewConfig,
+            session.reminders,
+            session.trashRetention,
+            createSavedStateHandle(),
+            host.screen.sink,
+        )
+    }
+
 /**
  * What a document looks like and how long it sticks around: which fields exist, whether new
  * documents need an explicit review pass, and how long the trash holds on to deletions.
  */
 @Composable
 internal fun DocumentSettingsPane(
-    state: SettingsPaneState,
-    actions: SettingsPaneActions,
+    host: SettingsPaneHost,
+    vm: DocumentSettingsViewModel = documentSettingsViewModel(host),
 ) {
+    val state by vm.state.collectAsStateWithLifecycle()
+    val usage by vm.fieldUsage.collectAsStateWithLifecycle()
+    val dialog by vm.fieldDialog.collectAsStateWithLifecycle()
     SettingsSection(title = stringResource(Res.string.common_settings_document_fields)) {
         FieldsSettingsPane(
             fields = state.fields,
-            usage = state.fieldUsage,
-            dialog = state.fieldDialog,
-            onDialog = actions::openFieldDialog,
-            onSave = actions::saveField,
-            onRemove = actions::removeField,
-            onMove = actions::moveField,
+            usage = usage,
+            dialog = dialog,
+            onDialog = vm::openFieldDialog,
+            onSave = vm::saveField,
+            onRemove = vm::removeField,
+            onMove = vm::moveField,
         )
         SwitchRow(
             label = stringResource(Res.string.einvoice_setting),
             help = stringResource(Res.string.einvoice_setting_help),
-            checked = state.settings.eInvoiceFields,
-            onCheckedChange = actions::setEInvoiceFields,
+            checked = state.eInvoiceFields,
+            onCheckedChange = vm::setEInvoiceFields,
         )
     }
 
     SettingsSection(title = stringResource(Res.string.common_settings_review_workflow)) {
         InboxWorkflowToggle(
             current = state.reviewMode,
-            onUntaggedOnly = actions::setUntaggedOnlyMode,
-            onInboxWorkflow = actions::setInboxWorkflowMode,
+            onUntaggedOnly = vm::setUntaggedOnlyMode,
+            onInboxWorkflow = vm::setInboxWorkflowMode,
         )
     }
 
-    RemindersSection(state, actions)
+    RemindersSection(state, vm)
 
     SettingsSection(title = stringResource(Res.string.common_settings_trash)) {
         NumericField(
-            value = state.settings.trashRetentionDays,
-            onValueChange = actions::setTrashRetentionDays,
+            value = state.trashRetentionDays,
+            onValueChange = vm::setTrashRetentionDays,
             range = TrashSettings.RETENTION_RANGE,
             label = stringResource(Res.string.common_settings_trash_retention_days),
-            onInvalid = { actions.setTrashRetentionDays(null) },
-            onDone = actions::doneTypingTrashRetention,
+            onInvalid = { vm.setTrashRetentionDays(null) },
+            onDone = vm::doneTypingTrashRetention,
         )
         HelpText(stringResource(Res.string.library_trash_retention_zero_help))
         HelpText(stringResource(Res.string.common_settings_syncs_across_devices))
@@ -83,8 +104,8 @@ internal fun DocumentSettingsPane(
  */
 @Composable
 private fun RemindersSection(
-    state: SettingsPaneState,
-    actions: SettingsPaneActions,
+    state: DocumentSettingsState,
+    vm: DocumentSettingsViewModel,
 ) {
     val allowNotifications = rememberNotificationSettingsAction()
     val dateFields = state.fields.filter { it.type.isDate }
@@ -92,34 +113,34 @@ private fun RemindersSection(
         SwitchRow(
             label = stringResource(Res.string.common_settings_reminders_enabled),
             help = stringResource(Res.string.common_settings_reminders_enabled_help),
-            checked = state.settings.reminderEnabled,
+            checked = state.reminderEnabled,
             onCheckedChange = { enabled ->
-                actions.setRemindersEnabled(enabled)
-                if (enabled && state.settings.reminderNotifiesHere && !canShowReminderNotifications()) {
+                vm.setRemindersEnabled(enabled)
+                if (enabled && state.reminderNotifiesHere && !canShowReminderNotifications()) {
                     allowNotifications?.invoke()
                 }
             },
         )
-        if (state.settings.reminderEnabled) {
-            ReminderPermissionWarning(notifies = state.settings.reminderNotifiesHere)
+        if (state.reminderEnabled) {
+            ReminderPermissionWarning(notifies = state.reminderNotifiesHere)
             if (dateFields.isEmpty()) {
                 HelpText(stringResource(Res.string.common_settings_reminders_no_date_fields))
             } else {
                 HelpText(stringResource(Res.string.common_settings_reminders_fields_help))
-                if (state.settings.reminderFieldKeys.isEmpty()) {
+                if (state.reminderFieldKeys.isEmpty()) {
                     HelpText(stringResource(Res.string.common_settings_reminders_no_fields_selected))
                 }
                 dateFields.forEach { field ->
                     CheckboxRow(
                         label = field.label,
-                        checked = field.key in state.settings.reminderFieldKeys,
-                        onCheckedChange = { selected -> actions.setReminderField(field.key, selected) },
+                        checked = field.key in state.reminderFieldKeys,
+                        onCheckedChange = { selected -> vm.setReminderField(field.key, selected) },
                     )
                 }
             }
             NumericField(
-                value = state.settings.reminderLeadDays,
-                onValueChange = { actions.setReminderLeadDays(it) },
+                value = state.reminderLeadDays,
+                onValueChange = { vm.setReminderLeadDays(it) },
                 range = ReminderSettings.LEAD_DAY_RANGE,
                 label = stringResource(Res.string.common_settings_reminders_lead_days),
                 supportingText =
@@ -127,14 +148,14 @@ private fun RemindersSection(
                         Res.string.common_settings_reminders_lead_days_help,
                         ReminderWindow.OVERDUE_DAYS,
                     ),
-                onInvalid = { actions.setReminderLeadDays(null) },
-                onDone = actions::doneTypingReminderLead,
+                onInvalid = { vm.setReminderLeadDays(null) },
+                onDone = vm::doneTypingReminderLead,
             )
             SwitchRow(
                 label = stringResource(Res.string.common_settings_reminders_notify_here),
                 help = stringResource(Res.string.common_settings_reminders_notify_here_help),
-                checked = state.settings.reminderNotifiesHere,
-                onCheckedChange = actions::setReminderNotifiesHere,
+                checked = state.reminderNotifiesHere,
+                onCheckedChange = vm::setReminderNotifiesHere,
             )
         }
         HelpText(stringResource(Res.string.common_settings_syncs_across_devices))

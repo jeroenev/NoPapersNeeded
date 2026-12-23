@@ -1,24 +1,15 @@
 package dev.npn.app
 
-import androidx.lifecycle.ViewModelStore
 import dev.npn.app.platform.FolderPick
 import dev.npn.app.ui.common.uiText
 import dev.npn.app.ui.diagnostics.ProblemReportState
-import dev.npn.app.ui.settings.FieldDialog
-import dev.npn.app.ui.settings.ReviewMigration
 import dev.npn.app.ui.settings.SettingsCategoryId
 import dev.npn.core.ai.AiProvider
 import dev.npn.core.ai.AiReasoningLevel
 import dev.npn.core.app.LibraryDiagnostics
 import dev.npn.core.diagnostics.Diagnostics
-import dev.npn.core.model.FieldDef
-import dev.npn.core.model.FieldKeys
-import dev.npn.core.model.FieldType
-import dev.npn.core.model.ReviewMode
 import dev.npn.core.model.ViewType
-import dev.npn.core.rules.AutoMatchRule
 import dev.npn.core.util.NpnLog
-import io.kotest.assertions.withClue
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
@@ -28,7 +19,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.test.advanceUntilIdle
-import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import no_papers_needed.composeapp.generated.resources.*
 import kotlin.test.Test
@@ -38,43 +28,21 @@ class SettingsViewModelTest : FakeSessionTest() {
         settingsVm(settings, session, compute = compute)
 
     /**
-     * A restored process shows Settings as the user left it: the pane picked on a wide window, the
-     * search typed into the list and the field being edited. What is typed into the field's dialog,
-     * or into the field that adds an OCR language, is the composable's own saveable state.
+     * A restored process shows Settings as the user left it: the pane picked on a wide window and
+     * the search typed into the list.
      */
     @Test
-    fun aRestoredProcessKeepsThePaneTheSearchAndTheOpenDialog() =
+    fun aRestoredProcessKeepsThePaneAndTheSearch() =
         runTest(dispatcher) {
             val screen = recreatable { settingsVm(settings, session, it) }
             screen.vm.apply {
                 pick(SettingsCategoryId.DOCUMENTS)
                 searchCategories("field")
-                openFieldDialog(FieldDialog.Edit("invoiceNo"))
             }
 
-            val restored =
-                screen.recreate(this, { model ->
-                    combine(model.paneState, model.picked, model.categoryQuery) { pane, picked, query ->
-                        listOf(pane, picked, query)
-                    }
-                })
-            restored.paneState.value.fieldDialog shouldBe FieldDialog.Edit("invoiceNo")
-        }
-
-    /** The Automation pane counts the library's rules from the pane state, as they change. */
-    @Test
-    fun thePaneStateCarriesTheLibrarysRules() =
-        runTest(dispatcher) {
-            val model = vm()
-            collecting(model.paneState)
-            advanceUntilIdle()
-            model.paneState.value.rules shouldBe emptyList()
-
-            val rule = AutoMatchRule(id = "r", name = "Power", pattern = "electricity", enabled = false)
-            session.rules.rules.value = listOf(rule)
-            advanceUntilIdle()
-
-            model.paneState.value.rules shouldBe listOf(rule)
+            val restored = screen.recreate(this, { model -> combine(model.picked, model.categoryQuery, ::Pair) })
+            restored.picked.value shouldBe SettingsCategoryId.DOCUMENTS
+            restored.categoryQuery.value shouldBe "field"
         }
 
     @Test
@@ -202,7 +170,6 @@ class SettingsViewModelTest : FakeSessionTest() {
                     aiMaxNewTagsPerDoc = 7,
                 )
             }
-            session.trashRetention.days.value = 14
             val model = vm()
             collecting(model.paneState)
             advanceUntilIdle()
@@ -211,7 +178,6 @@ class SettingsViewModelTest : FakeSessionTest() {
             s.libraryLocation shouldBe "/home/lib"
             s.appLanguage shouldBe "nl"
             s.ocrLanguage shouldBe "nld"
-            state.trashRetentionDays shouldBe 14
             s.defaultViewType shouldBe ViewType.GRID
             s.landscapeListColumns shouldBe true
             s.aiEnabled shouldBe true
@@ -235,96 +201,6 @@ class SettingsViewModelTest : FakeSessionTest() {
             settings.updateSettings { it.copy(ocrLanguage = "fra") }
             advanceUntilIdle()
             model.paneState.value.settings.snapshot.ocrLanguage shouldBe "fra"
-        }
-
-    /**
-     * The retention is the library's, and each saved value a journal event the purge acts on at
-     * once: the field commits every number typed, the screen follows each at once, and only the last
-     * is saved, when the field loses focus, never on a pause (the 1 of 14 must not be saved).
-     */
-    @Test
-    fun aTrashRetentionIsSavedToTheLibraryWhenTheFieldLosesFocus() =
-        runTest(dispatcher) {
-            val model = vm()
-            collecting(model.paneState)
-            for (typed in listOf(1, 14)) {
-                model.setTrashRetentionDays(typed)
-                advanceUntilIdle()
-                model.paneState.value.settings.trashRetentionDays shouldBe typed
-            }
-            session.trashRetention.writes shouldBe emptyList()
-
-            model.doneTypingTrashRetention()
-            advanceUntilIdle()
-
-            session.trashRetention.writes shouldContainExactly listOf(14)
-            model.paneState.value.settings.trashRetentionDays shouldBe 14
-        }
-
-    /**
-     * Clearing the field leaves its last number (the 3 of 30) behind in the viewmodel: it must not
-     * be saved when the field loses focus or the screen is left, as the field shows no number.
-     */
-    @Test
-    fun aTrashRetentionClearedFromTheFieldIsNotSaved() =
-        runTest(dispatcher) {
-            val model = vm()
-            val store = ViewModelStore().apply { put("settings", model) }
-
-            model.setTrashRetentionDays(3)
-            model.setTrashRetentionDays(null)
-            model.doneTypingTrashRetention()
-            store.clear()
-            advanceUntilIdle()
-
-            session.trashRetention.writes shouldBe emptyList()
-        }
-
-    /** A number typed after the field was cleared is saved as usual. */
-    @Test
-    fun aTrashRetentionTypedAfterClearingIsSaved() =
-        runTest(dispatcher) {
-            val model = vm()
-
-            model.setTrashRetentionDays(3)
-            model.setTrashRetentionDays(null)
-            model.setTrashRetentionDays(60)
-            model.doneTypingTrashRetention()
-            advanceUntilIdle()
-
-            session.trashRetention.writes shouldContainExactly listOf(60)
-        }
-
-    /** A retention typed just before the screen is left is saved all the same. */
-    @Test
-    fun aTrashRetentionTypedBeforeLeavingIsSaved() =
-        runTest(dispatcher) {
-            val model = vm()
-            val store = ViewModelStore().apply { put("settings", model) }
-
-            model.setTrashRetentionDays(7)
-            runCurrent()
-            store.clear()
-            advanceUntilIdle()
-
-            session.trashRetention.writes shouldContainExactly listOf(7)
-        }
-
-    /** A retention whose save failed stays on screen as typed, and the failure is said. */
-    @Test
-    fun aTrashRetentionWhoseSaveFailsStaysAsTyped() =
-        runTest(dispatcher) {
-            session.trashRetention.fail = { error("writes blocked") }
-            val model = vm()
-            collecting(model.paneState)
-            val messages = collecting(model.messages.map { it.text })
-
-            model.setTrashRetentionDays(7)
-            model.doneTypingTrashRetention()
-            advanceUntilIdle()
-
-            model.paneState.value.settings.trashRetentionDays shouldBe 7
-            messages shouldContainExactly listOf(failure(Res.string.common_save_setting_failed, "writes blocked"))
         }
 
     @Test
@@ -358,96 +234,7 @@ class SettingsViewModelTest : FakeSessionTest() {
             settings.settingsFlow.value.appLanguage shouldBe null
         }
 
-    @Test
-    fun untaggedOnlyModeSetsModeWithoutMigration() =
-        runTest(dispatcher) {
-            val model = vm()
-            model.setUntaggedOnlyMode()
-            advanceUntilIdle()
-            session.reviewConfig.reviewModeSets shouldContainExactly listOf(ReviewMode.UNTAGGED_ONLY)
-            session.reviewConfig.migrations shouldBe emptyList()
-        }
-
-    @Test
-    fun aFailedReviewModeSwitchIsReportedNotCrashed() =
-        runTest(dispatcher) {
-            session.reviewConfig.failSetReviewMode = { error("writes blocked") }
-            val model = vm()
-            val messages = collecting(model.messages.map { it.text })
-
-            model.setUntaggedOnlyMode()
-            model.setInboxWorkflowMode(ReviewMigration.MARK_NONE)
-            advanceUntilIdle()
-
-            messages shouldContainExactly
-                List(2) { failure(Res.string.common_settings_review_workflow_failed, "writes blocked") }
-        }
-
-    /**
-     * The inbox workflow runs the migration asked for before the mode flips: its flag is onlyTagged,
-     * and marking none runs none.
-     */
-    @Test
-    fun inboxWorkflowRunsItsMigrationThenSetsMode() =
-        runTest(dispatcher) {
-            val cases =
-                listOf(
-                    ReviewMigration.MARK_ALL to listOf(false),
-                    ReviewMigration.MARK_TAGGED to listOf(true),
-                    ReviewMigration.MARK_NONE to emptyList(),
-                )
-            for ((migration, migrations) in cases) {
-                val library = FakeLibrarySession()
-                settingsVm(settings, library).setInboxWorkflowMode(migration)
-                advanceUntilIdle()
-                withClue(migration) {
-                    library.reviewConfig.migrations shouldContainExactly migrations
-                    library.reviewConfig.reviewModeSets shouldContainExactly listOf(ReviewMode.INBOX_WORKFLOW)
-                }
-            }
-        }
-
     private companion object {
         const val TREE = "content://com.example.documents/tree/primary%3AInbox"
     }
-
-    /** The E-invoice fields switch shows the library's setting and writes it through the registry. */
-    @Test
-    fun theEInvoiceFieldsSwitchFollowsAndWritesTheLibrarysSetting() =
-        runTest(dispatcher) {
-            val model = vm()
-            collecting(model.paneState)
-            advanceUntilIdle()
-            model.paneState.value.settings.eInvoiceFields shouldBe false
-
-            model.setEInvoiceFields(true)
-            advanceUntilIdle()
-
-            session.fieldRegistry.eInvoice.value shouldBe true
-            model.paneState.value.settings.eInvoiceFields shouldBe true
-        }
-
-    @Test
-    fun fieldManagerActionsReachTheRegistry() =
-        runTest(dispatcher) {
-            val model = vm()
-            val seeded = FieldKeys.seedDefinitions().map { it.key }
-
-            // Moving swaps with the neighbour; a move past either end changes nothing.
-            model.moveField(seeded[1], -1)
-            model.moveField(seeded[1], -1)
-            advanceUntilIdle()
-            session.fieldRegistry.moves shouldContainExactly listOf(seeded[1] to -1, seeded[1] to -1)
-            session.fieldRegistry.defs.value
-                .map { it.key } shouldContainExactly
-                listOf(seeded[1], seeded[0]) + seeded.drop(2)
-
-            val def =
-                FieldDef("amount", "Amount", FieldType.DECIMAL, showByDefault = true, aiEnabled = true, position = 9)
-            model.saveField(def)
-            model.removeField("amount", clearValues = true)
-            advanceUntilIdle()
-            session.fieldRegistry.upserts shouldContainExactly listOf(def)
-            session.fieldRegistry.removals shouldContainExactly listOf("amount" to true)
-        }
 }

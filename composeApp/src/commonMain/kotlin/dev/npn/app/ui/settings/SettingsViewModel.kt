@@ -11,7 +11,6 @@ import dev.npn.app.ui.common.newViewModelScope
 import dev.npn.app.ui.common.reasonText
 import dev.npn.app.ui.common.uiState
 import dev.npn.app.ui.common.uiText
-import dev.npn.app.ui.diagnostics.ProblemReportState
 import dev.npn.app.ui.diagnostics.ProblemReporter
 import dev.npn.app.ui.diagnostics.buildProblemReport
 import dev.npn.core.ai.AiConfig
@@ -20,11 +19,6 @@ import dev.npn.core.ai.AiProvider
 import dev.npn.core.ai.AiSelfTest
 import dev.npn.core.ai.AiSelfTestReport
 import dev.npn.core.app.LibrarySession
-import dev.npn.core.app.ReminderSettings
-import dev.npn.core.model.FieldDef
-import dev.npn.core.model.LibrarySort
-import dev.npn.core.model.ReviewMode
-import dev.npn.core.rules.AutoMatchRule
 import dev.npn.core.settings.SettingsRepository
 import dev.npn.core.settings.SettingsSnapshot
 import dev.npn.core.settings.toAiConfig
@@ -41,8 +35,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import no_papers_needed.composeapp.generated.resources.*
 
 /**
@@ -76,27 +68,9 @@ class SettingsViewModel(
     /** The screen's messages, which its panes' viewmodels send theirs through too. */
     internal val sink: MessageSink = MessageSink(),
 ) : MessagesViewModel(newViewModelScope(), sink),
-    SettingsActions,
-    ReminderSettingsActions {
+    SettingsActions {
     private val aiSpend = session.aiSpend
-    private val reviewConfig = session.reviewConfig
-    private val trashRetention = session.trashRetention
-    private val reminders = session.reminders
-    private val fieldRegistry = session.fieldRegistry
     private val maintenance = session.maintenance
-
-    private val typedRetention =
-        TypedSetting<Int>(viewModelScope, savesOnPause = false) { days ->
-            reporting(Res.string.common_save_setting_failed) { trashRetention.setTrashRetentionDays(days) }
-        }
-
-    /** Serializes the read-modify-write of the watched field set, so two quick ticks cannot lose one. */
-    private val reminderFieldWrites = Mutex()
-
-    private val typedReminderLead =
-        TypedSetting<Int>(viewModelScope, savesOnPause = false) { days ->
-            reporting(Res.string.common_save_setting_failed) { reminders.setLeadDays(days) }
-        }
 
     private val typedText: Map<TextSetting, TypedSetting<String>> =
         TextSetting.entries.associateWith { setting ->
@@ -116,39 +90,16 @@ class SettingsViewModel(
     private fun withTypedNow(snapshot: SettingsSnapshot): SettingsSnapshot =
         snapshot.withTyped(typedText.map { (setting, typed) -> setting to typed.draft.value })
 
-    private data class ReminderDraft(
-        val settings: ReminderSettings,
-        val leadDays: Int?,
-        val notifiesHere: Boolean,
-    )
-
-    private val reminderDraft: Flow<ReminderDraft> =
-        combine(reminders.settings, typedReminderLead.draft, reminders.notifiesHere) { current, lead, here ->
-            ReminderDraft(current, lead, here)
-        }
-
     private val state: StateFlow<SettingsUiState> =
         combine(
             typedSettings,
-            combine(trashRetention.trashRetentionDays, typedRetention.draft) { days, typedDays -> days to typedDays },
-            reminderDraft,
             aiSpend.summary,
-            fieldRegistry.eInvoiceFields,
-        ) { snapshot, (days, typedDays), reminder, spend, eInvoice ->
+        ) { snapshot, spend ->
             SettingsUiState(
                 snapshot = snapshot,
-                trashRetentionDays = typedDays ?: days,
-                reminderEnabled = reminder.settings.enabled,
-                reminderFieldKeys = reminder.settings.fieldKeys.toSet(),
-                reminderLeadDays = reminder.leadDays ?: reminder.settings.leadDays,
-                reminderNotifiesHere = reminder.notifiesHere,
                 aiSpend = spend,
-                eInvoiceFields = eInvoice,
             )
         }.stateIn(viewModelScope, WhileSubscribedTimeout, SettingsUiState(snapshot = settings.settings.value))
-
-    private val reviewMode: StateFlow<ReviewMode> =
-        reviewConfig.reviewMode.stateIn(viewModelScope, WhileSubscribedTimeout, ReviewMode.DEFAULT)
 
     /** Models offered by the configured provider, fetched on demand via [loadAiModels]. */
     private val aiModels = MutableStateFlow(AiModelListState())
@@ -159,18 +110,6 @@ class SettingsViewModel(
     private val aiSelfTest = MutableStateFlow(AiSelfTestState())
 
     private var aiSelfTestJob: Job? = null
-
-    /** The field registry in display order (synced via the journal, like [reviewMode]). */
-    private val fields: StateFlow<List<FieldDef>> =
-        fieldRegistry.fields.stateIn(viewModelScope, WhileSubscribedTimeout, emptyList())
-
-    /** The library's auto-match rules, for the Automation pane's count of those that are on. */
-    private val rules: StateFlow<List<AutoMatchRule>?> =
-        session.rules.observeRules().stateIn(viewModelScope, WhileSubscribedTimeout, null)
-
-    /** Documents carrying a value per field key, for the field manager's usage column and delete warning. */
-    private val fieldUsage: StateFlow<Map<String, Int>> =
-        fieldRegistry.usageCounts().stateIn(viewModelScope, WhileSubscribedTimeout, emptyMap())
 
     /**
      * The pane picked on a wide window, where picking one is a selection rather than navigation
@@ -191,11 +130,6 @@ class SettingsViewModel(
 
     fun searchCategories(query: String) = categoryQueryState.set(query)
 
-    /** The field manager's open dialog; see [FieldDialog]. */
-    private val fieldDialog = saved.uiState<FieldDialog?>(FIELD_DIALOG_KEY, null)
-
-    internal fun openFieldDialog(dialog: FieldDialog?) = fieldDialog.set(dialog)
-
     /** The bundle a "Report a problem" tap built, from building to handed-off. */
     private val problemReporter =
         ProblemReporter(viewModelScope, compute, ::message) {
@@ -213,19 +147,13 @@ class SettingsViewModel(
             state,
             aiModels,
             aiSelfTest,
-            combine(reviewMode, rules, ::SettingsCore),
-            combine(fields, fieldUsage, fieldDialog.flow, problemReport, ::PaneExtras),
-        ) { ui, models, selfTest, core, extras ->
+            problemReport,
+        ) { ui, models, selfTest, report ->
             SettingsPaneState(
                 settings = ui,
                 aiModels = models,
                 aiSelfTest = selfTest,
-                reviewMode = core.reviewMode,
-                fields = extras.fields,
-                fieldUsage = extras.usage,
-                fieldDialog = extras.dialog,
-                rules = core.rules,
-                problemReport = extras.problemReport,
+                problemReport = report,
             )
         }.stateIn(
             viewModelScope,
@@ -234,80 +162,12 @@ class SettingsViewModel(
                 state.value,
                 aiModels.value,
                 aiSelfTest.value,
-                reviewMode.value,
-                fields.value,
-                fieldUsage.value,
-                fieldDialog.value,
-                rules = rules.value,
                 problemReport = problemReport.value,
             ),
         )
 
-    private class PaneExtras(
-        val fields: List<FieldDef>,
-        val usage: Map<String, Int>,
-        val dialog: FieldDialog?,
-        val problemReport: ProblemReportState,
-    )
-
-    override fun setEInvoiceFields(enabled: Boolean) =
-        launchReporting(Res.string.common_save_setting_failed) { fieldRegistry.setEInvoiceFields(enabled) }
-
-    override fun saveField(def: FieldDef) =
-        launchReporting(Res.string.common_save_field_failed) { fieldRegistry.upsert(def) }
-
-    override fun removeField(
-        key: String,
-        clearValues: Boolean,
-    ) = launchReporting(Res.string.common_settings_remove_field_failed) { fieldRegistry.remove(key, clearValues) }
-
-    override fun moveField(
-        key: String,
-        delta: Int,
-    ) = launchReporting(Res.string.common_settings_move_field_failed) { fieldRegistry.move(key, delta) }
-
     override fun edit(transform: (SettingsSnapshot) -> SettingsSnapshot) =
         launchReporting(Res.string.common_save_setting_failed) { settings.edit(transform) }
-
-    override fun setTrashRetentionDays(days: Int?) =
-        if (days ==
-            null
-        ) {
-            typedRetention.withhold()
-        } else {
-            typedRetention.type(days)
-        }
-
-    override fun doneTypingTrashRetention() = typedRetention.flush()
-
-    override fun setRemindersEnabled(enabled: Boolean) =
-        launchReporting(Res.string.common_save_setting_failed) { reminders.setEnabled(enabled) }
-
-    override fun setReminderField(
-        key: String,
-        selected: Boolean,
-    ) {
-        viewModelScope.launch {
-            reminderFieldWrites.withLock {
-                reporting(Res.string.common_save_setting_failed) {
-                    val current = reminders.settings.first().fieldKeys
-                    reminders.setFieldKeys(if (selected) current + key else current - key)
-                }
-            }
-        }
-    }
-
-    override fun setReminderLeadDays(days: Int?) =
-        if (days == null) {
-            typedReminderLead.withhold()
-        } else {
-            typedReminderLead.type(days)
-        }
-
-    override fun doneTypingReminderLead() = typedReminderLead.flush()
-
-    override fun setReminderNotifiesHere(notify: Boolean) =
-        launchReporting(Res.string.common_save_setting_failed) { reminders.setNotifiesHere(notify) }
 
     override fun type(
         setting: TextSetting,
@@ -432,34 +292,12 @@ class SettingsViewModel(
             }
         }
 
-    override fun setUntaggedOnlyMode() =
-        launchReporting(Res.string.common_settings_review_workflow_failed) {
-            reviewConfig.setReviewMode(ReviewMode.UNTAGGED_ONLY)
-        }
-
-    override fun setInboxWorkflowMode(migration: ReviewMigration) =
-        launchReporting(Res.string.common_settings_review_workflow_failed) {
-            when (migration) {
-                ReviewMigration.MARK_ALL -> reviewConfig.markReviewedForMigration(onlyTagged = false)
-                ReviewMigration.MARK_TAGGED -> reviewConfig.markReviewedForMigration(onlyTagged = true)
-                ReviewMigration.MARK_NONE -> Unit
-            }
-            reviewConfig.setReviewMode(ReviewMode.INBOX_WORKFLOW)
-        }
-
     private companion object {
         const val PICKED_KEY = "settings.picked"
         const val CATEGORY_QUERY_KEY = "settings.categoryQuery"
-        const val FIELD_DIALOG_KEY = "settings.fieldDialog"
     }
 }
 
 /** This snapshot with each typed value of [drafts] in place of the saved one. */
 private fun SettingsSnapshot.withTyped(drafts: List<Pair<TextSetting, String?>>): SettingsSnapshot =
     drafts.fold(this) { snapshot, (setting, typed) -> typed?.let { setting.with(snapshot, it) } ?: snapshot }
-
-/** The library's settings combined for the pane registry. */
-private data class SettingsCore(
-    val reviewMode: ReviewMode,
-    val rules: List<AutoMatchRule>?,
-)

@@ -46,6 +46,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
+import dev.npn.app.ui.automation.automationSettingsViewModel
 import dev.npn.app.ui.common.BackTopBar
 import dev.npn.app.ui.common.ConfirmDialog
 import dev.npn.app.ui.common.HelpText
@@ -186,10 +187,7 @@ fun SettingsScreen(
             object :
                 SettingsPaneActions,
                 SettingsActions by vm,
-                ReminderSettingsActions by vm,
-                SettingsNavigation by navigation {
-                override fun openFieldDialog(dialog: FieldDialog?) = vm.openFieldDialog(dialog)
-            }
+                SettingsNavigation by navigation {}
         }
 
     // Wide layouts keep the list on screen, so switching panes is a selection, not navigation:
@@ -368,6 +366,10 @@ private fun SettingsScaffold(
 @Composable
 private fun LoadPanesAhead(host: SettingsPaneHost) {
     librarySettingsViewModel(host).state.collectAsStateWithLifecycle()
+    automationSettingsViewModel(host).state.collectAsStateWithLifecycle()
+    val documents = documentSettingsViewModel(host)
+    documents.state.collectAsStateWithLifecycle()
+    documents.fieldUsage.collectAsStateWithLifecycle()
     cloudSyncSettingsViewModel(host).state.collectAsStateWithLifecycle()
 }
 

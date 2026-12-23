@@ -9,10 +9,9 @@ import dev.npn.app.ui.settings.AiSelfTestState
 import dev.npn.app.ui.settings.CloudOAuthApps
 import dev.npn.app.ui.settings.CloudSetupActions
 import dev.npn.app.ui.settings.CloudSyncSettingsViewModel
+import dev.npn.app.ui.settings.DocumentSettingsViewModel
 import dev.npn.app.ui.settings.EmailSettingsViewModel
-import dev.npn.app.ui.settings.FieldDialog
 import dev.npn.app.ui.settings.LibrarySettingsViewModel
-import dev.npn.app.ui.settings.ReviewMigration
 import dev.npn.app.ui.settings.SecuritySettingsViewModel
 import dev.npn.app.ui.settings.SettingsCategoryId
 import dev.npn.app.ui.settings.SettingsNavigation
@@ -23,8 +22,6 @@ import dev.npn.app.ui.settings.SettingsUiState
 import dev.npn.app.ui.settings.SettingsViewModel
 import dev.npn.app.ui.settings.TextSetting
 import dev.npn.core.ai.AiProvider
-import dev.npn.core.model.FieldDef
-import dev.npn.core.model.ReviewMode
 import dev.npn.core.security.AppLock
 import dev.npn.core.security.LockCrypto
 import dev.npn.core.settings.SettingsSnapshot
@@ -81,6 +78,17 @@ internal fun cloudSyncSettingsVm(
     oauthApps = oauthApps,
 )
 
+internal fun documentSettingsVm(
+    session: FakeLibrarySession,
+    saved: SavedStateHandle = SavedStateHandle(),
+) = DocumentSettingsViewModel(
+    session.fieldRegistry,
+    session.reviewConfig,
+    session.reminders,
+    session.trashRetention,
+    saved,
+)
+
 /** A Security pane viewmodel that makes a new secret's hash at the cheapest cost allowed. */
 internal fun securitySettingsVm(
     settings: FakeSettingsRepository,
@@ -93,28 +101,17 @@ internal fun securitySettingsVm(
     lockDispatcher = lockDispatcher,
 )
 
-/** What a settings pane shows for [snapshot], with no AI models, self-test or fields loaded. */
-internal fun paneState(
-    snapshot: SettingsSnapshot,
-    reviewMode: ReviewMode = ReviewMode.DEFAULT,
-) = SettingsPaneState(
-    settings = SettingsUiState(snapshot = snapshot),
-    aiModels = AiModelListState(),
-    aiSelfTest = AiSelfTestState(),
-    reviewMode = reviewMode,
-    fields = emptyList(),
-    fieldUsage = emptyMap(),
-)
+/** What a settings pane shows for [snapshot], with no AI models or self-test loaded. */
+internal fun paneState(snapshot: SettingsSnapshot) =
+    SettingsPaneState(
+        settings = SettingsUiState(snapshot = snapshot),
+        aiModels = AiModelListState(),
+        aiSelfTest = AiSelfTestState(),
+    )
 
 /** Settings pane actions that do nothing; a test overrides the ones it watches. */
 internal open class NoSettingsPaneActions : SettingsPaneActions {
     override fun edit(transform: (SettingsSnapshot) -> SettingsSnapshot) = Unit
-
-    override fun setEInvoiceFields(enabled: Boolean) = Unit
-
-    override fun setTrashRetentionDays(days: Int?) = Unit
-
-    override fun doneTypingTrashRetention() = Unit
 
     override fun type(
         setting: TextSetting,
@@ -137,22 +134,6 @@ internal open class NoSettingsPaneActions : SettingsPaneActions {
 
     override fun problemReportFailed(failure: Throwable) = Unit
 
-    override fun saveField(def: FieldDef) = Unit
-
-    override fun removeField(
-        key: String,
-        clearValues: Boolean,
-    ) = Unit
-
-    override fun moveField(
-        key: String,
-        delta: Int,
-    ) = Unit
-
-    override fun setUntaggedOnlyMode() = Unit
-
-    override fun setInboxWorkflowMode(migration: ReviewMigration) = Unit
-
     override fun watchedFolderPicked(pick: FolderPick) = Unit
 
     override fun changeLibrary() = Unit
@@ -164,8 +145,6 @@ internal open class NoSettingsPaneActions : SettingsPaneActions {
     override fun openDevices() = Unit
 
     override fun openCategory(id: SettingsCategoryId) = Unit
-
-    override fun openFieldDialog(dialog: FieldDialog?) = Unit
 
     override fun openDocument(docId: String) = Unit
 }

@@ -3,17 +3,24 @@ package dev.npn.app.ui.automation
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.npn.app.ui.common.HelpText
 import dev.npn.app.ui.common.SettingsSection
 import dev.npn.app.ui.settings.SettingsActionRow
 import dev.npn.app.ui.settings.SettingsCategoryId
-import dev.npn.app.ui.settings.SettingsPaneActions
-import dev.npn.app.ui.settings.SettingsPaneState
+import dev.npn.app.ui.settings.SettingsPaneHost
 import dev.npn.core.model.reviewMarkerIsAuthoritative
 import dev.npn.core.rules.AutoMatchRule
 import no_papers_needed.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
+
+/** The Automation pane's viewmodel, in the settings screen's store. */
+@Composable
+internal fun automationSettingsViewModel(host: SettingsPaneHost): AutomationSettingsViewModel =
+    viewModel { AutomationSettingsViewModel(host.settings, host.session.rules, host.session.reviewConfig) }
 
 /**
  * The Automation overview: what organizes a new document, in the order it runs. Rules first (free,
@@ -24,9 +31,10 @@ import org.jetbrains.compose.resources.stringResource
  */
 @Composable
 internal fun AutomationSettingsPane(
-    state: SettingsPaneState,
-    actions: SettingsPaneActions,
+    host: SettingsPaneHost,
+    vm: AutomationSettingsViewModel = automationSettingsViewModel(host),
 ) {
+    val state by vm.state.collectAsStateWithLifecycle()
     SettingsSection(title = null) {
         HelpText(stringResource(Res.string.automation_intro))
     }
@@ -37,13 +45,13 @@ internal fun AutomationSettingsPane(
         HelpText(stringResource(Res.string.common_settings_syncs_across_devices))
         SettingsActionRow(
             label = stringResource(Res.string.common_settings_auto_matching_rules),
-            onClick = actions::openAutoMatchRules,
+            onClick = host.navigation::openAutoMatchRules,
         )
     }
 
     SettingsSection(title = stringResource(Res.string.automation_ai_title)) {
         HelpText(stringResource(Res.string.automation_ai_help))
-        val snapshot = state.settings.snapshot
+        val snapshot = state.snapshot
         StateLine(
             stringResource(
                 when {
@@ -55,7 +63,7 @@ internal fun AutomationSettingsPane(
         )
         SettingsActionRow(
             label = stringResource(Res.string.automation_ai_open),
-            onClick = { actions.openCategory(SettingsCategoryId.AI) },
+            onClick = { host.navigation.openCategory(SettingsCategoryId.AI) },
         )
     }
 
@@ -73,7 +81,7 @@ internal fun AutomationSettingsPane(
         HelpText(stringResource(Res.string.common_settings_syncs_across_devices))
         SettingsActionRow(
             label = stringResource(Res.string.automation_inbox_open),
-            onClick = { actions.openCategory(SettingsCategoryId.DOCUMENTS) },
+            onClick = { host.navigation.openCategory(SettingsCategoryId.DOCUMENTS) },
         )
     }
 

@@ -43,7 +43,11 @@ class SettingsSearchCoverageTest : EnglishLocaleTest() {
 
     /** The labels [category]'s pane shows, and what search knows of it. */
     private fun render(category: SettingsCategory): Pair<List<String>, SettingsCategoryLabels> {
-        val host = FreshFakes().settingsPaneHost()
+        val fakes = FreshFakes()
+        // The library's own fields are no settings: search does not find them.
+        fakes.session.fieldRegistry.defs.value = emptyList()
+        fakes.session.reviewConfig.reviewModeFlow.value = ReviewMode.INBOX_WORKFLOW
+        val host = fakes.settingsPaneHost()
         var search: SettingsCategoryLabels? = null
         val scene =
             hostedScene(WIDTH, HEIGHT) {
@@ -94,7 +98,6 @@ class SettingsSearchCoverageTest : EnglishLocaleTest() {
                     aiEnabled = true,
                     aiProvider = AiProvider.CUSTOM,
                 ),
-                reviewMode = ReviewMode.INBOX_WORKFLOW,
             )
 
         /** Shown, but not the name of a setting: the button that adds a typed OCR language code. */

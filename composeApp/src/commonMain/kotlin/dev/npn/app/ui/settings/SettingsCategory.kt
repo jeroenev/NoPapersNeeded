@@ -20,9 +20,6 @@ import dev.npn.app.platform.ocrHasLanguageSetting
 import dev.npn.app.platform.supportsEmailImport
 import dev.npn.app.ui.automation.AutomationSettingsPane
 import dev.npn.app.ui.diagnostics.ProblemReportState
-import dev.npn.core.model.FieldDef
-import dev.npn.core.model.ReviewMode
-import dev.npn.core.rules.AutoMatchRule
 import kotlinx.serialization.Serializable
 import no_papers_needed.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.StringResource
@@ -64,13 +61,6 @@ internal data class SettingsPaneState(
     val settings: SettingsUiState,
     val aiModels: AiModelListState,
     val aiSelfTest: AiSelfTestState,
-    val reviewMode: ReviewMode,
-    val fields: List<FieldDef>,
-    val fieldUsage: Map<String, Int>,
-    /** The field manager's open dialog, if any. */
-    val fieldDialog: FieldDialog? = null,
-    /** The library's auto-match rules in run order; null until they load. */
-    val rules: List<AutoMatchRule>? = null,
     /** A "Report a problem" bundle the About pane writes and shares. */
     val problemReport: ProblemReportState = ProblemReportState.Idle,
 )
@@ -78,11 +68,7 @@ internal data class SettingsPaneState(
 /** What a settings pane can do: change a setting ([SettingsActions]), or open what one leads to. */
 internal interface SettingsPaneActions :
     SettingsActions,
-    ReminderSettingsActions,
-    SettingsNavigation {
-    /** Open the field manager's [dialog], or change what it holds; null closes it. */
-    fun openFieldDialog(dialog: FieldDialog?)
-}
+    SettingsNavigation
 
 /**
  * One entry in the settings table of contents.
@@ -219,7 +205,7 @@ internal val SettingsCategories: List<SettingsCategory> =
                     Res.string.automation_inbox_open,
                     Res.string.automation_manual_title,
                 ),
-            content = { _, state, actions -> AutomationSettingsPane(state, actions) },
+            content = { host, _, _ -> AutomationSettingsPane(host) },
         ),
         SettingsCategory(
             id = SettingsCategoryId.DOCUMENTS,
@@ -240,7 +226,7 @@ internal val SettingsCategories: List<SettingsCategory> =
                     Res.string.common_settings_trash,
                     Res.string.common_settings_trash_retention_days,
                 ),
-            content = { _, state, actions -> DocumentSettingsPane(state, actions) },
+            content = { host, _, _ -> DocumentSettingsPane(host) },
         ),
         SettingsCategory(
             id = SettingsCategoryId.CLOUD_SYNC,
