@@ -1,0 +1,137 @@
+#!/usr/bin/env bash
+#MISE description="Write the Material icons the app imports into dev.npn.app.ui.icons"
+set -euo pipefail
+
+# Copies the Material icons the app uses out of Compose's material-icons artifacts.
+# The artifacts hold every Material icon, 38 MB of classes on desktop, so the app does not depend on
+# them: this reads the icons Kotlin sources import from `dev.npn.app.ui.icons.<style>`, takes each
+# one's outline from the artifacts' sources, and rewrites the four generated files. An icon nothing
+# imports any more goes away. To use a new icon, import it as if it were there and run this.
+
+uv run --quiet python - <<'PY'
+import hashlib
+import io
+import re
+import subprocess
+import sys
+import urllib.request
+import zipfile
+from pathlib import Path
+
+VERSION = "1.7.3"
+SOURCES = {
+    "core": "b3f1be7fda4d13a6d938bb918275ddc143e9d6a2007727f284778480526f5f16",
+    "extended": "4e23237644f7da35c391cc4c0263b95248605f499ab46f6d2c92d4fe48793d5a",
+}
+MAVEN = "https://repo1.maven.org/maven2/org/jetbrains/compose/material"
+STYLES = {
+    "filled": "Icons.Filled",
+    "outlined": "Icons.Outlined",
+    "automirrored.filled": "Icons.AutoMirrored.Filled",
+    "automirrored.outlined": "Icons.AutoMirrored.Outlined",
+}
+# Compose's path builder calls, as SVG path commands.
+COMMANDS = {
+    "moveTo": "M",
+    "lineTo": "L",
+    "horizontalLineTo": "H",
+    "verticalLineTo": "V",
+    "curveTo": "C",
+    "reflectiveCurveTo": "S",
+    "quadTo": "Q",
+    "reflectiveQuadTo": "T",
+    "arcTo": "A",
+    "close": "Z",
+}
+HEADER = """\
+/*
+ * Copyright The Android Open Source Project
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+// Written by `mise material-icons` from Compose's Material icons: do not edit.
+@file:Suppress("MaxLineLength", "ktlint:standard:max-line-length")
+
+"""
+
+
+def artifact(name: str) -> zipfile.ZipFile:
+    file = f"material-icons-{name}-desktop"
+    url = f"{MAVEN}/{file}/{VERSION}/{file}-{VERSION}-sources.jar"
+    with urllib.request.urlopen(url, timeout=60) as response:
+        body = response.read()
+    if hashlib.sha256(body).hexdigest() != SOURCES[name]:
+        sys.exit(f"{url} does not have the pinned checksum")
+    return zipfile.ZipFile(io.BytesIO(body))
+
+
+def command(call: str, arguments: str) -> str:
+    relative = call.endswith("Relative")
+    letter = COMMANDS[call.removesuffix("Relative")]
+    values = [
+        {"true": "1", "false": "0"}.get(value) or value.removesuffix("f").removesuffix(".0")
+        for value in re.split(r",\s*", arguments)
+        if value
+    ]
+    return (letter.lower() if relative else letter) + " ".join(values)
+
+
+def declaration(style: str, name: str, source: str) -> str:
+    header = re.search(r'materialIcon\(\s*name\s*=\s*"([^"]+)"(,\s*autoMirror\s*=\s*true)?\s*\)', source)
+    fills = set(re.findall(r"materialPath(?:\((.*?)\))? \{", source))
+    # What is left are the two-tone icons' alphas; no icon in use has those.
+    if header is None or fills not in ({""}, {"pathFillType = EvenOdd"}):
+        sys.exit(f"{style}.{name} is drawn in a way this script does not copy yet")
+    paths = [
+        "".join(command(*call) for call in re.findall(r"(\w+)\(([^()]*)\)", block))
+        for block in re.findall(r"materialPath(?:\(.*?\))? \{(.*?)\}", source, re.S)
+    ]
+    arguments = [f'"{header[1]}"', *(f'"{path}"' for path in paths)]
+    if header[2]:
+        arguments.append("autoMirror = true")
+    if fills != {""}:
+        arguments.append("fillType = PathFillType.EvenOdd")
+    lines = "".join(f"    {argument},\n" for argument in arguments)
+    return f"val {STYLES[style]}.{name}: ImageVector by materialIcon(\n{lines})\n"
+
+
+root = Path(subprocess.check_output(["git", "rev-parse", "--show-toplevel"], text=True).strip())
+package = root / "composeApp/src/commonMain/kotlin/dev/npn/app/ui/icons"
+used: dict[str, set[str]] = {style: set() for style in STYLES}
+for file in root.glob("*/src/**/*.kt"):
+    for style, name in re.findall(r"^import dev\.npn\.app\.ui\.icons\.([a-z.]+)\.(\w+)$", file.read_text(), re.M):
+        if style not in used:
+            sys.exit(f"{file}: no icon style {style}; known: {', '.join(STYLES)}")
+        used[style].add(name)
+
+artifacts = [artifact(name) for name in SOURCES]
+for style, names in used.items():
+    folder = style.replace(".", "/")
+    body = f"package dev.npn.app.ui.icons.{style}\n\n"
+    icons = ""
+    for name in sorted(names):
+        entry = f"commonMain/androidx/compose/material/icons/{folder}/{name}.kt"
+        source = next((jar.read(entry).decode() for jar in artifacts if entry in jar.namelist()), None)
+        if source is None:
+            sys.exit(f"Material has no icon {style}.{name}")
+        icons += "\n" + declaration(style, name, source)
+    if "PathFillType" in icons:
+        body += "import androidx.compose.ui.graphics.PathFillType\n"
+    body += "import androidx.compose.ui.graphics.vector.ImageVector\n"
+    body += "import dev.npn.app.ui.icons.Icons\nimport dev.npn.app.ui.icons.materialIcon\n"
+    target = package / folder / (STYLES[style].removeprefix("Icons.").replace(".", "") + "Icons.kt")
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(HEADER + body + icons)
+    print(f">> wrote {target.relative_to(root)} ({len(names)} icons)")
+PY

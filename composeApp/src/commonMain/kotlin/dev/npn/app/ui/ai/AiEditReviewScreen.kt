@@ -3,8 +3,6 @@ package dev.npn.app.ui.ai
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.HourglassEmpty
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.runtime.Composable
@@ -16,6 +14,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.npn.app.ui.common.BackTopBar
 import dev.npn.app.ui.common.EmptyState
 import dev.npn.app.ui.common.rememberSnackbarMessages
+import dev.npn.app.ui.icons.Icons
+import dev.npn.app.ui.icons.filled.HourglassEmpty
 import dev.npn.core.app.LibrarySession
 import no_papers_needed.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.stringResource

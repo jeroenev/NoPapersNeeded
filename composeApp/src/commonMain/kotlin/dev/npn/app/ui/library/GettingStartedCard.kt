@@ -8,10 +8,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedCard
@@ -31,6 +27,10 @@ import dev.npn.app.ui.common.LocalWindowWidthClass
 import dev.npn.app.ui.common.TooltipIconButton
 import dev.npn.app.ui.common.expander
 import dev.npn.app.ui.common.focusRing
+import dev.npn.app.ui.icons.Icons
+import dev.npn.app.ui.icons.filled.CheckCircle
+import dev.npn.app.ui.icons.filled.Close
+import dev.npn.app.ui.icons.filled.RadioButtonUnchecked
 import dev.npn.app.ui.settings.SettingsCategoryId
 import no_papers_needed.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.StringResource

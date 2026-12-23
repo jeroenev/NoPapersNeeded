@@ -10,12 +10,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Rule
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.Card
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
@@ -45,6 +39,12 @@ import dev.npn.app.ui.common.LoadingIndicator
 import dev.npn.app.ui.common.TooltipIconButton
 import dev.npn.app.ui.common.rememberSnackbarMessages
 import dev.npn.app.ui.common.resolve
+import dev.npn.app.ui.icons.Icons
+import dev.npn.app.ui.icons.automirrored.filled.Rule
+import dev.npn.app.ui.icons.filled.Add
+import dev.npn.app.ui.icons.filled.Delete
+import dev.npn.app.ui.icons.filled.KeyboardArrowDown
+import dev.npn.app.ui.icons.filled.KeyboardArrowUp
 import dev.npn.core.app.LibrarySession
 import dev.npn.core.model.FieldDef
 import dev.npn.core.model.FieldParse

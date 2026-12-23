@@ -1,16 +1,5 @@
 package dev.npn.app.ui.settings
 
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.AutoAwesome
-import androidx.compose.material.icons.outlined.AutoMode
-import androidx.compose.material.icons.outlined.CloudSync
-import androidx.compose.material.icons.outlined.Description
-import androidx.compose.material.icons.outlined.Email
-import androidx.compose.material.icons.outlined.FolderOpen
-import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material.icons.outlined.Lock
-import androidx.compose.material.icons.outlined.MoveToInbox
-import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -19,6 +8,17 @@ import dev.npn.app.platform.commandLineInvocation
 import dev.npn.app.platform.ocrHasLanguageSetting
 import dev.npn.app.platform.supportsEmailImport
 import dev.npn.app.ui.automation.AutomationSettingsPane
+import dev.npn.app.ui.icons.Icons
+import dev.npn.app.ui.icons.outlined.AutoAwesome
+import dev.npn.app.ui.icons.outlined.AutoMode
+import dev.npn.app.ui.icons.outlined.CloudSync
+import dev.npn.app.ui.icons.outlined.Description
+import dev.npn.app.ui.icons.outlined.Email
+import dev.npn.app.ui.icons.outlined.FolderOpen
+import dev.npn.app.ui.icons.outlined.Info
+import dev.npn.app.ui.icons.outlined.Lock
+import dev.npn.app.ui.icons.outlined.MoveToInbox
+import dev.npn.app.ui.icons.outlined.Palette
 import kotlinx.serialization.Serializable
 import no_papers_needed.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.StringResource

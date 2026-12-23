@@ -1,8 +1,6 @@
 package dev.npn.app.ui.common
 
 import androidx.compose.foundation.clickable
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
@@ -11,6 +9,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
+import dev.npn.app.ui.icons.Icons
+import dev.npn.app.ui.icons.automirrored.outlined.KeyboardArrowRight
 
 /**
  * A row that opens a page of its own: [headline], an optional [supporting] line, and the chevron

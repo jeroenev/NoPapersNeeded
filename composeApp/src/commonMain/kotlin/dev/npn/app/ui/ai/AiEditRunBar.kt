@@ -7,8 +7,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -25,6 +23,8 @@ import androidx.compose.ui.unit.dp
 import dev.npn.app.ui.common.ConfirmDialog
 import dev.npn.app.ui.common.HelpText
 import dev.npn.app.ui.common.formatUsd
+import dev.npn.app.ui.icons.Icons
+import dev.npn.app.ui.icons.outlined.AutoAwesome
 import dev.npn.core.ai.AiEditRequest.Companion.MAX_FIELDS_PER_RUN
 import dev.npn.core.ai.AiRunEstimate
 import no_papers_needed.composeapp.generated.resources.*

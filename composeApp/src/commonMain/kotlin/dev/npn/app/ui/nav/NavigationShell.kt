@@ -11,11 +11,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ManageSearch
-import androidx.compose.material.icons.filled.MoreHoriz
-import androidx.compose.material.icons.outlined.Keyboard
-import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.CircularProgressIndicator
@@ -46,6 +41,11 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import dev.npn.app.ui.common.LocalWindowWidthClass
 import dev.npn.app.ui.common.TooltipIconButton
+import dev.npn.app.ui.icons.Icons
+import dev.npn.app.ui.icons.automirrored.outlined.ManageSearch
+import dev.npn.app.ui.icons.filled.MoreHoriz
+import dev.npn.app.ui.icons.outlined.Keyboard
+import dev.npn.app.ui.icons.outlined.MoreHoriz
 import no_papers_needed.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource

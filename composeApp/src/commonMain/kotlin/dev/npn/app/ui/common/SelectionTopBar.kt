@@ -2,14 +2,14 @@
 
 package dev.npn.app.ui.common
 
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Clear
-import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import dev.npn.app.ui.icons.Icons
+import dev.npn.app.ui.icons.filled.Clear
+import dev.npn.app.ui.icons.filled.SelectAll
 import no_papers_needed.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource

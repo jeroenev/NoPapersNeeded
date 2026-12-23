@@ -2,15 +2,6 @@ package dev.npn.app.ui.library
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.LabelOff
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.PushPin
-import androidx.compose.material.icons.outlined.Bookmarks
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
@@ -27,6 +18,15 @@ import androidx.compose.ui.unit.dp
 import dev.npn.app.ui.common.ActionMenuItems
 import dev.npn.app.ui.common.TooltipIconButton
 import dev.npn.app.ui.common.TopBarAction
+import dev.npn.app.ui.icons.Icons
+import dev.npn.app.ui.icons.automirrored.filled.LabelOff
+import dev.npn.app.ui.icons.filled.Add
+import dev.npn.app.ui.icons.filled.Delete
+import dev.npn.app.ui.icons.filled.Edit
+import dev.npn.app.ui.icons.filled.Home
+import dev.npn.app.ui.icons.filled.MoreVert
+import dev.npn.app.ui.icons.filled.PushPin
+import dev.npn.app.ui.icons.outlined.Bookmarks
 import dev.npn.core.app.SavedView
 import dev.npn.core.model.ReviewMode
 import dev.npn.core.model.reviewMarkerIsAuthoritative

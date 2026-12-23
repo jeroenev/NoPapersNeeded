@@ -9,9 +9,6 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -36,6 +33,9 @@ import dev.npn.app.ui.common.HelpText
 import dev.npn.app.ui.common.TooltipIconButton
 import dev.npn.app.ui.common.jsonSaver
 import dev.npn.app.ui.common.rememberFieldLocale
+import dev.npn.app.ui.icons.Icons
+import dev.npn.app.ui.icons.automirrored.filled.PlaylistAdd
+import dev.npn.app.ui.icons.filled.Close
 import dev.npn.core.app.Doc
 import dev.npn.core.model.FieldDef
 import dev.npn.core.model.FieldKeys

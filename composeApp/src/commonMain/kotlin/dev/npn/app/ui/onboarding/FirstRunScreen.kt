@@ -15,11 +15,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.outlined.CheckCircle
-import androidx.compose.material.icons.outlined.DocumentScanner
-import androidx.compose.material.icons.outlined.FileUpload
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
@@ -57,6 +52,11 @@ import dev.npn.app.ui.common.SnackbarMessages
 import dev.npn.app.ui.common.TestTags
 import dev.npn.app.ui.common.ocrLanguageName
 import dev.npn.app.ui.common.resolve
+import dev.npn.app.ui.icons.Icons
+import dev.npn.app.ui.icons.filled.Check
+import dev.npn.app.ui.icons.outlined.CheckCircle
+import dev.npn.app.ui.icons.outlined.DocumentScanner
+import dev.npn.app.ui.icons.outlined.FileUpload
 import dev.npn.app.ui.library.bannerText
 import dev.npn.app.ui.settings.failureText
 import dev.npn.app.ui.settings.progressLabel

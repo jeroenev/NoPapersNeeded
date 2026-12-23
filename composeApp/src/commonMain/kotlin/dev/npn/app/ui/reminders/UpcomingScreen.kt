@@ -9,10 +9,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.EventAvailable
-import androidx.compose.material.icons.outlined.NotificationsOff
-import androidx.compose.material.icons.outlined.TaskAlt
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -32,6 +28,10 @@ import dev.npn.app.ui.common.EmptyState
 import dev.npn.app.ui.common.LoadingIndicator
 import dev.npn.app.ui.common.TooltipIconButton
 import dev.npn.app.ui.common.rememberSnackbarMessages
+import dev.npn.app.ui.icons.Icons
+import dev.npn.app.ui.icons.outlined.EventAvailable
+import dev.npn.app.ui.icons.outlined.NotificationsOff
+import dev.npn.app.ui.icons.outlined.TaskAlt
 import dev.npn.core.app.LibrarySession
 import dev.npn.core.app.ReminderBucket
 import dev.npn.core.app.UpcomingReminder

@@ -10,8 +10,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -42,6 +40,8 @@ import dev.npn.app.platform.LocalAppLockAuthenticator
 import dev.npn.app.platform.appLockRecoveryFile
 import dev.npn.app.platform.usesOnScreenKeyboard
 import dev.npn.app.ui.common.FocusOnEntry
+import dev.npn.app.ui.icons.Icons
+import dev.npn.app.ui.icons.outlined.Lock
 import dev.npn.core.security.UnlockResult
 import kotlinx.coroutines.delay
 import no_papers_needed.composeapp.generated.resources.*

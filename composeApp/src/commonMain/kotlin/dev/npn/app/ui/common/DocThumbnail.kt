@@ -6,8 +6,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Description
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -23,6 +21,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.npn.app.platform.loadImageBitmap
 import dev.npn.app.platform.thumbCacheMaxEntries
+import dev.npn.app.ui.icons.Icons
+import dev.npn.app.ui.icons.filled.Description
 import dev.npn.core.app.DocContentFacade
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock

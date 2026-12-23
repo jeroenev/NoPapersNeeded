@@ -9,9 +9,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ZoomIn
-import androidx.compose.material.icons.filled.ZoomOut
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -49,6 +46,9 @@ import dev.npn.app.ui.common.detectPinchTransform
 import dev.npn.app.ui.common.moveTo
 import dev.npn.app.ui.common.reducedMotion
 import dev.npn.app.ui.common.viewerScroll
+import dev.npn.app.ui.icons.Icons
+import dev.npn.app.ui.icons.filled.ZoomIn
+import dev.npn.app.ui.icons.filled.ZoomOut
 import dev.npn.core.util.runCatchingCancellable
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers

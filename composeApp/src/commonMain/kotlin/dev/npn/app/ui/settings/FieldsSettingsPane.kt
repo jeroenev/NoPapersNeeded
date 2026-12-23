@@ -9,11 +9,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -37,6 +32,11 @@ import dev.npn.app.ui.common.HelpText
 import dev.npn.app.ui.common.TooltipIconButton
 import dev.npn.app.ui.common.fieldTypeLabel
 import dev.npn.app.ui.common.jsonSaver
+import dev.npn.app.ui.icons.Icons
+import dev.npn.app.ui.icons.filled.Add
+import dev.npn.app.ui.icons.filled.Delete
+import dev.npn.app.ui.icons.filled.KeyboardArrowDown
+import dev.npn.app.ui.icons.filled.KeyboardArrowUp
 import dev.npn.core.model.FieldDef
 import dev.npn.core.model.FieldKeys
 import no_papers_needed.composeapp.generated.resources.*

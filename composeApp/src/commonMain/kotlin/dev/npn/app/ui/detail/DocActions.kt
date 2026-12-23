@@ -2,16 +2,6 @@ package dev.npn.app.ui.detail
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.ContentCut
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.PictureAsPdf
-import androidx.compose.material.icons.filled.Print
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Save
-import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
@@ -31,6 +21,16 @@ import dev.npn.app.ui.common.TopBarAction
 import dev.npn.app.ui.common.TopBarActions
 import dev.npn.app.ui.common.formatUsd
 import dev.npn.app.ui.common.uiText
+import dev.npn.app.ui.icons.Icons
+import dev.npn.app.ui.icons.filled.AutoAwesome
+import dev.npn.app.ui.icons.filled.ContentCut
+import dev.npn.app.ui.icons.filled.Delete
+import dev.npn.app.ui.icons.filled.Edit
+import dev.npn.app.ui.icons.filled.PictureAsPdf
+import dev.npn.app.ui.icons.filled.Print
+import dev.npn.app.ui.icons.filled.Refresh
+import dev.npn.app.ui.icons.filled.Save
+import dev.npn.app.ui.icons.filled.Share
 import dev.npn.core.ai.AiRunEstimate
 import dev.npn.core.app.AiOcrOffer
 import dev.npn.core.app.Doc

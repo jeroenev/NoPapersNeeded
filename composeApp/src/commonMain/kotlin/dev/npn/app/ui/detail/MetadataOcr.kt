@@ -15,12 +15,6 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowDownward
-import androidx.compose.material.icons.filled.ArrowDropDown
-import androidx.compose.material.icons.filled.ArrowUpward
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -61,6 +55,12 @@ import dev.npn.app.ui.common.parseQueryHighlight
 import dev.npn.app.ui.common.reducedMotion
 import dev.npn.app.ui.common.resolve
 import dev.npn.app.ui.common.uiText
+import dev.npn.app.ui.icons.Icons
+import dev.npn.app.ui.icons.filled.ArrowDownward
+import dev.npn.app.ui.icons.filled.ArrowDropDown
+import dev.npn.app.ui.icons.filled.ArrowUpward
+import dev.npn.app.ui.icons.filled.Close
+import dev.npn.app.ui.icons.filled.PushPin
 import dev.npn.core.app.OcrVersion
 import dev.npn.core.model.OcrState
 import dev.npn.core.ocr.OcrEngineId

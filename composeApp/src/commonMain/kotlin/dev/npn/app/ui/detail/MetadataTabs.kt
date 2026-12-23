@@ -9,8 +9,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -40,6 +38,8 @@ import dev.npn.app.ui.common.StatusBadge
 import dev.npn.app.ui.common.TagEditor
 import dev.npn.app.ui.common.TestTags
 import dev.npn.app.ui.common.formatEpochDate
+import dev.npn.app.ui.icons.Icons
+import dev.npn.app.ui.icons.filled.Delete
 import dev.npn.core.model.FieldKeys
 import dev.npn.core.model.ReviewMode
 import dev.npn.core.model.reviewMarkerIsAuthoritative

@@ -18,13 +18,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Description
-import androidx.compose.material.icons.filled.DocumentScanner
-import androidx.compose.material.icons.filled.UploadFile
-import androidx.compose.material.icons.outlined.Event
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
@@ -67,6 +60,13 @@ import dev.npn.app.ui.common.SearchField
 import dev.npn.app.ui.common.TopBarAction
 import dev.npn.app.ui.common.ViewModelStoreLease
 import dev.npn.app.ui.common.rememberSnackbarMessages
+import dev.npn.app.ui.icons.Icons
+import dev.npn.app.ui.icons.filled.Add
+import dev.npn.app.ui.icons.filled.CheckCircle
+import dev.npn.app.ui.icons.filled.Description
+import dev.npn.app.ui.icons.filled.DocumentScanner
+import dev.npn.app.ui.icons.filled.UploadFile
+import dev.npn.app.ui.icons.outlined.Event
 import dev.npn.app.ui.settings.SettingsCategoryId
 import dev.npn.core.app.DocContentFacade
 import dev.npn.core.app.LibraryFilter

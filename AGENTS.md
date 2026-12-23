@@ -227,7 +227,10 @@ in `docs/adr/` (`docs/agents/domain.md`).
   an inline `SharingStarted.WhileSubscribed`.
 - Wall-clock time comes from an injected `EpochClock`; never `System.currentTimeMillis`,
   `Instant.now` or `Clock.System.now` outside tests.
-- Use `material-icons-extended` for semantically correct icons.
+- Icons are `dev.npn.app.ui.icons.Icons`, copies of the Material icons in use under Compose's own
+  names (`Icons.Outlined.Folder`). Pick the one with the right meaning from the full Material set,
+  import it (`dev.npn.app.ui.icons.outlined.Folder`) and run `mise material-icons`, which rewrites
+  the generated files from the imports. Never edit those, or depend on `material-icons-extended`.
 - Around suspend code use `runCatchingCancellable` (`core.util`), never `runCatching` or a bare
   `catch (Throwable)`. Error text is `Throwable.reason()`.
 - Background work nobody awaits reports failures through `NpnLog` with `log.runLogged("what")`.

@@ -19,13 +19,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.LabelOff
-import androidx.compose.material.icons.automirrored.filled.OpenInNew
-import androidx.compose.material.icons.filled.CheckBox
-import androidx.compose.material.icons.filled.CheckBoxOutlineBlank
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.NewLabel
 import androidx.compose.material3.Card
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
@@ -65,6 +58,13 @@ import dev.npn.app.ui.common.formatEpochDate
 import dev.npn.app.ui.common.formatSize
 import dev.npn.app.ui.common.onSecondaryClick
 import dev.npn.app.ui.common.parseFtsSnippet
+import dev.npn.app.ui.icons.Icons
+import dev.npn.app.ui.icons.automirrored.filled.LabelOff
+import dev.npn.app.ui.icons.automirrored.filled.OpenInNew
+import dev.npn.app.ui.icons.filled.CheckBox
+import dev.npn.app.ui.icons.filled.CheckBoxOutlineBlank
+import dev.npn.app.ui.icons.filled.Delete
+import dev.npn.app.ui.icons.filled.NewLabel
 import dev.npn.core.app.DocContentFacade
 import dev.npn.core.app.DocListItem
 import dev.npn.core.app.effectiveReviewed

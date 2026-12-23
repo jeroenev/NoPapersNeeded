@@ -4,8 +4,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.OpenInFull
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
@@ -19,6 +17,8 @@ import dev.npn.app.ui.common.PanelHeader
 import dev.npn.app.ui.common.TooltipIconButton
 import dev.npn.app.ui.common.WindowWidthClass
 import dev.npn.app.ui.detail.DocumentView
+import dev.npn.app.ui.icons.Icons
+import dev.npn.app.ui.icons.filled.OpenInFull
 import dev.npn.core.app.DocListItem
 import dev.npn.core.app.LibrarySession
 import dev.npn.core.settings.SettingsRepository

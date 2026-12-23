@@ -1,19 +1,19 @@
 package dev.npn.app.ui.nav
 
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Label
-import androidx.compose.material.icons.automirrored.outlined.Label
-import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.outlined.AutoAwesome
-import androidx.compose.material.icons.outlined.Delete
-import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material.icons.outlined.Schedule
-import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.ui.graphics.vector.ImageVector
+import dev.npn.app.ui.icons.Icons
+import dev.npn.app.ui.icons.automirrored.filled.Label
+import dev.npn.app.ui.icons.automirrored.outlined.Label
+import dev.npn.app.ui.icons.filled.AutoAwesome
+import dev.npn.app.ui.icons.filled.Delete
+import dev.npn.app.ui.icons.filled.Home
+import dev.npn.app.ui.icons.filled.Schedule
+import dev.npn.app.ui.icons.filled.Settings
+import dev.npn.app.ui.icons.outlined.AutoAwesome
+import dev.npn.app.ui.icons.outlined.Delete
+import dev.npn.app.ui.icons.outlined.Home
+import dev.npn.app.ui.icons.outlined.Schedule
+import dev.npn.app.ui.icons.outlined.Settings
 import no_papers_needed.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.StringResource
 

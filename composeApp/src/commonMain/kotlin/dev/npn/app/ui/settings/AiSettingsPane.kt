@@ -6,11 +6,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowDropDown
-import androidx.compose.material.icons.outlined.CheckCircle
-import androidx.compose.material.icons.outlined.ErrorOutline
-import androidx.compose.material.icons.outlined.RemoveCircleOutline
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -42,6 +37,11 @@ import dev.npn.app.ui.common.SwitchRow
 import dev.npn.app.ui.common.TypedTextField
 import dev.npn.app.ui.common.formatUsd
 import dev.npn.app.ui.common.resolve
+import dev.npn.app.ui.icons.Icons
+import dev.npn.app.ui.icons.filled.ArrowDropDown
+import dev.npn.app.ui.icons.outlined.CheckCircle
+import dev.npn.app.ui.icons.outlined.ErrorOutline
+import dev.npn.app.ui.icons.outlined.RemoveCircleOutline
 import dev.npn.core.ai.AiCheck
 import dev.npn.core.ai.AiCheckOutcome
 import dev.npn.core.ai.AiCheckStatus

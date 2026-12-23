@@ -3,8 +3,6 @@
 package dev.npn.app.ui
 
 import androidx.compose.foundation.layout.Column
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -18,6 +16,8 @@ import dev.npn.app.ui.common.ProvideReducedMotion
 import dev.npn.app.ui.common.TagEditor
 import dev.npn.app.ui.common.TooltipIconButton
 import dev.npn.app.ui.common.reducedMotion
+import dev.npn.app.ui.icons.Icons
+import dev.npn.app.ui.icons.filled.Refresh
 import dev.npn.app.ui.library.GridZoom
 import dev.npn.app.ui.library.LibraryTopBar
 import dev.npn.app.ui.settings.AppearanceSettingsPane

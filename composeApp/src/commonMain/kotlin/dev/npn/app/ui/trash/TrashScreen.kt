@@ -13,12 +13,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.DeleteSweep
-import androidx.compose.material.icons.filled.FileCopy
-import androidx.compose.material.icons.filled.FindInPage
-import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -57,6 +51,12 @@ import dev.npn.app.ui.common.TopBarActions
 import dev.npn.app.ui.common.jsonSaver
 import dev.npn.app.ui.common.rememberSnackbarMessages
 import dev.npn.app.ui.common.resolve
+import dev.npn.app.ui.icons.Icons
+import dev.npn.app.ui.icons.filled.Delete
+import dev.npn.app.ui.icons.filled.DeleteSweep
+import dev.npn.app.ui.icons.filled.FileCopy
+import dev.npn.app.ui.icons.filled.FindInPage
+import dev.npn.app.ui.icons.filled.Restore
 import dev.npn.core.app.Doc
 import dev.npn.core.app.DocContentFacade
 import dev.npn.core.app.DocListItem

@@ -6,12 +6,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
-import androidx.compose.material.icons.outlined.Cloud
-import androidx.compose.material.icons.outlined.Dns
-import androidx.compose.material.icons.outlined.Folder
-import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
@@ -43,6 +37,12 @@ import dev.npn.app.ui.common.ExpandIcon
 import dev.npn.app.ui.common.HelpText
 import dev.npn.app.ui.common.expander
 import dev.npn.app.ui.common.focusRing
+import dev.npn.app.ui.icons.Icons
+import dev.npn.app.ui.icons.automirrored.outlined.KeyboardArrowRight
+import dev.npn.app.ui.icons.outlined.Cloud
+import dev.npn.app.ui.icons.outlined.Dns
+import dev.npn.app.ui.icons.outlined.Folder
+import dev.npn.app.ui.icons.outlined.MoreHoriz
 import dev.npn.core.sync.RcloneOption
 import dev.npn.core.sync.RcloneProvider
 import dev.npn.core.sync.SetupFailure
