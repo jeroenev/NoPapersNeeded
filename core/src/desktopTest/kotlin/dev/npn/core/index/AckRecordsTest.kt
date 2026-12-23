@@ -164,12 +164,14 @@ class AckRecordsTest {
             capability.isOpen.shouldBeFalse()
             rig.clock.now = 1_000L
             gate.refresh().shouldBeTrue()
+            gate.open.shouldBeTrue()
             capability.isOpen.shouldBeTrue()
 
             rig.fs.writeBytesOnce("${NpnPaths.DEVICES_DIR}/$SELF/test-installation.json", "{}".encodeToByteArray())
             rig.fs.writeBytesOnce("${NpnPaths.DEVICES_DIR}/$OTHER/other.json", "{}".encodeToByteArray())
             gate.refresh().shouldBeFalse()
-            gate.waiting.value.waiting shouldBe setOf(OTHER)
+            gate.waiting.value shouldBe setOf(OTHER)
+            gate.open.shouldBeFalse()
             capability.isOpen.shouldBeFalse()
 
             val first = record(rig, OTHER, 1, prev = null, at = 1_000L, caps = listOf(AckRecords.ACKS_V1))

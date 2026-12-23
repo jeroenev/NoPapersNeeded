@@ -31,7 +31,7 @@ internal fun keepGatesWaitingOnRecords(
     return replicas.firstNotNullOfOrNull { (name, replica) ->
         val session = replica.session ?: return@firstNotNullOfOrNull null
         world.read("$name's keep gate") { session.keepGate.refresh() }
-        val waiting = session.keepGate.waiting.value.waiting
+        val waiting = session.keepGate.waiting.value
         if (olderBuild != null && olderBuild !in waiting) {
             return@firstNotNullOfOrNull name to
                 "$name's keep gate does not wait after a full sync for the older build whose marker " +

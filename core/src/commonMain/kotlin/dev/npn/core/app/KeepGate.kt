@@ -29,19 +29,13 @@ internal class KeepGate(
     /** What the writers of the keep store and of `doc-undelete` ask, as the last [refresh] found it. */
     private val capability: KeepCapability,
 ) {
-    private val state = MutableStateFlow(Gate(open = false, waiting = emptySet()))
+    private val state = MutableStateFlow(emptySet<String>())
 
     /** Whether this device writes the keep store, as the last [refresh] found. */
     val open: Boolean get() = capability.isOpen
 
     /** The devices that held the gate shut at the last [refresh]. */
-    val waiting: StateFlow<Gate> = state.asStateFlow()
-
-    /** The gate as one [refresh] found it: whether open, and which devices keep it shut. */
-    data class Gate(
-        val open: Boolean,
-        val waiting: Set<String>,
-    )
+    val waiting: StateFlow<Set<String>> = state.asStateFlow()
 
     /** Read every device's markers and records again; returns whether the gate is open. */
     suspend fun refresh(): Boolean {
@@ -60,7 +54,7 @@ internal class KeepGate(
                     )
             }
         capability.update(open = waiting.isEmpty())
-        state.value = Gate(open = waiting.isEmpty(), waiting = waiting)
+        state.value = waiting
         return waiting.isEmpty()
     }
 }
