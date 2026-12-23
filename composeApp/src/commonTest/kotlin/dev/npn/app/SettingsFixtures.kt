@@ -1,7 +1,6 @@
 package dev.npn.app
 
 import androidx.lifecycle.SavedStateHandle
-import dev.npn.app.platform.FolderPick
 import dev.npn.app.platform.copyToClipboard
 import dev.npn.app.ui.common.MessageSink
 import dev.npn.app.ui.settings.AboutSettingsViewModel
@@ -11,35 +10,35 @@ import dev.npn.app.ui.settings.CloudSetupActions
 import dev.npn.app.ui.settings.CloudSyncSettingsViewModel
 import dev.npn.app.ui.settings.DocumentSettingsViewModel
 import dev.npn.app.ui.settings.EmailSettingsViewModel
+import dev.npn.app.ui.settings.ImportSettingsViewModel
 import dev.npn.app.ui.settings.LibrarySettingsViewModel
 import dev.npn.app.ui.settings.SecuritySettingsViewModel
 import dev.npn.app.ui.settings.SettingsCategoryId
 import dev.npn.app.ui.settings.SettingsNavigation
-import dev.npn.app.ui.settings.SettingsPaneActions
 import dev.npn.app.ui.settings.SettingsPaneHost
 import dev.npn.app.ui.settings.SettingsViewModel
 import dev.npn.core.ai.AiConfig
 import dev.npn.core.ai.AiSelfTestReport
 import dev.npn.core.security.AppLock
 import dev.npn.core.security.LockCrypto
-import dev.npn.core.settings.SettingsSnapshot
 import dev.npn.core.sync.RcloneProvider
 import dev.npn.core.util.MonotonicClock
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 
-/** A Settings viewmodel that counts the library folder and any folder under it as in the library. */
 internal fun SessionFakes.settingsVm(
     settings: FakeSettingsRepository = this.settings,
     session: FakeLibrarySession = this.session,
     saved: SavedStateHandle = SavedStateHandle(),
-) = SettingsViewModel(
-    settings,
-    session,
-    inLibrary = { folder, library -> folder == library || folder.startsWith("$library/") },
-    saved = saved,
-)
+) = SettingsViewModel(settings, session.maintenance, saved)
+
+/** An Import pane viewmodel that counts the library folder and any folder under it as in the library. */
+internal fun importSettingsVm(settings: FakeSettingsRepository) =
+    ImportSettingsViewModel(
+        settings,
+        inLibrary = { folder, library -> folder == library || folder.startsWith("$library/") },
+    )
 
 internal fun SessionFakes.emailSettingsVm() = EmailSettingsViewModel(session.mail)
 
@@ -111,25 +110,6 @@ internal fun securitySettingsVm(
     createLockCredential = { LockCrypto.create(it, iterations = LockCrypto.MIN_ITERATIONS) },
     lockDispatcher = lockDispatcher,
 )
-
-/** Settings pane actions that do nothing; a test overrides the ones it watches. */
-internal open class NoSettingsPaneActions : SettingsPaneActions {
-    override fun edit(transform: (SettingsSnapshot) -> SettingsSnapshot) = Unit
-
-    override fun watchedFolderPicked(pick: FolderPick) = Unit
-
-    override fun changeLibrary() = Unit
-
-    override fun openAutoMatchRules() = Unit
-
-    override fun openAiSpendKind(kind: String) = Unit
-
-    override fun openDevices() = Unit
-
-    override fun openCategory(id: SettingsCategoryId) = Unit
-
-    override fun openDocument(docId: String) = Unit
-}
 
 /** A setup wizard that does nothing, for a pane rendered without a view model. */
 internal object NoCloudSetupActions : CloudSetupActions {

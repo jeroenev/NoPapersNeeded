@@ -1085,14 +1085,17 @@ Android's `LaunchImports`).
 One package per screen under `app/ui/`: `library/`, `detail/`, `tags/`, `rules/`, `settings/`,
 `trash/`, `queue/`, `onboarding/`, `ai/`, `update/`, `whatsnew/`, `nav/`, `common/`, `theme/`.
 Viewmodels sit beside their screen. `whatsnew/` shows the bundled `composeResources/files/whats-new.md`
-once per version; `settings/` owns the About pane's diagnostics report through `SettingsViewModel`.
+once per version. In `settings/` each pane has a viewmodel of its own (`*SettingsViewModel`) over only
+the facets it needs, built from the `SettingsPaneHost` the screen hands it and kept in the screen's
+store; `SettingsViewModel` holds what they share: the picked pane, the messages, the AI endpoint's
+unsaved drafts.
 
 - A screen may hand its viewmodel to the composables it is built from. A leaf composable that
   several viewmodels share, or that a test renders on its own, takes state plus an actions
   interface the viewmodels implement: `DocumentActions`, `DocumentWrites`, `MetadataActions` and
-  `AiSuggestionActions` (detail), `ReviewController` (AI edit review), `SettingsActions`,
-  `SettingsPaneActions`, `ReminderSettingsActions`, `CloudSetupActions` and `ProblemReportActions`
-  (settings and diagnostics), `LockActions`, `WriteBlockActions` and `CommandPaletteActions`.
+  `AiSuggestionActions` (detail), `ReviewController` (AI edit review), `AiSettingsActions`,
+  `CloudSetupActions` and `ProblemReportActions` (settings and diagnostics), `LockActions`,
+  `WriteBlockActions` and `CommandPaletteActions`.
 - `DocumentView` is the one wiring of a document to its `DocDetailViewModel`; the detail screen and
   the library's side panel frame it with their own chrome and share it.
 - Wide-or-compact comes from `LocalWindowWidthClass`, never a screen's own check.
@@ -1201,7 +1204,8 @@ through the injected `EpochClock`; cancellation never swallowed.
 - **A new screen** → a package under `app/ui/`, viewmodel and screen in `commonMain`, a route in
   `nav/Route.kt` and its `composable<Route.X>` in `nav/MainNavGraph.kt`.
 - **A new setting** → a control in its pane (`app/ui/settings/*Pane.kt`) from the `ui/common` form
-  blocks, and its label among its category's `keywords` in `SettingsCategory.kt`.
+  blocks, its state and write in that pane's viewmodel, and its label among its category's `keywords`
+  in `SettingsCategory.kt`.
 - **A new value or action in the metadata panel** → a field on `MetadataUiState` (assembled in
   `DocDetailViewModel.metadata`), or a member of `DocumentWrites` or `MetadataActions`
   (`MetadataPanelState.kt`). A new document action → `DocumentActions` in `DocActions.kt`. Both

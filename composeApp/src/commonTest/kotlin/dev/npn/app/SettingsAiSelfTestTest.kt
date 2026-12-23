@@ -24,7 +24,11 @@ class SettingsAiSelfTestTest : MainDispatcherTest() {
     private fun TestScope.vm(
         settings: FakeSettingsRepository,
         selfTest: suspend (AiConfig) -> AiSelfTestReport,
-    ) = aiSettingsVm(settings, SettingsViewModel(settings, FakeLibrarySession()), selfTest = selfTest).also {
+    ) = aiSettingsVm(
+        settings,
+        SettingsViewModel(settings, FakeLibrarySession().maintenance),
+        selfTest = selfTest,
+    ).also {
         collecting(it.state)
     }
 

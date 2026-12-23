@@ -108,15 +108,9 @@ fun SettingsScreen(
     onDevices: () -> Unit = {},
     vm: SettingsViewModel =
         viewModel {
-            SettingsViewModel(
-                settings,
-                session,
-                saved = createSavedStateHandle(),
-            )
+            SettingsViewModel(settings, session.maintenance, createSavedStateHandle())
         },
 ) {
-    val paneState by vm.paneState.collectAsStateWithLifecycle()
-
     val snackbar = rememberSnackbarMessages(vm.messages)
 
     val drafts = LocalDocumentDrafts.current
@@ -182,13 +176,6 @@ fun SettingsScreen(
         remember(vm, settings, session, appLock, outliving) {
             SettingsPaneHost(vm, settings, session, appLock, outliving, navigation)
         }
-    val paneActions =
-        remember(vm) {
-            object :
-                SettingsPaneActions,
-                SettingsActions by vm,
-                SettingsNavigation by navigation {}
-        }
 
     // Wide layouts keep the list on screen, so switching panes is a selection, not navigation:
     // it must not stack back-stack entries, and it must not reset the search box by tearing
@@ -215,8 +202,6 @@ fun SettingsScreen(
             },
         snackbar = snackbar,
         host = host,
-        paneState = paneState,
-        paneActions = paneActions,
         revealAdvanced = revealAdvanced,
         search = CategorySearch(query, vm::searchCategories),
         onSelect = select,
@@ -255,8 +240,6 @@ private fun SettingsScaffold(
     selected: SettingsCategoryId?,
     snackbar: SnackbarHostState,
     host: SettingsPaneHost,
-    paneState: SettingsPaneState,
-    paneActions: SettingsPaneActions,
     /** Whether the route asked for the open pane's Advanced disclosure expanded. */
     revealAdvanced: Boolean,
     search: CategorySearch,
@@ -284,8 +267,6 @@ private fun SettingsScaffold(
                 SettingsPane(
                     args.category,
                     args.host,
-                    args.state,
-                    args.actions,
                     args.showTitle,
                     args.reveal,
                     args.modifier,
@@ -319,8 +300,6 @@ private fun SettingsScaffold(
                             SettingsPaneArgs(
                                 openCategory,
                                 host,
-                                paneState,
-                                paneActions,
                                 showTitle = true,
                                 reveal,
                                 Modifier.weight(1f).fillMaxHeight(),
@@ -334,8 +313,6 @@ private fun SettingsScaffold(
                         SettingsPaneArgs(
                             openCategory,
                             host,
-                            paneState,
-                            paneActions,
                             showTitle = false,
                             reveal,
                             Modifier.fillMaxSize(),
@@ -464,8 +441,6 @@ private class CategorySearch(
 private class SettingsPaneArgs(
     val category: SettingsCategory?,
     val host: SettingsPaneHost,
-    val state: SettingsPaneState,
-    val actions: SettingsPaneActions,
     val showTitle: Boolean,
     /** Whether the pane opens its Advanced disclosure ([LocalRevealAdvanced]). */
     val reveal: Boolean,
@@ -480,8 +455,6 @@ private class SettingsPaneArgs(
 private fun SettingsPane(
     category: SettingsCategory?,
     host: SettingsPaneHost,
-    state: SettingsPaneState,
-    actions: SettingsPaneActions,
     showTitle: Boolean,
     reveal: Boolean,
     modifier: Modifier = Modifier,
@@ -495,7 +468,7 @@ private fun SettingsPane(
             Text(text = stringResource(category.title), style = MaterialTheme.typography.headlineSmall)
         }
         CompositionLocalProvider(LocalRevealAdvanced provides reveal) {
-            category.content(host, state, actions)
+            category.content(host)
         }
     }
 }

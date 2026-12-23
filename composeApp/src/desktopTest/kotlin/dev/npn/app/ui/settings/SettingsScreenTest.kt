@@ -21,11 +21,14 @@ import dev.npn.app.ui.common.WindowWidthClass
 import dev.npn.app.ui.contentDescription
 import dev.npn.app.ui.detail.DocumentDrafts
 import dev.npn.app.ui.detail.LocalDocumentDrafts
+import dev.npn.app.ui.editableText
 import dev.npn.app.ui.has
 import dev.npn.app.ui.hostedScene
 import dev.npn.app.ui.onUiThread
 import dev.npn.app.ui.texts
 import dev.npn.app.ui.theme.NpnTheme
+import dev.npn.core.app.StoragePathSetting
+import dev.npn.core.rules.AutoMatchRule
 import dev.npn.core.security.AppLock
 import dev.npn.core.security.AppLockSettings
 import dev.npn.core.testing.FakeMetadataWriter
@@ -82,6 +85,55 @@ class SettingsScreenTest : EnglishLocaleTest() {
                 render()
                 has { it.contentDescription() == "Back" } shouldBe false
                 leftSettings shouldBe false
+            }
+        }
+
+    /**
+     * Beside the list a pane is one click away, so it is loaded before it is picked: its first frame
+     * shows the library's own values, never the defaults they replace.
+     */
+    @Test
+    fun aPanePickedWideShowsItsValuesOnItsFirstFrame() =
+        onUiThread {
+            val session =
+                FakeLibrarySession().apply {
+                    rules.rules.value = listOf(AutoMatchRule(id = "r", name = "Power", pattern = "electricity"))
+                    storagePath.storagePathFlow.value = StoragePathSetting("{docType}/{title}.pdf", enabled = true)
+                }
+            val drafts = DocumentDrafts(FakeMetadataWriter(), CoroutineScope(Dispatchers.Unconfined))
+            hostedScene(WIDTH, HEIGHT) {
+                CompositionLocalProvider(
+                    LocalWindowWidthClass provides WindowWidthClass.WIDE,
+                    LocalDocumentDrafts provides drafts,
+                ) {
+                    NpnTheme(darkTheme = false) {
+                        SettingsScreen(
+                            settings = FakeSettingsRepository(),
+                            appLock = AppLock(AppLockSettings(), MonotonicClock { 0L }),
+                            session = session,
+                            outliving = CoroutineScope(Dispatchers.Unconfined),
+                            category = SettingsCategoryId.ABOUT,
+                            onOpenCategory = { _, _ -> },
+                            onBack = {},
+                            onOpenLibrary = {},
+                            onResumeDraft = {},
+                            onOpenDocument = {},
+                            onAutoMatchRules = {},
+                            onAiSpendKind = {},
+                        )
+                    }
+                }
+            }.closing {
+                render()
+                render()
+
+                click { "Automation" in it.texts() }
+                render()
+                has { "1 of 1 rule is on." in it.texts() } shouldBe true
+
+                click { "Library" in it.texts() }
+                render()
+                has { it.editableText() == "{docType}/{title}.pdf" } shouldBe true
             }
         }
 

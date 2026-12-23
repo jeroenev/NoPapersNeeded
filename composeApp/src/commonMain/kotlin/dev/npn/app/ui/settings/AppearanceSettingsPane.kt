@@ -1,6 +1,9 @@
 package dev.npn.app.ui.settings
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.npn.app.ui.common.Dropdown
 import dev.npn.app.ui.common.HelpText
 import dev.npn.app.ui.common.SettingsSection
@@ -17,26 +20,27 @@ private val APP_LANGUAGES: List<String?> = listOf(null) + UiLanguage.entries.map
 /** Device-local presentation: how the library renders by default, and in which language. */
 @Composable
 internal fun AppearanceSettingsPane(
-    state: SettingsPaneState,
-    actions: SettingsPaneActions,
+    host: SettingsPaneHost,
+    vm: AppearanceSettingsViewModel = viewModel { AppearanceSettingsViewModel(host.settings, host.screen.sink) },
 ) {
+    val snapshot by vm.snapshot.collectAsStateWithLifecycle()
     SettingsSection(title = stringResource(Res.string.common_settings_views)) {
         Dropdown(
             selected =
                 stringResource(
                     Res.string.common_settings_default_view,
-                    viewTypeLabel(state.snapshot.defaultViewType),
+                    viewTypeLabel(snapshot.defaultViewType),
                 ),
             options = ViewType.entries,
             optionLabel = { viewTypeLabel(it) },
-            onSelect = { v -> actions.edit { it.copy(defaultViewType = v) } },
+            onSelect = { v -> vm.edit { it.copy(defaultViewType = v) } },
         )
         HelpText(stringResource(Res.string.common_settings_grid_size_help))
         SwitchRow(
             label = stringResource(Res.string.common_settings_landscape_columns),
             help = stringResource(Res.string.common_settings_landscape_columns_help),
-            checked = state.snapshot.landscapeListColumns,
-            onCheckedChange = { on -> actions.edit { it.copy(landscapeListColumns = on) } },
+            checked = snapshot.landscapeListColumns,
+            onCheckedChange = { on -> vm.edit { it.copy(landscapeListColumns = on) } },
         )
     }
 
@@ -44,17 +48,17 @@ internal fun AppearanceSettingsPane(
         SwitchRow(
             label = stringResource(Res.string.accessibility_reduce_motion),
             help = stringResource(Res.string.accessibility_reduce_motion_help),
-            checked = state.snapshot.reducedMotion,
-            onCheckedChange = { on -> actions.edit { it.copy(reducedMotion = on) } },
+            checked = snapshot.reducedMotion,
+            onCheckedChange = { on -> vm.edit { it.copy(reducedMotion = on) } },
         )
     }
 
     SettingsSection(title = stringResource(Res.string.common_settings_language)) {
         Dropdown(
-            selected = appLanguageName(state.snapshot.appLanguage),
+            selected = appLanguageName(snapshot.appLanguage),
             options = APP_LANGUAGES,
             optionLabel = { appLanguageName(it) },
-            onSelect = { lang -> actions.edit { it.copy(appLanguage = lang) } },
+            onSelect = { lang -> vm.edit { it.copy(appLanguage = lang) } },
         )
         HelpText(stringResource(Res.string.common_settings_language_help))
     }

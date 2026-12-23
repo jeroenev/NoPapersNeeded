@@ -14,13 +14,11 @@ import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.vector.ImageVector
-import dev.npn.app.platform.FolderPick
 import dev.npn.app.platform.appLockRecoveryFile
 import dev.npn.app.platform.commandLineInvocation
 import dev.npn.app.platform.ocrHasLanguageSetting
 import dev.npn.app.platform.supportsEmailImport
 import dev.npn.app.ui.automation.AutomationSettingsPane
-import dev.npn.core.settings.SettingsSnapshot
 import kotlinx.serialization.Serializable
 import no_papers_needed.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.StringResource
@@ -53,35 +51,6 @@ enum class SettingsCategoryId {
     }
 }
 
-/** What a settings pane without a viewmodel of its own shows: this device's settings. */
-internal class SettingsPaneState(
-    val snapshot: SettingsSnapshot,
-)
-
-/**
- * What the settings panes change. [SettingsViewModel] implements it; a device setting is one
- * [edit], the library's settings and the settings that need logic around them have their own.
- */
-interface SettingsActions {
-    /**
-     * The single write path for a plain setting: the pane edits one field with
-     * `edit { it.copy(field = value) }`. Clamping and defaults are applied inside the repository,
-     * and a failed write is reported as a message.
-     */
-    fun edit(transform: (SettingsSnapshot) -> SettingsSnapshot)
-
-    /**
-     * A folder was picked to watch: its location replaces the watched folder, while a folder whose
-     * access Android would not keep, or one in the library, leaves the one before and says so.
-     */
-    fun watchedFolderPicked(pick: FolderPick)
-}
-
-/** What a settings pane can do: change a setting ([SettingsActions]), or open what one leads to. */
-internal interface SettingsPaneActions :
-    SettingsActions,
-    SettingsNavigation
-
 /**
  * One entry in the settings table of contents.
  *
@@ -100,7 +69,7 @@ internal class SettingsCategory(
     val title: StringResource,
     val icon: ImageVector,
     val keywords: List<StringResource>,
-    val content: @Composable (SettingsPaneHost, SettingsPaneState, SettingsPaneActions) -> Unit,
+    val content: @Composable (SettingsPaneHost) -> Unit,
     val advancedKeywords: List<StringResource> = emptyList(),
 )
 
@@ -127,7 +96,7 @@ internal val SettingsCategories: List<SettingsCategory> =
                     Res.string.common_settings_verify_library,
                     Res.string.common_settings_devices,
                 ),
-            content = { host, _, _ -> LibrarySettingsPane(host) },
+            content = { host -> LibrarySettingsPane(host) },
             advancedKeywords =
                 listOf(
                     Res.string.common_settings_advanced,
@@ -149,7 +118,7 @@ internal val SettingsCategories: List<SettingsCategory> =
                     Res.string.common_settings_ocr_match_app_language.takeIf { ocrHasLanguageSetting() },
                     Res.string.common_settings_ocr_other_language.takeIf { ocrHasLanguageSetting() },
                 ),
-            content = { _, state, actions -> ImportSettingsPane(state, actions) },
+            content = { host -> ImportSettingsPane(host) },
         ),
         // Email import is a desktop feature; Android has neither the IMAP client nor the keyring,
         // so the category is absent there rather than a pane of dead controls.
@@ -198,7 +167,7 @@ internal val SettingsCategories: List<SettingsCategory> =
                         Res.string.email_never_checked,
                         Res.string.email_last_error,
                     ),
-                content = { host, _, _ -> EmailSettingsPane(host) },
+                content = { host -> EmailSettingsPane(host) },
             )
         } else {
             null
@@ -217,7 +186,7 @@ internal val SettingsCategories: List<SettingsCategory> =
                     Res.string.automation_inbox_open,
                     Res.string.automation_manual_title,
                 ),
-            content = { host, _, _ -> AutomationSettingsPane(host) },
+            content = { host -> AutomationSettingsPane(host) },
         ),
         SettingsCategory(
             id = SettingsCategoryId.DOCUMENTS,
@@ -238,7 +207,7 @@ internal val SettingsCategories: List<SettingsCategory> =
                     Res.string.common_settings_trash,
                     Res.string.common_settings_trash_retention_days,
                 ),
-            content = { host, _, _ -> DocumentSettingsPane(host) },
+            content = { host -> DocumentSettingsPane(host) },
         ),
         SettingsCategory(
             id = SettingsCategoryId.CLOUD_SYNC,
@@ -261,7 +230,7 @@ internal val SettingsCategories: List<SettingsCategory> =
                     Res.string.common_sync_health_title,
                     Res.string.common_sync_health_retry,
                 ),
-            content = { host, _, _ -> CloudSyncSettingsPane(host) },
+            content = { host -> CloudSyncSettingsPane(host) },
         ),
         SettingsCategory(
             id = SettingsCategoryId.AI,
@@ -291,7 +260,7 @@ internal val SettingsCategories: List<SettingsCategory> =
                     // The reasoning and tag-limit controls sit behind this disclosure.
                     Res.string.common_settings_advanced,
                 ),
-            content = { host, _, _ -> AiSettingsPane(host) },
+            content = { host -> AiSettingsPane(host) },
             advancedKeywords =
                 listOf(
                     Res.string.common_settings_advanced,
@@ -318,7 +287,7 @@ internal val SettingsCategories: List<SettingsCategory> =
                     Res.string.common_settings_language,
                     Res.string.common_settings_language_system,
                 ),
-            content = { _, state, actions -> AppearanceSettingsPane(state, actions) },
+            content = { host -> AppearanceSettingsPane(host) },
         ),
         SettingsCategory(
             id = SettingsCategoryId.SECURITY,
@@ -356,7 +325,7 @@ internal val SettingsCategories: List<SettingsCategory> =
                     } else {
                         emptyList()
                     },
-            content = { host, _, _ -> SecuritySettingsPane(host) },
+            content = { host -> SecuritySettingsPane(host) },
         ),
         SettingsCategory(
             id = SettingsCategoryId.ABOUT,
@@ -373,7 +342,7 @@ internal val SettingsCategories: List<SettingsCategory> =
                     Res.string.common_settings_report_problem,
                     Res.string.common_settings_report_problem_help,
                 ),
-            content = { host, _, _ -> AboutSettingsPane(host) },
+            content = { host -> AboutSettingsPane(host) },
         ),
     )
 

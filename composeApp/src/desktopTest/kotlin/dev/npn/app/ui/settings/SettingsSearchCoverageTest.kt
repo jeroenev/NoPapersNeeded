@@ -9,7 +9,6 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import dev.npn.app.EnglishLocaleTest
 import dev.npn.app.FreshFakes
-import dev.npn.app.NoSettingsPaneActions
 import dev.npn.app.settingsPaneHost
 import dev.npn.app.ui.closing
 import dev.npn.app.ui.hostedScene
@@ -54,11 +53,7 @@ class SettingsSearchCoverageTest : EnglishLocaleTest() {
                 NpnTheme(darkTheme = false) {
                     search = settingsCategoryLabels().single { it.category.id == category.id }
                     Column {
-                        category.content(
-                            host,
-                            SettingsPaneState(fakes.settings.settings.value),
-                            NoSettingsPaneActions(),
-                        )
+                        category.content(host)
                     }
                 }
             }

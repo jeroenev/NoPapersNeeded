@@ -37,6 +37,37 @@ class SettingsAiEndpointTest : FakeSessionTest() {
         }
 
     @Test
+    fun thePaneShowsTheDevicesAiSettings() =
+        runTest(dispatcher) {
+            settings.updateSettings {
+                it.copy(
+                    aiEnabled = true,
+                    aiProvider = AiProvider.OLLAMA,
+                    aiBaseUrl = "http://localhost:11434",
+                    aiApiKey = "secret",
+                    aiModel = "qwen3:8b",
+                    aiReasoningAssistant = AiReasoningLevel.MEDIUM,
+                    aiReasoningEdit = AiReasoningLevel.NONE,
+                    aiMaxTagsPerDoc = 12,
+                    aiMaxNewTagsPerDoc = 7,
+                )
+            }
+            val model = vm()
+            collecting(model.state)
+            advanceUntilIdle()
+            val s = model.state.value.snapshot
+            s.aiEnabled shouldBe true
+            s.aiProvider shouldBe AiProvider.OLLAMA
+            s.aiBaseUrl shouldBe "http://localhost:11434"
+            s.aiApiKey shouldBe "secret"
+            s.aiModel shouldBe "qwen3:8b"
+            s.aiReasoningAssistant shouldBe AiReasoningLevel.MEDIUM
+            s.aiReasoningEdit shouldBe AiReasoningLevel.NONE
+            s.aiMaxTagsPerDoc shouldBe 12
+            s.aiMaxNewTagsPerDoc shouldBe 7
+        }
+
+    @Test
     fun aiEditsPersistThroughRepository() =
         runTest(dispatcher) {
             val model = vm()

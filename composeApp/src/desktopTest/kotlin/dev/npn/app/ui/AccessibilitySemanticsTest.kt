@@ -5,16 +5,14 @@ package dev.npn.app.ui
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import dev.npn.app.EnglishLocaleTest
-import dev.npn.app.NoSettingsPaneActions
+import dev.npn.app.FreshFakes
+import dev.npn.app.settingsPaneHost
 import dev.npn.app.ui.common.BackTopBar
 import dev.npn.app.ui.common.ProvideReducedMotion
 import dev.npn.app.ui.common.TagEditor
@@ -23,9 +21,8 @@ import dev.npn.app.ui.common.reducedMotion
 import dev.npn.app.ui.library.GridZoom
 import dev.npn.app.ui.library.LibraryTopBar
 import dev.npn.app.ui.settings.AppearanceSettingsPane
-import dev.npn.app.ui.settings.SettingsPaneState
+import dev.npn.app.ui.theme.NpnTheme
 import dev.npn.core.model.ViewType
-import dev.npn.core.settings.SettingsSnapshot
 import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.comparables.shouldBeGreaterThanOrEqualTo
 import io.kotest.matchers.shouldBe
@@ -91,15 +88,10 @@ class AccessibilitySemanticsTest : EnglishLocaleTest() {
     @Test
     fun reduceMotionIsOneSwitchThatStoresTheChoice() =
         onUiThread {
-            var snapshot by mutableStateOf(SettingsSnapshot(installationId = "test"))
-            val actions =
-                object : NoSettingsPaneActions() {
-                    override fun edit(transform: (SettingsSnapshot) -> SettingsSnapshot) {
-                        snapshot = transform(snapshot)
-                    }
-                }
-            themedScene(WIDTH, HEIGHT) {
-                Column { AppearanceSettingsPane(SettingsPaneState(snapshot), actions) }
+            val fakes = FreshFakes()
+            val host = fakes.settingsPaneHost()
+            hostedScene(WIDTH, HEIGHT) {
+                NpnTheme(darkTheme = false) { Column { AppearanceSettingsPane(host) } }
             }.closing {
                 render()
                 val motionSwitch =
@@ -113,7 +105,7 @@ class AccessibilitySemanticsTest : EnglishLocaleTest() {
                 click { it.config.getOrNull(SemanticsProperties.Role) == Role.Switch && it.text() == "Reduce motion" }
                 render()
 
-                snapshot.reducedMotion shouldBe true
+                fakes.settings.settings.value.reducedMotion shouldBe true
                 node { node ->
                     node.config.getOrNull(SemanticsProperties.Role) == Role.Switch &&
                         node.text() == "Reduce motion"

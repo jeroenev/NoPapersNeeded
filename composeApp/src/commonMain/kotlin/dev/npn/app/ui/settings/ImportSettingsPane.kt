@@ -28,6 +28,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.npn.app.platform.FolderAccess
 import dev.npn.app.platform.FolderPick
 import dev.npn.app.platform.ocrHasLanguageSetting
@@ -52,24 +54,25 @@ private const val OTHER_OCR_LANGUAGE_EXAMPLES = "ita, pol"
  */
 @Composable
 internal fun ImportSettingsPane(
-    state: SettingsPaneState,
-    actions: SettingsPaneActions,
+    host: SettingsPaneHost,
+    vm: ImportSettingsViewModel = viewModel { ImportSettingsViewModel(host.settings, host.screen.sink) },
 ) {
+    val snapshot by vm.snapshot.collectAsStateWithLifecycle()
     SettingsSection(title = stringResource(Res.string.common_settings_watched_folder)) {
         WatchedFolderSettings(
-            watchedFolder = state.snapshot.watchedFolder,
-            deleteAfterImport = state.snapshot.watchedFolderDeleteAfterImport,
-            onPick = actions::watchedFolderPicked,
-            onStopWatching = { actions.edit { it.copy(watchedFolder = null) } },
-            onSetDeleteAfterImport = { on -> actions.edit { it.copy(watchedFolderDeleteAfterImport = on) } },
+            watchedFolder = snapshot.watchedFolder,
+            deleteAfterImport = snapshot.watchedFolderDeleteAfterImport,
+            onPick = vm::watchedFolderPicked,
+            onStopWatching = { vm.edit { it.copy(watchedFolder = null) } },
+            onSetDeleteAfterImport = { on -> vm.edit { it.copy(watchedFolderDeleteAfterImport = on) } },
         )
     }
 
     SettingsSection(title = stringResource(Res.string.common_settings_ocr)) {
         if (ocrHasLanguageSetting()) {
             OcrLanguageSettings(
-                setting = state.snapshot.ocrLanguage,
-                onChange = { value -> actions.edit { it.copy(ocrLanguage = value) } },
+                setting = snapshot.ocrLanguage,
+                onChange = { value -> vm.edit { it.copy(ocrLanguage = value) } },
             )
         } else {
             HelpText(stringResource(Res.string.common_settings_ocr_android_help))
