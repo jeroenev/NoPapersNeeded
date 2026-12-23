@@ -160,11 +160,7 @@ class AiWireTest {
             val failure = runCatchingCancellable { block(out) }.exceptionOrNull()
             return buildJsonObject {
                 put("requests", JsonArray(endpoint.requests.map(::describe)))
-                if (failure != null) {
-                    // How much of a failing turn arrives before its failure, and is counted, is a race.
-                    put("error", steady(failure.reason()))
-                    return@buildJsonObject
-                }
+                if (failure != null) put("error", steady(failure.reason()))
                 put("outcome", JsonArray(out.map { JsonPrimitive(steady(it)) }))
                 put(
                     "usage",

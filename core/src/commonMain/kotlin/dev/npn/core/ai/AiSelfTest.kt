@@ -1,10 +1,9 @@
 package dev.npn.core.ai
 
-import ai.koog.prompt.dsl.prompt
-import ai.koog.prompt.params.LLMParams
 import dev.npn.core.util.reason
 import dev.npn.core.util.runCatchingCancellable
 import kotlinx.coroutines.CancellationException
+import kotlinx.serialization.json.JsonObject
 import kotlin.io.encoding.Base64
 
 /**
@@ -179,7 +178,7 @@ object AiSelfTest {
      * The real probes. Each one deliberately mirrors the calls it is standing in for: the message
      * probe asks with the assistant's params ([AiRuntime.chatParams]), and again with the AI edits'
      * ([AiRuntime.suggestionParams]) when their reasoning levels differ, and the page probe uses the
-     * OCR ones ([AiRuntime.ocrParams]) and its image attachment ([AiPrompts.pageImage]), so a
+     * OCR ones ([AiRuntime.ocrParams]) and its image attachment ([AiRequest.pageImage]), so a
      * reasoning level or a vision capability that breaks a real feature breaks the check too.
      */
     private class EndpointProbes(
@@ -189,32 +188,36 @@ object AiSelfTest {
         override suspend fun listModels(): List<String> = runtime.listModelIds()
 
         override suspend fun answerMessage(): String {
-            val chat = ask(AiRuntime.chatParams(config) ?: LLMParams())
+            val chat = ask(AiRuntime.chatParams(config))
             if (config.reasoningEdit == config.reasoningAssistant || !chat.contains(MESSAGE_TOKEN, ignoreCase = true)) {
                 return chat
             }
             return ask(AiRuntime.suggestionParams(config))
         }
 
-        private suspend fun ask(params: LLMParams): String {
-            val thePrompt =
-                prompt("npn-selftest-message", params) {
-                    system("You are a connectivity check. Answer with a single word and nothing else.")
-                    user("Reply with the word: $MESSAGE_TOKEN")
-                }
-            return runtime.executor.execute(thePrompt, runtime.model).textContent()
+        private suspend fun ask(params: JsonObject): String {
+            val request =
+                AiRequest(
+                    system = "You are a connectivity check. Answer with a single word and nothing else.",
+                    messages = listOf(AiMessage.User("Reply with the word: $MESSAGE_TOKEN")),
+                    params = params,
+                )
+            return runtime.client
+                .reply(request)
+                .message.text
         }
 
         override suspend fun readProbePage(): String {
-            val thePrompt =
-                prompt("npn-selftest-page", AiRuntime.ocrParams(config)) {
-                    system("You read text off images. Answer with the characters you see and nothing else.")
-                    user {
-                        text("Which digits are shown in this image?")
-                        image(AiPrompts.pageImage(PROBE_PAGE_PNG))
-                    }
-                }
-            return runtime.executor.execute(thePrompt, runtime.model).textContent()
+            val request =
+                AiRequest(
+                    system = "You read text off images. Answer with the characters you see and nothing else.",
+                    messages = listOf(AiMessage.User("Which digits are shown in this image?")),
+                    params = AiRuntime.ocrParams(config),
+                    pageImage = PROBE_PAGE_PNG,
+                )
+            return runtime.client
+                .reply(request)
+                .message.text
         }
     }
 }

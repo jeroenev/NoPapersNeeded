@@ -1,5 +1,7 @@
 package dev.npn.core.ai
 
+import kotlinx.serialization.json.JsonObject
+
 /**
  * One message of a conversation with the model, whichever provider answers it. The system prompt is
  * not one: it is made anew for each turn, never replayed. What is stored of a conversation is
@@ -36,10 +38,41 @@ internal sealed interface AiPart {
         val text: String,
     ) : AiPart
 
-    /** A tool the model asks to run; [arguments] is a JSON object as text. */
+    /**
+     * What the model thought before it went on. It is only ever sent back to the endpoint it came
+     * from, within the turn it belongs to ([ChatHistoryWindow.forRequest]), and never stored:
+     * [replay] is what that endpoint's client puts back in the request, and no one else reads it.
+     */
+    data class Reasoning(
+        val replay: JsonObject,
+    ) : AiPart
+
+    /**
+     * A tool the model asks to run; [arguments] is a JSON object as text. [signature] is Gemini's
+     * proof of the thinking behind the call, which it wants back with it; like a [Reasoning] it is
+     * not stored.
+     */
     data class ToolCall(
         val id: String,
         val name: String,
         val arguments: String,
+        val signature: String? = null,
     ) : AiPart
 }
+
+/** How many characters of a request this message takes. */
+internal val AiMessage.chars: Int
+    get() =
+        when (this) {
+            is AiMessage.User -> text.length
+            is AiMessage.ToolResult -> output.length
+            is AiMessage.Assistant -> parts.sumOf { it.chars }
+        }
+
+private val AiPart.chars: Int
+    get() =
+        when (this) {
+            is AiPart.Text -> text.length
+            is AiPart.Reasoning -> replay.toString().length
+            is AiPart.ToolCall -> name.length + arguments.length + (signature?.length ?: 0)
+        }

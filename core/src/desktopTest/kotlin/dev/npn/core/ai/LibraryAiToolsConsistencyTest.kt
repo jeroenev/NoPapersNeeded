@@ -23,13 +23,9 @@ class LibraryAiToolsConsistencyTest {
     /** The chat screen labels tool rows by [ChatTools]; the model must see exactly those names and keys. */
     @Test
     fun toolsAreAdvertisedUnderTheExportedNamesAndArgumentKeys() {
-        val set = LibraryAiTools.toolSetFor(db, FieldKeys.seedDefinitions())
-        val parameters =
-            set.tools.associate { tool ->
-                tool.name to (tool.descriptor.requiredParameters + tool.descriptor.optionalParameters).map { it.name }
-            }
+        val tools = LibraryAiTools.toolsFor(db, FieldKeys.seedDefinitions())
+        val parameters = tools.associate { it.spec.name to it.spec.arguments }
 
-        set.calls.keys shouldContainExactlyInAnyOrder parameters.keys
         parameters.keys shouldContainExactlyInAnyOrder
             listOf(
                 ChatTools.SEARCH_DOCUMENTS,

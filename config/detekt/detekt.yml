@@ -159,16 +159,13 @@ coroutines:
 potential-bugs:
   ElseCaseInsteadOfExhaustiveWhen:
     # A `when` over a sealed or enum type of ours names every case, so a new op, path or kind is a
-    # compile error at each place that must decide about it. Koog's and kotlinx.serialization's types
-    # are left out: they grow with the library, and the code reads only the few cases it needs (a
+    # compile error at each place that must decide about it. kotlinx.serialization's are left
+    # out: they grow with the library, and the code reads only the few cases it needs (a
     # JsonElement only against null). Tests are too: a test's `when` picks the cases it checks, and
     # detekt 2.0.0-alpha.7 began flagging such catch-alls over nullable subjects.
     active: true
     excludes: *testSources
     ignoredSubjectTypes:
-      - 'ai.koog.prompt.message.Message'
-      - 'ai.koog.prompt.message.MessagePart'
-      - 'ai.koog.prompt.streaming.StreamFrame'
       - 'kotlinx.serialization.json.JsonElement'
   UnsafeCallOnNullableType:
     excludes: *testSources

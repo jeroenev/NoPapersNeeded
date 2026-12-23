@@ -1,16 +1,10 @@
 package dev.npn.core.ai
 
-import ai.koog.prompt.llm.LLMCapability
-import ai.koog.prompt.llm.LLMProvider
-import ai.koog.prompt.llm.LLModel
-import ai.koog.prompt.message.ResponseMetaInfo
-import ai.koog.prompt.streaming.StreamFrame
 import dev.npn.core.db.KeyValueEntity
 import dev.npn.core.db.TempIndexDb
 import dev.npn.core.model.FieldKeys
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.shouldBe
-import kotlinx.coroutines.flow.asFlow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.test.runTest
 import kotlin.test.AfterTest
@@ -71,23 +65,12 @@ class ChatStorageFailureTest {
             val stored = """[{"type":"future-message","content":"saved conversation"}]"""
             chats.put(KeyValueEntity(key, stored))
             val history = ChatHistoryStore(chats)
-            val executor =
-                ScriptedExecutor(
-                    listOf(
-                        listOf(
-                            StreamFrame.TextDelta("answer", index = null),
-                            StreamFrame.TextComplete("answer", index = null),
-                            StreamFrame.End(null, ResponseMetaInfo.Empty),
-                        ).asFlow(),
-                    ),
-                )
             val agent =
-                KoogChatAgent(
-                    executor,
-                    LLModel(LLMProvider.OpenAI, "test", listOf(LLMCapability.Completion), contextLength = 128_000),
+                ChatAgent(
+                    ScriptedClient.answering(AiMessage.Assistant("answer")),
                     history,
-                    LibraryAiTools.toolSetFor(temp.db, FieldKeys.seedDefinitions()),
-                    null,
+                    LibraryAiTools.toolsFor(temp.db, FieldKeys.seedDefinitions()),
+                    AiRequest.NO_PARAMS,
                     "system",
                     15,
                 )

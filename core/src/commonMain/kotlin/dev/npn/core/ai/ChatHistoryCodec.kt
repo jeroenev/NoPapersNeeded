@@ -56,7 +56,7 @@ internal object ChatHistoryCodec {
 
             is AiMessage.Assistant -> {
                 message.parts
-                    .map(::toStored)
+                    .mapNotNull(::toStored)
                     .ifEmpty { null }
                     ?.let(StoredMessage::Assistant)
             }
@@ -66,8 +66,9 @@ internal object ChatHistoryCodec {
             }
         }
 
-    private fun toStored(part: AiPart): StoredPart =
+    private fun toStored(part: AiPart): StoredPart? =
         when (part) {
+            is AiPart.Reasoning -> null
             is AiPart.Text -> StoredPart.Text(part.text)
             is AiPart.ToolCall -> StoredPart.ToolCall(part.id, part.name, part.arguments)
         }

@@ -22,7 +22,7 @@ chat turn after it exists.
 
 The registered-field vocabulary is rebuilt per turn (`LibraryAiTools.fieldVocabulary(fields)`) in
 the tool descriptions and chat system prompt. Orphan keys are discovered only by calling
-`list_fields`. The `@LLMDescription` annotations stay generic because annotation arguments must be
+`list_fields`. The `@ToolArgument` annotations stay generic because annotation arguments must be
 compile-time constants.
 
 What is *not* a field still has to be whitelisted by hand:

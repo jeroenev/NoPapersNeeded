@@ -1,6 +1,5 @@
 package dev.npn.core.ai
 
-import ai.koog.prompt.llm.LLMCapability
 import dev.npn.core.db.TempIndexDb
 import dev.npn.core.secrets.SecretKind
 import dev.npn.core.secrets.desktopSecretStore
@@ -152,7 +151,7 @@ class LiveEndpointProbeTest {
             "No usable endpoint: configure Settings > AI assistant, or set ${ENABLE_VAR}_MODEL / " +
                 "${ENABLE_VAR}_KEY / ${ENABLE_VAR}_BASE_URL / ${ENABLE_VAR}_PROVIDER."
         }
-        val responsesApi = AiRuntime.build(config).use { it.model.supports(LLMCapability.OpenAIEndpoint.Responses) }
+        val responsesApi = AiRuntime.build(config).use { it.client is ResponsesClient }
         println("PROBE endpoint provider=${config.provider} model=${config.model} responsesApi=$responsesApi")
         return config
     }

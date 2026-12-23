@@ -29,9 +29,8 @@ internal class FakeSseGateway(
          * data: {"type":"ping","cost":"0"}
          * ```
          *
-         * `ping` is not a member of Koog's closed `OpenAIStreamEvent` polymorphic scope, so
-         * decoding it strictly throws. It is the Responses-API sibling of the chat-completions cost
-         * frames [TolerantOpenAILLMClient] already absorbs.
+         * No OpenAI event is called `ping`, so a strict decoder refuses it. It is the Responses-API
+         * sibling of the cost frames the gateway sends after a chat-completions answer.
          */
         fun zenGoResponsesStream(): String =
             checkNotNull(

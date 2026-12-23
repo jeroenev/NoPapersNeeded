@@ -1,14 +1,7 @@
 package dev.npn.core.ai
 
-import ai.koog.prompt.executor.clients.anthropic.AnthropicParams
-import ai.koog.prompt.executor.clients.anthropic.models.AnthropicThinking
-import ai.koog.prompt.executor.clients.google.GoogleParams
-import ai.koog.prompt.executor.clients.openai.OpenAIChatParams
-import ai.koog.prompt.executor.clients.openai.base.models.ReasoningEffort
-import ai.koog.prompt.executor.ollama.client.OllamaParams
 import io.kotest.assertions.withClue
 import io.kotest.matchers.shouldBe
-import io.kotest.matchers.types.shouldBeInstanceOf
 import kotlin.test.Test
 
 class AiRuntimeTest {
@@ -36,21 +29,31 @@ class AiRuntimeTest {
         }
     }
 
+    /** The request fields a level becomes; `{}` leaves the endpoint's own behaviour. */
+    private fun params(
+        provider: AiProvider,
+        level: AiReasoningLevel,
+        model: String = "some-model",
+        toolLoop: Boolean = false,
+    ): String = AiRuntime.reasoningParams(provider, model, level, toolLoop).toString()
+
     @Test
     fun defaultReasoningMapsToNoOverrideForEveryProviderButAnthropic() {
         AiProvider.entries.filter { it != AiProvider.ANTHROPIC }.forEach { provider ->
-            AiRuntime.reasoningParams(provider, "some-model", AiReasoningLevel.DEFAULT, toolLoop = false) shouldBe null
-            AiRuntime.reasoningParams(provider, "some-model", AiReasoningLevel.DEFAULT, toolLoop = true) shouldBe null
+            params(provider, AiReasoningLevel.DEFAULT, toolLoop = false) shouldBe "{}"
+            params(provider, AiReasoningLevel.DEFAULT, toolLoop = true) shouldBe "{}"
         }
     }
 
+    /**
+     * OpenAI refuses a reasoning effort on a model that does not reason, and the default level of an
+     * AI edit is LOW: sent there, it would fail every edit on such a model.
+     */
     @Test
-    fun openAiFamilyMapsToReasoningEffort() {
-        listOf(AiProvider.OPENAI, AiProvider.CUSTOM, AiProvider.OPENCODE_GO).forEach { provider ->
-            val params = AiRuntime.reasoningParams(provider, "some-model", AiReasoningLevel.LOW, toolLoop = true)
-            params.shouldBeInstanceOf<OpenAIChatParams>().reasoningEffort shouldBe ReasoningEffort.LOW
-            val none = AiRuntime.reasoningParams(provider, "some-model", AiReasoningLevel.NONE, toolLoop = false)
-            none.shouldBeInstanceOf<OpenAIChatParams>().reasoningEffort shouldBe ReasoningEffort.NONE
+    fun providersWithoutAMappedReasoningSettingIgnoreTheLevel() {
+        val mapped = setOf(AiProvider.ANTHROPIC, AiProvider.GOOGLE, AiProvider.OLLAMA)
+        (AiProvider.entries - mapped).forEach { provider ->
+            AiReasoningLevel.entries.forEach { level -> params(provider, level) shouldBe "{}" }
         }
     }
 
@@ -78,59 +81,37 @@ class AiRuntimeTest {
     @Test
     fun currentClaudeGetsAdaptiveThinkingAndEffortNeverABudgetOrDisabled() {
         // Current Claude models reject budget_tokens, and the newest reject thinking: disabled.
-        AiReasoningLevel.entries.forEach { level ->
-            listOf(true, false).forEach { toolLoop ->
-                val params =
-                    AiRuntime
-                        .reasoningParams(AiProvider.ANTHROPIC, "claude-opus-5-5", level, toolLoop)
-                        .shouldBeInstanceOf<AnthropicParams>()
-                params.thinking shouldBe null
-                params.maxTokens shouldBe 16_000
+        val expected =
+            mapOf(
+                AiReasoningLevel.DEFAULT to """{"max_tokens":16000}""",
+                AiReasoningLevel.NONE to """{"max_tokens":16000,"output_config":{"effort":"low"}}""",
+                AiReasoningLevel.LOW to adaptive("low"),
+                AiReasoningLevel.MEDIUM to adaptive("medium"),
+                AiReasoningLevel.HIGH to adaptive("high"),
+            )
+        for ((level, fields) in expected) {
+            for (toolLoop in listOf(true, false)) {
+                params(AiProvider.ANTHROPIC, level, "claude-opus-5-5", toolLoop) shouldBe fields
             }
         }
-        val high = AiRuntime.reasoningParams(AiProvider.ANTHROPIC, "claude-opus-5-5", AiReasoningLevel.HIGH, false)
-        high.shouldBeInstanceOf<AnthropicParams>().additionalProperties.toString() shouldBe
-            """{thinking={"type":"adaptive"}, output_config={"effort":"high"}}"""
-        val none = AiRuntime.reasoningParams(AiProvider.ANTHROPIC, "claude-opus-5-5", AiReasoningLevel.NONE, true)
-        none.shouldBeInstanceOf<AnthropicParams>().additionalProperties.toString() shouldBe
-            """{output_config={"effort":"low"}}"""
-        val ocr = AiRuntime.ocrParams(anthropicConfig("claude-sonnet-5-5")).shouldBeInstanceOf<AnthropicParams>()
-        ocr.thinking shouldBe null
-        ocr.maxTokens shouldBe 16_000
+        AiRuntime.ocrParams(anthropicConfig("claude-sonnet-5-5")).toString() shouldBe
+            """{"max_tokens":16000,"output_config":{"effort":"low"}}"""
     }
+
+    private fun adaptive(effort: String) =
+        """{"max_tokens":16000,"thinking":{"type":"adaptive"},"output_config":{"effort":"$effort"}}"""
 
     @Test
     fun budgetThinkingClaudeKeepsItsBudgetOutsideTheToolLoop() {
-        val params =
-            AiRuntime.reasoningParams(AiProvider.ANTHROPIC, "claude-haiku-4-5", AiReasoningLevel.HIGH, toolLoop = false)
-        val anthropic = params.shouldBeInstanceOf<AnthropicParams>()
-        anthropic.thinking.shouldBeInstanceOf<AnthropicThinking.Enabled>().budgetTokens shouldBe 16_384
-        anthropic.maxTokens shouldBe 16_384 + 4_096
-        AiRuntime.reasoningParams(
-            AiProvider.ANTHROPIC,
-            "claude-haiku-4-5",
-            AiReasoningLevel.MEDIUM,
-            toolLoop = true,
-        ) shouldBe
-            null
-        AiRuntime.reasoningParams(
-            AiProvider.ANTHROPIC,
-            "claude-haiku-4-5",
-            AiReasoningLevel.DEFAULT,
-            toolLoop = true,
-        ) shouldBe
-            null
-        val none =
-            AiRuntime.reasoningParams(
-                AiProvider.ANTHROPIC,
-                "claude-haiku-4-5",
-                AiReasoningLevel.NONE,
-                toolLoop = true,
-            )
-        none.shouldBeInstanceOf<AnthropicParams>().thinking.shouldBeInstanceOf<AnthropicThinking.Disabled>()
-        val ocr = AiRuntime.ocrParams(anthropicConfig("claude-haiku-4-5")).shouldBeInstanceOf<AnthropicParams>()
-        ocr.thinking.shouldBeInstanceOf<AnthropicThinking.Disabled>()
-        ocr.maxTokens shouldBe 4_096
+        val model = "claude-haiku-4-5"
+        params(AiProvider.ANTHROPIC, AiReasoningLevel.HIGH, model, toolLoop = false) shouldBe
+            """{"max_tokens":20480,"thinking":{"type":"enabled","budget_tokens":16384}}"""
+        params(AiProvider.ANTHROPIC, AiReasoningLevel.MEDIUM, model, toolLoop = true) shouldBe "{}"
+        params(AiProvider.ANTHROPIC, AiReasoningLevel.DEFAULT, model, toolLoop = true) shouldBe "{}"
+        params(AiProvider.ANTHROPIC, AiReasoningLevel.NONE, model, toolLoop = true) shouldBe
+            """{"thinking":{"type":"disabled"}}"""
+        AiRuntime.ocrParams(anthropicConfig(model)).toString() shouldBe
+            """{"max_tokens":4096,"thinking":{"type":"disabled"}}"""
     }
 
     private fun anthropicConfig(model: String) =
@@ -138,28 +119,16 @@ class AiRuntimeTest {
 
     @Test
     fun googleMapsToThinkingBudget() {
-        val medium =
-            AiRuntime.reasoningParams(
-                AiProvider.GOOGLE,
-                "some-model",
-                AiReasoningLevel.MEDIUM,
-                toolLoop = true,
-            )
-        medium.shouldBeInstanceOf<GoogleParams>().thinkingConfig?.thinkingBudget shouldBe 8_192
-        val none = AiRuntime.reasoningParams(AiProvider.GOOGLE, "some-model", AiReasoningLevel.NONE, toolLoop = false)
-        none.shouldBeInstanceOf<GoogleParams>().thinkingConfig?.thinkingBudget shouldBe 0
+        params(AiProvider.GOOGLE, AiReasoningLevel.MEDIUM, toolLoop = true) shouldBe
+            """{"generationConfig":{"thinkingConfig":{"thinkingBudget":8192}}}"""
+        params(AiProvider.GOOGLE, AiReasoningLevel.NONE) shouldBe
+            """{"generationConfig":{"thinkingConfig":{"thinkingBudget":0}}}"""
     }
 
     @Test
     fun ollamaMapsToThinkFlag() {
-        AiRuntime
-            .reasoningParams(AiProvider.OLLAMA, "some-model", AiReasoningLevel.NONE, toolLoop = false)
-            .shouldBeInstanceOf<OllamaParams>()
-            .think shouldBe false
-        AiRuntime
-            .reasoningParams(AiProvider.OLLAMA, "some-model", AiReasoningLevel.HIGH, toolLoop = true)
-            .shouldBeInstanceOf<OllamaParams>()
-            .think shouldBe true
+        params(AiProvider.OLLAMA, AiReasoningLevel.NONE) shouldBe """{"think":false}"""
+        params(AiProvider.OLLAMA, AiReasoningLevel.HIGH, toolLoop = true) shouldBe """{"think":true}"""
     }
 
     /**
@@ -169,44 +138,6 @@ class AiRuntimeTest {
     @Test
     fun ollamaLeavesThinkingUnsetAtTheDefaultEditLevel() {
         AiConfig().reasoningEdit shouldBe AiReasoningLevel.LOW
-        AiRuntime.reasoningParams(AiProvider.OLLAMA, "llama3.2", AiReasoningLevel.LOW, toolLoop = false) shouldBe null
-    }
-
-    @Test
-    fun providersWithoutReasoningKnobIgnoreTheLevel() {
-        listOf(AiProvider.OPENROUTER, AiProvider.DEEPSEEK, AiProvider.MISTRAL).forEach { provider ->
-            AiRuntime.reasoningParams(provider, "some-model", AiReasoningLevel.HIGH, toolLoop = false) shouldBe null
-        }
-    }
-
-    @Test
-    fun buildWiresEveryProviderToItsOwnKoogClient() {
-        AiProvider.entries.forEach { provider ->
-            val runtime =
-                AiRuntime.build(
-                    AiConfig(
-                        enabled = true,
-                        provider = provider,
-                        model = "some-model",
-                        apiKey = "key",
-                        baseUrl = if (provider == AiProvider.CUSTOM) "http://localhost:1" else "",
-                    ),
-                )
-            try {
-                runtime.model.id shouldBe "some-model"
-                runtime.model.provider.id shouldBe
-                    when (provider) {
-                        AiProvider.OPENAI, AiProvider.CUSTOM, AiProvider.OPENCODE_GO -> "openai"
-                        AiProvider.ANTHROPIC -> "anthropic"
-                        AiProvider.GOOGLE -> "google"
-                        AiProvider.MISTRAL -> "mistralai"
-                        AiProvider.DEEPSEEK -> "deepseek"
-                        AiProvider.OPENROUTER -> "openrouter"
-                        AiProvider.OLLAMA -> "ollama"
-                    }
-            } finally {
-                runtime.close()
-            }
-        }
+        params(AiProvider.OLLAMA, AiReasoningLevel.LOW, "llama3.2") shouldBe "{}"
     }
 }

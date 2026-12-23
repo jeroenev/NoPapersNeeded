@@ -7,6 +7,7 @@ import io.ktor.client.HttpClient
 import io.ktor.client.plugins.api.Send
 import io.ktor.client.plugins.api.createClientPlugin
 import io.ktor.http.URLProtocol
+import kotlinx.coroutines.flow.toList
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import java.net.InetSocketAddress
@@ -77,8 +78,22 @@ internal class ScriptedEndpoint : AutoCloseable {
 
     override fun close() = server.stop(0)
 
-    private companion object {
-        val RECORDED_HEADERS =
+    companion object {
+        /** What the client for [config] makes of a stream of [body]. */
+        suspend fun streamed(
+            config: AiConfig,
+            body: String,
+        ): List<AiStreamEvent> =
+            ScriptedEndpoint().use { endpoint ->
+                endpoint.answers += CannedAnswer(body, WireFixture.SSE)
+                endpoint.transport().use { transport ->
+                    AiRuntime.build(config, transport).use { runtime ->
+                        runtime.client.stream(AiRequest("system", listOf(AiMessage.User("hi")))).toList()
+                    }
+                }
+            }
+
+        private val RECORDED_HEADERS =
             listOf("accept", "anthropic-version", "authorization", "x-api-key", "x-goog-api-key", "x-opencode-session")
     }
 }

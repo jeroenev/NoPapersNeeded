@@ -1,7 +1,6 @@
 {
     "chat": {
         "outcome": [
-            "TextDelta(text=)",
             "TextDelta(text=Let me )",
             "TextDelta(text=look.)",
             "ToolCallStarted(name=search_documents, args={query=invoice})",
@@ -34,73 +33,28 @@
                                 "parameters": {
                                     "properties": {
                                         "addedAtFrom": {
-                                            "anyOf": [
-                                                {
-                                                    "description": "",
-                                                    "type": "null"
-                                                },
-                                                {
-                                                    "description": "",
-                                                    "type": "string"
-                                                }
-                                            ],
-                                            "description": "Inclusive lower UTC bound (YYYY-MM-DD) on the library's added date: the PDF's creation date, else the file's modification time. Not the import time or the print… (168 chars)"
+                                            "description": "Inclusive lower UTC bound (YYYY-MM-DD) on the library's added date: the PDF's creation date, else the file's modification time. Not the import time or the print… (168 chars)",
+                                            "type": "string"
                                         },
                                         "addedAtTo": {
-                                            "anyOf": [
-                                                {
-                                                    "description": "",
-                                                    "type": "null"
-                                                },
-                                                {
-                                                    "description": "",
-                                                    "type": "string"
-                                                }
-                                            ],
-                                            "description": "Inclusive upper UTC bound (YYYY-MM-DD) on the library's added date; the whole day is included."
+                                            "description": "Inclusive upper UTC bound (YYYY-MM-DD) on the library's added date; the whole day is included.",
+                                            "type": "string"
                                         },
                                         "lifecycle": {
-                                            "anyOf": [
-                                                {
-                                                    "description": "",
-                                                    "type": "null"
-                                                },
-                                                {
-                                                    "description": "",
-                                                    "type": "string"
-                                                }
-                                            ],
-                                            "description": "Which documents to search: live (default), trashed, missing (its file is gone), or deleted."
+                                            "description": "Which documents to search: live (default), trashed, missing (its file is gone), or deleted.",
+                                            "type": "string"
                                         },
                                         "ocrState": {
-                                            "anyOf": [
-                                                {
-                                                    "description": "",
-                                                    "type": "null"
-                                                },
-                                                {
-                                                    "description": "",
-                                                    "type": "string"
-                                                }
-                                            ],
-                                            "description": "OCR state: none, pending, done, failed or adopted."
+                                            "description": "OCR state: none, pending, done, failed or adopted.",
+                                            "type": "string"
                                         },
                                         "query": {
                                             "description": "Search terms, e.g. \"invoice 2024 electricity\". Empty lists by filter.",
                                             "type": "string"
                                         },
                                         "reviewed": {
-                                            "anyOf": [
-                                                {
-                                                    "description": "",
-                                                    "type": "null"
-                                                },
-                                                {
-                                                    "description": "",
-                                                    "type": "boolean"
-                                                }
-                                            ],
-                                            "description": "Review state: true for documents not needing review, false for those in the review queue. The queue is the same predicate the review screen counts: in inbox-wor… (282 chars)"
+                                            "description": "Review state: true for documents not needing review, false for those in the review queue. The queue is the same predicate the review screen counts: in inbox-wor… (282 chars)",
+                                            "type": "boolean"
                                         }
                                     },
                                     "required": [],
@@ -182,30 +136,12 @@
                                             "type": "string"
                                         },
                                         "from": {
-                                            "anyOf": [
-                                                {
-                                                    "description": "",
-                                                    "type": "null"
-                                                },
-                                                {
-                                                    "description": "",
-                                                    "type": "string"
-                                                }
-                                            ],
-                                            "description": "Inclusive lower bound for a date (YYYY-MM-DD) or number field."
+                                            "description": "Inclusive lower bound for a date (YYYY-MM-DD) or number field.",
+                                            "type": "string"
                                         },
                                         "to": {
-                                            "anyOf": [
-                                                {
-                                                    "description": "",
-                                                    "type": "null"
-                                                },
-                                                {
-                                                    "description": "",
-                                                    "type": "string"
-                                                }
-                                            ],
-                                            "description": "Inclusive upper bound for a date (YYYY-MM-DD) or number field."
+                                            "description": "Inclusive upper bound for a date (YYYY-MM-DD) or number field.",
+                                            "type": "string"
                                         },
                                         "value": {
                                             "description": "Case-insensitive substring to look for in the field's value; partial dates work (e.g. \"2026\"). Leave empty to find documents that have the field set.",
@@ -311,16 +247,7 @@
                             "role": "user"
                         },
                         {
-                            "content": [
-                                {
-                                    "text": "",
-                                    "type": "text"
-                                },
-                                {
-                                    "text": "Let me look.",
-                                    "type": "text"
-                                }
-                            ],
+                            "content": "Let me look.",
                             "reasoning_content": "Search first.",
                             "role": "assistant",
                             "tool_calls": [
@@ -387,16 +314,7 @@
                             "role": "user"
                         },
                         {
-                            "content": [
-                                {
-                                    "text": "",
-                                    "type": "text"
-                                },
-                                {
-                                    "text": "Let me look.",
-                                    "type": "text"
-                                }
-                            ],
+                            "content": "Let me look.",
                             "role": "assistant",
                             "tool_calls": [
                                 {
@@ -484,26 +402,40 @@
     },
     "failures": {
         "cut off": {
+            "error": "The answer broke off before it was finished",
             "outcome": [
-                "TextDelta(text=Partial)",
-                "Done(fullText=Partial)"
+                "TextDelta(text=Partial)"
             ],
-            "stored": 2,
+            "stored": 0,
             "usage": [
-                "CHAT: 2166 in, 1 out, estimated"
+                "CHAT: 2176 in, 1 out, estimated"
             ]
         },
         "error in the stream": {
-            "error": "Error from client: DeepSeekLLMClient\nMessage: Fields [choices, created, id, model, systemFingerprint] are required for type with serial name 'ai.koog.prompt.exe… (292 chars)",
-            "stored": 0
+            "error": "The upstream model failed",
+            "outcome": [
+                "TextDelta(text=Partial)"
+            ],
+            "stored": 0,
+            "usage": [
+                "CHAT: 2176 in, 1 out, estimated"
+            ]
         },
         "malformed frame": {
-            "error": "Error from client: DeepSeekLLMClient\nMessage: Expected end of the array ']', but had 'EOF' instead at path: $.choices\nJSON input: {\"choices\": [\nStatus code: 200… (174 chars)",
-            "stored": 0
+            "error": "Not an answer this app can read: {\"choices\": [",
+            "outcome": [
+                "TextDelta(text=Partial)"
+            ],
+            "stored": 0,
+            "usage": [
+                "CHAT: 2176 in, 1 out, estimated"
+            ]
         },
         "refused": {
-            "error": "Error from client: DeepSeekLLMClient\nMessage: Expected status code 200 but was 429\nStatus code: 429\nError body:\n{\"error\":{\"message\":\"Rate limit reached\"}}\n",
-            "stored": 0
+            "error": "HTTP 429: Rate limit reached",
+            "outcome": [],
+            "stored": 0,
+            "usage": []
         }
     },
     "models": {

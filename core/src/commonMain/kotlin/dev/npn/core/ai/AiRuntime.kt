@@ -1,39 +1,30 @@
 package dev.npn.core.ai
 
-import ai.koog.http.client.ktor.KtorKoogHttpClient
-import ai.koog.prompt.executor.clients.LLMClient
-import ai.koog.prompt.executor.llms.MultiLLMPromptExecutor
-import ai.koog.prompt.executor.model.PromptExecutor
-import ai.koog.prompt.llm.LLModel
-import ai.koog.prompt.params.LLMParams
 import dev.npn.core.secrets.SecretFailure
 import dev.npn.core.secrets.SecretStoreException
 import io.ktor.client.HttpClient
+import kotlinx.serialization.json.JsonObject
 
 /**
- * Koog executor + model pair built from one [AiConfig]. Rebuilt only when the config
- * changes (the facade caches it), so the underlying HTTP client is reused across calls.
+ * The endpoint client built from one [AiConfig]. Rebuilt only when the config changes (the facade
+ * caches it), so the underlying HTTP client is reused across calls.
  *
- * @param factory what [client] was built by, which also knows how to ask it for its models.
  * @param ownedTransport the base Ktor client this runtime created for itself and must release in
  *  [close]; null when the caller supplied one through [build] and keeps ownership of it.
  */
 internal class AiRuntime(
-    val executor: PromptExecutor,
-    val model: LLModel,
-    private val client: LLMClient,
-    private val factory: ProviderClientFactory,
+    val client: AiClient,
     private val ownedTransport: HttpClient? = null,
 ) : AutoCloseable {
     /** Ids of the models the configured endpoint offers, for the settings model picker. */
-    suspend fun listModelIds(): List<String> = factory.listModels(client).sorted()
+    suspend fun listModelIds(): List<String> = client.models().sorted()
 
     /**
      * Release the HTTP resources this runtime owns. Call once the runtime is no longer cached.
      *
-     * Koog derives its per-provider client from the base transport with `HttpClient.config {}`,
-     * and a derived Ktor client does not own the engine — so closing [client] alone would leak
-     * the engine of a transport we created. A caller-supplied transport is the caller's to close.
+     * [client] derives its Ktor client from the base transport ([AiHttp]), and a derived client does
+     * not own the engine — so closing [client] alone would leak the engine of a transport we
+     * created. A caller-supplied transport is the caller's to close.
      */
     override fun close() {
         client.close()
@@ -41,18 +32,14 @@ internal class AiRuntime(
     }
 
     companion object {
-        private const val DEFAULT_CONTEXT_LENGTH = 128_000L
-
         /**
          * Build the runtime for [config]. Every endpoint client the app makes comes from here: the
          * facade's cached one ([AiRuntimeCache]) and the short-lived ones of [AiSelfTest] and
          * [AiModelCatalog].
          *
          * [transport] is the base Ktor client every request to the endpoint goes through, and the
-         * test seam: Koog layers its own plugins on a derived copy, so plugins installed on it (a
-         * test's recorder or redirect) see every call the runtime makes, whichever provider it is
-         * for. Provider-specific wire requirements (the OpenCode Go session header) are added on
-         * top here ([ProviderClientFactory.transport]), never in place of what the caller installed.
+         * test seam: [AiHttp] works on a derived copy, so plugins installed on it (a test's recorder
+         * or redirect) see every call the runtime makes, whichever provider it is for.
          *
          * A null [transport] means "a plain client, owned by the runtime": [newTransport] creates it
          * here and [close] releases it — or this does, when a provider factory throws (a malformed
@@ -67,55 +54,47 @@ internal class AiRuntime(
             if (config.apiKeyUnread) throw SecretStoreException(SecretFailure.UNAVAILABLE)
             val owned = if (transport == null) newTransport() else null
             val base = transport ?: checkNotNull(owned)
-            val factory = AiProviderClients.of(config.provider)
-            val model = LLModel(factory.provider, config.model, factory.capabilities(config), DEFAULT_CONTEXT_LENGTH)
             val client =
                 try {
-                    val http = KtorKoogHttpClient.Factory(factory.transport(base))
-                    factory.client(config.apiKey, config.effectiveBaseUrl, model, http)
+                    AiProviderClients
+                        .of(config.provider)
+                        .client(config.apiKey, config.effectiveBaseUrl, config.model, base)
                 } catch (failure: Throwable) {
                     owned?.close()
                     throw failure
                 }
-            return AiRuntime(
-                MultiLLMPromptExecutor(factory.provider to client),
-                model,
-                client,
-                factory,
-                ownedTransport = owned,
-            )
+            return AiRuntime(client, ownedTransport = owned)
         }
 
         /**
          * Params for the one-shot AI-edit/suggestion prompts, from [AiConfig.reasoningEdit].
          * These run without tools, so every provider mapping is safe to apply.
          */
-        fun suggestionParams(config: AiConfig): LLMParams =
-            reasoningParams(config.provider, config.model, config.reasoningEdit, toolLoop = false) ?: LLMParams()
+        fun suggestionParams(config: AiConfig): JsonObject =
+            reasoningParams(config.provider, config.model, config.reasoningEdit, toolLoop = false)
 
         /**
          * Params for one page transcription ([AiFacadeImpl.ocrEngine]). Not [suggestionParams]:
          * reasoning buys nothing on a verbatim transcription, would be paid per page, and on
          * Anthropic takes most of `max_tokens`, truncating a dense page into a write-once sidecar.
          *
-         * Only Anthropic gets an override (as little reasoning as the model allows, and a `max_tokens`
-         * above Koog's 2048 default).
+         * Only Anthropic gets an override (as little reasoning as the model allows, and a raised
+         * `max_tokens`).
          * The others keep their endpoint defaults, because an explicit "no reasoning" label errors
          * on some models (see [reasoningParams]), and a page that cannot be read at all is worse
          * than an unwanted thought.
          */
-        fun ocrParams(config: AiConfig): LLMParams = AiProviderClients.of(config.provider).ocrParams(config.model)
+        fun ocrParams(config: AiConfig): JsonObject = AiProviderClients.of(config.provider).ocrParams(config.model)
 
         /**
-         * Params for the chat assistant, from [AiConfig.reasoningAssistant]; null keeps the
-         * prompt's defaults. Chat runs a tool loop, which restricts what can be applied (see
-         * [reasoningParams]).
+         * Params for the chat assistant, from [AiConfig.reasoningAssistant]. Chat runs a tool loop,
+         * which restricts what can be applied (see [reasoningParams]).
          */
-        fun chatParams(config: AiConfig): LLMParams? =
+        fun chatParams(config: AiConfig): JsonObject =
             reasoningParams(config.provider, config.model, config.reasoningAssistant, toolLoop = true)
 
         /**
-         * Map one user-facing [AiReasoningLevel] onto provider-specific Koog params; null means
+         * Map one user-facing [AiReasoningLevel] onto a provider's own request fields; none means
          * "no override". Each provider's mapping, and why, is its [ProviderClientFactory.reasoning]
          * (and, for [AiReasoningLevel.DEFAULT], its [ProviderClientFactory.defaults]) in [AiProviderClients].
          */
@@ -124,7 +103,7 @@ internal class AiRuntime(
             model: String,
             level: AiReasoningLevel,
             toolLoop: Boolean,
-        ): LLMParams? =
+        ): JsonObject =
             if (level == AiReasoningLevel.DEFAULT) {
                 AiProviderClients.of(provider).defaults(model)
             } else {

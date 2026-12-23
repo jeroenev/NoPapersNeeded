@@ -76,7 +76,7 @@ internal fun AiSettingsPane(
 }
 
 /**
- * The AI assistant pane: a provider picker (Koog-backed providers first, the fully manual
+ * The AI assistant pane: a provider picker (known providers first, the fully manual
  * OpenAI-compatible option last), provider-appropriate endpoint fields, a model picker fed by the
  * provider's live model list, and per-feature reasoning levels.
  *

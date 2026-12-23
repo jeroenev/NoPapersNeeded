@@ -18,7 +18,7 @@ class ChatPromptToolNamesTest {
     fun chatPromptNamesEveryAdvertisedTool() {
         val fields = FieldKeys.seedDefinitions()
         val prompt = AiPrompts.chatSystem(AiPromptContext("Dutch (nl)", "2026-01-15"), fields)
-        val names = LibraryAiTools.toolSetFor(temp.db, fields).tools.map { it.name }
+        val names = LibraryAiTools.toolsFor(temp.db, fields).map { it.spec.name }
         names.shouldNotBeEmpty()
         for (name in names) prompt shouldContain name
     }

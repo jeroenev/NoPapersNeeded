@@ -1,10 +1,9 @@
 package dev.npn.core.ai
 
 /**
- * The AI provider a configuration talks to. Every entry maps onto a dedicated Koog `LLMClient`
- * except [OPENCODE_GO] and [CUSTOM], which reuse the OpenAI-compatible chat-completions client
- * (the fixed OpenCode Go gateway, resp. a user-supplied server root: Ollama-compatible gateways,
- * llama.cpp, LiteLLM, ...). Enum order is the presentation order in settings; [CUSTOM] (fully
+ * The AI provider a configuration talks to. [AiProviderClients] says which API each one is
+ * spoken to in; [CUSTOM] is any server that speaks OpenAI's chat completions (llama.cpp, LiteLLM,
+ * a gateway of one's own, ...). Enum order is the presentation order in settings; [CUSTOM] (fully
  * manual) stays last by design.
  */
 enum class AiProvider(
@@ -44,9 +43,8 @@ enum class AiProvider(
 /**
  * How much reasoning/thinking effort a model call may spend, chosen separately for the chat
  * assistant and for AI-edit suggestion calls. [DEFAULT] keeps the endpoint's own behaviour.
- * Mapping is provider-specific (OpenAI `reasoning_effort`, Anthropic/Google thinking budgets,
- * Ollama `think`); providers without a supported knob in Koog 1.3.0 (OpenRouter, DeepSeek,
- * Mistral) always behave like [DEFAULT] — see `AiRuntime.reasoningParams`.
+ * Mapping is provider-specific (Anthropic effort or thinking budget, Google thinking budget,
+ * Ollama `think`); the others always behave like [DEFAULT] — see `AiProviderClients`.
  */
 enum class AiReasoningLevel {
     /** No override: whatever the provider does out of the box for the model. */
@@ -61,7 +59,7 @@ enum class AiReasoningLevel {
 
 /**
  * Device-local configuration for the AI endpoint. Values live in the app settings (never in
- * the journal: the key must not leak to synced replicas). [provider] selects a Koog client;
+ * the journal: the key must not leak to synced replicas). [provider] selects the client;
  * [AiProvider.CUSTOM] works with any OpenAI-compatible chat-completions server.
  */
 data class AiConfig(

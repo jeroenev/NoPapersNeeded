@@ -1,6 +1,5 @@
 package dev.npn.core.ai
 
-import ai.koog.prompt.dsl.prompt
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.shouldBe
 import io.ktor.client.HttpClient
@@ -27,7 +26,7 @@ class AiRuntimeTransportTest {
      */
     private suspend fun AiRuntime.sendOneTurn() {
         try {
-            executor.executeStreaming(prompt("p") { user("hi") }, model, emptyList()).collect()
+            client.stream(AiRequest("system", listOf(AiMessage.User("hi")))).collect()
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {

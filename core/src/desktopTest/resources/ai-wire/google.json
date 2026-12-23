@@ -35,7 +35,6 @@
                             }
                         ]
                     },
-                    "toolConfig": {},
                     "tools": [
                         {
                             "functionDeclarations": [
@@ -45,73 +44,28 @@
                                     "parameters": {
                                         "properties": {
                                             "addedAtFrom": {
-                                                "anyOf": [
-                                                    {
-                                                        "description": "",
-                                                        "type": "null"
-                                                    },
-                                                    {
-                                                        "description": "",
-                                                        "type": "string"
-                                                    }
-                                                ],
-                                                "description": "Inclusive lower UTC bound (YYYY-MM-DD) on the library's added date: the PDF's creation date, else the file's modification time. Not the import time or the print… (168 chars)"
+                                                "description": "Inclusive lower UTC bound (YYYY-MM-DD) on the library's added date: the PDF's creation date, else the file's modification time. Not the import time or the print… (168 chars)",
+                                                "type": "string"
                                             },
                                             "addedAtTo": {
-                                                "anyOf": [
-                                                    {
-                                                        "description": "",
-                                                        "type": "null"
-                                                    },
-                                                    {
-                                                        "description": "",
-                                                        "type": "string"
-                                                    }
-                                                ],
-                                                "description": "Inclusive upper UTC bound (YYYY-MM-DD) on the library's added date; the whole day is included."
+                                                "description": "Inclusive upper UTC bound (YYYY-MM-DD) on the library's added date; the whole day is included.",
+                                                "type": "string"
                                             },
                                             "lifecycle": {
-                                                "anyOf": [
-                                                    {
-                                                        "description": "",
-                                                        "type": "null"
-                                                    },
-                                                    {
-                                                        "description": "",
-                                                        "type": "string"
-                                                    }
-                                                ],
-                                                "description": "Which documents to search: live (default), trashed, missing (its file is gone), or deleted."
+                                                "description": "Which documents to search: live (default), trashed, missing (its file is gone), or deleted.",
+                                                "type": "string"
                                             },
                                             "ocrState": {
-                                                "anyOf": [
-                                                    {
-                                                        "description": "",
-                                                        "type": "null"
-                                                    },
-                                                    {
-                                                        "description": "",
-                                                        "type": "string"
-                                                    }
-                                                ],
-                                                "description": "OCR state: none, pending, done, failed or adopted."
+                                                "description": "OCR state: none, pending, done, failed or adopted.",
+                                                "type": "string"
                                             },
                                             "query": {
                                                 "description": "Search terms, e.g. \"invoice 2024 electricity\". Empty lists by filter.",
                                                 "type": "string"
                                             },
                                             "reviewed": {
-                                                "anyOf": [
-                                                    {
-                                                        "description": "",
-                                                        "type": "null"
-                                                    },
-                                                    {
-                                                        "description": "",
-                                                        "type": "boolean"
-                                                    }
-                                                ],
-                                                "description": "Review state: true for documents not needing review, false for those in the review queue. The queue is the same predicate the review screen counts: in inbox-wor… (282 chars)"
+                                                "description": "Review state: true for documents not needing review, false for those in the review queue. The queue is the same predicate the review screen counts: in inbox-wor… (282 chars)",
+                                                "type": "boolean"
                                             }
                                         },
                                         "required": [],
@@ -120,12 +74,7 @@
                                 },
                                 {
                                     "description": "List every tag in the library with how many live documents carry it (trashed and deleted documents are not counted). Use it to find exact tag names before docum… (217 chars)",
-                                    "name": "list_tags",
-                                    "parameters": {
-                                        "properties": {},
-                                        "required": [],
-                                        "type": "object"
-                                    }
+                                    "name": "list_tags"
                                 },
                                 {
                                     "description": "List live documents carrying one tag, matched by its exact name (get names from list_tags). Returns at most 50 documents, each with its docId, or says that no d… (237 chars)",
@@ -161,12 +110,7 @@
                                 },
                                 {
                                     "description": "List the metadata fields documents carry: every registered field (key, label, type, whether it shows on every document) with document counts, keys in use withou… (316 chars)",
-                                    "name": "list_fields",
-                                    "parameters": {
-                                        "properties": {},
-                                        "required": [],
-                                        "type": "object"
-                                    }
+                                    "name": "list_fields"
                                 },
                                 {
                                     "description": "Find documents by one metadata field. Fields in this library: fileName, path, ocrEngine. ocrEngine is set by the app, not the user (ai | mlkit | tesseract | emb… (538 chars)",
@@ -178,30 +122,12 @@
                                                 "type": "string"
                                             },
                                             "from": {
-                                                "anyOf": [
-                                                    {
-                                                        "description": "",
-                                                        "type": "null"
-                                                    },
-                                                    {
-                                                        "description": "",
-                                                        "type": "string"
-                                                    }
-                                                ],
-                                                "description": "Inclusive lower bound for a date (YYYY-MM-DD) or number field."
+                                                "description": "Inclusive lower bound for a date (YYYY-MM-DD) or number field.",
+                                                "type": "string"
                                             },
                                             "to": {
-                                                "anyOf": [
-                                                    {
-                                                        "description": "",
-                                                        "type": "null"
-                                                    },
-                                                    {
-                                                        "description": "",
-                                                        "type": "string"
-                                                    }
-                                                ],
-                                                "description": "Inclusive upper bound for a date (YYYY-MM-DD) or number field."
+                                                "description": "Inclusive upper bound for a date (YYYY-MM-DD) or number field.",
+                                                "type": "string"
                                             },
                                             "value": {
                                                 "description": "Case-insensitive substring to look for in the field's value; partial dates work (e.g. \"2026\"). Leave empty to find documents that have the field set.",
@@ -266,21 +192,17 @@
                                 },
                                 {
                                     "description": "Library totals: live documents, untagged, the review queue for this library's review mode, OCR coverage per state, the range of when documents were added, the r… (241 chars)",
-                                    "name": "library_stats",
-                                    "parameters": {
-                                        "properties": {},
-                                        "required": [],
-                                        "type": "object"
-                                    }
+                                    "name": "library_stats"
                                 }
                             ]
                         }
                     ]
                 },
                 "headers": {
-                    "accept": "application/json,text/event-stream"
+                    "accept": "application/json,text/event-stream",
+                    "x-goog-api-key": "sk-test"
                 },
-                "request": "POST /v1beta/models/gemini-2.5-flash:streamGenerateContent?alt=sse&key=sk-test"
+                "request": "POST /v1beta/models/gemini-2.5-flash:streamGenerateContent?alt=sse"
             },
             {
                 "body": {
@@ -306,15 +228,14 @@
                                         "id": "<call id>",
                                         "name": "search_documents"
                                     },
-                                    "thoughtSignature": "context_engineering_is_the_way_to_go"
+                                    "thoughtSignature": "c2lnbmVk"
                                 },
                                 {
                                     "functionCall": {
                                         "args": {},
                                         "id": "<call id>",
                                         "name": "list_tags"
-                                    },
-                                    "thoughtSignature": "context_engineering_is_the_way_to_go"
+                                    }
                                 }
                             ],
                             "role": "model"
@@ -329,12 +250,7 @@
                                             "result": "- [doc:d0c] file=\"scan.pdf\" added=1970-01-01 snippet=\"Invoice of Acme\""
                                         }
                                     }
-                                }
-                            ],
-                            "role": "user"
-                        },
-                        {
-                            "parts": [
+                                },
                                 {
                                     "functionResponse": {
                                         "id": "<call id>",
@@ -360,13 +276,13 @@
                             }
                         ]
                     },
-                    "toolConfig": {},
                     "tools": "as in the first request"
                 },
                 "headers": {
-                    "accept": "application/json,text/event-stream"
+                    "accept": "application/json,text/event-stream",
+                    "x-goog-api-key": "sk-test"
                 },
-                "request": "POST /v1beta/models/gemini-2.5-flash:streamGenerateContent?alt=sse&key=sk-test"
+                "request": "POST /v1beta/models/gemini-2.5-flash:streamGenerateContent?alt=sse"
             }
         ],
         "usage": [
@@ -411,8 +327,7 @@
                                         "args": {},
                                         "id": "<call id>",
                                         "name": "list_tags"
-                                    },
-                                    "thoughtSignature": "context_engineering_is_the_way_to_go"
+                                    }
                                 }
                             ],
                             "role": "model"
@@ -427,12 +342,7 @@
                                             "result": "- [doc:d0c] file=\"scan.pdf\" added=1970-01-01 snippet=\"Invoice of Acme\""
                                         }
                                     }
-                                }
-                            ],
-                            "role": "user"
-                        },
-                        {
-                            "parts": [
+                                },
                                 {
                                     "functionResponse": {
                                         "id": "<call id>",
@@ -474,13 +384,13 @@
                             }
                         ]
                     },
-                    "toolConfig": {},
                     "tools": "as in the first request"
                 },
                 "headers": {
-                    "accept": "application/json,text/event-stream"
+                    "accept": "application/json,text/event-stream",
+                    "x-goog-api-key": "sk-test"
                 },
-                "request": "POST /v1beta/models/gemini-2.5-flash:streamGenerateContent?alt=sse&key=sk-test"
+                "request": "POST /v1beta/models/gemini-2.5-flash:streamGenerateContent?alt=sse"
             }
         ],
         "usage": [
@@ -515,13 +425,13 @@
                                 "text": "You propose edits for one document in a personal paperless archive. Read the\nprovided document text and current metadata carefully; never invent facts the\ndocum… (1021 chars)"
                             }
                         ]
-                    },
-                    "toolConfig": {}
+                    }
                 },
                 "headers": {
-                    "accept": "application/json"
+                    "accept": "application/json",
+                    "x-goog-api-key": "sk-test"
                 },
-                "request": "POST /v1beta/models/gemini-2.5-flash:generateContent?key=sk-test"
+                "request": "POST /v1beta/models/gemini-2.5-flash:generateContent"
             }
         ],
         "usage": [
@@ -530,40 +440,62 @@
     },
     "failures": {
         "cut off": {
-            "error": "Stream completed without receiving an End frame",
-            "stored": 0
+            "error": "The answer broke off before it was finished",
+            "outcome": [
+                "TextDelta(text=Partial)"
+            ],
+            "stored": 0,
+            "usage": [
+                "CHAT: 2176 in, 1 out, estimated"
+            ]
         },
         "error in the stream": {
-            "error": "Error from client: GoogleLLMClient\nError from client: GoogleLLMClient\nMessage: Field 'candidates' is required for type with serial name 'ai.koog.prompt.executor… (261 chars)",
-            "stored": 0
+            "error": "The model is overloaded",
+            "outcome": [
+                "TextDelta(text=Partial)"
+            ],
+            "stored": 0,
+            "usage": [
+                "CHAT: 2176 in, 1 out, estimated"
+            ]
         },
         "malformed frame": {
-            "error": "Error from client: GoogleLLMClient\nError from client: GoogleLLMClient\nMessage: Expected end of the array ']', but had 'EOF' instead at path: $.candidates\nJSON i… (214 chars)",
-            "stored": 0
+            "error": "Not an answer this app can read: {\"candidates\": [",
+            "outcome": [
+                "TextDelta(text=Partial)"
+            ],
+            "stored": 0,
+            "usage": [
+                "CHAT: 2176 in, 1 out, estimated"
+            ]
         },
         "refused": {
-            "error": "Error from client: GoogleLLMClient\nError from client: GoogleLLMClient\nMessage: Expected status code 200 but was 429\nStatus code: 429\nError body:\n{\"error\":{\"mess… (189 chars)",
-            "stored": 0
+            "error": "HTTP 429: Rate limit reached",
+            "outcome": [],
+            "stored": 0,
+            "usage": []
         }
     },
     "models": {
         "outcome": [
-            "[models/a, models/b]"
+            "[a, b]"
         ],
         "requests": [
             {
                 "body": null,
                 "headers": {
-                    "accept": "application/json"
+                    "accept": "application/json",
+                    "x-goog-api-key": "sk-test"
                 },
-                "request": "GET /v1beta/models?key=sk-test"
+                "request": "GET /v1beta/models?pageSize=1000"
             },
             {
                 "body": null,
                 "headers": {
-                    "accept": "application/json"
+                    "accept": "application/json",
+                    "x-goog-api-key": "sk-test"
                 },
-                "request": "GET /v1beta/models?pageToken=p2&key=sk-test"
+                "request": "GET /v1beta/models?pageSize=1000&pageToken=p2"
             }
         ],
         "usage": []
@@ -591,20 +523,19 @@
                             "role": "user"
                         }
                     ],
-                    "generationConfig": {},
                     "systemInstruction": {
                         "parts": [
                             {
                                 "text": "You are an OCR engine. You transcribe one scanned page image into plain text.\n\nRules:\n- Output only the page's text. No preamble, no commentary, no explanation … (1508 chars)"
                             }
                         ]
-                    },
-                    "toolConfig": {}
+                    }
                 },
                 "headers": {
-                    "accept": "application/json"
+                    "accept": "application/json",
+                    "x-goog-api-key": "sk-test"
                 },
-                "request": "POST /v1beta/models/gemini-2.5-flash:generateContent?key=sk-test"
+                "request": "POST /v1beta/models/gemini-2.5-flash:generateContent"
             }
         ],
         "usage": [

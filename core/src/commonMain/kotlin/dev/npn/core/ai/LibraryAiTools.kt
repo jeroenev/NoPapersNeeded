@@ -1,9 +1,5 @@
 package dev.npn.core.ai
 
-import ai.koog.agents.core.tools.SimpleTool
-import ai.koog.agents.core.tools.ToolBase
-import ai.koog.agents.core.tools.annotations.LLMDescription
-import ai.koog.serialization.typeToken
 import dev.npn.core.db.DocumentDao
 import dev.npn.core.db.DocumentEntity
 import dev.npn.core.db.DocumentFieldDao
@@ -21,27 +17,13 @@ import dev.npn.core.model.OcrState
 import dev.npn.core.model.ReviewMode
 import dev.npn.core.model.reviewMarkerIsAuthoritative
 import dev.npn.core.ocr.OcrEngineId
-import dev.npn.core.util.NpnJson
 import dev.npn.core.util.runCatchingCancellable
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
-import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlin.time.Instant
-
-/**
- * The library tools as one chat run needs them, built from one construction of each tool: [tools]
- * is what Koog advertises to the model through its `ToolRegistry`, [calls] runs a tool by name on
- * the raw arguments JSON the model streamed back. The loop calls tools itself instead of going
- * through the registry because the streaming API hands it that raw JSON, and decoding it against
- * the tools' own `@Serializable Args` types is the smaller, type-safe path.
- */
-internal class LibraryToolSet(
-    val tools: List<ToolBase<*, *>>,
-    val calls: Map<String, suspend (argsJson: String) -> String>,
-)
 
 /**
  * The names the chat tools are advertised under, and the argument keys a transcript labels a call
@@ -122,51 +104,26 @@ internal object LibraryAiTools {
     private const val MILLIS_PER_DAY = 86_400_000L
 
     /**
-     * Build the library tool set (see [LibraryToolSet]). Each tool is constructed once, so a tool the
-     * model is advertised is the same instance the loop calls. [reviewMode] decides what "reviewed"
-     * means, exactly as it does on the review screens.
+     * The library tools as one chat run needs them. [reviewMode] decides what "reviewed" means,
+     * exactly as it does on the review screens.
      */
-    fun toolSetFor(
+    fun toolsFor(
         db: NpnDatabase,
         fields: List<FieldDef>,
         reviewMode: ReviewMode = ReviewMode.DEFAULT,
-    ): LibraryToolSet {
-        val entries =
-            listOf(
-                Entry(
-                    SearchDocumentsTool(db.ftsDao(), db.documentDao(), db.tagDao(), reviewMode),
-                    SearchDocumentsTool.Args.serializer(),
-                ),
-                Entry(ListTagsTool(db.tagDao()), ListTagsTool.Args.serializer()),
-                Entry(DocumentsWithTagTool(db.documentDao()), DocumentsWithTagTool.Args.serializer()),
-                Entry(SearchFileNamesTool(db.documentDao()), SearchFileNamesTool.Args.serializer()),
-                Entry(ListFieldsTool(db.documentFieldDao(), fields), ListFieldsTool.Args.serializer()),
-                Entry(
-                    SearchFieldsTool(db.documentDao(), db.documentFieldDao(), fields),
-                    SearchFieldsTool.Args.serializer(),
-                ),
-                Entry(
-                    GetDocumentTool(db.documentDao(), db.tagDao(), db.documentFieldDao(), fields),
-                    GetDocumentTool.Args.serializer(),
-                ),
-                Entry(GetDocumentTextTool(db.ftsDao()), GetDocumentTextTool.Args.serializer()),
-                Entry(GetDocumentHistoryTool(db), GetDocumentHistoryTool.Args.serializer()),
-                Entry(LibraryStatsTool(db.documentDao(), reviewMode), LibraryStatsTool.Args.serializer()),
-            )
-        return LibraryToolSet(
-            tools = entries.map { it.tool },
-            calls = entries.associate { it.tool.name to it::call },
+    ): List<AiTool> =
+        listOf(
+            SearchDocumentsTool(db.ftsDao(), db.documentDao(), db.tagDao(), reviewMode),
+            ListTagsTool(db.tagDao()),
+            DocumentsWithTagTool(db.documentDao()),
+            SearchFileNamesTool(db.documentDao()),
+            ListFieldsTool(db.documentFieldDao(), fields),
+            SearchFieldsTool(db.documentDao(), db.documentFieldDao(), fields),
+            GetDocumentTool(db.documentDao(), db.tagDao(), db.documentFieldDao(), fields),
+            GetDocumentTextTool(db.ftsDao()),
+            GetDocumentHistoryTool(db),
+            LibraryStatsTool(db.documentDao(), reviewMode),
         )
-    }
-
-    /** One tool with the serializer for its `Args`, so it can be called on the model's raw JSON. */
-    private class Entry<A>(
-        val tool: SimpleTool<A>,
-        private val serializer: KSerializer<A>,
-    ) {
-        suspend fun call(argsJson: String): String =
-            tool.execute(NpnJson.Lenient.decodeFromString(serializer, argsJson.ifBlank { "{}" }))
-    }
 
     internal fun docLine(
         doc: DocumentEntity,
@@ -288,7 +245,7 @@ internal object LibraryAiTools {
 
     /**
      * The field vocabulary as the model is told it, built from the live registry per session. The
-     * `@LLMDescription` annotations stay generic ("a key from list_fields") because annotation
+     * [ToolArgument] annotations stay generic ("a key from list_fields") because annotation
      * arguments must be compile-time constants; this string goes into the tool descriptions and the
      * chat system prompt instead, which are built at runtime.
      */
@@ -372,8 +329,8 @@ internal object LibraryAiTools {
         private val documentDao: DocumentDao,
         private val tagDao: TagDao,
         private val reviewMode: ReviewMode = ReviewMode.DEFAULT,
-    ) : SimpleTool<SearchDocumentsTool.Args>(
-            argsType = typeToken<Args>(),
+    ) : TypedTool<SearchDocumentsTool.Args>(
+            argsSerializer = Args.serializer(),
             name = ChatTools.SEARCH_DOCUMENTS,
             description =
                 "Search documents by full text and/or filters. Terms are AND-combined. Returns at " +
@@ -388,24 +345,24 @@ internal object LibraryAiTools {
         ) {
         @Serializable
         data class Args(
-            @property:LLMDescription("Search terms, e.g. \"invoice 2024 electricity\". Empty lists by filter.")
+            @ToolArgument("Search terms, e.g. \"invoice 2024 electricity\". Empty lists by filter.")
             @SerialName(ChatTools.ARG_QUERY)
             val query: String = "",
-            @property:LLMDescription(
+            @ToolArgument(
                 "Inclusive lower UTC bound (YYYY-MM-DD) on the library's added date: the PDF's creation " +
                     "date, else the file's modification time. Not the import time or the printed date.",
             )
             @SerialName(ChatTools.ARG_ADDED_FROM)
             val addedAtFrom: String? = null,
-            @property:LLMDescription(
+            @ToolArgument(
                 "Inclusive upper UTC bound (YYYY-MM-DD) on the library's added date; the whole day is included.",
             )
             @SerialName(ChatTools.ARG_ADDED_TO)
             val addedAtTo: String? = null,
-            @property:LLMDescription("OCR state: none, pending, done, failed or adopted.")
+            @ToolArgument("OCR state: none, pending, done, failed or adopted.")
             @SerialName(ChatTools.ARG_OCR_STATE)
             val ocrState: String? = null,
-            @property:LLMDescription(
+            @ToolArgument(
                 "Review state: true for documents not needing review, false for those in the review " +
                     "queue. The queue is the same predicate the review screen counts: in inbox-workflow " +
                     "mode an untagged document needs review even when marked reviewed; in untagged-only " +
@@ -413,7 +370,7 @@ internal object LibraryAiTools {
             )
             @SerialName(ChatTools.ARG_REVIEWED)
             val reviewed: Boolean? = null,
-            @property:LLMDescription(
+            @ToolArgument(
                 "Which documents to search: live (default), trashed, missing (its file is gone), or deleted.",
             )
             @SerialName(ChatTools.ARG_LIFECYCLE)
@@ -536,8 +493,8 @@ internal object LibraryAiTools {
 
     class ListTagsTool(
         private val tagDao: TagDao,
-    ) : SimpleTool<ListTagsTool.Args>(
-            argsType = typeToken<Args>(),
+    ) : TypedTool<ListTagsTool.Args>(
+            argsSerializer = Args.serializer(),
             name = ChatTools.LIST_TAGS,
             description =
                 "List every tag in the library with how many live documents carry it (trashed and " +
@@ -559,8 +516,8 @@ internal object LibraryAiTools {
 
     class DocumentsWithTagTool(
         private val documentDao: DocumentDao,
-    ) : SimpleTool<DocumentsWithTagTool.Args>(
-            argsType = typeToken<Args>(),
+    ) : TypedTool<DocumentsWithTagTool.Args>(
+            argsSerializer = Args.serializer(),
             name = ChatTools.DOCUMENTS_WITH_TAG,
             description =
                 "List live documents carrying one tag, matched by its exact name (get names from " +
@@ -570,7 +527,7 @@ internal object LibraryAiTools {
         ) {
         @Serializable
         data class Args(
-            @property:LLMDescription("Exact tag name")
+            @ToolArgument("Exact tag name")
             @SerialName(ChatTools.ARG_TAG)
             val tag: String,
         )
@@ -587,8 +544,8 @@ internal object LibraryAiTools {
 
     class SearchFileNamesTool(
         private val documentDao: DocumentDao,
-    ) : SimpleTool<SearchFileNamesTool.Args>(
-            argsType = typeToken<Args>(),
+    ) : TypedTool<SearchFileNamesTool.Args>(
+            argsSerializer = Args.serializer(),
             name = ChatTools.SEARCH_FILENAMES,
             description =
                 "Find documents whose file name or folder path contains a substring " +
@@ -596,7 +553,7 @@ internal object LibraryAiTools {
         ) {
         @Serializable
         data class Args(
-            @property:LLMDescription("Substring to look for in file names and paths")
+            @ToolArgument("Substring to look for in file names and paths")
             @SerialName(ChatTools.ARG_PATTERN)
             val pattern: String,
         )
@@ -619,8 +576,8 @@ internal object LibraryAiTools {
     class ListFieldsTool(
         private val fieldDao: DocumentFieldDao,
         private val fields: List<FieldDef>,
-    ) : SimpleTool<ListFieldsTool.Args>(
-            argsType = typeToken<Args>(),
+    ) : TypedTool<ListFieldsTool.Args>(
+            argsSerializer = Args.serializer(),
             name = ChatTools.LIST_FIELDS,
             description =
                 "List the metadata fields documents carry: every registered field (key, label, type, " +
@@ -666,8 +623,8 @@ internal object LibraryAiTools {
         private val documentDao: DocumentDao,
         private val fieldDao: DocumentFieldDao,
         private val fields: List<FieldDef>,
-    ) : SimpleTool<SearchFieldsTool.Args>(
-            argsType = typeToken<Args>(),
+    ) : TypedTool<SearchFieldsTool.Args>(
+            argsSerializer = Args.serializer(),
             name = ChatTools.SEARCH_FIELDS,
             description =
                 "Find documents by one metadata field. Fields in this library: ${fieldVocabulary(fields)}. " +
@@ -680,20 +637,20 @@ internal object LibraryAiTools {
         ) {
         @Serializable
         data class Args(
-            @property:LLMDescription(
+            @ToolArgument(
                 "Field to search: a key (or label) from ${ChatTools.LIST_FIELDS}, $FILE_NAME_FIELD, $PATH_FIELD, " +
                     "$OCR_ENGINE_FIELD, " +
                     "or \"any\" for every user-authored field.",
             )
             val field: String = "any",
-            @property:LLMDescription(
+            @ToolArgument(
                 "Case-insensitive substring to look for in the field's value; partial " +
                     "dates work (e.g. \"2026\"). Leave empty to find documents that have the field set.",
             )
             val value: String = "",
-            @property:LLMDescription("Inclusive lower bound for a date (YYYY-MM-DD) or number field.")
+            @ToolArgument("Inclusive lower bound for a date (YYYY-MM-DD) or number field.")
             val from: String? = null,
-            @property:LLMDescription("Inclusive upper bound for a date (YYYY-MM-DD) or number field.")
+            @ToolArgument("Inclusive upper bound for a date (YYYY-MM-DD) or number field.")
             val to: String? = null,
         )
 
@@ -800,8 +757,8 @@ internal object LibraryAiTools {
         private val tagDao: TagDao,
         private val fieldDao: DocumentFieldDao,
         private val fields: List<FieldDef>,
-    ) : SimpleTool<GetDocumentTool.Args>(
-            argsType = typeToken<Args>(),
+    ) : TypedTool<GetDocumentTool.Args>(
+            argsSerializer = Args.serializer(),
             name = ChatTools.GET_DOCUMENT,
             description =
                 "Full metadata of one document by docId: file name, path, tags, every field value " +
@@ -810,7 +767,7 @@ internal object LibraryAiTools {
         ) {
         @Serializable
         data class Args(
-            @property:LLMDescription("The docId (64-char hash) from a previous search result")
+            @ToolArgument("The docId (64-char hash) from a previous search result")
             @SerialName(ChatTools.ARG_DOC_ID)
             val docId: String,
         )
@@ -843,8 +800,8 @@ internal object LibraryAiTools {
 
     class GetDocumentTextTool(
         private val ftsDao: FtsDao,
-    ) : SimpleTool<GetDocumentTextTool.Args>(
-            argsType = typeToken<Args>(),
+    ) : TypedTool<GetDocumentTextTool.Args>(
+            argsSerializer = Args.serializer(),
             name = ChatTools.GET_DOCUMENT_TEXT,
             description =
                 "Read the extracted text (OCR or embedded) of one document, in chunks of " +
@@ -852,10 +809,10 @@ internal object LibraryAiTools {
         ) {
         @Serializable
         data class Args(
-            @property:LLMDescription("The docId (64-char hash) from a previous search result")
+            @ToolArgument("The docId (64-char hash) from a previous search result")
             @SerialName(ChatTools.ARG_DOC_ID)
             val docId: String,
-            @property:LLMDescription("0-based chunk index, defaults to 0")
+            @ToolArgument("0-based chunk index, defaults to 0")
             val chunk: Int = 0,
         )
 
@@ -879,8 +836,8 @@ internal object LibraryAiTools {
      */
     class GetDocumentHistoryTool(
         private val db: NpnDatabase,
-    ) : SimpleTool<GetDocumentHistoryTool.Args>(
-            argsType = typeToken<Args>(),
+    ) : TypedTool<GetDocumentHistoryTool.Args>(
+            argsSerializer = Args.serializer(),
             name = ChatTools.GET_DOCUMENT_HISTORY,
             description =
                 "Recent recorded history of one document by docId: the newest $MAX_HISTORY_EVENTS " +
@@ -890,7 +847,7 @@ internal object LibraryAiTools {
         ) {
         @Serializable
         data class Args(
-            @property:LLMDescription("The docId (64-char hash) from a previous search result")
+            @ToolArgument("The docId (64-char hash) from a previous search result")
             @SerialName(ChatTools.ARG_DOC_ID)
             val docId: String,
         )
@@ -1018,8 +975,8 @@ internal object LibraryAiTools {
     class LibraryStatsTool(
         private val documentDao: DocumentDao,
         private val reviewMode: ReviewMode = ReviewMode.DEFAULT,
-    ) : SimpleTool<LibraryStatsTool.Args>(
-            argsType = typeToken<Args>(),
+    ) : TypedTool<LibraryStatsTool.Args>(
+            argsSerializer = Args.serializer(),
             name = ChatTools.LIBRARY_STATS,
             description =
                 "Library totals: live documents, untagged, the review queue for this library's review " +

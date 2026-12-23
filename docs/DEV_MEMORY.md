@@ -266,7 +266,7 @@ it.
 - **Cost:**
   - 48k lines of core and 61k lines of tests and the simulation;
   - replacing PDFBox (two variants), Room and SQLite (with their migration and schema tests),
-    Koog, ktor and Jakarta Mail;
+    ktor and Jakarta Mail;
   - the coroutines and Flow facade the UI consumes;
   - and re-establishing every journal and index invariant.
 

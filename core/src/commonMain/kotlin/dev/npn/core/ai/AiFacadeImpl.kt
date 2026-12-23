@@ -1,8 +1,5 @@
 package dev.npn.core.ai
 
-import ai.koog.prompt.Prompt
-import ai.koog.prompt.dsl.prompt
-import ai.koog.prompt.message.ResponseMetaInfo
 import dev.npn.core.db.KeyValueDao
 import dev.npn.core.db.NpnDatabase
 import dev.npn.core.db.defs
@@ -16,12 +13,11 @@ import dev.npn.core.util.runLogged
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 
 /**
- * Koog-backed implementation of the AI facets ([AiChat], [AiSuggest]) and of the vision OCR engine
+ * The AI facets ([AiChat], [AiSuggest]) and of the vision OCR engine
  * ([ocrEngine]). Reads the endpoint
  * configuration live on every call (settings can change between calls) and caches the built
  * runtime while the config is unchanged. Purely a read-side consumer of the Room index; all
@@ -74,11 +70,10 @@ internal class AiFacadeImpl(
             val fields = db.fieldDefDao().defs()
             val reviewMode = reviewModeProvider()
             emitAll(
-                KoogChatAgent(
-                    executor = runtime.executor,
-                    model = runtime.model,
+                ChatAgent(
+                    client = runtime.client,
                     history = chatHistoryStore,
-                    toolSet = LibraryAiTools.toolSetFor(db, fields, reviewMode),
+                    tools = LibraryAiTools.toolsFor(db, fields, reviewMode),
                     systemPrompt = AiPrompts.chatSystem(promptContext(config), fields),
                     maxIterations = MAX_AGENT_ITERATIONS,
                     params = AiRuntime.chatParams(config),
@@ -87,17 +82,13 @@ internal class AiFacadeImpl(
                         config = config,
                         kind = AiUsageKind.CHAT,
                         runId = sessionId,
-                        reported = usage.metaInfo,
+                        reported = usage.reported,
                         estimatedInput = usage.promptChars / CHARS_PER_TOKEN.toLong(),
                         estimatedOutput = usage.answerChars / CHARS_PER_TOKEN.toLong(),
                     )
                 }),
             )
-            // Endpoints that want a conversation id per request (the OpenCode Go gateway's
-            // x-opencode-session header) read it off the coroutine context, since Koog exposes no
-            // seam to pass one down. flowOn puts it there for the whole turn without changing
-            // dispatchers. Cheap and inert for every other provider.
-        }.flowOn(AiGatewaySession(sessionId))
+        }
 
     override suspend fun chatTranscriptFor(sessionId: String): List<AiChatHistoryItem> =
         chatHistoryStore.transcript(sessionId)
@@ -129,9 +120,10 @@ internal class AiFacadeImpl(
         val fields = fieldSpecs(request)
         val currentFields = db.documentFieldDao().valuesOf(docId)
         val caps = TagCaps.of(request, config)
-        val thePrompt =
-            prompt("npn-edit-suggest", AiRuntime.suggestionParams(config)) {
-                system(
+        val question = AiPrompts.editUser(doc.fileName, currentFields, fields, request, currentTags, text)
+        val modelRequest =
+            AiRequest(
+                system =
                     AiPrompts.editSystem(
                         request = request,
                         fields = fields,
@@ -139,21 +131,22 @@ internal class AiFacadeImpl(
                         vocabulary = vocabulary,
                         context = promptContext(config),
                     ),
-                )
-                user(AiPrompts.editUser(doc.fileName, currentFields, fields, request, currentTags, text))
-            }
-        val response = suggesting.withPermit { runtime.executor.execute(thePrompt, runtime.model) }
+                messages = listOf(AiMessage.User(question)),
+                params = AiRuntime.suggestionParams(config),
+            )
+        val reply = suggesting.withPermit { runtime.client.reply(modelRequest) }
+        val answer = reply.message.text
         record(
             config = config,
             kind = kind,
             runId = runId,
-            reported = response.metaInfo,
-            estimatedInput = promptChars(thePrompt) / CHARS_PER_TOKEN.toLong(),
-            estimatedOutput = response.textContent().length / CHARS_PER_TOKEN.toLong(),
+            reported = reply.usage,
+            estimatedInput = modelRequest.chars / CHARS_PER_TOKEN.toLong(),
+            estimatedOutput = answer.length / CHARS_PER_TOKEN.toLong(),
         )
         val suggestion =
             AiText.parseEditSuggestion(
-                response.textContent(),
+                answer,
                 request = request,
                 caps = caps,
                 currentFields = currentFields,
@@ -215,43 +208,41 @@ internal class AiFacadeImpl(
             ): String {
                 // One config read for the page, so its prompt and the client that sends it agree.
                 val config = configProvider()
-                val thePrompt = pagePrompt(png, lang, config)
+                val request = pageRequest(png, lang, config)
                 val runtime = runtimes.runtimeFor(config)
-                return transcribeWithRetry(PAGE_ATTEMPTS) { executePage(runtime, thePrompt, config, runId) }
+                return transcribeWithRetry(PAGE_ATTEMPTS) { executePage(runtime, request, config, runId) }
             }
         }
 
     private suspend fun executePage(
         runtime: AiRuntime,
-        thePrompt: Prompt,
+        request: AiRequest,
         config: AiConfig,
         runId: String?,
     ): String? {
-        val response = runtime.executor.execute(thePrompt, runtime.model)
+        val reply = runtime.client.reply(request)
         record(
             config = config,
             kind = AiUsageKind.OCR,
             runId = runId,
-            reported = response.metaInfo,
-            estimatedInput =
-                AiEstimator.OCR_INPUT_TOKENS_PER_PAGE + promptChars(thePrompt) / CHARS_PER_TOKEN.toLong(),
+            reported = reply.usage,
+            estimatedInput = AiEstimator.OCR_INPUT_TOKENS_PER_PAGE + request.chars / CHARS_PER_TOKEN.toLong(),
             estimatedOutput = AiEstimator.OCR_OUTPUT_TOKENS_PER_PAGE.toLong(),
         )
-        return AiText.parseTranscription(response.textContent())
+        return AiText.parseTranscription(reply.message.text)
     }
 
-    private fun pagePrompt(
+    private fun pageRequest(
         png: ByteArray,
         lang: String,
         config: AiConfig,
-    ): Prompt =
-        prompt("npn-ocr-page", AiRuntime.ocrParams(config)) {
-            system(AiPrompts.ocrSystem(promptContext(config)))
-            user {
-                text(AiPrompts.pageRequest(lang))
-                image(AiPrompts.pageImage(png))
-            }
-        }
+    ): AiRequest =
+        AiRequest(
+            system = AiPrompts.ocrSystem(promptContext(config)),
+            messages = listOf(AiMessage.User(AiPrompts.pageRequest(lang))),
+            params = AiRuntime.ocrParams(config),
+            pageImage = png,
+        )
 
     /** Release the cached endpoint client; see [AiRuntimeCache.close]. */
     suspend fun close() = runtimes.close()
@@ -264,12 +255,12 @@ internal class AiFacadeImpl(
         config: AiConfig,
         kind: AiUsageKind,
         runId: String?,
-        reported: ResponseMetaInfo?,
+        reported: AiTokenUsage?,
         estimatedInput: Long,
         estimatedOutput: Long,
     ) {
-        val reportedInput = reported?.inputTokensCount?.toLong()
-        val reportedOutput = reported?.outputTokensCount?.toLong()
+        val reportedInput = reported?.input
+        val reportedOutput = reported?.output
         val input = reportedInput ?: estimatedInput
         val output = reportedOutput ?: estimatedOutput
         val price = prices.priceOf(config)
@@ -287,10 +278,6 @@ internal class AiFacadeImpl(
             )
         log.runLogged("record AI usage") { ledger.record(record) }
     }
-
-    /** The text a prompt carries, for an estimate when the provider reports no usage. */
-    private fun promptChars(prompt: Prompt): Long =
-        prompt.messages.sumOf { message -> message.textContent().length.toLong() }
 
     /**
      * The language + date facts the prompts need (see [AiPromptContext]). Derived from the live

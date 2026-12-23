@@ -1,14 +1,12 @@
 {
     "chat": {
         "outcome": [
-            "TextDelta(text=)",
             "TextDelta(text=Let me )",
             "TextDelta(text=look.)",
             "ToolCallStarted(name=search_documents, args={query=invoice})",
             "ToolCallFinished(name=search_documents, args={query=invoice}, result=- [doc:d0c] file=\"scan.pdf\" added=1970-01-01 snippet=\"Invoice of Acme\")",
             "ToolCallStarted(name=list_tags, args={})",
             "ToolCallFinished(name=list_tags, args={}, result=The library has no tags yet.)",
-            "TextDelta(text=)",
             "TextDelta(text=One invoice.)",
             "Done(fullText=Let me look.One invoice.)"
         ],
@@ -29,12 +27,7 @@
                     ],
                     "model": "claude-sonnet-4-5",
                     "stream": true,
-                    "system": [
-                        {
-                            "text": "You are the assistant inside \"no-papers-needed\", a personal paperless document\nmanager. The user's scanned documents (PDFs) are indexed locally: OCR text, tags,… (2248 chars)",
-                            "type": "text"
-                        }
-                    ],
+                    "system": "You are the assistant inside \"no-papers-needed\", a personal paperless document\nmanager. The user's scanned documents (PDFs) are indexed locally: OCR text, tags,… (2248 chars)",
                     "tools": [
                         {
                             "description": "Search documents by full text and/or filters. Terms are AND-combined. Returns at most 15 documents, ranked by relevance when query is given and newest added fir… (621 chars)",
@@ -42,31 +35,19 @@
                                 "properties": {
                                     "addedAtFrom": {
                                         "description": "Inclusive lower UTC bound (YYYY-MM-DD) on the library's added date: the PDF's creation date, else the file's modification time. Not the import time or the print… (168 chars)",
-                                        "type": [
-                                            "string",
-                                            "null"
-                                        ]
+                                        "type": "string"
                                     },
                                     "addedAtTo": {
                                         "description": "Inclusive upper UTC bound (YYYY-MM-DD) on the library's added date; the whole day is included.",
-                                        "type": [
-                                            "string",
-                                            "null"
-                                        ]
+                                        "type": "string"
                                     },
                                     "lifecycle": {
                                         "description": "Which documents to search: live (default), trashed, missing (its file is gone), or deleted.",
-                                        "type": [
-                                            "string",
-                                            "null"
-                                        ]
+                                        "type": "string"
                                     },
                                     "ocrState": {
                                         "description": "OCR state: none, pending, done, failed or adopted.",
-                                        "type": [
-                                            "string",
-                                            "null"
-                                        ]
+                                        "type": "string"
                                     },
                                     "query": {
                                         "description": "Search terms, e.g. \"invoice 2024 electricity\". Empty lists by filter.",
@@ -74,10 +55,7 @@
                                     },
                                     "reviewed": {
                                         "description": "Review state: true for documents not needing review, false for those in the review queue. The queue is the same predicate the review screen counts: in inbox-wor… (282 chars)",
-                                        "type": [
-                                            "boolean",
-                                            "null"
-                                        ]
+                                        "type": "boolean"
                                     }
                                 },
                                 "required": [],
@@ -145,17 +123,11 @@
                                     },
                                     "from": {
                                         "description": "Inclusive lower bound for a date (YYYY-MM-DD) or number field.",
-                                        "type": [
-                                            "string",
-                                            "null"
-                                        ]
+                                        "type": "string"
                                     },
                                     "to": {
                                         "description": "Inclusive upper bound for a date (YYYY-MM-DD) or number field.",
-                                        "type": [
-                                            "string",
-                                            "null"
-                                        ]
+                                        "type": "string"
                                     },
                                     "value": {
                                         "description": "Case-insensitive substring to look for in the field's value; partial dates work (e.g. \"2026\"). Leave empty to find documents that have the field set.",
@@ -276,29 +248,12 @@
                         {
                             "content": [
                                 {
-                                    "content": [
-                                        {
-                                            "text": "- [doc:d0c] file=\"scan.pdf\" added=1970-01-01 snippet=\"Invoice of Acme\"",
-                                            "type": "text"
-                                        }
-                                    ],
-                                    "is_error": false,
+                                    "content": "- [doc:d0c] file=\"scan.pdf\" added=1970-01-01 snippet=\"Invoice of Acme\"",
                                     "tool_use_id": "toolu_a",
                                     "type": "tool_result"
-                                }
-                            ],
-                            "role": "user"
-                        },
-                        {
-                            "content": [
+                                },
                                 {
-                                    "content": [
-                                        {
-                                            "text": "The library has no tags yet.",
-                                            "type": "text"
-                                        }
-                                    ],
-                                    "is_error": false,
+                                    "content": "The library has no tags yet.",
                                     "tool_use_id": "toolu_b",
                                     "type": "tool_result"
                                 }
@@ -308,12 +263,7 @@
                     ],
                     "model": "claude-sonnet-4-5",
                     "stream": true,
-                    "system": [
-                        {
-                            "text": "You are the assistant inside \"no-papers-needed\", a personal paperless document\nmanager. The user's scanned documents (PDFs) are indexed locally: OCR text, tags,… (2248 chars)",
-                            "type": "text"
-                        }
-                    ],
+                    "system": "You are the assistant inside \"no-papers-needed\", a personal paperless document\nmanager. The user's scanned documents (PDFs) are indexed locally: OCR text, tags,… (2248 chars)",
                     "tools": "as in the first request"
                 },
                 "headers": {
@@ -331,7 +281,6 @@
     },
     "chat, next question": {
         "outcome": [
-            "TextDelta(text=)",
             "TextDelta(text=Acme.)",
             "Done(fullText=Acme.)"
         ],
@@ -375,29 +324,12 @@
                         {
                             "content": [
                                 {
-                                    "content": [
-                                        {
-                                            "text": "- [doc:d0c] file=\"scan.pdf\" added=1970-01-01 snippet=\"Invoice of Acme\"",
-                                            "type": "text"
-                                        }
-                                    ],
-                                    "is_error": false,
+                                    "content": "- [doc:d0c] file=\"scan.pdf\" added=1970-01-01 snippet=\"Invoice of Acme\"",
                                     "tool_use_id": "toolu_a",
                                     "type": "tool_result"
-                                }
-                            ],
-                            "role": "user"
-                        },
-                        {
-                            "content": [
+                                },
                                 {
-                                    "content": [
-                                        {
-                                            "text": "The library has no tags yet.",
-                                            "type": "text"
-                                        }
-                                    ],
-                                    "is_error": false,
+                                    "content": "The library has no tags yet.",
                                     "tool_use_id": "toolu_b",
                                     "type": "tool_result"
                                 }
@@ -425,12 +357,7 @@
                     ],
                     "model": "claude-sonnet-4-5",
                     "stream": true,
-                    "system": [
-                        {
-                            "text": "You are the assistant inside \"no-papers-needed\", a personal paperless document\nmanager. The user's scanned documents (PDFs) are indexed locally: OCR text, tags,… (2248 chars)",
-                            "type": "text"
-                        }
-                    ],
+                    "system": "You are the assistant inside \"no-papers-needed\", a personal paperless document\nmanager. The user's scanned documents (PDFs) are indexed locally: OCR text, tags,… (2248 chars)",
                     "tools": "as in the first request"
                 },
                 "headers": {
@@ -466,17 +393,11 @@
                     ],
                     "model": "claude-sonnet-4-5",
                     "stream": false,
-                    "system": [
-                        {
-                            "text": "You propose edits for one document in a personal paperless archive. Read the\nprovided document text and current metadata carefully; never invent facts the\ndocum… (1021 chars)",
-                            "type": "text"
-                        }
-                    ],
+                    "system": "You propose edits for one document in a personal paperless archive. Read the\nprovided document text and current metadata carefully; never invent facts the\ndocum… (1021 chars)",
                     "thinking": {
                         "budget_tokens": 2048,
                         "type": "enabled"
-                    },
-                    "tools": []
+                    }
                 },
                 "headers": {
                     "accept": "application/json",
@@ -492,20 +413,40 @@
     },
     "failures": {
         "cut off": {
-            "error": "Stream completed without receiving an End frame",
-            "stored": 0
+            "error": "The answer broke off before it was finished",
+            "outcome": [
+                "TextDelta(text=Partial)"
+            ],
+            "stored": 0,
+            "usage": [
+                "CHAT: 2176 in, 1 out, estimated"
+            ]
         },
         "error in the stream": {
-            "error": "Error from client: AnthropicLLMClient\nError from client: AnthropicLLMClient\nMessage: Error from client: AnthropicLLMClient\nAnthropic error: AnthropicStreamError… (236 chars)",
-            "stored": 0
+            "error": "Overloaded",
+            "outcome": [
+                "TextDelta(text=Partial)"
+            ],
+            "stored": 0,
+            "usage": [
+                "CHAT: 2176 in, 1 out, estimated"
+            ]
         },
         "malformed frame": {
-            "error": "Error from client: AnthropicLLMClient\nError from client: AnthropicLLMClient\nMessage: Unexpected JSON token at offset 8: EOF at path: $.type\nJSON input: {\"type\":… (192 chars)",
-            "stored": 0
+            "error": "Not an answer this app can read: {\"type\":",
+            "outcome": [
+                "TextDelta(text=Partial)"
+            ],
+            "stored": 0,
+            "usage": [
+                "CHAT: 2176 in, 1 out, estimated"
+            ]
         },
         "refused": {
-            "error": "Error from client: AnthropicLLMClient\nError from client: AnthropicLLMClient\nMessage: Expected status code 200 but was 429\nStatus code: 429\nError body:\n{\"error\":… (195 chars)",
-            "stored": 0
+            "error": "HTTP 429: Rate limit reached",
+            "outcome": [],
+            "stored": 0,
+            "usage": []
         }
     },
     "models": {
@@ -520,7 +461,7 @@
                     "anthropic-version": "2023-06-01",
                     "x-api-key": "sk-test"
                 },
-                "request": "GET /v1/models"
+                "request": "GET /v1/models?limit=1000"
             }
         ],
         "usage": []
@@ -554,16 +495,10 @@
                     ],
                     "model": "claude-sonnet-4-5",
                     "stream": false,
-                    "system": [
-                        {
-                            "text": "You are an OCR engine. You transcribe one scanned page image into plain text.\n\nRules:\n- Output only the page's text. No preamble, no commentary, no explanation … (1508 chars)",
-                            "type": "text"
-                        }
-                    ],
+                    "system": "You are an OCR engine. You transcribe one scanned page image into plain text.\n\nRules:\n- Output only the page's text. No preamble, no commentary, no explanation … (1508 chars)",
                     "thinking": {
                         "type": "disabled"
-                    },
-                    "tools": []
+                    }
                 },
                 "headers": {
                     "accept": "application/json",
