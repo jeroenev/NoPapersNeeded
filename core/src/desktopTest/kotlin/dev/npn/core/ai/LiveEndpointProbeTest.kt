@@ -164,7 +164,7 @@ class LiveEndpointProbeTest {
         block: (AiFacadeImpl) -> Unit,
     ) {
         TempIndexDb("npn-live-probe").use { temp ->
-            block(AiFacadeImpl(temp.db, temp.db.keyValueDao()) { config })
+            block(AiFacadeImpl(temp.db, temp.db.keyValueDao(), ledger = PrintedLedger) { config })
         }
     }
 
@@ -194,6 +194,16 @@ class LiveEndpointProbeTest {
         val out = ByteArrayOutputStream()
         ImageIO.write(image, "png", out)
         return out.toByteArray()
+    }
+
+    /** Prints what each request used, so a run says what it spent; nothing is stored. */
+    private object PrintedLedger : AiLedger by AiLedger.None {
+        override suspend fun record(record: AiUsageRecord) {
+            println(
+                "PROBE usage ${record.kind} in=${record.inputTokens} out=${record.outputTokens} " +
+                    "estimated=${record.estimated} priceListUsd=${record.estimatedCostUsd}",
+            )
+        }
     }
 
     private companion object {
