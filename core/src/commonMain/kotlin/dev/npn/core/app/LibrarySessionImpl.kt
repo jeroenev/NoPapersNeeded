@@ -113,8 +113,7 @@ internal class LibrarySessionImpl(
     /** Whether this device writes the keep store; read after each background rescan. */
     internal val keepGate = graph.keepGate
 
-    /** This device's durable intents ([dev.npn.core.index.PendingIntents]), settled before each rescan. */
-    internal val intents = graph.intents
+    private val custody = graph.custody
 
     // The facet properties only narrow the type a consumer sees: the session is the ingest facet,
     // [MetadataWriterImpl] backs two write facets, and [AiFacadeImpl] both AI facets.
@@ -263,7 +262,7 @@ internal class LibrarySessionImpl(
         owned {
             // What a crash cut short of this device's operations is settled first, by the journal
             // as it stands, so the rescan reads the folder as those operations meant to leave it.
-            log.runLogged("Settling what a crash cut short") { coordinator.serialized { intents.recover(it) } }
+            log.runLogged("Settling what a crash cut short") { coordinator.serialized { custody.recover(it) } }
             coordinator.rescan().also { afterRescan(it) }
         }
 

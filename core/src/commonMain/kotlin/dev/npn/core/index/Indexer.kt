@@ -6,11 +6,9 @@ import dev.npn.core.db.DuplicateEntity
 import dev.npn.core.db.NpnDatabase
 import dev.npn.core.db.PathMeta
 import dev.npn.core.db.isLive
-import dev.npn.core.fs.BakeAsides
 import dev.npn.core.fs.DeleteAuthority
-import dev.npn.core.fs.DeleteGate
+import dev.npn.core.fs.DocumentCustody
 import dev.npn.core.fs.FileMeta
-import dev.npn.core.fs.KeepStore
 import dev.npn.core.fs.LibraryFileSystem
 import dev.npn.core.fs.NpnPaths
 import dev.npn.core.fs.TempFileSweep
@@ -71,25 +69,17 @@ internal class Indexer(
     /** Where files are hashed, [HASH_CONCURRENCY] at a time. */
     private val hashing: CoroutineDispatcher = Dispatchers.Default,
     private val ids: IdSource = IdSource.Random,
-    /** The keep store a rescan brings a restored document's missing file back from. */
-    keep: KeepStore? = null,
     /**
-     * The recovery names under which this device's open bake intents keep their originals
-     * ([PendingIntents.bakeAsides]): their recovery keeps each in the keep store before it deletes it.
+     * Holds the keep store a rescan brings a restored document's missing file back from, and the
+     * originals this device's bakes keep aside, which a rescan leaves to them.
      */
-    private val openBakeAsides: suspend () -> Set<String> = { emptySet() },
+    private val custody: DocumentCustody,
 ) {
     private val externalMoves = ExternalDocumentMoves(fs, db.keyValueDao())
-
-    /**
-     * Where this session's bakes in place keep their originals while they swap: a rescan between a
-     * bake's move aside and its restore or relink sees the document there, and leaves its file be.
-     */
-    val bakeAsides = BakeAsides()
-    private val documentPaths = DocumentPathReconciler(fs, db, externalMoves, ids, bakeAsides)
+    private val documentPaths = DocumentPathReconciler(fs, db, externalMoves, ids, custody.bakeAsides)
     private val folds = FoldProjection(db, documentPaths)
     private val tempFiles = TempFileSweep(fs, log)
-    private val strandedCopies = StrandedTrashCopies(fs, db, clock, log, keep)
+    private val strandedCopies = StrandedTrashCopies(fs, db, clock, log, custody.store)
 
     private val _scanState = MutableStateFlow<IndexProgress?>(null)
 
@@ -97,9 +87,6 @@ internal class Indexer(
     val scanState: StateFlow<IndexProgress?> get() = _scanState.asStateFlow()
 
     private val documentDao get() = db.documentDao()
-
-    /** The one way a rescan takes a document's bytes: a bake's original, once its relink stands. */
-    private val gate = DeleteGate(fs)
     private val duplicateDao get() = db.duplicateDao()
 
     /**
@@ -316,10 +303,11 @@ internal class Indexer(
      * duplicate of the document it became), and kept, it would be hashed at every rescan and carried
      * to every device by a sync tool. It goes only while it still holds those bytes, by its stat as
      * listed, else its hash; the file of the document it became is never touched, so this never
-     * deletes the last copy of a document. One a bake of this session still holds ([bakeAsides]) is
+     * deletes the last copy of a document. One a bake of this session still holds ([DocumentCustody.bakeAsides]) is
      * its bake's: the bake's own relink rescans before the bake keeps the original in the keep store
      * and deletes it, and would leave the store nothing to keep. So is one whose bake's intent is still
-     * open ([openBakeAsides]): its keep into the store failed, and the intent's recovery tries again.
+     * open ([DocumentCustody.owedOriginals]): its keep into the store failed, and the intent's recovery
+     * tries again.
      */
     private suspend fun removeSupersededOriginals(
         present: List<FileMeta>,
@@ -329,22 +317,21 @@ internal class Indexer(
     ) {
         val originals =
             present.mapNotNull { meta ->
-                val recovery = NpnPaths.Temp.isRecovery(meta.relPath) && !bakeAsides.holds(meta.relPath)
+                val recovery = NpnPaths.Temp.isRecovery(meta.relPath) && !custody.bakeAsides.holds(meta.relPath)
                 val hash = hashes[meta.relPath]?.takeIf { recovery }
                 hash?.let { state.resolveDocId(it) }?.takeIf { it != hash }?.let { successor ->
                     Triple(meta, hash, successor)
                 }
             }
         if (originals.isEmpty()) return
-        val owed = openBakeAsides()
+        val owed = custody.owedOriginals()
         val successors = documentDao.getByDocIds(originals.map { it.third }.distinct()).associateBy { it.docId }
         for ((meta, hash, successor) in originals.filter { it.first.relPath !in owed }) {
             val _ = successors[successor]?.takeIf { it.isLive && contentAt[it.relPath] == successor } ?: continue
             log.runLogged("Removing ${sensitive(meta.relPath, DOCUMENT)}, the original of a baked document") {
                 // Claimed first: a sync tool carries recovery names too, and can rename another
                 // file over this one between the check and the delete.
-                val aside = NpnPaths.Temp.recoveryPath(beside = meta.relPath, nonce = ids.next())
-                gate.reapClaimed(meta.relPath, aside, hash, DeleteAuthority.Superseded(state.facts()), meta)
+                custody.reapClaimed(meta.relPath, hash, DeleteAuthority.Superseded(state.facts()), meta)
             }
         }
     }

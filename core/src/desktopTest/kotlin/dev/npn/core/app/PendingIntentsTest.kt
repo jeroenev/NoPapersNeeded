@@ -1,6 +1,9 @@
 package dev.npn.core.app
 
+import dev.npn.core.fs.FileOperation.Bake
+import dev.npn.core.fs.FileOperation.TrashKept
 import dev.npn.core.fs.NpnPaths
+import dev.npn.core.index.PendingIntents
 import dev.npn.core.journal.FileStat
 import dev.npn.core.journal.PendingOp
 import io.kotest.matchers.booleans.shouldBeFalse
@@ -12,7 +15,7 @@ import kotlin.test.Test
 
 /**
  * What a crash cut short of this device's operations is settled before the next rescan, by what the
- * journal says ([dev.npn.core.index.PendingIntents]).
+ * journal says ([dev.npn.core.fs.DocumentCustody.recover]).
  */
 class PendingIntentsTest {
     /** A trash into the keep store whose event stands, cut short before its file left, is finished. */
@@ -21,8 +24,11 @@ class PendingIntentsTest {
         appSessionTest { rig ->
             val doc = rig.addPdf("a.pdf", "trashed, then the crash")
             val stat = rig.fs.stat("a.pdf").shouldNotBeNull()
-            val intents = rig.session.intents
-            val id = intents.trashKept(doc, "a.pdf", stat, rig.clock.now, "npn-recovery-1.pdf")
+            val intents = PendingIntents(rig.deviceDb.pendingOpDao(), rig.clock)
+            val id =
+                intents.note(
+                    TrashKept(doc, "a.pdf", "npn-recovery-1.pdf", stat.size, stat.mtimeMillis, rig.clock.now),
+                )
             rig.session.coordinator.commitAndApply(
                 listOf(PendingOp.docTrash(doc, "a.pdf", FileStat(stat.size, stat.mtimeMillis))),
             )
@@ -34,7 +40,7 @@ class PendingIntentsTest {
             rig.fs
                 .listAllUnder(NpnPaths.KEEP_DIR)
                 .mapNotNull { NpnPaths.Keep.parse(it.relPath)?.first } shouldBe listOf(doc)
-            intents.all().shouldBeEmpty()
+            intents.open().shouldBeEmpty()
         }
 
     /** One whose event never stood leaves the file where it is. */
@@ -42,14 +48,18 @@ class PendingIntentsTest {
     fun aTrashWhoseEventNeverStoodLeavesTheFile() =
         appSessionTest { rig ->
             val doc = rig.addPdf("a.pdf", "never trashed")
-            val intents = rig.session.intents
+            val intents = PendingIntents(rig.deviceDb.pendingOpDao(), rig.clock)
             val stat = rig.fs.stat("a.pdf").shouldNotBeNull()
-            intents.release(intents.trashKept(doc, "a.pdf", stat, rig.clock.now, "npn-recovery-1.pdf"))
+            intents.release(
+                intents.note(
+                    TrashKept(doc, "a.pdf", "npn-recovery-1.pdf", stat.size, stat.mtimeMillis, rig.clock.now),
+                ),
+            )
 
             rig.session.rescan()
 
             rig.exists("a.pdf").shouldBeTrue()
-            intents.all().shouldBeEmpty()
+            intents.open().shouldBeEmpty()
         }
 
     /** A bake cut short with its original aside and no relink gets the original back at its path. */
@@ -57,8 +67,8 @@ class PendingIntentsTest {
     fun aBakeWithoutItsRelinkGetsItsOriginalBack() =
         appSessionTest { rig ->
             val doc = rig.addPdf("b.pdf", "baked, then the crash")
-            val intents = rig.session.intents
-            val id = intents.bakeAside(doc, "b.pdf", "npn-recovery-2.pdf", "f".repeat(64))
+            val intents = PendingIntents(rig.deviceDb.pendingOpDao(), rig.clock)
+            val id = intents.note(Bake(doc, "b.pdf", "npn-recovery-2.pdf", baked = "f".repeat(64)))
             rig.fs.move("b.pdf", "npn-recovery-2.pdf")
             intents.release(id)
 
@@ -66,6 +76,6 @@ class PendingIntentsTest {
 
             rig.docId("b.pdf") shouldBe doc
             rig.exists("npn-recovery-2.pdf").shouldBeFalse()
-            intents.all().shouldBeEmpty()
+            intents.open().shouldBeEmpty()
         }
 }

@@ -5,6 +5,7 @@ import dev.npn.core.fs.LibraryFileSystem
 import dev.npn.core.fs.NpnPaths
 import dev.npn.core.fs.VerifiedPublicationFailedException
 import dev.npn.core.fs.VerifiedPublicationUnavailableException
+import dev.npn.core.fs.custodyOver
 import dev.npn.core.fs.sha256Bytes
 import dev.npn.core.index.IndexRig
 import dev.npn.core.index.Indexer
@@ -61,7 +62,11 @@ class JournalCoordinatorWritesTest {
                     }
                 }
             val coordinator =
-                JournalCoordinator(rig.writer(), Indexer(stalling, rig.db, rig.clock), rig.accumulator)
+                JournalCoordinator(
+                    rig.writer(),
+                    Indexer(stalling, rig.db, rig.clock, custody = custodyOver(stalling)),
+                    rig.accumulator,
+                )
             coordinator.refreshState()
 
             val rescan = launch { coordinator.rescan() }

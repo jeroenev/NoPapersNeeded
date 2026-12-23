@@ -453,7 +453,7 @@ internal class Simulation(
         checkRowStats()
         world.read("the OCR queue") { pendingOcrNotQueued(replica.indexDb, replica.deviceDb) }?.let { fail(it) }
         // Every operation ended, and the rescans settled what a crash or a failure cut short.
-        world.read("open intents") { session.intents.all() }.takeIf { it.isNotEmpty() }?.let { open ->
+        world.read("open intents") { replica.deviceDb.pendingOpDao().all() }.takeIf { it.isNotEmpty() }?.let { open ->
             fail(
                 "operations still noted as under way at rest: ${open.joinToString {
                     "${it.kind} of ${it.docId.take(

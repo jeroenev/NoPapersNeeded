@@ -51,20 +51,20 @@ internal object LifecyclePlan {
     /**
      * Trash [doc] while the keep store is written: the event first, recording [held], the stat by
      * which the file at its path holds its bytes (null: it does not, or is gone, and stays where it is
-     * for the next rescan); then [dematerialize] takes that file into the keep store, once the event
+     * for the next rescan); then [handOver] takes that file into the keep store, once the event
      * stands ([LifecycleChange.afterPublish]).
      */
     fun trashKept(
         doc: DocumentEntity,
         held: FileMeta?,
-        dematerialize: suspend (FileMeta) -> Unit,
+        handOver: suspend () -> Unit,
     ): LifecycleChange {
         val origPath = doc.relPath
         return LifecycleChange(
             ops = listOf(PendingOp.docTrash(doc.docId, origPath, held?.let { FileStat(it.size, it.mtimeMillis) })),
             row = doc.copy(trashed = true, trashedOrigPath = origPath, missing = false),
             readBack = true,
-            afterPublish = held?.let { stat -> { dematerialize(stat) } },
+            afterPublish = handOver.takeIf { held != null },
         )
     }
 

@@ -5,10 +5,10 @@ import dev.npn.core.db.DeviceDatabase
 import dev.npn.core.db.DocumentEntity
 import dev.npn.core.db.NpnDatabase
 import dev.npn.core.fs.FileMeta
-import dev.npn.core.fs.KeepStore
 import dev.npn.core.fs.LibraryFileSystem
 import dev.npn.core.fs.NpnPaths
 import dev.npn.core.fs.TrashOps
+import dev.npn.core.fs.custodyOver
 import dev.npn.core.fs.sha256Bytes
 import dev.npn.core.index.DeviceIdentity
 import dev.npn.core.index.IndexRig
@@ -297,9 +297,8 @@ internal fun IndexRig.docLifecycle(
         TrashOps(files),
         NpnLog.None,
         BakeLock(),
+        custodyOver(files, keepOn, clock),
         clock,
-        keep = KeepStore(files, "test-installation"),
-        keepOn = { keepOn },
     )
 
 /** The tags of [docId] among [items]. */

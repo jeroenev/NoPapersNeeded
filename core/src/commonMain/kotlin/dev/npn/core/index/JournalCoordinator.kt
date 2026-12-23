@@ -2,6 +2,7 @@ package dev.npn.core.index
 
 import dev.npn.core.db.DocumentEntity
 import dev.npn.core.fs.FileMeta
+import dev.npn.core.fs.KeepCapability
 import dev.npn.core.journal.ContentAddressedJournalWriter
 import dev.npn.core.journal.FoldedState
 import dev.npn.core.journal.Hlc
@@ -187,6 +188,11 @@ internal class JournalCoordinator(
      */
     private val writeUndelete: Boolean = JournalOp.DocUndelete.WRITTEN,
     /**
+     * Whether every device that may open the library reads `doc-undelete`, so this one may write it
+     * whatever [writeUndelete] says: a build that lists `keep-v1` reads the op.
+     */
+    private val capability: KeepCapability = KeepCapability(),
+    /**
      * Record the authors of a transaction this session published, after its object is durable, for
      * the history timeline to tell this device's changes from another's
      * ([dev.npn.core.app.LocalJournalActors]). A failure is logged and never fails the write.
@@ -195,15 +201,8 @@ internal class JournalCoordinator(
 ) {
     private val mutex = Mutex()
 
-    /**
-     * Whether every device that may open the library reads `doc-undelete`, so this one may write it
-     * whatever [writeUndelete] says: the session points it at its capability gate
-     * ([dev.npn.core.app.KeepGate]: a build that lists `keep-v1` reads the op).
-     */
-    var undeleteRead: () -> Boolean = { false }
-
-    /** Whether a deleted document's return is recorded now: [writeUndelete], or [undeleteRead]. */
-    private val undeleteWritten: Boolean get() = writeUndelete || undeleteRead()
+    /** Whether a deleted document's return is recorded now: [writeUndelete], or the [capability] is open. */
+    private val undeleteWritten: Boolean get() = writeUndelete || capability.isOpen
 
     private val blockFlow = MutableStateFlow<WriteBlock?>(null)
 

@@ -99,7 +99,7 @@ naming the import that closes it. Bottom up: `util`; `fs`, `model`, `work`, `sec
 | `core.history` | A document's history in the domain's words: `DocumentHistoryRecord`, `HistoryEntry` (built from a `JournalOp`), `HistoryOrigin`. Read by `core.app` and the assistant's tools. |
 | `core.index` | The rebuildable index and its maintenance. The executor: `JournalCoordinator`. The pure decisions it and its helpers carry out: `RescanDecision`, `FoldLifecycle`, `ImportDecision` (the row an import writes). The effects: `Indexer`, `MetadataAccumulator`, `FoldProjection`, `SourceSetValidator`, `ImportService`, `DuplicateResolver`, `SplitService`, `ScanReport`, `DeviceIdentity`, `DocumentPathReconciler`, `ExternalDocumentMoves`. |
 | `core.db` | Room entities and DAOs for the two databases: `NpnDatabase` (`index.db`) and `DeviceDatabase` (`device.db`). One file per DAO. `LegacyIndexTables` moves what older index schemas held into the journal or `device.db`. |
-| `core.fs` | `LibraryFileSystem` and its platform implementations; `NpnPaths` (the `.npn/` layout, path classification, the path-safety gate, every temporary file name); `TempFileSweep`; `ContentIdentity`, `HexEncoding`; `TrashOps`. |
+| `core.fs` | `LibraryFileSystem` and its platform implementations; `NpnPaths` (the `.npn/` layout, path classification, the path-safety gate, every temporary file name); `TempFileSweep`; `ContentIdentity`, `HexEncoding`; `TrashOps`; `DocumentCustody` (a document's bytes while the app takes its file: keep store, recovery names, durable notes). |
 | `core.model` | `Document.kt` (`ReviewMode`, `SystemProperty`), `OcrState`, `LibraryListing.kt` (`LibrarySort`, `SortField`, `ViewType`), `Field.kt` (`FieldType`, `FieldDef`, `FieldKeys` with the seeds and their versioned upgrade), `FieldValues.kt` (canonical forms), `AppLanguages`. |
 | `core.ocr` | `OcrEngine` and its implementations, `OcrEngineId`, `OcrEngineSelector`, `OcrPipeline`, `OcrVersions`, `OcrSidecar`, `OcrSidecarFiles`, `OcrSidecarName`. |
 | `core.pdf` | `PdfEngine`, `RenderGate`, `ThumbnailService`, `ThumbnailStore` (`DirThumbnailStore` on both JVMs). |
@@ -641,6 +641,10 @@ Kept by `DocLifecycleImpl` (its plans in `LifecyclePlan`), `TrashOps`, `JournalC
   acknowledged, a superseded one's once its relink is, one the library shows once its last restore
   is and while its file holds its bytes at its path. Cloud sync does not carry it (each device keeps
   its own), and `.npn/trash/` entries stay a source for restores and are purged as before.
+  `DocumentCustody` (`core.fs`) owns what taking a file from its path needs: the store, whether this
+  device writes it (`KeepCapability`, shut until `KeepGate` opens it), the episode, the recovery
+  name and the durable note below. The lifecycle, the bake, the import, the purge and the rescan get
+  that one object.
   An entry's name carries its episode (`<sha256>-<episode>.pdf`, the time taken before the event
   that kept it), and the purge takes one only for an event at least as late: one name shared by
   every episode would let a device's purge take the copy another device has just kept for a trash
@@ -649,9 +653,10 @@ Kept by `DocLifecycleImpl` (its plans in `LifecyclePlan`), `TrashOps`, `JournalC
   was proved with while that is unchanged, else by its hash), so a file a sync tool puts there after
   the check is never the one deleted; a claimed file that is not the document's, or that the
   provider will not delete, goes back to its path.
-- Durable intents (`PendingIntents`, `device.db`'s `pending_ops`): a trash into the keep store and
-  a bake note themselves before their first file change and close the note after their last. Before
-  every rescan, what a crash or a failure left open is settled by what the journal says: a trash
+- Durable intents (`OperationLog`, kept by `PendingIntents` in `device.db`'s `pending_ops`): a
+  trash into the keep store and a bake note themselves before their first file change and close the note after their last. Before
+  every rescan, `DocumentCustody.recover` settles what a crash or a failure left open by what the
+  journal says: a trash
   whose event stands has its file finished into the keep store, one whose event never stood leaves
   it; a bake whose relink stands has its original kept and deleted, one without gets its original
   back at its path when that is free. A bake whose copy of its original into the keep store fails
@@ -700,7 +705,8 @@ Kept by `Indexer` (its decisions in `RescanDecision` and `FoldLifecycle`), `Writ
   brings nothing back.
 - `doc-undelete` is newer than the other lifecycle ops. This build reads and folds it, and writes
   it only once every device that may open the library reads it: the same gate as the keep store's
-  (`KeepGate`; the coordinator's `undeleteRead`), as every build that lists `keep-v1` reads the op.
+  (`KeepGate`, whose `KeepCapability` the coordinator is built with), as every build that lists
+  `keep-v1` reads the op.
   `JournalOp.DocUndelete.WRITTEN` stays false, so a build from before the op never meets one while
   such a device is active. Until the gate opens, a deleted
   document's return records nothing: an import of its bytes stands until a fold hides it again, a
@@ -724,7 +730,7 @@ Kept by `BakeService`, `BakeRelink`, `DocContentFacadeImpl` and `FoldedState`:
   only while the file still holds those bytes. Never another file of them, and never the
   successor's, so no last copy of a document goes; and never one a bake of the session still holds
   (`BakeAsides`), which the bake's own relink rescan would otherwise delete before the bake keeps it
-  in the keep store, nor one an open bake intent names (`PendingIntents.bakeAsides`), whose keep
+  in the keep store, nor one an open bake intent names (`DocumentCustody.owedOriginals`), whose keep
   into the store is still owed. Between the original's move aside and the baked bytes' move in, the path is
   free for a moment; whoever takes it then, the bake's undo leaves that file alone and the original
   under its recovery name (an accepted race, logged as a warning). Bakes run one at a time, each

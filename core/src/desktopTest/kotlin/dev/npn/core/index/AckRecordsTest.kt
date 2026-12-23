@@ -2,6 +2,7 @@ package dev.npn.core.index
 
 import dev.npn.core.app.CausalPurge
 import dev.npn.core.app.KeepGate
+import dev.npn.core.fs.KeepCapability
 import dev.npn.core.fs.NpnPaths
 import dev.npn.core.fs.sha256Bytes
 import dev.npn.core.journal.PendingOp
@@ -152,14 +153,24 @@ class AckRecordsTest {
     fun theKeepStoreWaitsForEveryDeviceToReadIt() =
         indexTest { rig ->
             val settings = HashMap<String, String>()
-            val gate = KeepGate(acks(rig, AuthoredObjects(rig.deviceDb.keyValueDao())), settings::get, rig.clock)
+            val capability = KeepCapability()
+            val gate =
+                KeepGate(
+                    acks(rig, AuthoredObjects(rig.deviceDb.keyValueDao())),
+                    settings::get,
+                    rig.clock,
+                    capability,
+                )
+            capability.isOpen.shouldBeFalse()
             rig.clock.now = 1_000L
             gate.refresh().shouldBeTrue()
+            capability.isOpen.shouldBeTrue()
 
             rig.fs.writeBytesOnce("${NpnPaths.DEVICES_DIR}/$SELF/test-installation.json", "{}".encodeToByteArray())
             rig.fs.writeBytesOnce("${NpnPaths.DEVICES_DIR}/$OTHER/other.json", "{}".encodeToByteArray())
             gate.refresh().shouldBeFalse()
             gate.waiting.value.waiting shouldBe setOf(OTHER)
+            capability.isOpen.shouldBeFalse()
 
             val first = record(rig, OTHER, 1, prev = null, at = 1_000L, caps = listOf(AckRecords.ACKS_V1))
             gate.refresh().shouldBeFalse()

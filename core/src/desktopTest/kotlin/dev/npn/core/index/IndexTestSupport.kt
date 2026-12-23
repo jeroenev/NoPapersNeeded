@@ -11,9 +11,9 @@ import dev.npn.core.db.TempIndexDb
 import dev.npn.core.db.npnDatabase
 import dev.npn.core.db.recordingDatabase
 import dev.npn.core.fs.JvmLibraryFileSystem
-import dev.npn.core.fs.KeepStore
 import dev.npn.core.fs.LibraryFileSystem
 import dev.npn.core.fs.PathExternalIo
+import dev.npn.core.fs.custodyOver
 import dev.npn.core.journal.ContentAddressedJournalWriter
 import dev.npn.core.journal.FoldedState
 import dev.npn.core.journal.HlcWatermarkAllocator
@@ -45,14 +45,21 @@ internal class IndexRig private constructor(
     val db: NpnDatabase = dbs.db
     val deviceDb: DeviceDatabase = dbs.deviceDb
 
-    val indexer = Indexer(fs, db, clock, keep = KeepStore(fs, "test-installation"))
+    val indexer = Indexer(fs, db, clock, custody = custodyOver(fs, clock = clock))
 
     /** Real persisted accumulator: reads the same journal objects the writers publish. */
     val accumulator = MetadataAccumulator(fs, db)
 
     /** An import service over this rig seeing the library through [files], under no coordinator's lock. */
     fun imports(files: LibraryFileSystem = fs): ImportService =
-        ImportService(files, db, deviceDb.ocrQueueDao(), clock, serialize = unserialized)
+        ImportService(
+            files,
+            db,
+            deviceDb.ocrQueueDao(),
+            clock,
+            serialize = unserialized,
+            custody = custodyOver(files, clock = clock),
+        )
 
     val importService = imports()
 

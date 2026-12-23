@@ -4,8 +4,8 @@ import dev.npn.core.db.DocumentEntity
 import dev.npn.core.db.NpnDatabase
 import dev.npn.core.db.isLive
 import dev.npn.core.fs.DeleteAuthority
+import dev.npn.core.fs.DocumentCustody
 import dev.npn.core.fs.FileMeta
-import dev.npn.core.fs.KeepStore
 import dev.npn.core.fs.NpnPaths
 import dev.npn.core.fs.TrashOps
 import dev.npn.core.index.JournalCoordinator
@@ -44,8 +44,8 @@ internal class TrashPurge(
     private val log: NpnLog,
     /** What every active device has acknowledged: what a trash time counts by ([CausalPurge]). */
     private val causal: CausalPurge? = null,
-    /** The keep store, whose copies go by the same rule once they stop being needed ([purgeKept]). */
-    private val keep: KeepStore? = null,
+    /** Holds the keep store, whose copies go by the same rule once they stop being needed ([purgeKept]). */
+    private val custody: DocumentCustody,
 ) {
     /** [purge] by the library's retention as it stands now; one this build cannot read purges nothing. */
     suspend fun purgeExpired() {
@@ -73,7 +73,7 @@ internal class TrashPurge(
                 trash.purgeRestored(restored(batch, shown, journal, cutoff, retentionMillis, acknowledged), batch)
             }
         }
-        keep?.let { purgeKept(it, cutoff, retentionMillis, acknowledged) }
+        purgeKept(cutoff, retentionMillis, acknowledged)
     }
 
     /**
@@ -117,11 +117,11 @@ internal class TrashPurge(
      * document never trashed keeps its copy: another device's trash of it may be on its way.
      */
     private suspend fun purgeKept(
-        store: KeepStore,
         cutoff: Long,
         retentionMillis: Long,
         acknowledged: CausalPurge.Acknowledged,
     ) {
+        val store = custody.store
         for (batch in store.entries().chunked(PURGE_BATCH)) {
             coordinator.serialized(current = true) { journal ->
                 val docs = batch.mapTo(HashSet()) { it.sha }

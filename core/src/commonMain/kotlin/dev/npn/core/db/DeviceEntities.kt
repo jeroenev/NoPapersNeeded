@@ -310,7 +310,7 @@ data class MailCursorEntity(
 
 /**
  * A multi-step operation on this device's library folder, written before its first effect and
- * deleted after its last (`dev.npn.core.app.PendingIntents`): what a crash in between left undone is
+ * deleted after its last (`dev.npn.core.index.PendingIntents`): what a crash in between left undone is
  * finished or undone at the next open or rescan, by what the journal says. [kind] names the
  * operation; [docId] its document; [path] and [other] the files it works on, by kind; [size] and
  * [mtime] the stat that proved the document's file, where the kind needs one; [target] a second hash

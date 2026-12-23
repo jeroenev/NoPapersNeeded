@@ -4,6 +4,7 @@ import dev.npn.core.db.ProjectionStatus
 import dev.npn.core.fs.JvmLibraryFileSystem
 import dev.npn.core.fs.LibraryFileSystem
 import dev.npn.core.fs.NpnPaths
+import dev.npn.core.fs.custodyOver
 import dev.npn.core.journal.LibrarySettingKeys
 import dev.npn.core.journal.PendingOp
 import dev.npn.core.model.FieldKeys
@@ -71,7 +72,7 @@ class ReconcilePerfTest {
      * to test what opening an existing library costs and preserves.
      */
     private fun reopen(deviceId: String = "dev-main"): JournalCoordinator =
-        JournalCoordinator(rig.writer(deviceId), Indexer(fs, db, clock), freshAccumulator())
+        JournalCoordinator(rig.writer(deviceId), Indexer(fs, db, clock, custody = custodyOver(fs)), freshAccumulator())
 
     private fun freshAccumulator(): MetadataAccumulator = MetadataAccumulator(fs, db)
 

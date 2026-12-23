@@ -1,5 +1,6 @@
 package dev.npn.core.app
 
+import dev.npn.core.fs.KeepCapability
 import dev.npn.core.index.AckRecords
 import dev.npn.core.util.EpochClock
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -25,11 +26,13 @@ internal class KeepGate(
     private val acks: AckRecords,
     private val setting: (String) -> String?,
     private val clock: EpochClock,
+    /** What the writers of the keep store and of `doc-undelete` ask, as the last [refresh] found it. */
+    private val capability: KeepCapability,
 ) {
     private val state = MutableStateFlow(Gate(open = false, waiting = emptySet()))
 
     /** Whether this device writes the keep store, as the last [refresh] found. */
-    val open: Boolean get() = state.value.open
+    val open: Boolean get() = capability.isOpen
 
     /** The devices that held the gate shut at the last [refresh]. */
     val waiting: StateFlow<Gate> = state.asStateFlow()
@@ -56,6 +59,7 @@ internal class KeepGate(
                             )
                     )
             }
+        capability.update(open = waiting.isEmpty())
         state.value = Gate(open = waiting.isEmpty(), waiting = waiting)
         return waiting.isEmpty()
     }

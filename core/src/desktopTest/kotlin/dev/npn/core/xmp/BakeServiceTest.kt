@@ -4,6 +4,7 @@ import dev.npn.core.fs.DocumentFacts
 import dev.npn.core.fs.LibraryFileSystem
 import dev.npn.core.fs.NpnPaths
 import dev.npn.core.fs.TempDirTest
+import dev.npn.core.fs.custodyOver
 import dev.npn.core.fs.sha256Bytes
 import dev.npn.core.util.NpnLog
 import dev.npn.core.util.RecordingLog
@@ -65,7 +66,7 @@ class BakeServiceTest : TempDirTest("npn-bake-test") {
             val docId = sha256Bytes(before)
             val data = xmp(tags = listOf("t"), documentId = docId)
 
-            val baked = BakeService(fs, io).bakeToBytes("doc.pdf", docId, data).shouldNotBeNull()
+            val baked = BakeService(fs, io, custodyOver(fs)).bakeToBytes("doc.pdf", docId, data).shouldNotBeNull()
 
             // Library file unchanged.
             fs.readBytes("doc.pdf") shouldBe before
@@ -82,7 +83,7 @@ class BakeServiceTest : TempDirTest("npn-bake-test") {
             fs.writeBytesOnce("doc.pdf", fixturePdf())
             val data = xmp(tags = listOf("t"), documentId = "a".repeat(64))
 
-            BakeService(fs, io).bakeToBytes("doc.pdf", "a".repeat(64), data) shouldBe null
+            BakeService(fs, io, custodyOver(fs)).bakeToBytes("doc.pdf", "a".repeat(64), data) shouldBe null
         }
 
     @Test
@@ -96,7 +97,7 @@ class BakeServiceTest : TempDirTest("npn-bake-test") {
             val relinks = Relinks()
 
             val newSha =
-                BakeService(fs, io, facts = relinks)
+                BakeService(fs, io, custodyOver(fs), facts = relinks)
                     .bakeInPlace("doc.pdf", oldSha, data) { old, new ->
                         relinkOld = old
                         relinkNew = new
@@ -126,7 +127,11 @@ class BakeServiceTest : TempDirTest("npn-bake-test") {
             val counting = Counting(fs)
 
             val result =
-                BakeService(counting, io).bakeInPlace("doc.pdf", oldSha, xmp(tags = listOf("t"))) { _, _ -> }
+                BakeService(
+                    counting,
+                    io,
+                    custodyOver(counting),
+                ).bakeInPlace("doc.pdf", oldSha, xmp(tags = listOf("t"))) { _, _ -> }
 
             result.shouldNotBeNull() shouldBe fs.sha256("doc.pdf")
             counting.calls shouldBe listOf("read doc.pdf")
@@ -138,7 +143,7 @@ class BakeServiceTest : TempDirTest("npn-bake-test") {
         runTest {
             val other = fixturePdf()
             fs.writeBytesOnce("doc.pdf", other)
-            bakeWithoutRelink(BakeService(fs, io), "0".repeat(64)) shouldBe null
+            bakeWithoutRelink(BakeService(fs, io, custodyOver(fs)), "0".repeat(64)) shouldBe null
 
             fs.readBytes("doc.pdf") shouldBe other
             noTempLitter().shouldBeTrue()
@@ -166,7 +171,7 @@ class BakeServiceTest : TempDirTest("npn-bake-test") {
                         }
                     }
                 }
-            bakeWithoutRelink(BakeService(overwriting, io), oldSha) shouldBe null
+            bakeWithoutRelink(BakeService(overwriting, io, custodyOver(overwriting)), oldSha) shouldBe null
 
             fs.readBytes("doc.pdf") shouldBe other
             noTempLitter().shouldBeTrue()
@@ -207,7 +212,7 @@ class BakeServiceTest : TempDirTest("npn-bake-test") {
                         fs.delete(relPath)
                     }
                 }
-            bakeWithoutRelink(BakeService(racing, io), oldSha) shouldBe null
+            bakeWithoutRelink(BakeService(racing, io, custodyOver(racing)), oldSha) shouldBe null
 
             fs.readBytes("doc.pdf") shouldBe other
             fs.listAllUnder("").none { it.name.startsWith(NpnPaths.Temp.RECOVERY_PREFIX) }.shouldBeTrue()
@@ -233,7 +238,12 @@ class BakeServiceTest : TempDirTest("npn-bake-test") {
                     ): ByteArray = fixturePdf() // valid pdf but no npn metadata: does not verify
                 }
 
-            assertFailsWith<BakeRefusedException> { bakeWithoutRelink(BakeService(fs, brokenIo), oldSha) }
+            assertFailsWith<BakeRefusedException> {
+                bakeWithoutRelink(
+                    BakeService(fs, brokenIo, custodyOver(fs)),
+                    oldSha,
+                )
+            }
 
             // Original untouched.
             fs.readBytes("doc.pdf") shouldBe original
@@ -255,7 +265,12 @@ class BakeServiceTest : TempDirTest("npn-bake-test") {
                     ) = throw IOException("disk full")
                 }
 
-            assertFailsWith<IOException> { bakeWithoutRelink(BakeService(failingMove, io), oldSha) }
+            assertFailsWith<IOException> {
+                bakeWithoutRelink(
+                    BakeService(failingMove, io, custodyOver(failingMove)),
+                    oldSha,
+                )
+            }
 
             fs.sha256("doc.pdf") shouldBe oldSha
             noTempLitter().shouldBeTrue()
@@ -268,7 +283,7 @@ class BakeServiceTest : TempDirTest("npn-bake-test") {
             val oldSha = stage(original)
 
             assertFailsWith<IOException> {
-                BakeService(fs, io).bakeInPlace("doc.pdf", oldSha, xmp(tags = listOf("t"))) { _, _ ->
+                BakeService(fs, io, custodyOver(fs)).bakeInPlace("doc.pdf", oldSha, xmp(tags = listOf("t"))) { _, _ ->
                     throw IOException("journal disk full")
                 }
             }
@@ -303,7 +318,7 @@ class BakeServiceTest : TempDirTest("npn-bake-test") {
                         fs.move(fromRelPath, toRelPath)
                     }
                 }
-            assertFailsWith<Exception> { bakeWithoutRelink(BakeService(racing, io, log), oldSha) }
+            assertFailsWith<Exception> { bakeWithoutRelink(BakeService(racing, io, custodyOver(racing), log), oldSha) }
 
             fs.readBytes("elsewhere/doc.pdf") shouldBe original
             fs.exists("doc.pdf").shouldBeFalse()
@@ -324,7 +339,12 @@ class BakeServiceTest : TempDirTest("npn-bake-test") {
             val log = RecordingLog()
 
             assertFailsWith<IOException> {
-                BakeService(fs, io, log).bakeInPlace("doc.pdf", oldSha, xmp(tags = listOf("t"))) { _, _ ->
+                BakeService(
+                    fs,
+                    io,
+                    custodyOver(fs),
+                    log,
+                ).bakeInPlace("doc.pdf", oldSha, xmp(tags = listOf("t"))) { _, _ ->
                     fs.delete("doc.pdf")
                     fs.writeBytesOnce("doc.pdf", other)
                     throw IOException("journal unavailable")
@@ -373,7 +393,12 @@ class BakeServiceTest : TempDirTest("npn-bake-test") {
                 }
 
             assertFailsWith<IOException> {
-                BakeService(racing, io, log).bakeInPlace("doc.pdf", oldSha, xmp(tags = listOf("t"))) { _, _ -> }
+                BakeService(
+                    racing,
+                    io,
+                    custodyOver(racing),
+                    log,
+                ).bakeInPlace("doc.pdf", oldSha, xmp(tags = listOf("t"))) { _, _ -> }
             }
 
             fs.readBytes("doc.pdf") shouldBe other
@@ -388,7 +413,12 @@ class BakeServiceTest : TempDirTest("npn-bake-test") {
         runTest {
             val oldSha = stage()
 
-            assertFailsWith<IOException> { bakeWithoutRelink(BakeService(LandingMoveFails(fs), io), oldSha) }
+            assertFailsWith<IOException> {
+                bakeWithoutRelink(
+                    BakeService(LandingMoveFails(fs), io, custodyOver(fs)),
+                    oldSha,
+                )
+            }
 
             fs.sha256("doc.pdf") shouldBe oldSha
             noTempLitter().shouldBeTrue()
@@ -406,7 +436,12 @@ class BakeServiceTest : TempDirTest("npn-bake-test") {
             val failing = LandingMoveFails(fs, failWriteTo = "doc.pdf")
             val log = RecordingLog()
 
-            assertFailsWith<IOException> { bakeWithoutRelink(BakeService(failing, io, log), oldSha) }
+            assertFailsWith<IOException> {
+                bakeWithoutRelink(
+                    BakeService(failing, io, custodyOver(failing), log),
+                    oldSha,
+                )
+            }
 
             val kept = listOf("doc.pdf", NpnPaths.Temp.bakePath("doc.pdf")).filter { holdsAVersion(it, oldSha) }
             kept.shouldNotBeEmpty()
@@ -435,7 +470,11 @@ class BakeServiceTest : TempDirTest("npn-bake-test") {
             val failing = MoveRefused(fs, from = "doc.pdf", to = NpnPaths.Temp.bakePath("doc.pdf"))
 
             assertFailsWith<IOException> {
-                BakeService(failing, io).bakeInPlace("doc.pdf", oldSha, xmp(tags = listOf("t"))) { _, _ ->
+                BakeService(
+                    failing,
+                    io,
+                    custodyOver(failing),
+                ).bakeInPlace("doc.pdf", oldSha, xmp(tags = listOf("t"))) { _, _ ->
                     throw IOException("journal unavailable")
                 }
             }
@@ -471,6 +510,7 @@ class BakeServiceTest : TempDirTest("npn-bake-test") {
                             BakeService(
                                 cancelling,
                                 io,
+                                custodyOver(cancelling),
                                 facts = relinks,
                             ).bakeInPlace(doc, oldSha, xmp(tags = listOf("t"))) { old, new ->
                                 relink = old to new
@@ -499,7 +539,11 @@ class BakeServiceTest : TempDirTest("npn-bake-test") {
             val before = fs.readBytes("doc.pdf")
 
             assertFailsWith<BakeRefusedException> {
-                BakeService(fs, io).bakeInPlace("doc.pdf", sha256Bytes(before), xmp(tags = listOf("t"))) { _, _ -> }
+                BakeService(
+                    fs,
+                    io,
+                    custodyOver(fs),
+                ).bakeInPlace("doc.pdf", sha256Bytes(before), xmp(tags = listOf("t"))) { _, _ -> }
             }
             fs.readBytes("doc.pdf") shouldBe before
             noTempLitter().shouldBeTrue()

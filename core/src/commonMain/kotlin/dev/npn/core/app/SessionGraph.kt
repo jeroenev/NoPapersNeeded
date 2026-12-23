@@ -7,8 +7,9 @@ import dev.npn.core.ai.RoomAiLedger
 import dev.npn.core.ai.UnattendedAiPolicy
 import dev.npn.core.app.aiedit.AiAutoEnricher
 import dev.npn.core.app.aiedit.AiEditQueue
+import dev.npn.core.fs.DocumentCustody
 import dev.npn.core.fs.DocumentFacts
-import dev.npn.core.fs.KeepStore
+import dev.npn.core.fs.KeepCapability
 import dev.npn.core.fs.TrashOps
 import dev.npn.core.fs.holds
 import dev.npn.core.index.AckRecords
@@ -17,7 +18,6 @@ import dev.npn.core.index.DuplicateResolver
 import dev.npn.core.index.ImportService
 import dev.npn.core.index.Indexer
 import dev.npn.core.index.JournalCoordinator
-import dev.npn.core.index.PendingIntents
 import dev.npn.core.index.ScanReport
 import dev.npn.core.index.SplitService
 import dev.npn.core.journal.JournalDocView
@@ -56,6 +56,8 @@ internal class SessionGraph(
     val lifetime: SessionLifetime,
     val coordinator: JournalCoordinator,
     val indexer: Indexer,
+    capability: KeepCapability,
+    val custody: DocumentCustody,
     val deviceId: String,
 ) {
     private val db = deps.db
@@ -199,27 +201,8 @@ internal class SessionGraph(
             ids = deps.ids,
         )
 
-    /** The keep store: copies of the documents the app took from their path or put back. */
-    val keepStore = KeepStore(deps.fs, deps.installationId, deps.ids)
-
     /** Whether every device reads the keep store, so this one may write it; read after each background rescan. */
-    val keepGate =
-        KeepGate(ackRecords, coordinator::setting, deps.clock).also { gate ->
-            // A build that lists keep-v1 reads doc-undelete too: once every device does, it is written.
-            coordinator.undeleteRead = { gate.open }
-        }
-
-    /** This device's durable intents: what a crash cut short, settled before each background rescan. */
-    val intents =
-        PendingIntents(
-            deps.deviceDb.pendingOpDao(),
-            deps.fs,
-            keepStore,
-            keepOn = { keepGate.open },
-            clock = deps.clock,
-            log = log,
-            ids = deps.ids,
-        )
+    val keepGate = KeepGate(ackRecords, coordinator::setting, deps.clock, capability)
 
     /** The devices that share the library, and their retirement. */
     val devices = JournalDevices(coordinator, ackRecords, lifetime, deps.clock, deviceId, keepGate)
@@ -234,7 +217,7 @@ internal class SessionGraph(
             deps.clock,
             log,
             CausalPurge(ackRecords, coordinator::setting, deps.clock),
-            keepStore,
+            custody,
         )
 
     val writer =
@@ -255,12 +238,9 @@ internal class SessionGraph(
             trash,
             log,
             bakes,
+            custody,
             clock = deps.clock,
             followUp = writer::followUpRelocation,
-            keep = keepStore,
-            keepOn = { keepGate.open },
-            operations = intents,
-            ids = deps.ids,
         )
 
     /** Automatic AI enrichment: unattended, so it writes through [writer] without review. */
@@ -373,15 +353,10 @@ internal class SessionGraph(
             BakeService(
                 deps.fs,
                 deps.xmpIO,
+                custody,
                 log,
-                deps.ids,
-                indexer.bakeAsides,
                 ::shownWithoutItsFile,
                 journalFacts,
-                keep = keepStore,
-                keepOn = { keepGate.open },
-                operations = intents,
-                clock = deps.clock,
             ),
             coordinator,
             relinkBake = bakeRelink::relink,
@@ -400,8 +375,7 @@ internal class SessionGraph(
             serialize = { coordinator.serialized(block = it) },
             log = log,
             ids = deps.ids,
-            keep = keepStore,
-            keepOn = { keepGate.open },
+            custody = custody,
         )
 
     /** Bulk AI edits handed to the background; their writes wait for a human review. */

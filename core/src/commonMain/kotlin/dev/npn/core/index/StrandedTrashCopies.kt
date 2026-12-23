@@ -64,7 +64,7 @@ internal class StrandedTrashCopies(
     db: NpnDatabase,
     private val clock: EpochClock,
     private val log: NpnLog,
-    private val keep: KeepStore? = null,
+    private val keep: KeepStore,
 ) {
     private val documentDao = db.documentDao()
     private val trash = TrashOps(fs)
@@ -93,7 +93,7 @@ internal class StrandedTrashCopies(
         var reclaimed = false
         for (row in stranded) {
             val restored = state.restoredAtMillis(row.docId)
-            val kept = restored?.let { keep?.entry(row.docId) }
+            val kept = restored?.let { keep.entry(row.docId) }
             if (kept != null) {
                 if (kept.episode <= restored || settled(kept.path, kept.episode, now, seen)) {
                     runCatchingCancellable { reclaimed = materialize(row, state) || reclaimed }
@@ -139,7 +139,7 @@ internal class StrandedTrashCopies(
         state: FoldedState,
     ): Boolean {
         val target = target(row, state)
-        val placed = keep?.materialize(row.docId, target) == true
+        val placed = keep.materialize(row.docId, target)
         if (placed) {
             val where = sensitive(target, DOCUMENT)
             log.info("Brought ${row.docId} back from the keep store to $where: the journal shows it")

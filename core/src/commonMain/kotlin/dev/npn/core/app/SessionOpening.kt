@@ -4,7 +4,8 @@ import dev.npn.core.ai.RoomChatHistoryProvider
 import dev.npn.core.db.DeviceDatabase
 import dev.npn.core.db.LegacyIndexTables
 import dev.npn.core.db.defs
-import dev.npn.core.fs.KeepStore
+import dev.npn.core.fs.DocumentCustody
+import dev.npn.core.fs.KeepCapability
 import dev.npn.core.fs.VerifiedPublicationUnavailableException
 import dev.npn.core.index.AuthoredObjects
 import dev.npn.core.index.DeviceIdentity
@@ -50,6 +51,17 @@ internal suspend fun openSession(
     try {
         // Before anything reads the device id: an index from before device.db holds it.
         moveDeviceState(deps)
+        val capability = KeepCapability()
+        val custody =
+            DocumentCustody(
+                deps.fs,
+                deps.installationId,
+                capability,
+                PendingIntents(deps.deviceDb.pendingOpDao(), deps.clock, deps.log, deps.ids),
+                deps.clock,
+                deps.log,
+                deps.ids,
+            )
         val indexer =
             Indexer(
                 deps.fs,
@@ -58,13 +70,12 @@ internal suspend fun openSession(
                 deps.log,
                 hashing = deps.computation,
                 ids = deps.ids,
-                keep = KeepStore(deps.fs, deps.installationId, deps.ids),
-                openBakeAsides = { PendingIntents.bakeAsides(deps.deviceDb.pendingOpDao()) },
+                custody = custody,
             )
-        val coordinator = createCoordinator(deps, indexer, writeUndelete)
+        val coordinator = createCoordinator(deps, indexer, capability, writeUndelete)
         // Waits out a write a caller started outside the lifetime, then refuses every later one.
         lifetime.releaseOnClose(coordinator::close)
-        return wire(deps, lifetime, indexer, coordinator).also { opened = true }
+        return wire(deps, lifetime, indexer, coordinator, capability, custody).also { opened = true }
     } finally {
         // Nothing a failed open started may outlive it (a cancelled open included): stop whatever
         // runs on the lifetime and release what it holds, while the failure goes on to the caller.
@@ -79,6 +90,8 @@ private suspend fun wire(
     lifetime: SessionLifetime,
     indexer: Indexer,
     coordinator: JournalCoordinator,
+    capability: KeepCapability,
+    custody: DocumentCustody,
 ): LibrarySessionImpl {
     val deviceId =
         DeviceIdentity(
@@ -89,7 +102,7 @@ private suspend fun wire(
             deps.ids,
         ).resolve()
     foldJournal(deps, coordinator)
-    val graph = SessionGraph(deps, lifetime, coordinator, indexer, deviceId)
+    val graph = SessionGraph(deps, lifetime, coordinator, indexer, capability, custody, deviceId)
     graph.prepare()
     return LibrarySessionImpl(deps, graph)
 }
@@ -126,6 +139,7 @@ private suspend fun createObjectWriter(deps: SessionDeps): ContentAddressedJourn
 private suspend fun createCoordinator(
     deps: SessionDeps,
     indexer: Indexer,
+    capability: KeepCapability,
     writeUndelete: Boolean,
 ): JournalCoordinator {
     // One for the session, so it prunes its record every so many writes rather than on each.
@@ -139,6 +153,7 @@ private suspend fun createCoordinator(
         log = deps.log,
         recordPublished = actors::record,
         writeUndelete = writeUndelete,
+        capability = capability,
     )
 }
 

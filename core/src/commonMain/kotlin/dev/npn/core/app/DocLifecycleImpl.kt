@@ -5,11 +5,10 @@ import dev.npn.core.db.NpnDatabase
 import dev.npn.core.db.isLive
 import dev.npn.core.fs.DeleteAuthority
 import dev.npn.core.fs.DeleteGate
+import dev.npn.core.fs.DocumentCustody
 import dev.npn.core.fs.FileMeta
-import dev.npn.core.fs.KeepStore
 import dev.npn.core.fs.LibraryFileSystem
 import dev.npn.core.fs.NpnPaths
-import dev.npn.core.fs.OperationLog
 import dev.npn.core.fs.TrashOps
 import dev.npn.core.fs.hasStoredStat
 import dev.npn.core.fs.holds
@@ -21,7 +20,6 @@ import dev.npn.core.journal.PendingOp
 import dev.npn.core.model.SystemProperty
 import dev.npn.core.pathrules.pathTaken
 import dev.npn.core.util.EpochClock
-import dev.npn.core.util.IdSource
 import dev.npn.core.util.NpnLog
 import dev.npn.core.util.runCatchingCancellable
 import dev.npn.core.util.warn
@@ -50,6 +48,8 @@ internal class DocLifecycleImpl(
     private val log: NpnLog,
     /** The session's, shared with its bakes: a trash or delete for good waits for a bake. */
     private val bakeLock: BakeLock,
+    /** Restores read its keep store whenever that holds a document; a trash hands its file over to it. */
+    private val custody: DocumentCustody,
     /** The session's, so a trash entry's name carries the episode its event's time stands for. */
     private val clock: EpochClock,
     /**
@@ -57,14 +57,6 @@ internal class DocLifecycleImpl(
      * the move landed whatever it does, so it logs its failures rather than throwing them.
      */
     private val followUp: suspend (docId: String) -> Unit = {},
-    /** The keep store: restores read it whenever it holds a document; a trash writes it while [keepOn]. */
-    private val keep: KeepStore? = null,
-    /** Whether every device reads the keep store ([KeepGate]), so a trash may leave its copy only there. */
-    private val keepOn: () -> Boolean = { false },
-    /** Where a trash into the keep store notes itself, so a crash between its event and its file is finished. */
-    private val operations: OperationLog = OperationLog.None,
-    /** Names the recovery file a trash into the keep store claims its file under. */
-    private val ids: IdSource = IdSource.Random,
 ) : DocLifecycle {
     private val documentDao = db.documentDao()
 
@@ -75,42 +67,31 @@ internal class DocLifecycleImpl(
     override suspend fun trashDoc(docId: String): TrashReceipt? = lifetime.owned { bakeLock.held { trash(docId) } }
 
     private suspend fun trash(docId: String): TrashReceipt? {
-        val store = keep?.takeIf { keepOn() }
-        var intent: String? = null
+        val keeps = custody.keeps
+        var handover: DocumentCustody.TrashHandover? = null
         val done =
             try {
-                trashChange(docId, store) { intent = it }
+                trashChange(docId, keeps) { handover = it }
             } finally {
-                intent?.let(operations::release)
+                handover?.release()
             }
         return done?.let { TrashReceipt(it.before.docId, it.after?.trashedAt) }
     }
 
-    /** [trash]'s change, the intent of a trash into [store] handed to [noted] once it is open. */
+    /** [trash]'s change, into the keep store when it [keeps], its hand-over passed to [noted] once noted. */
     private suspend fun trashChange(
         docId: String,
-        store: KeepStore?,
-        noted: (String) -> Unit,
+        keeps: Boolean,
+        noted: (DocumentCustody.TrashHandover) -> Unit,
     ): LifecycleDone? =
         coordinator.changeLifecycle(docId, followRelinks = true) { doc ->
             if (doc == null || !LifecyclePlan.trashes(doc)) return@changeLifecycle null
-            if (store != null) {
+            if (keeps) {
                 // The event first, with the stat of the file it proved the document's; then the
-                // file leaves for the keep store. Cut short in between, the file stays where it
-                // was with that stat: in the trash, its file back, as the journal has it.
+                // file leaves for the keep store.
                 val held = fs.heldDocumentStat(doc)
-                // Before the event: its entry's episode is no later than the trash's own time.
-                val episode = clock.nowMillis()
-                val aside = NpnPaths.Temp.recoveryPath(beside = doc.relPath, nonce = ids.next())
-                val intent =
-                    held
-                        ?.let { stat ->
-                            operations.trashKept(doc.docId, doc.relPath, stat, episode, aside)
-                        }?.also(noted)
-                return@changeLifecycle LifecyclePlan.trashKept(doc, held) {
-                    dematerialize(store, doc, aside, episode)
-                    intent?.let { id -> operations.done(id) }
-                }
+                val handover = held?.let { custody.handOver(doc.docId, doc.relPath, it) }?.also(noted)
+                return@changeLifecycle LifecyclePlan.trashKept(doc, held) { handover?.finish() }
             }
             // Only the document's own file goes into the trash, known by a stat while it is
             // unchanged. Another app may have written over it since the last rescan; that file
@@ -124,22 +105,6 @@ internal class DocLifecycleImpl(
             // the stat that proves it there is the one the event records.
             LifecyclePlan.trash(doc, trashPath) { moved -> fs.heldDocumentStat(doc.copy(relPath = moved)) }
         }
-
-    /**
-     * Take [doc]'s file at its path into the keep store in [episode], then delete it: a copy
-     * published under its hash and verified, then the file claimed under [aside] and deleted once the
-     * claimed file proves the document's ([DeleteGate.reapClaimed]). A file another process wrote
-     * over meanwhile fails the copy's verification, or the claim's, and stays.
-     */
-    private suspend fun dematerialize(
-        store: KeepStore,
-        doc: DocumentEntity,
-        aside: String,
-        episode: Long,
-    ) {
-        val kept = store.put(doc.relPath, doc.docId, episode) ?: return
-        gate.reapClaimed(doc.relPath, aside, doc.docId, DeleteAuthority.ExtraCopy(kept))
-    }
 
     override suspend fun restoreDoc(docId: String) = lifetime.owned { restore(docId, listing = null) }
 
@@ -210,7 +175,7 @@ internal class DocLifecycleImpl(
             // into place as an entry would, before the restore's event stands: another device's purge
             // that has not seen this restore may take the store's copy, and the sync tool may carry
             // that here as soon as the event is out, which would leave the document with no bytes.
-            val kept = if (entry == null) keep?.stage(docId)?.also { staging(it.relPath) } else null
+            val kept = if (entry == null) custody.store.stage(docId)?.also { staging(it.relPath) } else null
             val from = entry ?: kept?.relPath
             val finalPath =
                 if (from != null) {
@@ -326,7 +291,7 @@ internal class DocLifecycleImpl(
         coordinator.serialized { journal ->
             if (!journal.isDeleted(docId)) return@serialized
             val inTrash = trashOps.confirmedCopiesOf(docId, hashed)
-            val kept = keep?.entriesOf(docId).orEmpty()
+            val kept = custody.store.entriesOf(docId)
             // The stat each was proved by before the lock, so the gate hashes none again that is
             // unchanged; a keep-store entry's name is its verified hash, so its listed stat is its proof.
             val proved =
@@ -338,8 +303,7 @@ internal class DocLifecycleImpl(
             // A sync tool can rename another file over the document's path between the proof and
             // the delete (seed 20196): the file is claimed first, and only the claimed one goes.
             if (stillHolds(doc.relPath, docId, file)) {
-                val aside = NpnPaths.Temp.recoveryPath(beside = doc.relPath, nonce = ids.next())
-                gate.reapClaimed(doc.relPath, aside, docId, DeleteAuthority.Tombstone(journal), proved[doc.relPath])
+                custody.reapClaimed(doc.relPath, docId, DeleteAuthority.Tombstone(journal), proved[doc.relPath])
             }
         }
     }

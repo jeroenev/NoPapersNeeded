@@ -10,10 +10,9 @@ import dev.npn.core.db.fieldTypes
 import dev.npn.core.db.isLive
 import dev.npn.core.db.missingSentinel
 import dev.npn.core.fs.DeleteAuthority
-import dev.npn.core.fs.DeleteGate
+import dev.npn.core.fs.DocumentCustody
 import dev.npn.core.fs.ExternalSource
 import dev.npn.core.fs.FileMeta
-import dev.npn.core.fs.KeepStore
 import dev.npn.core.fs.LibraryFileSystem
 import dev.npn.core.fs.NpnPaths
 import dev.npn.core.fs.TrashOps
@@ -121,15 +120,11 @@ internal class ImportService(
     /** Where taking back an import, best effort, reports a failure. */
     private val log: NpnLog = NpnLog.None,
     private val ids: IdSource = IdSource.Random,
-    /** The keep store, which holds an import taken back for the trash's retention while [keepOn]. */
-    private val keep: KeepStore? = null,
-    private val keepOn: () -> Boolean = { false },
+    /** Keeps an import taken back for the trash's retention, and is the one way it leaves the library. */
+    private val custody: DocumentCustody,
 ) {
     private val documentDao get() = db.documentDao()
     private val trash = TrashOps(fs)
-
-    /** The one way an import's take-back leaves the library. */
-    private val gate = DeleteGate(fs)
 
     suspend fun importPdf(
         source: ExternalSource,
@@ -248,9 +243,8 @@ internal class ImportService(
             if (row.deleted || row.trashed) return@serialize
             val checked = fs.stat(row.relPath)
             if (checked != null && fs.holds(row.relPath, imported.docId)) {
-                val store = keep?.takeIf { keepOn() }
-                // Taken before the tombstone: an episode no later than it.
-                val episode = clock.nowMillis()
+                val keeps = custody.keeps
+                val episode = custody.episode()
                 // The tombstone first, as a trash publishes its event before its copy: a copy kept
                 // ahead of a tombstone that then failed would have no event behind it, and with the
                 // document's file deleted outside the app later, would hold the bytes of a document
@@ -258,15 +252,14 @@ internal class ImportService(
                 journal.recordTakenBack(imported.docId)
                 // Kept a while, when it can be: the purge takes it once its tombstone is past the
                 // retention. One that cannot be kept is taken back all the same, as before the store.
-                store?.let {
-                    log.runLogged(
-                        "Keeping a copy of the import taken back",
-                    ) { it.put(row.relPath, imported.docId, episode) }
+                if (keeps) {
+                    log.runLogged("Keeping a copy of the import taken back") {
+                        custody.store.put(row.relPath, imported.docId, episode)
+                    }
                 }
                 // A sync tool can rename another file over the path between the check and the
                 // delete: the file is claimed first, and only the claimed one goes.
-                val aside = NpnPaths.Temp.recoveryPath(beside = row.relPath, nonce = ids.next())
-                gate.reapClaimed(row.relPath, aside, imported.docId, DeleteAuthority.Tombstone(journal), checked)
+                custody.reapClaimed(row.relPath, imported.docId, DeleteAuthority.Tombstone(journal), checked)
             }
             forget(imported.docId)
             ocrQueueDao.delete(imported.docId)
@@ -425,8 +418,7 @@ internal class ImportService(
                 // rename another file over it between the check and the delete: the file is claimed
                 // first, and only the claimed one goes.
                 trash.copiesOf(docId).firstOrNull()?.let { kept ->
-                    val aside = NpnPaths.Temp.recoveryPath(beside = placedAt, nonce = ids.next())
-                    gate.reapClaimed(placedAt, aside, docId, DeleteAuthority.ExtraCopy(kept))
+                    custody.reapClaimed(placedAt, docId, DeleteAuthority.ExtraCopy(kept))
                 } == true -> {
                     previous
                 }

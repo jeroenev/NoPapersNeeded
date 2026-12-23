@@ -2,6 +2,8 @@ package dev.npn.core.index
 
 import dev.npn.core.db.isLive
 import dev.npn.core.fs.BeforeRemovalAt
+import dev.npn.core.fs.DocumentCustody
+import dev.npn.core.fs.KeepCapability
 import dev.npn.core.fs.KeepStore
 import dev.npn.core.fs.LibraryFileSystem
 import dev.npn.core.fs.TrashOps
@@ -238,7 +240,7 @@ class ImportTakeBackTest {
         runTest {
             val keep = KeepStore(rig.fs, "test-installation")
             val imports =
-                importsOver(keep = keep, recordTakenBack = { error("Metadata writes are disabled") }) { _, _ -> false }
+                importsOver(keeps = true, recordTakenBack = { error("Metadata writes are disabled") }) { _, _ -> false }
             val imported =
                 imports.importBytes("alpha".encodeToByteArray(), "a.pdf").shouldBeInstanceOf<ImportResult.Imported>()
 
@@ -258,7 +260,7 @@ class ImportTakeBackTest {
     fun anImportTakenBackWithTheKeepStoreOnKeepsACopy() =
         runTest {
             val keep = KeepStore(rig.fs, "test-installation")
-            val imports = importsOver(keep = keep) { _, _ -> false }
+            val imports = importsOver(keeps = true) { _, _ -> false }
             val imported =
                 imports.importBytes("alpha".encodeToByteArray(), "a.pdf").shouldBeInstanceOf<ImportResult.Imported>()
 
@@ -268,14 +270,29 @@ class ImportTakeBackTest {
             keep.entriesOf(imported.docId) shouldHaveSize 1
         }
 
+    /** Whether to keep a copy is settled before the tombstone: a gate that shuts meanwhile changes nothing. */
+    @Test
+    fun anImportTakenBackAsTheKeepStoreShutsStillKeepsItsCopy() =
+        runTest {
+            val gate = KeepCapability(open = true)
+            val imports = importsOver(gate = gate, recordTakenBack = { gate.update(open = false) }) { _, _ -> false }
+            val imported =
+                imports.importBytes("alpha".encodeToByteArray(), "a.pdf").shouldBeInstanceOf<ImportResult.Imported>()
+
+            imports.undoImport(imported)
+
+            KeepStore(rig.fs, "test-installation").entriesOf(imported.docId) shouldHaveSize 1
+        }
+
     /**
      * An import service over this rig, seeing the library through [files], whose journal answers
      * [restoreReturned] as given, records a take-back through [recordTakenBack], and keeps what it
-     * takes back in [keep] when given.
+     * takes back in the keep store when it [keeps], which [gate] says.
      */
     private fun importsOver(
         files: LibraryFileSystem = rig.fs,
-        keep: KeepStore? = null,
+        keeps: Boolean = false,
+        gate: KeepCapability = KeepCapability(keeps),
         recordTakenBack: suspend (docId: String) -> Unit = {},
         restoreReturned: suspend (docId: String, relPath: String) -> Boolean,
     ): ImportService {
@@ -285,8 +302,7 @@ class ImportTakeBackTest {
             rig.db,
             rig.deviceDb.ocrQueueDao(),
             rig.clock,
-            keep = keep,
-            keepOn = { keep != null },
+            custody = DocumentCustody(files, "test-installation", gate, clock = rig.clock),
             serialize = { step ->
                 step(
                     object : LockedJournal {

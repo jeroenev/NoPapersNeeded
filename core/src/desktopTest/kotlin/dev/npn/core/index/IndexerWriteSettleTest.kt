@@ -1,6 +1,7 @@
 package dev.npn.core.index
 
 import dev.npn.core.fs.LibraryFileSystem
+import dev.npn.core.fs.custodyOver
 import dev.npn.core.fs.sha256Bytes
 import dev.npn.core.journal.PendingOp
 import io.kotest.matchers.collections.shouldBeEmpty
@@ -173,7 +174,7 @@ class IndexerWriteSettleTest {
                             write(relPath, "%PDF after %%EOF", mtime = T + 1)
                         }
                 }
-            val indexer = Indexer(racing, rig.db, rig.clock)
+            val indexer = Indexer(racing, rig.db, rig.clock, custody = custodyOver(racing))
 
             val report = indexer.rescan(metadataState = rig.accumulator.loadState())
 

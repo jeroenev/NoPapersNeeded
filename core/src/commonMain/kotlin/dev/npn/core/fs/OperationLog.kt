@@ -1,33 +1,50 @@
 package dev.npn.core.fs
 
-/**
- * Where the app notes a multi-step operation on the library folder before its first effect, and
- * closes it after its last: one a crash cuts short is finished or undone at the next open or rescan
- * (`dev.npn.core.index.PendingIntents`). Each call returns the id [done] closes.
- */
-internal interface OperationLog {
-    /**
-     * A trash whose event comes first, then its file at [path], of [stat], goes into the keep store
-     * in the episode [episodeMillis], claimed under [aside] to be deleted.
-     */
-    suspend fun trashKept(
-        docId: String,
-        path: String,
-        stat: FileMeta,
-        episodeMillis: Long,
-        aside: String,
-    ): String
+/** A multi-step operation on the library folder that takes the document [docId]'s file from its [path]. */
+internal sealed interface FileOperation {
+    val docId: String
+    val path: String
+
+    /** The recovery name beside [path] the file is claimed or kept under on its way out. */
+    val aside: String
 
     /**
-     * A bake in place of [docId] at [norm], its original moved aside to [aside] for the bytes [baked];
-     * noted before its relink, so the note's time is an episode no later than the relink's.
+     * A trash whose event comes first, then its file at [path], of [size] and [mtimeMillis], goes into
+     * the keep store in the episode [episodeMillis], claimed under [aside] to be deleted.
      */
-    suspend fun bakeAside(
-        docId: String,
-        norm: String,
-        aside: String,
-        baked: String,
-    ): String
+    data class TrashKept(
+        override val docId: String,
+        override val path: String,
+        override val aside: String,
+        val size: Long,
+        val mtimeMillis: Long,
+        val episodeMillis: Long,
+    ) : FileOperation
+
+    /** A bake in place at [path], its original moved aside to [aside] for the bytes [baked]. */
+    data class Bake(
+        override val docId: String,
+        override val path: String,
+        override val aside: String,
+        val baked: String,
+    ) : FileOperation
+}
+
+/** An [operation] an [OperationLog] holds open under [id], noted at [notedAtMillis]. */
+internal class OpenOperation(
+    val id: String,
+    val notedAtMillis: Long,
+    val operation: FileOperation,
+)
+
+/**
+ * Where [DocumentCustody] notes a multi-step operation on the library folder before its first effect,
+ * and closes it after its last: one a crash cuts short is finished or undone at the next open or
+ * rescan ([DocumentCustody.recover]).
+ */
+internal interface OperationLog {
+    /** Note [operation], under way from now on; returns the id [done] closes. */
+    suspend fun note(operation: FileOperation): String
 
     /** The operation [id] ended, done or undone: nothing is left to finish. */
     suspend fun done(id: String)
@@ -38,25 +55,22 @@ internal interface OperationLog {
      */
     fun release(id: String)
 
+    /** Every operation noted and not done, those under way included. */
+    suspend fun open(): List<OpenOperation>
+
+    /** The open operations none under way holds: what a crash or a failure left. */
+    suspend fun leftOpen(): List<OpenOperation>
+
     /** Notes nothing: what a crash cuts short is left to the rescan, as before intents. */
     companion object None : OperationLog {
-        override suspend fun trashKept(
-            docId: String,
-            path: String,
-            stat: FileMeta,
-            episodeMillis: Long,
-            aside: String,
-        ): String = ""
-
-        override suspend fun bakeAside(
-            docId: String,
-            norm: String,
-            aside: String,
-            baked: String,
-        ): String = ""
+        override suspend fun note(operation: FileOperation): String = ""
 
         override suspend fun done(id: String) = Unit
 
         override fun release(id: String) = Unit
+
+        override suspend fun open(): List<OpenOperation> = emptyList()
+
+        override suspend fun leftOpen(): List<OpenOperation> = emptyList()
     }
 }
