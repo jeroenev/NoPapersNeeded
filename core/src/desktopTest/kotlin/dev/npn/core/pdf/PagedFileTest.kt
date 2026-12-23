@@ -2,8 +2,11 @@ package dev.npn.core.pdf
 
 import dev.npn.core.fs.BytesFile
 import dev.npn.core.fs.OpenFile
+import io.kotest.assertions.withClue
 import io.kotest.matchers.shouldBe
 import java.io.IOException
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.TimeUnit
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertFailsWith
@@ -51,25 +54,35 @@ class PagedFileTest {
         assertFailsWith<IOException> { file.seek(-1) }
     }
 
-    /** Another program cut the file short: it ends where it ends now, and nothing waits for more. */
+    /** [bytes], of which another program leaves the first [left] once the file is open. */
+    private fun cutShort(
+        bytes: ByteArray,
+        left: Int,
+    ) = object : OpenFile by BytesFile(bytes.copyOf(left)) {
+        override val size: Long = bytes.size.toLong()
+    }
+
     @Test
-    fun aFileCutShortEndsEarly() {
-        var held = bytes
-        val cut =
-            object : OpenFile by BytesFile(bytes) {
-                override fun read(
-                    position: Long,
-                    into: ByteArray,
-                    offset: Int,
-                    length: Int,
-                ): Int = BytesFile(held).read(position, into, offset, length)
-            }
-        val file = PagedFile(cut)
-        held = bytes.copyOf(50_000)
-        val into = ByteArray(100_000)
-        file.read(into, 0, into.size) shouldBe 50_000
-        file.read(into, 0, into.size) shouldBe -1
-        file.read() shouldBe -1
+    fun readingWhatAFileCutShortNoLongerHasFails() {
+        val file = PagedFile(cutShort(bytes, left = 50_000))
+        file.read(ByteArray(20_000), 0, 20_000) shouldBe 20_000
+        assertFailsWith<IOException> { file.read(ByteArray(100_000), 0, 100_000) }
+        file.seek(60_000)
+        assertFailsWith<IOException> { file.read() }
+        assertFailsWith<IOException> { file.peek() }
+    }
+
+    /**
+     * PDFBox looks for the header line by line until the file is at its end. It never got there in a
+     * file emptied to be written over, and the parse, which nothing cancels, kept the session open.
+     */
+    @Test
+    fun aParseOfAFileCutShortEnds() {
+        val pdf = PdfFixtures.embeddedTextPdf("a page")
+        for (left in listOf(0, 4, pdf.size / 2, pdf.size - 1)) {
+            val parse = CompletableFuture.supplyAsync { runCatching { loadPdf(cutShort(pdf, left)).close() } }
+            withClue("$left bytes left") { parse.get(20, TimeUnit.SECONDS).isFailure shouldBe true }
+        }
     }
 
     private companion object {

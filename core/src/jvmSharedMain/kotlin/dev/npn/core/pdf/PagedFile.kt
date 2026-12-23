@@ -14,7 +14,10 @@ import java.io.IOException
 internal class PagedFile(
     private val file: OpenFile,
 ) {
-    /** The size when opened; a file cut short since reads as ending early. */
+    /**
+     * The size when opened. Reading what a file cut short since no longer has fails: the parsers ask
+     * [atEnd] whether to go on, so an end that only [read] reported had them ask again for ever.
+     */
     val length: Long = file.size
 
     var position: Long = 0
@@ -22,18 +25,13 @@ internal class PagedFile(
 
     val atEnd: Boolean get() = position >= length
 
-    private class Page(
-        val bytes: ByteArray,
-        val filled: Int,
-    )
-
     private val pages =
-        object : LinkedHashMap<Long, Page>(PAGES, LOAD_FACTOR, true) {
-            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Long, Page>): Boolean = size > PAGES
+        object : LinkedHashMap<Long, ByteArray>(PAGES, LOAD_FACTOR, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Long, ByteArray>): Boolean = size > PAGES
         }
 
     /** The page [position] is in; its own field, as a parser reads thousands of bytes from each. */
-    private var current: Page? = null
+    private var current: ByteArray? = null
     private var currentIndex = -1L
 
     /** Move to [to], or to the end when it is past that; a negative one is a broken PDF's, and refused as one. */
@@ -44,7 +42,7 @@ internal class PagedFile(
 
     fun read(): Int {
         val page = pageAtPosition() ?: return -1
-        return page.bytes[(position++ % PAGE_SIZE).toInt()].toInt() and BYTE_MASK
+        return page[(position++ % PAGE_SIZE).toInt()].toInt() and BYTE_MASK
     }
 
     /** The byte at [position], or -1 at the end, without moving on. */
@@ -60,8 +58,8 @@ internal class PagedFile(
         while (done < length) {
             val page = pageAtPosition() ?: break
             val start = (position % PAGE_SIZE).toInt()
-            val count = minOf(length - done, page.filled - start)
-            page.bytes.copyInto(into, offset + done, start, start + count)
+            val count = minOf(length - done, page.size - start)
+            page.copyInto(into, offset + done, start, start + count)
             position += count
             done += count
         }
@@ -69,26 +67,26 @@ internal class PagedFile(
     }
 
     /** The page holding the byte at [position]; null when there is none. */
-    private fun pageAtPosition(): Page? {
+    private fun pageAtPosition(): ByteArray? {
         if (atEnd) return null
         val index = position / PAGE_SIZE
         if (index != currentIndex) {
             current = pages.getOrPut(index) { load(index) }
             currentIndex = index
         }
-        return current?.takeIf { position % PAGE_SIZE < it.filled }
+        return current
     }
 
-    private fun load(index: Long): Page {
-        val bytes = ByteArray(PAGE_SIZE)
+    private fun load(index: Long): ByteArray {
         val start = index * PAGE_SIZE
+        val bytes = ByteArray(minOf(PAGE_SIZE.toLong(), length - start).toInt())
         var filled = 0
-        while (filled < PAGE_SIZE) {
-            val read = file.read(start + filled, bytes, filled, PAGE_SIZE - filled)
-            if (read < 0) break
+        while (filled < bytes.size) {
+            val read = file.read(start + filled, bytes, filled, bytes.size - filled)
+            if (read < 0) throw IOException("The file was cut short at ${start + filled} of $length bytes")
             filled += read
         }
-        return Page(bytes, filled)
+        return bytes
     }
 
     private companion object {
