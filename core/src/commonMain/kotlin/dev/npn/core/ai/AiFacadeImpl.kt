@@ -44,13 +44,13 @@ internal class AiFacadeImpl(
     /** What a request costs, for the ledger; the build's snapshot unless the session keeps fresher prices. */
     private val prices: AiPrices = AiPrices.Snapshot,
     private val log: NpnLog = NpnLog.None,
+    /** Builds and keeps the endpoint client; a test hands it a transport of its own. */
+    private val runtimes: AiRuntimeCache = AiRuntimeCache(),
     private val configProvider: suspend () -> AiConfig,
 ) : AiChat,
     AiSuggest {
     private val chatHistoryStore = ChatHistoryStore(chats, ownWrite)
     private val sessions = ChatSessions(chats, ownWrite, chatHistoryStore, clock)
-
-    private val runtimes = AiRuntimeCache()
 
     /**
      * The one ceiling on [suggestEdits] calls in flight, whichever path asks: interactive and

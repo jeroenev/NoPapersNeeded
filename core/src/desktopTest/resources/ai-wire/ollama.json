@@ -1,0 +1,314 @@
+{
+    "chat": {
+        "outcome": [
+            "TextDelta(text=Let me )",
+            "TextDelta(text=look.)",
+            "ToolCallStarted(name=search_documents, args={query=invoice})",
+            "ToolCallFinished(name=search_documents, args={query=invoice}, result=- [doc:d0c] file=\"scan.pdf\" added=1970-01-01 snippet=\"Invoice of Acme\")",
+            "ToolCallStarted(name=list_tags, args={})",
+            "ToolCallFinished(name=list_tags, args={}, result=The library has no tags yet.)",
+            "TextDelta(text=One invoice.)",
+            "Done(fullText=Let me look.One invoice.)"
+        ],
+        "requests": [
+            {
+                "body": {
+                    "messages": [
+                        {
+                            "content": "You are the assistant inside \"no-papers-needed\", a personal paperless document\nmanager. The user's scanned documents (PDFs) are indexed locally: OCR text, tags,… (2248 chars)",
+                            "role": "system"
+                        },
+                        {
+                            "content": "Which invoices?",
+                            "role": "user"
+                        }
+                    ],
+                    "model": "qwen3:8b",
+                    "options": {},
+                    "stream": true,
+                    "think": true
+                },
+                "headers": {
+                    "accept": "application/json"
+                },
+                "request": "POST /api/chat"
+            },
+            {
+                "body": {
+                    "messages": [
+                        {
+                            "content": "You are the assistant inside \"no-papers-needed\", a personal paperless document\nmanager. The user's scanned documents (PDFs) are indexed locally: OCR text, tags,… (2248 chars)",
+                            "role": "system"
+                        },
+                        {
+                            "content": "Which invoices?",
+                            "role": "user"
+                        },
+                        {
+                            "content": "Let me look.",
+                            "role": "assistant",
+                            "thinking": "\n",
+                            "tool_calls": [
+                                {
+                                    "function": {
+                                        "arguments": {
+                                            "query": "invoice"
+                                        },
+                                        "name": "search_documents"
+                                    }
+                                },
+                                {
+                                    "function": {
+                                        "arguments": {},
+                                        "name": "list_tags"
+                                    }
+                                }
+                            ]
+                        },
+                        {
+                            "content": "",
+                            "role": "user"
+                        },
+                        {
+                            "content": "- [doc:d0c] file=\"scan.pdf\" added=1970-01-01 snippet=\"Invoice of Acme\"",
+                            "role": "tool"
+                        },
+                        {
+                            "content": "",
+                            "role": "user"
+                        },
+                        {
+                            "content": "The library has no tags yet.",
+                            "role": "tool"
+                        }
+                    ],
+                    "model": "qwen3:8b",
+                    "options": {},
+                    "stream": true,
+                    "think": true
+                },
+                "headers": {
+                    "accept": "application/json"
+                },
+                "request": "POST /api/chat"
+            }
+        ],
+        "usage": [
+            "CHAT: 2166 in, 3 out, estimated",
+            "CHAT: 2169 in, 3 out, estimated"
+        ]
+    },
+    "chat, next question": {
+        "outcome": [
+            "TextDelta(text=Acme.)",
+            "Done(fullText=Acme.)"
+        ],
+        "requests": [
+            {
+                "body": {
+                    "messages": [
+                        {
+                            "content": "You are the assistant inside \"no-papers-needed\", a personal paperless document\nmanager. The user's scanned documents (PDFs) are indexed locally: OCR text, tags,… (2248 chars)",
+                            "role": "system"
+                        },
+                        {
+                            "content": "Which invoices?",
+                            "role": "user"
+                        },
+                        {
+                            "content": "Let me look.",
+                            "role": "assistant",
+                            "tool_calls": [
+                                {
+                                    "function": {
+                                        "arguments": {
+                                            "query": "invoice"
+                                        },
+                                        "name": "search_documents"
+                                    }
+                                },
+                                {
+                                    "function": {
+                                        "arguments": {},
+                                        "name": "list_tags"
+                                    }
+                                }
+                            ]
+                        },
+                        {
+                            "content": "",
+                            "role": "user"
+                        },
+                        {
+                            "content": "- [doc:d0c] file=\"scan.pdf\" added=1970-01-01 snippet=\"Invoice of Acme\"",
+                            "role": "tool"
+                        },
+                        {
+                            "content": "",
+                            "role": "user"
+                        },
+                        {
+                            "content": "The library has no tags yet.",
+                            "role": "tool"
+                        },
+                        {
+                            "content": "One invoice.",
+                            "role": "assistant",
+                            "tool_calls": []
+                        },
+                        {
+                            "content": "From whom?",
+                            "role": "user"
+                        }
+                    ],
+                    "model": "qwen3:8b",
+                    "options": {},
+                    "stream": true,
+                    "think": true
+                },
+                "headers": {
+                    "accept": "application/json"
+                },
+                "request": "POST /api/chat"
+            }
+        ],
+        "usage": [
+            "CHAT: 2175 in, 1 out, estimated"
+        ]
+    },
+    "edit": {
+        "outcome": [
+            "AiEditSuggestion(addTags=[TagSuggestion(tag=invoice, isNew=true)], removeTags=[], metadata=FieldSuggestion(values={title=Acme invoice}))"
+        ],
+        "requests": [
+            {
+                "body": {
+                    "messages": [
+                        {
+                            "content": "You propose edits for one document in a personal paperless archive. Read the\nprovided document text and current metadata carefully; never invent facts the\ndocum… (1021 chars)",
+                            "role": "system"
+                        },
+                        {
+                            "content": "File name: scan.pdf\nTags already on this document: (none)\n\nDocument text:\nInvoice of Acme\n",
+                            "role": "user"
+                        }
+                    ],
+                    "model": "qwen3:8b",
+                    "options": {},
+                    "stream": false
+                },
+                "headers": {
+                    "accept": "application/json"
+                },
+                "request": "POST /api/chat"
+            }
+        ],
+        "usage": [
+            "SUGGEST: 101 in, 12 out"
+        ]
+    },
+    "failures": {
+        "cut off": {
+            "outcome": [
+                "TextDelta(text=Partial)",
+                "Done(fullText=Partial)"
+            ],
+            "stored": 2,
+            "usage": [
+                "CHAT: 2166 in, 1 out, estimated"
+            ]
+        },
+        "error in the stream": {
+            "outcome": [
+                "TextDelta(text=Partial)",
+                "Done(fullText=Partial)"
+            ],
+            "stored": 2,
+            "usage": [
+                "CHAT: 2166 in, 1 out, estimated"
+            ]
+        },
+        "malformed frame": {
+            "outcome": [
+                "TextDelta(text=Partial)",
+                "TextDelta(text=The rest.)",
+                "Done(fullText=PartialThe rest.)"
+            ],
+            "stored": 2,
+            "usage": [
+                "CHAT: 2166 in, 4 out, estimated"
+            ]
+        },
+        "refused": {
+            "error": "Error from client: OllamaClient\nStatus code: 429\nError body:\n{\"error\":{\"message\":\"Rate limit reached\"}}\n",
+            "stored": 0
+        }
+    },
+    "models": {
+        "outcome": [
+            "[a:latest, b:latest]"
+        ],
+        "requests": [
+            {
+                "body": null,
+                "headers": {
+                    "accept": "application/json"
+                },
+                "request": "GET /api/tags"
+            },
+            {
+                "body": {
+                    "name": "b:latest"
+                },
+                "headers": {
+                    "accept": "application/json"
+                },
+                "request": "POST /api/show"
+            },
+            {
+                "body": {
+                    "name": "a:latest"
+                },
+                "headers": {
+                    "accept": "application/json"
+                },
+                "request": "POST /api/show"
+            }
+        ],
+        "usage": []
+    },
+    "page": {
+        "outcome": [
+            "Invoice\nAcme"
+        ],
+        "requests": [
+            {
+                "body": {
+                    "messages": [
+                        {
+                            "content": "You are an OCR engine. You transcribe one scanned page image into plain text.\n\nRules:\n- Output only the page's text. No preamble, no commentary, no explanation … (1508 chars)",
+                            "role": "system"
+                        },
+                        {
+                            "content": "Language hint: eng. Transcribe this page.",
+                            "images": [
+                                "AQID"
+                            ],
+                            "role": "user"
+                        }
+                    ],
+                    "model": "qwen3:8b",
+                    "options": {},
+                    "stream": false
+                },
+                "headers": {
+                    "accept": "application/json"
+                },
+                "request": "POST /api/chat"
+            }
+        ],
+        "usage": [
+            "OCR: 101 in, 12 out"
+        ]
+    }
+}

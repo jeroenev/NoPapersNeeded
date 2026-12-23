@@ -1,0 +1,576 @@
+{
+    "chat": {
+        "outcome": [
+            "TextDelta(text=)",
+            "TextDelta(text=Let me )",
+            "TextDelta(text=look.)",
+            "ToolCallStarted(name=search_documents, args={query=invoice})",
+            "ToolCallFinished(name=search_documents, args={query=invoice}, result=- [doc:d0c] file=\"scan.pdf\" added=1970-01-01 snippet=\"Invoice of Acme\")",
+            "ToolCallStarted(name=list_tags, args={})",
+            "ToolCallFinished(name=list_tags, args={}, result=The library has no tags yet.)",
+            "TextDelta(text=One invoice.)",
+            "Done(fullText=Let me look.One invoice.)"
+        ],
+        "requests": [
+            {
+                "body": {
+                    "messages": [
+                        {
+                            "content": "You are the assistant inside \"no-papers-needed\", a personal paperless document\nmanager. The user's scanned documents (PDFs) are indexed locally: OCR text, tags,… (2248 chars)",
+                            "role": "system"
+                        },
+                        {
+                            "content": "Which invoices?",
+                            "role": "user"
+                        }
+                    ],
+                    "model": "qwen3",
+                    "stream": true,
+                    "stream_options": {
+                        "include_usage": true
+                    },
+                    "tools": [
+                        {
+                            "function": {
+                                "description": "Search documents by full text and/or filters. Terms are AND-combined. Returns at most 15 documents, ranked by relevance when query is given and newest added fir… (621 chars)",
+                                "name": "search_documents",
+                                "parameters": {
+                                    "properties": {
+                                        "addedAtFrom": {
+                                            "anyOf": [
+                                                {
+                                                    "description": "",
+                                                    "type": "null"
+                                                },
+                                                {
+                                                    "description": "",
+                                                    "type": "string"
+                                                }
+                                            ],
+                                            "description": "Inclusive lower UTC bound (YYYY-MM-DD) on the library's added date: the PDF's creation date, else the file's modification time. Not the import time or the print… (168 chars)"
+                                        },
+                                        "addedAtTo": {
+                                            "anyOf": [
+                                                {
+                                                    "description": "",
+                                                    "type": "null"
+                                                },
+                                                {
+                                                    "description": "",
+                                                    "type": "string"
+                                                }
+                                            ],
+                                            "description": "Inclusive upper UTC bound (YYYY-MM-DD) on the library's added date; the whole day is included."
+                                        },
+                                        "lifecycle": {
+                                            "anyOf": [
+                                                {
+                                                    "description": "",
+                                                    "type": "null"
+                                                },
+                                                {
+                                                    "description": "",
+                                                    "type": "string"
+                                                }
+                                            ],
+                                            "description": "Which documents to search: live (default), trashed, missing (its file is gone), or deleted."
+                                        },
+                                        "ocrState": {
+                                            "anyOf": [
+                                                {
+                                                    "description": "",
+                                                    "type": "null"
+                                                },
+                                                {
+                                                    "description": "",
+                                                    "type": "string"
+                                                }
+                                            ],
+                                            "description": "OCR state: none, pending, done, failed or adopted."
+                                        },
+                                        "query": {
+                                            "description": "Search terms, e.g. \"invoice 2024 electricity\". Empty lists by filter.",
+                                            "type": "string"
+                                        },
+                                        "reviewed": {
+                                            "anyOf": [
+                                                {
+                                                    "description": "",
+                                                    "type": "null"
+                                                },
+                                                {
+                                                    "description": "",
+                                                    "type": "boolean"
+                                                }
+                                            ],
+                                            "description": "Review state: true for documents not needing review, false for those in the review queue. The queue is the same predicate the review screen counts: in inbox-wor… (282 chars)"
+                                        }
+                                    },
+                                    "required": [],
+                                    "type": "object"
+                                }
+                            },
+                            "type": "function"
+                        },
+                        {
+                            "function": {
+                                "description": "List every tag in the library with how many live documents carry it (trashed and deleted documents are not counted). Use it to find exact tag names before docum… (217 chars)",
+                                "name": "list_tags",
+                                "parameters": {
+                                    "properties": {},
+                                    "required": [],
+                                    "type": "object"
+                                }
+                            },
+                            "type": "function"
+                        },
+                        {
+                            "function": {
+                                "description": "List live documents carrying one tag, matched by its exact name (get names from list_tags). Returns at most 50 documents, each with its docId, or says that no d… (237 chars)",
+                                "name": "documents_with_tag",
+                                "parameters": {
+                                    "properties": {
+                                        "tag": {
+                                            "description": "Exact tag name",
+                                            "type": "string"
+                                        }
+                                    },
+                                    "required": [
+                                        "tag"
+                                    ],
+                                    "type": "object"
+                                }
+                            },
+                            "type": "function"
+                        },
+                        {
+                            "function": {
+                                "description": "Find documents whose file name or folder path contains a substring (case-insensitive). Useful when the user remembers part of a file name.",
+                                "name": "search_filenames",
+                                "parameters": {
+                                    "properties": {
+                                        "pattern": {
+                                            "description": "Substring to look for in file names and paths",
+                                            "type": "string"
+                                        }
+                                    },
+                                    "required": [
+                                        "pattern"
+                                    ],
+                                    "type": "object"
+                                }
+                            },
+                            "type": "function"
+                        },
+                        {
+                            "function": {
+                                "description": "List the metadata fields documents carry: every registered field (key, label, type, whether it shows on every document) with document counts, keys in use withou… (316 chars)",
+                                "name": "list_fields",
+                                "parameters": {
+                                    "properties": {},
+                                    "required": [],
+                                    "type": "object"
+                                }
+                            },
+                            "type": "function"
+                        },
+                        {
+                            "function": {
+                                "description": "Find documents by one metadata field. Fields in this library: fileName, path, ocrEngine. ocrEngine is set by the app, not the user (ai | mlkit | tesseract | emb… (538 chars)",
+                                "name": "search_fields",
+                                "parameters": {
+                                    "properties": {
+                                        "field": {
+                                            "description": "Field to search: a key (or label) from list_fields, fileName, path, ocrEngine, or \"any\" for every user-authored field.",
+                                            "type": "string"
+                                        },
+                                        "from": {
+                                            "anyOf": [
+                                                {
+                                                    "description": "",
+                                                    "type": "null"
+                                                },
+                                                {
+                                                    "description": "",
+                                                    "type": "string"
+                                                }
+                                            ],
+                                            "description": "Inclusive lower bound for a date (YYYY-MM-DD) or number field."
+                                        },
+                                        "to": {
+                                            "anyOf": [
+                                                {
+                                                    "description": "",
+                                                    "type": "null"
+                                                },
+                                                {
+                                                    "description": "",
+                                                    "type": "string"
+                                                }
+                                            ],
+                                            "description": "Inclusive upper bound for a date (YYYY-MM-DD) or number field."
+                                        },
+                                        "value": {
+                                            "description": "Case-insensitive substring to look for in the field's value; partial dates work (e.g. \"2026\"). Leave empty to find documents that have the field set.",
+                                            "type": "string"
+                                        }
+                                    },
+                                    "required": [],
+                                    "type": "object"
+                                }
+                            },
+                            "type": "function"
+                        },
+                        {
+                            "function": {
+                                "description": "Full metadata of one document by docId: file name, path, tags, every field value (registry order, then keys without a definition), page count, and which OCR eng… (189 chars)",
+                                "name": "get_document",
+                                "parameters": {
+                                    "properties": {
+                                        "docId": {
+                                            "description": "The docId (64-char hash) from a previous search result",
+                                            "type": "string"
+                                        }
+                                    },
+                                    "required": [
+                                        "docId"
+                                    ],
+                                    "type": "object"
+                                }
+                            },
+                            "type": "function"
+                        },
+                        {
+                            "function": {
+                                "description": "Read the extracted text (OCR or embedded) of one document, in chunks of 4000 characters. Use chunk 0 first; the output says how many chunks exist.",
+                                "name": "get_document_text",
+                                "parameters": {
+                                    "properties": {
+                                        "chunk": {
+                                            "description": "0-based chunk index, defaults to 0",
+                                            "type": "integer"
+                                        },
+                                        "docId": {
+                                            "description": "The docId (64-char hash) from a previous search result",
+                                            "type": "string"
+                                        }
+                                    },
+                                    "required": [
+                                        "docId"
+                                    ],
+                                    "type": "object"
+                                }
+                            },
+                            "type": "function"
+                        },
+                        {
+                            "function": {
+                                "description": "Recent recorded history of one document by docId: the newest 20 journal events (tag changes, field edits, review marks, OCR engine pin, trash/restore/delete), n… (294 chars)",
+                                "name": "get_document_history",
+                                "parameters": {
+                                    "properties": {
+                                        "docId": {
+                                            "description": "The docId (64-char hash) from a previous search result",
+                                            "type": "string"
+                                        }
+                                    },
+                                    "required": [
+                                        "docId"
+                                    ],
+                                    "type": "object"
+                                }
+                            },
+                            "type": "function"
+                        },
+                        {
+                            "function": {
+                                "description": "Library totals: live documents, untagged, the review queue for this library's review mode, OCR coverage per state, the range of when documents were added, the r… (241 chars)",
+                                "name": "library_stats",
+                                "parameters": {
+                                    "properties": {},
+                                    "required": [],
+                                    "type": "object"
+                                }
+                            },
+                            "type": "function"
+                        }
+                    ]
+                },
+                "headers": {
+                    "accept": "application/json,text/event-stream",
+                    "authorization": "Bearer sk-test"
+                },
+                "request": "POST /v1/chat/completions"
+            },
+            {
+                "body": {
+                    "messages": [
+                        {
+                            "content": "You are the assistant inside \"no-papers-needed\", a personal paperless document\nmanager. The user's scanned documents (PDFs) are indexed locally: OCR text, tags,… (2248 chars)",
+                            "role": "system"
+                        },
+                        {
+                            "content": "Which invoices?",
+                            "role": "user"
+                        },
+                        {
+                            "content": [
+                                {
+                                    "text": "",
+                                    "type": "text"
+                                },
+                                {
+                                    "text": "Let me look.",
+                                    "type": "text"
+                                }
+                            ],
+                            "reasoning_content": "Search first.",
+                            "role": "assistant",
+                            "tool_calls": [
+                                {
+                                    "function": {
+                                        "arguments": "{\"query\":\"invoice\"}",
+                                        "name": "search_documents"
+                                    },
+                                    "id": "call_a",
+                                    "type": "function"
+                                },
+                                {
+                                    "function": {
+                                        "arguments": "{}",
+                                        "name": "list_tags"
+                                    },
+                                    "id": "call_b",
+                                    "type": "function"
+                                }
+                            ]
+                        },
+                        {
+                            "content": "- [doc:d0c] file=\"scan.pdf\" added=1970-01-01 snippet=\"Invoice of Acme\"",
+                            "role": "tool",
+                            "tool_call_id": "call_a"
+                        },
+                        {
+                            "content": "The library has no tags yet.",
+                            "role": "tool",
+                            "tool_call_id": "call_b"
+                        }
+                    ],
+                    "model": "qwen3",
+                    "stream": true,
+                    "stream_options": {
+                        "include_usage": true
+                    },
+                    "tools": "as in the first request"
+                },
+                "headers": {
+                    "accept": "application/json,text/event-stream",
+                    "authorization": "Bearer sk-test"
+                },
+                "request": "POST /v1/chat/completions"
+            }
+        ],
+        "usage": [
+            "CHAT: 2166 in, 3 out, estimated",
+            "CHAT: 2170 in, 3 out, estimated"
+        ]
+    },
+    "chat, next question": {
+        "outcome": [
+            "TextDelta(text=Acme.)",
+            "Done(fullText=Acme.)"
+        ],
+        "requests": [
+            {
+                "body": {
+                    "messages": [
+                        {
+                            "content": "You are the assistant inside \"no-papers-needed\", a personal paperless document\nmanager. The user's scanned documents (PDFs) are indexed locally: OCR text, tags,… (2248 chars)",
+                            "role": "system"
+                        },
+                        {
+                            "content": "Which invoices?",
+                            "role": "user"
+                        },
+                        {
+                            "content": [
+                                {
+                                    "text": "",
+                                    "type": "text"
+                                },
+                                {
+                                    "text": "Let me look.",
+                                    "type": "text"
+                                }
+                            ],
+                            "role": "assistant",
+                            "tool_calls": [
+                                {
+                                    "function": {
+                                        "arguments": "{\"query\":\"invoice\"}",
+                                        "name": "search_documents"
+                                    },
+                                    "id": "call_a",
+                                    "type": "function"
+                                },
+                                {
+                                    "function": {
+                                        "arguments": "{}",
+                                        "name": "list_tags"
+                                    },
+                                    "id": "call_b",
+                                    "type": "function"
+                                }
+                            ]
+                        },
+                        {
+                            "content": "- [doc:d0c] file=\"scan.pdf\" added=1970-01-01 snippet=\"Invoice of Acme\"",
+                            "role": "tool",
+                            "tool_call_id": "call_a"
+                        },
+                        {
+                            "content": "The library has no tags yet.",
+                            "role": "tool",
+                            "tool_call_id": "call_b"
+                        },
+                        {
+                            "content": "One invoice.",
+                            "role": "assistant"
+                        },
+                        {
+                            "content": "From whom?",
+                            "role": "user"
+                        }
+                    ],
+                    "model": "qwen3",
+                    "stream": true,
+                    "stream_options": {
+                        "include_usage": true
+                    },
+                    "tools": "as in the first request"
+                },
+                "headers": {
+                    "accept": "application/json,text/event-stream",
+                    "authorization": "Bearer sk-test"
+                },
+                "request": "POST /v1/chat/completions"
+            }
+        ],
+        "usage": [
+            "CHAT: 2175 in, 1 out, estimated"
+        ]
+    },
+    "edit": {
+        "outcome": [
+            "AiEditSuggestion(addTags=[TagSuggestion(tag=invoice, isNew=true)], removeTags=[], metadata=FieldSuggestion(values={title=Acme invoice}))"
+        ],
+        "requests": [
+            {
+                "body": {
+                    "messages": [
+                        {
+                            "content": "You propose edits for one document in a personal paperless archive. Read the\nprovided document text and current metadata carefully; never invent facts the\ndocum… (1021 chars)",
+                            "role": "system"
+                        },
+                        {
+                            "content": "File name: scan.pdf\nTags already on this document: (none)\n\nDocument text:\nInvoice of Acme\n",
+                            "role": "user"
+                        }
+                    ],
+                    "model": "qwen3",
+                    "stream": false
+                },
+                "headers": {
+                    "accept": "application/json",
+                    "authorization": "Bearer sk-test"
+                },
+                "request": "POST /v1/chat/completions"
+            }
+        ],
+        "usage": [
+            "SUGGEST: 101 in, 12 out"
+        ]
+    },
+    "failures": {
+        "cut off": {
+            "outcome": [
+                "TextDelta(text=Partial)",
+                "Done(fullText=Partial)"
+            ],
+            "stored": 2,
+            "usage": [
+                "CHAT: 2166 in, 1 out, estimated"
+            ]
+        },
+        "error in the stream": {
+            "error": "Error from client: OpenAILLMClient\nMessage: The upstream model failed\nStatus code: 200\nError body:\n\n",
+            "stored": 0
+        },
+        "malformed frame": {
+            "error": "Error from client: OpenAILLMClient\nMessage: Failed to decode streaming chunk: {\"choices\": [\nStatus code: 200\nError body:\n\n",
+            "stored": 0
+        },
+        "refused": {
+            "error": "Error from client: OpenAILLMClient\nMessage: Expected status code 200 but was 429\nStatus code: 429\nError body:\n{\"error\":{\"message\":\"Rate limit reached\"}}\n",
+            "stored": 0
+        }
+    },
+    "models": {
+        "outcome": [
+            "[a, b]"
+        ],
+        "requests": [
+            {
+                "body": null,
+                "headers": {
+                    "accept": "application/json",
+                    "authorization": "Bearer sk-test"
+                },
+                "request": "GET /v1/models"
+            }
+        ],
+        "usage": []
+    },
+    "page": {
+        "outcome": [
+            "Invoice\nAcme"
+        ],
+        "requests": [
+            {
+                "body": {
+                    "messages": [
+                        {
+                            "content": "You are an OCR engine. You transcribe one scanned page image into plain text.\n\nRules:\n- Output only the page's text. No preamble, no commentary, no explanation … (1508 chars)",
+                            "role": "system"
+                        },
+                        {
+                            "content": [
+                                {
+                                    "text": "Language hint: eng. Transcribe this page.",
+                                    "type": "text"
+                                },
+                                {
+                                    "image_url": {
+                                        "url": "data:image/png;base64,AQID"
+                                    },
+                                    "type": "image_url"
+                                }
+                            ],
+                            "role": "user"
+                        }
+                    ],
+                    "model": "qwen3",
+                    "stream": false
+                },
+                "headers": {
+                    "accept": "application/json",
+                    "authorization": "Bearer sk-test"
+                },
+                "request": "POST /v1/chat/completions"
+            }
+        ],
+        "usage": [
+            "OCR: 101 in, 12 out"
+        ]
+    }
+}
