@@ -1,5 +1,6 @@
 package dev.npn.core.pdf
 
+import dev.npn.core.fs.BytesFile
 import io.kotest.matchers.booleans.shouldBeTrue
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.ints.shouldBeGreaterThan
@@ -56,7 +57,7 @@ class PdfBoxEngineTest {
                     PdfFixtures.Attachment("Factur-X.xml", "<invoice/>".encodeToByteArray())
             val seen = mutableListOf<String>()
             val found =
-                engine.firstEmbeddedXml(PdfFixtures.pdfWithEmbeddedFiles(attachments)) { file ->
+                engine.firstEmbeddedXml(BytesFile(PdfFixtures.pdfWithEmbeddedFiles(attachments))) { file ->
                     seen += file.name
                     file.name.takeIf { it == "Factur-X.xml" }
                 }
@@ -80,7 +81,7 @@ class PdfBoxEngineTest {
     /** Every attachment [PdfEngine.firstEmbeddedXml] hands over, by name and size, in order. */
     private suspend fun PdfEngine.readAll(pdf: ByteArray): List<Pair<String, Int>> {
         val seen = mutableListOf<Pair<String, Int>>()
-        firstEmbeddedXml<Unit>(pdf) { file ->
+        firstEmbeddedXml<Unit>(BytesFile(pdf)) { file ->
             seen += file.name to file.bytes.size
             null
         }
@@ -92,7 +93,7 @@ class PdfBoxEngineTest {
     @Test
     fun pageCountReflectsDocument() =
         runTest {
-            engine.open(PdfFixtures.embeddedTextPdf("invoice 42 acme corporation")).use { handle ->
+            engine.open(BytesFile(PdfFixtures.embeddedTextPdf("invoice 42 acme corporation"))).use { handle ->
                 handle.pageCount shouldBe 2
             }
         }
@@ -100,7 +101,7 @@ class PdfBoxEngineTest {
     @Test
     fun extractTextPerPageReadsEmbeddedLayer() =
         runTest {
-            engine.open(PdfFixtures.embeddedTextPdf("invoice 42 acme corporation")).use { handle ->
+            engine.open(BytesFile(PdfFixtures.embeddedTextPdf("invoice 42 acme corporation"))).use { handle ->
                 handle.extractText(0) shouldContain "invoice 42 acme corporation"
                 handle.extractText(1) shouldContain "invoice 42 acme corporation"
             }
@@ -109,7 +110,7 @@ class PdfBoxEngineTest {
     @Test
     fun extractTextEmptyForImageOnlyPage() =
         runTest {
-            engine.open(PdfFixtures.imageOnlyPdf()).use { handle ->
+            engine.open(BytesFile(PdfFixtures.imageOnlyPdf())).use { handle ->
                 handle.extractText(0) shouldBe ""
             }
         }
@@ -117,7 +118,7 @@ class PdfBoxEngineTest {
     @Test
     fun renderPagePngReturnsDecodablePng() =
         runTest {
-            engine.open(PdfFixtures.embeddedTextPdf("hello")).use { handle ->
+            engine.open(BytesFile(PdfFixtures.embeddedTextPdf("hello"))).use { handle ->
                 val png = handle.renderPagePng(0, 480)
                 png.size shouldBeGreaterThan 0
                 isPng(png).shouldBeTrue()
@@ -160,7 +161,7 @@ class PdfBoxEngineTest {
     fun openThrowsOnInvalidPdf() =
         runTest {
             try {
-                engine.open("garbage".encodeToByteArray())
+                engine.open(BytesFile("garbage".encodeToByteArray()))
                 error("expected PdfOpenException")
             } catch (_: PdfOpenException) {
                 // expected

@@ -93,13 +93,13 @@ naming the import that closes it. Bottom up: `util`; `fs`, `model`, `work`, `sec
 
 | Package | Contents |
 |---|---|
-| `core.app` | The public session API and the orchestrators behind it. One contract file per concept: `LibrarySession.kt`, `Documents.kt`, `Metadata.kt`, `FieldRegistry.kt`, `Ingest.kt`, `Ocr.kt`, `LibrarySettings.kt`, `Maintenance.kt`, `WorkFacade.kt`, `DocContentFacade.kt`, `Filters.kt`; the facets another package implements have theirs there (`MailFacade`, `SyncFacade`, `AiChat`, `AiSuggest`). Implementations: `LibrarySessionImpl`, `SessionGraph`, `SessionOpening.kt`, `MetadataWriterImpl`, `DocLifecycleImpl` (with its pure `LifecyclePlan`), `OcrFacadeImpl`, `MaintenanceFacadeImpl`, `SessionWork`, `JournalReviewConfig`, `BakeRelink`. |
+| `core.app` | The public session API and the orchestrators behind it. One contract file per concept: `LibrarySession.kt`, `Documents.kt`, `Metadata.kt`, `FieldRegistry.kt`, `Ingest.kt`, `Ocr.kt`, `LibrarySettings.kt`, `Maintenance.kt`, `WorkFacade.kt`, `DocContentFacade.kt`, `Filters.kt`; the facets another package implements have theirs there (`MailFacade`, `SyncFacade`, `AiChat`, `AiSuggest`). Implementations: `LibrarySessionImpl`, `SessionGraph`, `SessionOpening.kt`, `MetadataWriterImpl`, `DocLifecycleImpl` (with its pure `LifecyclePlan`), `OcrFacadeImpl`, `MaintenanceFacadeImpl`, `SessionWork`, `JournalReviewConfig`, `BakeRelink`, `ViewedDocuments` (section 5.8). |
 | `core.app.aiedit` | The AI edit engine over the facets: `AiEditRun`, `AiEditQueue`, `AiAutoEnricher`, `AiEditReview.kt` (`ReviewProjector`, `ReviewApply`), `SuggestionRunner`. |
 | `core.journal` | The metadata journal: `JournalEvent`, `JournalOp`, `PendingOp`; `ContentAddressedJournalWriter`; `JournalPaths`; the readers for v2 objects and snapshots (`JournalSourceReaders`); `JournalCodec`; `Hlc`, `HlcWatermarkAllocator`; `LibrarySettingKeys`, the keys of the synced settings; `SnapshotFormat` (the compaction snapshots earlier builds wrote, read and never written); `EventCopies` (two copies of one event); the fold, `FoldedState`, and what it says of one document, `JournalDocView`. |
 | `core.history` | A document's history in the domain's words: `DocumentHistoryRecord`, `HistoryEntry` (built from a `JournalOp`), `HistoryOrigin`. Read by `core.app` and the assistant's tools. |
 | `core.index` | The rebuildable index and its maintenance. The executor: `JournalCoordinator`. The pure decisions it and its helpers carry out: `RescanDecision`, `FoldLifecycle`, `ImportDecision` (the row an import writes). The effects: `Indexer`, `MetadataAccumulator`, `FoldProjection`, `SourceSetValidator`, `ImportService`, `DuplicateResolver`, `SplitService`, `ScanReport`, `DeviceIdentity`, `DocumentPathReconciler`, `ExternalDocumentMoves`. |
 | `core.db` | Room entities and DAOs for the two databases: `NpnDatabase` (`index.db`) and `DeviceDatabase` (`device.db`). One file per DAO. `LegacyIndexTables` moves what older index schemas held into the journal or `device.db`. |
-| `core.fs` | `LibraryFileSystem` and its platform implementations; `NpnPaths` (the `.npn/` layout, path classification, the path-safety gate, every temporary file name); `TempFileSweep`; `ContentIdentity`, `HexEncoding`; `TrashOps`; `DocumentCustody` (a document's bytes while the app takes its file: keep store, recovery names, durable notes). |
+| `core.fs` | `LibraryFileSystem` and its platform implementations; `OpenFile` (a file held open and read by position); `NpnPaths` (the `.npn/` layout, path classification, the path-safety gate, every temporary file name); `TempFileSweep`; `ContentIdentity`, `HexEncoding`; `TrashOps`; `DocumentCustody` (a document's bytes while the app takes its file: keep store, recovery names, durable notes). |
 | `core.model` | `Document.kt` (`ReviewMode`, `SystemProperty`), `OcrState`, `LibraryListing.kt` (`LibrarySort`, `SortField`, `ViewType`), `Field.kt` (`FieldType`, `FieldDef`, `FieldKeys` with the seeds and their versioned upgrade), `FieldValues.kt` (canonical forms), `AppLanguages`. |
 | `core.ocr` | `OcrEngine` and its implementations, `OcrEngineId`, `OcrEngineSelector`, `OcrPipeline`, `OcrVersions`, `OcrSidecar`, `OcrSidecarFiles`, `OcrSidecarName`. |
 | `core.pdf` | `PdfEngine`, `RenderGate`, `ThumbnailService`, `ThumbnailStore` (`DirThumbnailStore` on both JVMs). |
@@ -438,6 +438,26 @@ symlinks with the library walk, and is cancellable with progress (between files,
 A listing it cannot do is one `STORE_UNREADABLE` finding, not a problem per item. The settings
 screen runs it as the session's own work (`startVerification`, `verification`), so it outlives the
 screen, and its result waits until dismissed.
+
+### 5.8 Viewing a PDF
+
+A PDF is read from its file, never into memory whole: `LibraryFileSystem.openFile` gives an
+`OpenFile`, read by position, and both `PdfEngine` adapters parse from one. It reads on as the file
+it was once that is moved, replaced or deleted. It is never memory-mapped: a file cut short under a
+mapping crashes the process.
+
+`ViewedDocuments` keeps the documents being paged through open, so turning a page neither reads the
+file nor parses its structure again:
+
+- A document is opened only while its file is proven to be its own, and a page is drawn only while
+  the path still has the stat it was proven by. A move, a trash, a bake or a sync delivery changes
+  that, and the next page opens the document afresh from its row. A file written over while a page is
+  drawn is hashed before that page counts.
+- The pages of one document take turns (neither PDF library takes concurrent calls), then a
+  `RenderGate` permit.
+- Three stay open at most, for 30 seconds after the last page, and none past the session. On Windows
+  a document closes as soon as no page of it is wanted (`SessionDeps.keepViewedOpen` is zero),
+  as other programs there may not get at a file that is open.
 
 ## 6. Rules by concept
 

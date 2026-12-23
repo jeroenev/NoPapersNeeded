@@ -3,6 +3,7 @@ package dev.npn.core.index
 import dev.npn.core.db.DocumentDao
 import dev.npn.core.db.DocumentEntity
 import dev.npn.core.db.isLive
+import dev.npn.core.fs.BytesFile
 import dev.npn.core.fs.LibraryFileSystem
 import dev.npn.core.fs.NpnPaths
 import dev.npn.core.fs.readDocument
@@ -76,7 +77,7 @@ internal class SplitService(
         // The file at the document's path may be another one since the index last looked; its parts
         // would get this document's metadata, and the document would be trashed in its place.
         val bytes = fs.readDocument(doc.relPath, doc.docId) ?: return Result.Failed(SplitFailure.DOCUMENT_UNAVAILABLE)
-        val pageCount = pdfEngine.open(bytes).use { it.pageCount }
+        val pageCount = pdfEngine.open(BytesFile(bytes)).use { it.pageCount }
         if (!coversEveryPage(segments, pageCount)) return Result.Failed(SplitFailure.INVALID_PARTS)
 
         val baseName = NpnPaths.stripPdfExtension(doc.fileName)
@@ -88,7 +89,7 @@ internal class SplitService(
             for ((i, segment) in segments.withIndex()) {
                 val outcome =
                     runCatchingCancellable {
-                        val partBytes = pdfEngine.extractPages(bytes, segment.toList())
+                        val partBytes = pdfEngine.extractPages(BytesFile(bytes), segment.toList())
                         // Named for its bytes as well: two devices splitting one document make other
                         // bytes (a fresh PDF /ID), which must not meet under one name in the folder.
                         val name = withNameToken("$baseName.pdf", sha256Bytes(partBytes), label = "part ${i + 1}")

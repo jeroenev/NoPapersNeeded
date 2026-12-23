@@ -2,6 +2,7 @@ package dev.npn.core.pdf
 
 import dev.npn.core.db.DocumentDao
 import dev.npn.core.db.DocumentEntity
+import dev.npn.core.fs.BytesFile
 import dev.npn.core.fs.LibraryFileSystem
 import dev.npn.core.fs.readDocument
 import dev.npn.core.util.NpnLog
@@ -65,7 +66,14 @@ internal class CreationDates(
         }
         // A PDF that does not open has no date to give; its bytes never change, so mtime it is.
         val named =
-            runCatchingCancellable { renderGate.render { engine.open(bytes).use { it.creationDate } } }.getOrNull()
+            runCatchingCancellable {
+                renderGate.render {
+                    engine
+                        .open(
+                            BytesFile(bytes),
+                        ).use { it.creationDate }
+                }
+            }.getOrNull()
         return named ?: row.mtime
     }
 }

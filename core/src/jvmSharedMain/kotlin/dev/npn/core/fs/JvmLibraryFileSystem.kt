@@ -179,6 +179,19 @@ internal class JvmLibraryFileSystem(
             Files.readAllBytes(resolve(relPath))
         }
 
+    override suspend fun openFile(relPath: String): OpenFile {
+        var opened: OpenFile? = null
+        var handedOver = false
+        try {
+            val file = withContext(io) { openForReading(resolve(relPath), io).also { opened = it } }
+            handedOver = true
+            return file
+        } finally {
+            // Cancelled while it was being opened: withContext then drops the file it opened.
+            if (!handedOver) opened?.close()
+        }
+    }
+
     override suspend fun readChunked(
         relPath: String,
         sink: (ByteArray, Int) -> Unit,

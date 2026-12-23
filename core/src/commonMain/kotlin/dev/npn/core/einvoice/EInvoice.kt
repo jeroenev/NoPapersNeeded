@@ -1,5 +1,6 @@
 package dev.npn.core.einvoice
 
+import dev.npn.core.fs.OpenFile
 import dev.npn.core.model.FieldKeys
 import dev.npn.core.pdf.PdfEngine
 
@@ -153,7 +154,7 @@ internal object PartyNames {
 object EInvoiceDetector {
     suspend fun detect(
         engine: PdfEngine,
-        pdf: ByteArray,
+        pdf: OpenFile,
     ): EInvoiceData? = engine.firstEmbeddedXml(pdf) { parseEInvoiceXml(it.bytes) }
 }
 

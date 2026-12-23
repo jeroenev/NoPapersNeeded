@@ -4,6 +4,7 @@ import dev.npn.core.db.DocumentEntity
 import dev.npn.core.db.FieldKeyCount
 import dev.npn.core.db.isLive
 import dev.npn.core.fs.NpnPaths
+import dev.npn.core.fs.OpenFile
 import dev.npn.core.fs.withNameToken
 import dev.npn.core.index.SplitFailure
 import dev.npn.core.index.requireDoc
@@ -301,11 +302,11 @@ private class SplitHook {
     fun over(engine: PdfEngine): PdfEngine =
         object : PdfEngine by engine {
             override suspend fun extractPages(
-                bytes: ByteArray,
+                file: OpenFile,
                 pageIndices: List<Int>,
             ): ByteArray {
                 beforePart?.also { beforePart = null }?.invoke()
-                return firstPart?.takeIf { pageIndices == listOf(0) } ?: engine.extractPages(bytes, pageIndices)
+                return firstPart?.takeIf { pageIndices == listOf(0) } ?: engine.extractPages(file, pageIndices)
             }
         }
 }

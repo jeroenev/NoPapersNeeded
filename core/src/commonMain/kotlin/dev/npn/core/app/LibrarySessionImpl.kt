@@ -5,6 +5,7 @@ import dev.npn.core.ai.AiSuggest
 import dev.npn.core.app.aiedit.AiEditQueueFacade
 import dev.npn.core.db.isLive
 import dev.npn.core.einvoice.EInvoiceDetector
+import dev.npn.core.fs.BytesFile
 import dev.npn.core.fs.ExternalSource
 import dev.npn.core.fs.readDocument
 import dev.npn.core.index.DeviceIdentity
@@ -346,7 +347,7 @@ internal class LibrarySessionImpl(
         // By its id: the path can hold an email's subject or a document's title.
         log.runLogged("Reading the e-invoice of document ${imported.docId}") {
             val bytes = fs.readDocument(imported.relPath, imported.docId) ?: return@runLogged
-            val invoice = EInvoiceDetector.detect(deps.pdfEngine, bytes) ?: return@runLogged
+            val invoice = EInvoiceDetector.detect(deps.pdfEngine, BytesFile(bytes)) ?: return@runLogged
             val correspondents =
                 fieldRegistryImpl.distinctValues(FieldKeys.CORRESPONDENT, KNOWN_CORRESPONDENTS_LIMIT).first()
             val values = invoice.documentFields(correspondents)

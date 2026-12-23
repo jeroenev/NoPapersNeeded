@@ -66,6 +66,18 @@ class Losses {
         /** Whether [path] is in the trash or the keep store, where the app keeps a document's bytes a while. */
         fun isKept(path: String) = path.startsWith("${NpnPaths.TRASH_DIR}/") || path.startsWith("${NpnPaths.KEEP_DIR}/")
 
+        /** Whose removal a file going from [path] is: the app's, the sync tool's, or another process's. */
+        fun causeAt(
+            path: String,
+            byApp: Boolean,
+            bySyncTool: Boolean,
+        ): Loss =
+            when {
+                byApp -> if (isKept(path)) Loss.APP_TRASH else Loss.APP
+                bySyncTool -> Loss.SYNC
+                else -> Loss.OUTSIDE
+            }
+
         private val NO_COPY = setOf(NpnPaths.Temp.Kind.IMPORT, NpnPaths.Temp.Kind.BAKE, NpnPaths.Temp.Kind.KEEP_STAGING)
     }
 }

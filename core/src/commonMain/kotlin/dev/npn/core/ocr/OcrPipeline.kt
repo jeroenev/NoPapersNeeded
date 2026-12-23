@@ -9,6 +9,7 @@ import dev.npn.core.db.OcrQueueEntity
 import dev.npn.core.db.QueueState
 import dev.npn.core.db.isLive
 import dev.npn.core.db.queueState
+import dev.npn.core.fs.BytesFile
 import dev.npn.core.fs.LibraryFileSystem
 import dev.npn.core.fs.readDocument
 import dev.npn.core.index.WriteSettle
@@ -362,7 +363,7 @@ internal class OcrPipeline(
         aiRequested: Boolean,
     ): PageResult {
         // Throws PdfOpenException on an invalid pdf.
-        return pdfEngine.open(bytes).use { handle ->
+        return pdfEngine.open(BytesFile(bytes)).use { handle ->
             // Chosen once, off the PDF's real page count (the doc row's may still be null on a
             // first run), so the whole document is transcribed by one engine and its sidecar's
             // engine label is the truth about every OCR'd page in it.

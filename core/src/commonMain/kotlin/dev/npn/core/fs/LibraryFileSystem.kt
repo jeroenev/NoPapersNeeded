@@ -109,6 +109,12 @@ interface LibraryFileSystem {
     suspend fun readBytes(relPath: String): ByteArray
 
     /**
+     * Open [relPath] for reading at any position, for a PDF that must not be held in memory whole.
+     * Fails as [readBytes] does when the file is not there. The caller closes it.
+     */
+    suspend fun openFile(relPath: String): OpenFile
+
+    /**
      * Hand [relPath]'s bytes to [sink] in chunks (the buffer and how much of it is filled), for a copy
      * that must not hold a large PDF in memory. Platforms stream; the default reads the whole file.
      */

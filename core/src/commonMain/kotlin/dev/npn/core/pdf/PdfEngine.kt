@@ -1,11 +1,13 @@
 package dev.npn.core.pdf
 
+import dev.npn.core.fs.OpenFile
 import kotlin.math.sqrt
 
 /**
  * An opened PDF document. Backed by a platform PDF library (PDFBox 3.x on desktop,
- * pdfbox-android + android.graphics.pdf.PdfRenderer on Android). Callers must [close] the
- * handle to release native/temp resources.
+ * pdfbox-android + android.graphics.pdf.PdfRenderer on Android), none of which takes calls from two
+ * threads at once: a caller that shares a handle makes its calls one after the other. Callers must
+ * [close] the handle to release native/temp resources, and only then the file it was opened from.
  */
 interface PdfDocumentHandle : AutoCloseable {
     val pageCount: Int
@@ -82,16 +84,20 @@ fun pageRenderScale(
 /**
  * Platform PDF engine. The interface allows the desktop PDFBox 3.x and Android
  * pdfbox-android/PdfRenderer implementations to differ.
+ *
+ * A PDF is given as an [OpenFile], which an implementation reads as it needs and never closes, so
+ * what a large one costs in memory is the implementation's choice, not its caller's.
  */
 interface PdfEngine {
     /**
-     * Open [bytes] as a PDF; throws [PdfOpenException] on an invalid/corrupt file. A platform that
-     * opens its backends lazily (Android) throws it from the first handle call that needs one.
+     * Open [file] as a PDF; throws [PdfOpenException] on an invalid/corrupt file. A platform that
+     * opens its backends lazily (Android) throws it from the first handle call that needs one. The
+     * handle reads [file] for as long as it is open.
      */
-    suspend fun open(bytes: ByteArray): PdfDocumentHandle
+    suspend fun open(file: OpenFile): PdfDocumentHandle
 
     /**
-     * Hand the XML files embedded in [bytes] (PDF/A-3 attachments) to [read] one at a time, for
+     * Hand the XML files embedded in [file] (PDF/A-3 attachments) to [read] one at a time, for
      * structured e-invoice detection, and return the first answer it gives; null when none did or
      * the document has none. A known e-invoice name goes first, then an attachment whose
      * `AFRelationship` marks it as the document's data, then the rest in document order.
@@ -103,7 +109,7 @@ interface PdfEngine {
      * over.
      */
     suspend fun <T : Any> firstEmbeddedXml(
-        bytes: ByteArray,
+        file: OpenFile,
         read: (EmbeddedXmlFile) -> T?,
     ): T? = null
 
@@ -114,12 +120,12 @@ interface PdfEngine {
     suspend fun imagesToPdf(images: List<ByteArray>): ByteArray
 
     /**
-     * Build a new PDF containing exactly the pages of [bytes] at [pageIndices] (0-based, in the
+     * Build a new PDF containing exactly the pages of [file] at [pageIndices] (0-based, in the
      * given order). Throws [PdfOpenException] on an invalid source and [IllegalArgumentException]
-     * on an empty or out-of-range index list. The source bytes are never modified.
+     * on an empty or out-of-range index list. The source is never modified.
      */
     suspend fun extractPages(
-        bytes: ByteArray,
+        file: OpenFile,
         pageIndices: List<Int>,
     ): ByteArray
 }

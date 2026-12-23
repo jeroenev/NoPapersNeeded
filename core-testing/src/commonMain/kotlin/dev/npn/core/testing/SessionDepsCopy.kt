@@ -20,6 +20,7 @@ fun SessionDeps.copy(
         xmpIO = xmpIO,
         thumbnailStore = thumbnailStore,
         renderParallelism = renderParallelism,
+        keepViewedOpen = keepViewedOpen,
         scope = scope,
         settings = settings,
         log = log,

@@ -4,6 +4,7 @@ import dev.npn.core.db.DocumentEntity
 import dev.npn.core.db.documentEntity
 import dev.npn.core.db.isLive
 import dev.npn.core.fs.LibraryFileSystem
+import dev.npn.core.fs.OpenFile
 import dev.npn.core.fs.libraryPdfs
 import dev.npn.core.fs.withNameToken
 import dev.npn.core.pdf.PdfBoxEngine
@@ -40,12 +41,12 @@ class SplitServiceTest {
         private var made = 0
 
         override suspend fun extractPages(
-            bytes: ByteArray,
+            file: OpenFile,
             pageIndices: List<Int>,
         ): ByteArray {
             made++
             if (made == failingPart) throw failure
-            return real.extractPages(bytes, pageIndices)
+            return real.extractPages(file, pageIndices)
         }
     }
 

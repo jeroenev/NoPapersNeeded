@@ -198,6 +198,39 @@ abstract class LibraryFileSystemContract {
         }
 
     @Test
+    fun anOpenFileReadsAtAnyPosition() =
+        runTest {
+            fs.writeBytesOnce("inbox/doc.pdf", bytes("0123456789"))
+            fs.openFile("inbox/doc.pdf").use { file ->
+                file.size shouldBe 10
+                val into = ByteArray(6) { '-'.code.toByte() }
+                file.read(position = 7, into, offset = 1, length = 5) shouldBe 3
+                into shouldBe bytes("-789--")
+                file.read(position = 2, into, offset = 0, length = 2) shouldBe 2
+                into shouldBe bytes("2389--")
+                file.read(position = 10, into, offset = 0, length = 1) shouldBe -1
+                file.sha256() shouldBe sha256Bytes(bytes("0123456789"))
+            }
+            assertFailsWith<NoSuchFileException> { fs.openFile("inbox/missing.pdf") }
+        }
+
+    /** On Windows too, where a file opened another way would refuse both. */
+    @Test
+    fun anOpenFileCanBeMovedAndDeletedAndReadsOn() =
+        runTest {
+            fs.writeBytesOnce("inbox/doc.pdf", bytes("the document"))
+            fs.openFile("inbox/doc.pdf").use { file ->
+                fs.move("inbox/doc.pdf", "filed/doc.pdf")
+                fs.writeBytesOnce("inbox/doc.pdf", bytes("another file"))
+                file.sha256() shouldBe sha256Bytes(bytes("the document"))
+                fs.delete("filed/doc.pdf")
+                file.sha256() shouldBe sha256Bytes(bytes("the document"))
+            }
+            fs.exists("filed/doc.pdf").shouldBeFalse()
+            fs.readBytes("inbox/doc.pdf") shouldBe bytes("another file")
+        }
+
+    @Test
     fun deletingADirectoryRemovesEverythingBelowIt() =
         runTest {
             fs.writeBytesOnce("inbox/a.pdf", bytes("a"))

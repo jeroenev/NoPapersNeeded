@@ -2,6 +2,7 @@ package dev.npn.core.sim
 
 import dev.npn.core.app.IngestFacade
 import dev.npn.core.fs.ExternalSource
+import dev.npn.core.fs.OpenFile
 import dev.npn.core.fs.sha256Bytes
 import dev.npn.core.ocr.OcrEngine
 import dev.npn.core.ocr.OcrEngineId
@@ -95,6 +96,13 @@ class SimSizes(
     }
 }
 
+/** The whole of a simulated file, which is small. */
+private fun OpenFile.readAll(): ByteArray {
+    val bytes = ByteArray(size.toInt())
+    val read = read(0, bytes, 0, bytes.size)
+    return bytes.copyOf(read.coerceAtLeast(0))
+}
+
 /**
  * A [PdfEngine] over [SimPdf] bytes: [SimPdf.pagesOf] pages each, and the text [SimPdf.textOf] reads.
  * Pages it extracts make a new file each time, named by [maker] and a count, as PDFBox seeds a new
@@ -107,19 +115,21 @@ class SimPdfEngine(
 ) : PdfEngine {
     private var made = 0
 
-    override suspend fun open(bytes: ByteArray): PdfDocumentHandle {
-        if (!SimPdf.isPdf(bytes)) throw PdfOpenException("Not a simulated PDF")
+    /** Reads the file again for every call, as PDFBox does for a page: written over meanwhile, it shows. */
+    override suspend fun open(file: OpenFile): PdfDocumentHandle {
+        val opened = file.readAll()
+        if (!SimPdf.isPdf(opened)) throw PdfOpenException("Not a simulated PDF")
         return object : PdfDocumentHandle {
-            override val pageCount: Int = SimPdf.pagesOf(bytes)
+            override val pageCount: Int = SimPdf.pagesOf(opened)
 
             override val creationDate: Long? = null
 
-            override fun extractText(pageIndex: Int): String = SimPdf.textOf(bytes)
+            override fun extractText(pageIndex: Int): String = SimPdf.textOf(file.readAll())
 
             override fun renderPagePng(
                 pageIndex: Int,
                 maxDimensionPx: Int,
-            ): ByteArray = "png:${sha256Bytes(bytes)}:$pageIndex".encodeToByteArray()
+            ): ByteArray = "png:${sha256Bytes(file.readAll())}:$pageIndex".encodeToByteArray()
 
             override fun close() = Unit
         }
@@ -129,9 +139,10 @@ class SimPdfEngine(
         SimPdf.bytes("images-" + sha256Bytes(images.fold(ByteArray(0)) { all, image -> all + image }).take(HASH_LABEL))
 
     override suspend fun extractPages(
-        bytes: ByteArray,
+        file: OpenFile,
         pageIndices: List<Int>,
     ): ByteArray {
+        val bytes = file.readAll()
         val pages = SimPdf.pagesOf(bytes)
         require(
             pageIndices.isNotEmpty() && pageIndices.all { it in 0 until pages },

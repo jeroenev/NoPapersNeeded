@@ -338,6 +338,16 @@ internal class SessionGraph(
             override suspend fun successorOf(docId: String): String = coordinator.serialized { it.successorOf(docId) }
         }
 
+    private val viewed =
+        ViewedDocuments(
+            lifetime.scope,
+            deps.fs,
+            deps.pdfEngine,
+            renderGate,
+            deps.keepViewedOpen,
+            onStaleFile = { staleFiles.trySend(Unit) },
+        ).also { lifetime.releaseOnClose(it::close) }
+
     val content =
         DocContentFacadeImpl(
             lifetime,
@@ -361,7 +371,7 @@ internal class SessionGraph(
             ),
             coordinator,
             relinkBake = bakeRelink::relink,
-            renderGate,
+            viewed,
             bakes,
             log,
         )

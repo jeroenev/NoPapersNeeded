@@ -22,6 +22,9 @@ import com.tom_roush.pdfbox.pdmodel.graphics.image.JPEGFactory
 import com.tom_roush.pdfbox.pdmodel.graphics.image.LosslessFactory
 import com.tom_roush.pdfbox.pdmodel.graphics.image.PDImageXObject
 import com.tom_roush.pdfbox.text.PDFTextStripper
+import dev.npn.core.fs.DescriptorFile
+import dev.npn.core.fs.OpenFile
+import dev.npn.core.fs.STREAM_BUFFER_SIZE
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -30,29 +33,28 @@ import java.io.File
 import java.util.zip.InflaterInputStream
 
 /**
- * Android [PdfEngine]. Text extraction and image->PDF use pdfbox-android (2.x API:
- * `PDDocument.load(bytes)`, not the 3.x `Loader`). Rendering uses the platform
+ * Android [PdfEngine]. Text extraction and image->PDF use pdfbox-android (the PDFBox 2.x API, which
+ * [loadPdf] opens a file with). Rendering uses the platform
  * `android.graphics.pdf.PdfRenderer` instead because pdfbox-android's renderer is unreliable.
  *
  * A handle opens each backend only when a call needs it ([LazyPdfDocumentHandle]): drawing a page
- * never parses the document with pdfbox-android, and counting pages or reading text never writes
- * the copy `PdfRenderer` needs (it wants a seekable file, so the bytes are staged in the cache
- * directory and deleted when the handle closes). pdfbox-android's resource loader is set up once,
- * through [PdfBoxAndroidInit].
+ * never parses the document with pdfbox-android, and counting pages or reading text never opens
+ * `PdfRenderer`, which reads a library file through its own descriptor. pdfbox-android's resource
+ * loader is set up once, through [PdfBoxAndroidInit].
  */
 internal class PdfBoxAndroidEngine(
     private val context: Context,
     private val io: CoroutineDispatcher = Dispatchers.IO,
 ) : PdfEngine {
-    override suspend fun open(bytes: ByteArray): PdfDocumentHandle =
-        LazyPdfDocumentHandle(openText = { openText(bytes) }, openPages = { openPages(bytes) })
+    override suspend fun open(file: OpenFile): PdfDocumentHandle =
+        LazyPdfDocumentHandle(openText = { openText(file) }, openPages = { openPages(file) })
 
     override suspend fun <T : Any> firstEmbeddedXml(
-        bytes: ByteArray,
+        file: OpenFile,
         read: (EmbeddedXmlFile) -> T?,
     ): T? =
         withContext(io) {
-            loadOrThrow(bytes).use { doc ->
+            loadOrThrow(file).use { doc ->
                 val tree = doc.documentCatalog.names?.embeddedFiles ?: return@use null
                 val candidates = mutableListOf<EmbeddedXmlCandidate>()
                 val seen = mutableSetOf<com.tom_roush.pdfbox.cos.COSDictionary>()
@@ -81,37 +83,47 @@ internal class PdfBoxAndroidEngine(
             }
         }
 
-    private fun openText(bytes: ByteArray): PdfTextBackend = PdfBoxTextBackend(loadOrThrow(bytes))
+    private fun openText(file: OpenFile): PdfTextBackend = PdfBoxTextBackend(loadOrThrow(file))
 
-    private fun loadOrThrow(bytes: ByteArray): PDDocument {
-        PdfBoxAndroidInit.ensure(context)
-        return try {
-            PDDocument.load(bytes)
+    private fun loadOrThrow(file: OpenFile): PDDocument =
+        try {
+            loadPdf(context, file)
         } catch (e: Exception) {
             throw PdfOpenException("Failed to load PDF", e)
         }
+
+    private fun openPages(file: OpenFile): PdfPageBackend {
+        var pfd: ParcelFileDescriptor? = null
+        try {
+            // A copy of the descriptor, as the renderer closes the one it is given.
+            pfd = if (file is DescriptorFile) ParcelFileDescriptor.dup(file.descriptor) else staged(file)
+            return RendererPageBackend(PdfRenderer(pfd), pfd)
+        } catch (e: Exception) {
+            closeQuietly(pfd)
+            throw PdfOpenException("Failed to open PDF for rendering", e)
+        }
     }
 
-    /** Stage [bytes] in the cache directory, where `PdfRenderer` can seek, and open the renderer. */
-    private fun openPages(bytes: ByteArray): PdfPageBackend {
-        val temp = File.createTempFile("npn-pdf-", ".pdf", context.cacheDir)
-        var pfd: ParcelFileDescriptor? = null
-        var opened = false
+    /**
+     * [file], which has no descriptor of its own, copied to the cache directory, where `PdfRenderer`
+     * can seek. The copy has no name once it is open, so it goes with its descriptor.
+     */
+    private fun staged(file: OpenFile): ParcelFileDescriptor {
+        val copy = File.createTempFile("npn-pdf-", ".pdf", context.cacheDir)
         try {
-            temp.writeBytes(bytes)
-            val descriptor = ParcelFileDescriptor.open(temp, ParcelFileDescriptor.MODE_READ_ONLY).also { pfd = it }
-            return RendererPageBackend(PdfRenderer(descriptor), descriptor, temp).also { opened = true }
-        } catch (e: Exception) {
-            throw PdfOpenException("Failed to stage or open PDF for rendering", e)
-        } finally {
-            // Cleaned up whatever went wrong, an error included.
-            if (!opened) {
-                try {
-                    pfd?.close()
-                } catch (_: Exception) {
+            copy.outputStream().use { out ->
+                val buffer = ByteArray(STREAM_BUFFER_SIZE)
+                var position = 0L
+                var read = file.read(position, buffer, 0, buffer.size)
+                while (read >= 0) {
+                    out.write(buffer, 0, read)
+                    position += read
+                    read = file.read(position, buffer, 0, buffer.size)
                 }
-                temp.delete()
             }
+            return ParcelFileDescriptor.open(copy, ParcelFileDescriptor.MODE_READ_ONLY)
+        } finally {
+            copy.delete()
         }
     }
 
@@ -143,12 +155,12 @@ internal class PdfBoxAndroidEngine(
         }
 
     override suspend fun extractPages(
-        bytes: ByteArray,
+        file: OpenFile,
         pageIndices: List<Int>,
     ): ByteArray =
         withContext(io) {
             require(pageIndices.isNotEmpty()) { "pageIndices must not be empty" }
-            loadOrThrow(bytes).use { source ->
+            loadOrThrow(file).use { source ->
                 require(pageIndices.all { it in 0 until source.numberOfPages }) {
                     "page index out of range (pages: ${source.numberOfPages})"
                 }
@@ -198,7 +210,6 @@ private class PdfBoxTextBackend(
 private class RendererPageBackend(
     private val renderer: PdfRenderer,
     private val pfd: ParcelFileDescriptor,
-    private val tempFile: File,
 ) : PdfPageBackend {
     override val pageCount: Int get() = renderer.pageCount
 
@@ -232,11 +243,14 @@ private class RendererPageBackend(
             renderer.close()
         } catch (_: Exception) {
         }
-        try {
-            pfd.close()
-        } catch (_: Exception) {
-        }
-        tempFile.delete()
+        closeQuietly(pfd)
+    }
+}
+
+private fun closeQuietly(pfd: ParcelFileDescriptor?) {
+    try {
+        pfd?.close()
+    } catch (_: Exception) {
     }
 }
 

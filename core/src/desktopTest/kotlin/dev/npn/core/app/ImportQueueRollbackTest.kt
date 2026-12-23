@@ -3,6 +3,7 @@ package dev.npn.core.app
 import dev.npn.core.db.OcrQueueEntity
 import dev.npn.core.db.QueueState
 import dev.npn.core.fs.LibraryFileSystem
+import dev.npn.core.fs.OpenFile
 import dev.npn.core.fs.VerifiedPublicationFailedException
 import dev.npn.core.journal.JournalPath
 import dev.npn.core.journal.JournalPaths
@@ -89,9 +90,9 @@ class ImportQueueRollbackTest {
 
         fun over(pdf: PdfEngine): PdfEngine =
             object : PdfEngine by pdf {
-                override suspend fun open(bytes: ByteArray): PdfDocumentHandle {
+                override suspend fun open(file: OpenFile): PdfDocumentHandle {
                     if (armed) pause()
-                    return pdf.open(bytes)
+                    return pdf.open(file)
                 }
             }
     }

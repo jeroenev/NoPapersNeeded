@@ -35,6 +35,7 @@ import java.io.File
 import java.io.OutputStream
 import java.io.PrintStream
 import java.nio.file.Path
+import kotlin.time.Duration
 
 /**
  * The one place that knows how to wire a library folder on a plain JVM: java.nio filesystem,
@@ -79,6 +80,9 @@ fun jvmSessionDeps(
         xmpIO = PdfBoxXmpIO(),
         thumbnailStore = DirThumbnailStore(dirs.thumbsDir),
         renderParallelism = renderParallelism(max = 4),
+        // On Windows an open file keeps its folder from being renamed and can keep a sync tool from
+        // replacing it, so there a document is open only while a page of it is drawn.
+        keepViewedOpen = if (PlatformDirs.isWindows) Duration.ZERO else KEEP_VIEWED_OPEN,
         scope = scope,
         settings = settings,
         log = log,

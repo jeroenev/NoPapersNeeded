@@ -1,6 +1,7 @@
 package dev.npn.core.pdf
 
 import dev.npn.core.db.DocumentDao
+import dev.npn.core.fs.BytesFile
 import dev.npn.core.fs.LibraryFileSystem
 import dev.npn.core.fs.readDocument
 import dev.npn.core.util.runCatchingCancellable
@@ -53,7 +54,7 @@ internal class ThumbnailService(
                 // Gate the heavy open+render so 200 first-load thumbnails cannot run at once and
                 // freeze the UI; the gate caps concurrency and uses a CPU-bound dispatcher.
                 renderGate.render {
-                    engine.open(bytes).use { handle ->
+                    engine.open(BytesFile(bytes)).use { handle ->
                         // Render first: on Android the count then comes from the open renderer.
                         handle.renderPagePngOrNull(0, MAX_DIM)?.let { png -> png to handle.pageCount }
                     }

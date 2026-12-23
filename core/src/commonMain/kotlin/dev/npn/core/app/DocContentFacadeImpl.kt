@@ -3,6 +3,7 @@ package dev.npn.core.app
 import dev.npn.core.db.DocumentEntity
 import dev.npn.core.db.NpnDatabase
 import dev.npn.core.db.isLive
+import dev.npn.core.fs.BytesFile
 import dev.npn.core.fs.LibraryFileSystem
 import dev.npn.core.fs.Sha256Digest
 import dev.npn.core.fs.readDocument
@@ -10,7 +11,6 @@ import dev.npn.core.fs.toHexLower
 import dev.npn.core.index.JournalCoordinator
 import dev.npn.core.model.FieldKeys
 import dev.npn.core.pdf.PdfEngine
-import dev.npn.core.pdf.RenderGate
 import dev.npn.core.pdf.ThumbnailService
 import dev.npn.core.util.NpnLog
 import dev.npn.core.util.runCatchingCancellable
@@ -25,15 +25,17 @@ import dev.npn.core.xmp.NpnXmpData
  *
  * Composition:
  * - [ThumbnailService] caches first-page thumbnails against a platform [ThumbnailStore].
- * - [PdfEngine] is opened per call and closed via `use` (kept simple; no long-lived handle cache).
+ * - [ViewedDocuments] keeps the documents being paged through open between their pages. Every other
+ *   use of the [PdfEngine] opens the document for that call.
  * - [BakeService] + [NpnXmpData] (assembled from the current DB row + tags) drive export/in-place
  *   bake. In-place bake relinks the new hash through [relinkBake] ([BakeRelink]): the relink's rescan
  *   carries the document's tags and fields onto it and marks the old row superseded, and the baked
  *   document keeps its original's text.
  *
  * Reads return null on failure and an in-place bake a [BakeOutcome.Failed]; both log the cause to
- * [log]. The calls that write (the thumbnail cache, the page-count backfill, an in-place bake) run
- * as the session's owned work, so closing the session waits for them before its database is closed.
+ * [log]. The calls that write (the thumbnail cache, the page-count backfill, an in-place bake) and
+ * the page renders, which keep documents open, run as the session's owned work, so closing the session
+ * waits for them before its database and those documents are closed.
  */
 internal class DocContentFacadeImpl(
     private val lifetime: SessionLifetime,
@@ -45,7 +47,7 @@ internal class DocContentFacadeImpl(
     private val coordinator: JournalCoordinator,
     /** Relinks a bake's original to its baked bytes, handing its text on ([BakeRelink.relink]). */
     private val relinkBake: suspend (original: String, baked: String) -> Unit,
-    private val renderGate: RenderGate,
+    private val viewed: ViewedDocuments,
     /**
      * Held by each bake in place, the whole of it: every bake of a path writes the same temporary
      * file ([dev.npn.core.fs.NpnPaths.Temp.bakePath]), which the temp sweep relies on, and the relink
@@ -71,7 +73,7 @@ internal class DocContentFacadeImpl(
         val doc = documentDao.getByDocId(docId) ?: return null
         doc.pageCount?.let { return it }
         val bytes = fs.readDocument(doc.relPath, docId) ?: return null
-        return pdfEngine.open(bytes).use { handle ->
+        return pdfEngine.open(BytesFile(bytes)).use { handle ->
             handle.pageCount.also { documentDao.fillPageCount(docId, it) }
         }
     }
@@ -82,10 +84,8 @@ internal class DocContentFacadeImpl(
         maxDim: Int,
     ): ByteArray? =
         log.runLogged("Rendering page $pageIndex of $docId") {
-            val doc = documentDao.getByDocId(docId) ?: return@runLogged null
-            val bytes = fs.readBytes(doc.relPath)
-            renderGate.render {
-                pdfEngine.open(bytes).use { handle -> handle.renderPagePngOrNull(pageIndex, maxDim) }
+            lifetime.owned {
+                documentDao.getByDocId(docId)?.let { doc -> viewed.renderPage(doc, pageIndex, maxDim) }
             }
         }
 

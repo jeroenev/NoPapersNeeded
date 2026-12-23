@@ -25,7 +25,12 @@ import dev.npn.core.xmp.PdfXmpIO
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
+
+/** [SessionDeps.keepViewedOpen] by default: longer than most pages are read, short for a file handle. */
+internal val KEEP_VIEWED_OPEN = 30.seconds
 
 /**
  * Bundle of everything a library session needs ([openSession]), assembled per platform:
@@ -43,6 +48,11 @@ class SessionDeps(
     val thumbnailStore: ThumbnailStore,
     /** How many pages render at once, thumbnails and page views together; the platform's pick. */
     val renderParallelism: Int,
+    /**
+     * How long a document stays open after the last page a viewer asked for ([ViewedDocuments]); zero
+     * where an open file would be in other programs' way.
+     */
+    val keepViewedOpen: Duration = KEEP_VIEWED_OPEN,
     val scope: CoroutineScope,
     val settings: SessionSettings,
     /** Where the session reports what fails in the background, with no caller to tell. */

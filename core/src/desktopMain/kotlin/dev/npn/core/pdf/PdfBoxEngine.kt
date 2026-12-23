@@ -1,9 +1,9 @@
 package dev.npn.core.pdf
 
+import dev.npn.core.fs.OpenFile
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import org.apache.pdfbox.Loader
 import org.apache.pdfbox.cos.COSArray
 import org.apache.pdfbox.cos.COSName
 import org.apache.pdfbox.cos.COSString
@@ -27,21 +27,21 @@ import javax.imageio.ImageIO
 
 /**
  * Desktop [PdfEngine] using Apache PDFBox 3.x. Notable 3.x specifics vs pdfbox-android 2.x:
- * `Loader.loadPDF(bytes)` (not `PDDocument.load`), and `PDFRenderer.renderImage` returns a
- * `BufferedImage`.
+ * `Loader.loadPDF` (not `PDDocument.load`), which reads a page's streams only once it is drawn, and
+ * `PDFRenderer.renderImage` returns a `BufferedImage`.
  */
 internal class PdfBoxEngine(
     private val io: CoroutineDispatcher = Dispatchers.IO,
 ) : PdfEngine {
-    override suspend fun open(bytes: ByteArray): PdfDocumentHandle =
-        withContext(io) { PdfBoxDocumentHandle(loadOrThrow(bytes)) }
+    override suspend fun open(file: OpenFile): PdfDocumentHandle =
+        withContext(io) { PdfBoxDocumentHandle(loadOrThrow(file)) }
 
     override suspend fun <T : Any> firstEmbeddedXml(
-        bytes: ByteArray,
+        file: OpenFile,
         read: (EmbeddedXmlFile) -> T?,
     ): T? =
         withContext(io) {
-            loadOrThrow(bytes).use { doc ->
+            loadOrThrow(file).use { doc ->
                 val tree = doc.documentCatalog.names?.embeddedFiles ?: return@use null
                 val candidates = mutableListOf<EmbeddedXmlCandidate>()
                 val seen = mutableSetOf<org.apache.pdfbox.cos.COSDictionary>()
@@ -70,9 +70,9 @@ internal class PdfBoxEngine(
             }
         }
 
-    private fun loadOrThrow(bytes: ByteArray): PDDocument =
+    private fun loadOrThrow(file: OpenFile): PDDocument =
         try {
-            Loader.loadPDF(bytes)
+            loadPdf(file)
         } catch (e: Exception) {
             throw PdfOpenException("Failed to load PDF", e)
         }
@@ -108,12 +108,12 @@ internal class PdfBoxEngine(
         }
 
     override suspend fun extractPages(
-        bytes: ByteArray,
+        file: OpenFile,
         pageIndices: List<Int>,
     ): ByteArray =
         withContext(io) {
             require(pageIndices.isNotEmpty()) { "pageIndices must not be empty" }
-            loadOrThrow(bytes).use { src ->
+            loadOrThrow(file).use { src ->
                 require(pageIndices.all { it in 0 until src.numberOfPages }) {
                     "page index out of range (pages: ${src.numberOfPages})"
                 }

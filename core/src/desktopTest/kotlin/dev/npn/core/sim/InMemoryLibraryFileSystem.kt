@@ -5,6 +5,7 @@ import dev.npn.core.fs.FileMeta
 import dev.npn.core.fs.FsEvent
 import dev.npn.core.fs.LibraryFileSystem
 import dev.npn.core.fs.NpnPaths
+import dev.npn.core.fs.OpenFile
 import dev.npn.core.fs.VerifiedPublicationUnavailableException
 import dev.npn.core.fs.sha256Bytes
 import dev.npn.core.journal.JournalOp
@@ -210,6 +211,22 @@ class InMemoryLibraryFileSystem(
     override suspend fun readBytes(relPath: String): ByteArray {
         val norm = NpnPaths.normalize(relPath)
         return io(FsMethod.READ, norm) { fileAt(norm).bytes.copyOf() }
+    }
+
+    /** Files the app holds open; none may be left once its session is closed. */
+    var openFiles = 0
+        private set
+
+    override suspend fun openFile(relPath: String): OpenFile {
+        val norm = NpnPaths.normalize(relPath)
+        val node = io(FsMethod.READ, norm) { fileAt(norm) }
+        openFiles++
+        return SimOpenFile(
+            norm,
+            node,
+            hash = { io(FsMethod.SHA256, norm) { sha256Bytes(it.bytes) } },
+            onClose = { openFiles-- },
+        )
     }
 
     override suspend fun readTail(
@@ -794,24 +811,7 @@ class InMemoryLibraryFileSystem(
         byApp: Boolean,
         inPlace: Boolean = false,
     ) {
-        val cause =
-            when {
-                byApp && Losses.isKept(norm) -> {
-                    Loss.APP_TRASH
-                }
-
-                byApp -> {
-                    Loss.APP
-                }
-
-                syncCalls > 0 -> {
-                    Loss.SYNC
-                }
-
-                else -> {
-                    Loss.OUTSIDE
-                }
-            }
+        val cause = Losses.causeAt(norm, byApp, bySyncTool = syncCalls > 0)
         if (isNoCopy(norm, node.bytes)) return
         val hash = sha256Bytes(node.bytes)
         val kept = holdsCopy(hash, except = norm, skip = node.takeIf { inPlace })
