@@ -308,8 +308,9 @@ The OCR queue in `device.db` records work owed per document. `OcrPipeline` drain
 engine with `OcrEngineSelector`, reads the document's file through `withDocument` (section 5.8), which
 checks it is still the document's before each page goes to the engine and before the text is kept,
 publishes a sidecar, indexes the text into FTS, and, only for a sidecar this device wrote for the run
-it settles, fires `onTextProduced` and then `onOcrProduced`. The auto-match rules hang on the first, automatic AI enrichment on the
-second. Text adopted from a stored sidecar (a rescan's reconcile, another device's sidecar, a
+it settles, fires `onTextProduced` and then `onOcrProduced`. The auto-match rules hang on
+the first, automatic AI enrichment on the second. Text adopted from a stored sidecar (a rescan's
+reconcile, another device's sidecar, a
 rebuilt index re-queueing every document) is indexed and fires neither.
 
 ### 5.5 AI
@@ -449,8 +450,8 @@ mapping crashes the process.
 What is made of a document and kept as its own (a thumbnail, page count, creation date, OCR text,
 e-invoice fields, a baked copy) is made in `withDocument`: the open file is hashed as a stream, and
 the result counts only if the path still has its stat afterwards, or the open file its hash. A split
-asks the same per part (`DocumentFile.read`). Only what is made in memory stays there: a PDF
-built from images, split parts, and the baked bytes.
+asks the same per part (`DocumentFile.read`). What is built in memory is still a byte array: a PDF
+made from images, split parts, and the baked bytes.
 
 `ViewedDocuments` keeps the documents being paged through open, so turning a page neither reads the
 file nor parses its structure again:
@@ -750,8 +751,9 @@ Kept by `Indexer` (its decisions in `RescanDecision` and `FoldLifecycle`), `Writ
 
 Kept by `BakeService`, `BakeRelink`, `DocContentFacadeImpl` and `FoldedState`:
 
-- Bake-in-place replaces only the bytes it read and hashed as the document's (`withDocument`), while the file keeps
-  the size and mtime it had then, and records a `relink` journal event for the new hash. It moves
+- Bake-in-place replaces only the bytes it read and hashed as the document's (`withDocument`), while
+  the file keeps the size and mtime it had then, and records a `relink` journal event for the new
+  hash. It moves
   the original aside under a recovery name rather than deleting it, and puts back a file that turns
   out not to be the document's (another process or a sync tool replaced it after the bake's last
   look), so it never deletes bytes it did not prove; the original goes once the relink stands. One
