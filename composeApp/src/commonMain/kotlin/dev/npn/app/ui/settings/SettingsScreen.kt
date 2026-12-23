@@ -273,7 +273,7 @@ private fun SettingsScaffold(
                 )
             }
         }
-    if (wide) LoadPanesAhead(host)
+    if (wide || openCategory == null) LoadPanesAhead(host)
     Scaffold(
         topBar = {
             SettingsTopBar(
@@ -336,9 +336,9 @@ private fun SettingsScaffold(
 }
 
 /**
- * Keeps the panes that read the library loaded while they are one click away in the list beside them,
- * so picking one shows its values at once rather than the defaults first. A compact window, where a
- * pane is a screen of its own, loads only the one it shows.
+ * Keeps the panes that read the library loaded while the list is on screen, so picking one beside it,
+ * or widening a compact window until one opens there, shows its values at once rather than the defaults
+ * first. A pane that fills a compact window loads only itself.
  */
 @Composable
 private fun LoadPanesAhead(host: SettingsPaneHost) {

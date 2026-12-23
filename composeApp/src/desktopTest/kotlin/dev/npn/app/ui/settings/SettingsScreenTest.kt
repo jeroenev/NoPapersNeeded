@@ -137,6 +137,49 @@ class SettingsScreenTest : EnglishLocaleTest() {
             }
         }
 
+    /** The compact list loads the panes too: widening opens one beside it, on the library's own values. */
+    @Test
+    fun wideningTheCompactListShowsThePanesValuesOnItsFirstFrame() =
+        onUiThread {
+            var widthClass by mutableStateOf(WindowWidthClass.COMPACT)
+            val session =
+                FakeLibrarySession().apply {
+                    storagePath.storagePathFlow.value = StoragePathSetting("{docType}/{title}.pdf", enabled = true)
+                }
+            val drafts = DocumentDrafts(FakeMetadataWriter(), CoroutineScope(Dispatchers.Unconfined))
+            hostedScene(WIDTH, HEIGHT) {
+                CompositionLocalProvider(
+                    LocalWindowWidthClass provides widthClass,
+                    LocalDocumentDrafts provides drafts,
+                ) {
+                    NpnTheme(darkTheme = false) {
+                        SettingsScreen(
+                            settings = FakeSettingsRepository(),
+                            appLock = AppLock(AppLockSettings(), MonotonicClock { 0L }),
+                            session = session,
+                            outliving = CoroutineScope(Dispatchers.Unconfined),
+                            category = null,
+                            onOpenCategory = { _, _ -> },
+                            onBack = {},
+                            onOpenLibrary = {},
+                            onResumeDraft = {},
+                            onOpenDocument = {},
+                            onAutoMatchRules = {},
+                            onAiSpendKind = {},
+                        )
+                    }
+                }
+            }.closing {
+                render()
+                render()
+
+                widthClass = WindowWidthClass.WIDE
+                Snapshot.sendApplyNotifications()
+                render()
+                has { it.editableText() == "{docType}/{title}.pdf" } shouldBe true
+            }
+        }
+
     /**
      * The Appearance pane changes the app's language, which rebuilds everything under it: on a wide
      * window the pane the user was on stays open rather than falling back to the first one.
