@@ -25,6 +25,9 @@
     <string name="common_view_list">List</string>
     <string name="common_view_grid">Grid</string>
     <string name="common_unknown_error">unknown error</string>
+    <string name="common_keyring_unsupported">the system keyring is not supported on this platform</string>
+    <string name="common_keyring_unavailable">the system keyring is not available</string>
+    <string name="common_keyring_store_failed">the system keyring refused to save it</string>
     <string name="common_writes_need_newer_app">the library has changes from a newer version of the app; update the app to make changes</string>
     <string name="common_writes_journal_incomplete">the library's history is missing a file (still syncing or lost); the library is read-only until it arrives</string>
     <string name="common_writes_reconcile_failed">reading the library's change history failed; the library is read-only until the next check succeeds</string>

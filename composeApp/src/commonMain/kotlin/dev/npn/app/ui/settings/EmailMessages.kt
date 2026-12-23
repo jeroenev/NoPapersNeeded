@@ -10,7 +10,6 @@ import androidx.compose.ui.unit.dp
 import dev.npn.app.ui.common.HelpText
 import dev.npn.app.ui.common.formatEpochDate
 import dev.npn.core.mail.MailFailureReason
-import dev.npn.core.mail.MailSecretFailure
 import no_papers_needed.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.pluralStringResource
@@ -35,14 +34,6 @@ internal fun MailFailureReason.textRes(): StringResource =
         MailFailureReason.UNSUPPORTED -> Res.string.email_reason_unsupported
         MailFailureReason.MOVE_FOLDER_NOT_FOUND -> Res.string.email_reason_move_folder_not_found
         MailFailureReason.POST_ACTION_UNSUPPORTED -> Res.string.email_reason_post_action_unsupported
-    }
-
-/** The whole-sentence resource for a keyring failure. */
-internal fun MailSecretFailure.textRes(): StringResource =
-    when (this) {
-        MailSecretFailure.UNSUPPORTED -> Res.string.email_secret_unsupported
-        MailSecretFailure.UNAVAILABLE -> Res.string.email_secret_unavailable
-        MailSecretFailure.STORE_FAILED -> Res.string.email_secret_store_failed
     }
 
 /** The resolved sentence for a mail failure, in the composition's language. */

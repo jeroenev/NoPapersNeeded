@@ -76,7 +76,4 @@
     <string name="email_reason_move_folder_not_found">the folder to move imported mail to does not exist on the server</string>
     <string name="email_reason_post_action_unsupported">the server cannot move a single message</string>
 
-    <string name="email_secret_unsupported">the system keyring is not supported on this platform</string>
-    <string name="email_secret_unavailable">the system keyring is not available</string>
-    <string name="email_secret_store_failed">the system keyring refused to store the password</string>
 </resources>

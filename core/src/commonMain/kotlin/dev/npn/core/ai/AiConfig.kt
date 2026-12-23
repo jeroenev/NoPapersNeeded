@@ -76,6 +76,12 @@ data class AiConfig(
     val baseUrl: String = "",
     /** Bearer token; may stay blank for local endpoints that skip auth. */
     val apiKey: String = "",
+    /**
+     * A key is stored on this device, but the system's secret storage has not given it out (it is
+     * locked, or gone). The endpoint counts as [configured], so new documents still queue for
+     * enrichment, but no request is made until the key is there ([AiRuntime.build]).
+     */
+    val apiKeyUnread: Boolean = false,
     /** Model id as the endpoint knows it, e.g. `gpt-4.1-mini` or `qwen3:8b`. */
     val model: String = "",
     /** Reasoning effort for the chat assistant. Default: endpoint behaviour. */
@@ -148,7 +154,10 @@ data class AiConfig(
             enabled &&
                 model.isNotBlank() &&
                 effectiveBaseUrl.isNotBlank() &&
-                (!provider.requiresApiKey || apiKey.isNotBlank())
+                (!provider.requiresApiKey || apiKey.isNotBlank() || apiKeyUnread)
+
+    /** Whether a request can be made now: [configured], and with the key at hand. */
+    val usable: Boolean get() = configured && !apiKeyUnread
 
     companion object {
         val DISABLED = AiConfig()

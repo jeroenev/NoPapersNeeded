@@ -76,7 +76,4 @@
     <string name="email_reason_move_folder_not_found">de map om geïmporteerde e-mail naartoe te verplaatsen bestaat niet op de server</string>
     <string name="email_reason_post_action_unsupported">de server kan geen los bericht verplaatsen</string>
 
-    <string name="email_secret_unsupported">de sleutelhanger van het systeem wordt op dit platform niet ondersteund</string>
-    <string name="email_secret_unavailable">de sleutelhanger van het systeem is niet beschikbaar</string>
-    <string name="email_secret_store_failed">de sleutelhanger van het systeem weigerde het wachtwoord op te slaan</string>
 </resources>

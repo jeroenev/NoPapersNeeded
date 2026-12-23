@@ -51,7 +51,15 @@ data class SettingsSnapshot(
     val aiEnabled: Boolean = false,
     val aiProvider: AiProvider = AiProvider.OPENAI,
     val aiBaseUrl: String = "",
+    /**
+     * The endpoint's key, which [KeyringSettings] reads from the system's secret storage. Stored with
+     * the settings only by builds up to 0.2.1, and where that storage has not taken it over yet.
+     */
     val aiApiKey: String = "",
+    /** The key is in the system's secret storage; [aiApiKey] stays blank until it was read there. */
+    val aiApiKeyInKeyring: Boolean = false,
+    /** Reading the stored key was tried in this run and failed. Never persisted. */
+    val aiApiKeyUnreadable: Boolean = false,
     val aiModel: String = "",
     val aiReasoningAssistant: AiReasoningLevel = AiReasoningLevel.DEFAULT,
     val aiReasoningEdit: AiReasoningLevel = AiReasoningLevel.LOW,
@@ -143,6 +151,7 @@ fun SettingsSnapshot.toAiConfig(systemLanguage: String? = null): AiConfig =
         provider = aiProvider,
         baseUrl = aiBaseUrl,
         apiKey = aiApiKey,
+        apiKeyUnread = aiApiKeyInKeyring && aiApiKey.isBlank(),
         model = aiModel,
         reasoningAssistant = aiReasoningAssistant,
         reasoningEdit = aiReasoningEdit,
@@ -189,11 +198,14 @@ interface SettingsRepository {
      */
     val settings: StateFlow<SettingsSnapshot>
 
+    /** The current settings once the AI key was read from where it is stored, or that failed. */
+    suspend fun withApiKey(): SettingsSnapshot = settings.value
+
     /**
      * Mutate the settings: [transform] receives the current normalised snapshot and returns the
      * desired one (typically `it.copy(field = value)`). The implementation normalises the result
      * (clamping and defaults) and persists it, then re-emits it on [settings]. This is the single
-     * write path; there are no per-field setters to keep in sync.
+     * write path; there are no per-field setters to keep in sync. [transform] may run more than once.
      */
     suspend fun edit(transform: (SettingsSnapshot) -> SettingsSnapshot)
 
@@ -329,6 +341,7 @@ object SettingsCodec {
                         ?: legacyAiProvider(reader.string(SettingsKeys.AI_BASE_URL)),
                 aiBaseUrl = reader.string(SettingsKeys.AI_BASE_URL) ?: DEFAULTS.aiBaseUrl,
                 aiApiKey = reader.string(SettingsKeys.AI_API_KEY) ?: DEFAULTS.aiApiKey,
+                aiApiKeyInKeyring = reader.flag(SettingsKeys.AI_API_KEY_IN_KEYRING, DEFAULTS.aiApiKeyInKeyring),
                 aiModel = reader.string(SettingsKeys.AI_MODEL) ?: DEFAULTS.aiModel,
                 aiReasoningAssistant =
                     enumOr(reader.string(SettingsKeys.AI_REASONING_ASSISTANT), AiReasoningLevel.DEFAULT),
@@ -400,7 +413,8 @@ object SettingsCodec {
         writer.putBoolean(SettingsKeys.AI_ENABLED, s.aiEnabled)
         writer.putString(SettingsKeys.AI_PROVIDER, s.aiProvider.name)
         writer.putString(SettingsKeys.AI_BASE_URL, s.aiBaseUrl)
-        writer.putString(SettingsKeys.AI_API_KEY, s.aiApiKey)
+        writer.putOptional(SettingsKeys.AI_API_KEY, s.aiApiKey.ifEmpty { null })
+        writer.putBoolean(SettingsKeys.AI_API_KEY_IN_KEYRING, s.aiApiKeyInKeyring)
         writer.putString(SettingsKeys.AI_MODEL, s.aiModel)
         writer.putString(SettingsKeys.AI_REASONING_ASSISTANT, s.aiReasoningAssistant.name)
         writer.putString(SettingsKeys.AI_REASONING_EDIT, s.aiReasoningEdit.name)
@@ -513,6 +527,7 @@ internal object SettingsKeys {
     const val AI_PROVIDER = "aiProvider"
     const val AI_BASE_URL = "aiBaseUrl"
     const val AI_API_KEY = "aiApiKey"
+    const val AI_API_KEY_IN_KEYRING = "aiApiKeyInKeyring"
     const val AI_MODEL = "aiModel"
     const val AI_REASONING_ASSISTANT = "aiReasoningAssistant"
     const val AI_REASONING_EDIT = "aiReasoningEdit"

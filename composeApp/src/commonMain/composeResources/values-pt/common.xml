@@ -24,6 +24,9 @@
     <string name="common_view_list">Lista</string>
     <string name="common_view_grid">Grade</string>
     <string name="common_unknown_error">erro desconhecido</string>
+    <string name="common_keyring_unsupported">o chaveiro do sistema não é suportado nesta plataforma</string>
+    <string name="common_keyring_unavailable">o chaveiro do sistema não está disponível</string>
+    <string name="common_keyring_store_failed">o chaveiro do sistema recusou salvá-la</string>
     <string name="common_writes_need_newer_app">a biblioteca tem alterações de uma versão mais recente do app; atualize o app para fazer alterações</string>
     <string name="common_writes_journal_incomplete">falta um arquivo no histórico da biblioteca (ainda sincronizando ou perdido); a biblioteca fica somente leitura até ele chegar</string>
     <string name="common_writes_reconcile_failed">não foi possível ler o histórico de alterações da biblioteca; a biblioteca fica somente leitura até a próxima verificação dar certo</string>

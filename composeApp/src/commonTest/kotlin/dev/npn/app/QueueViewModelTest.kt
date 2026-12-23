@@ -8,8 +8,8 @@ import dev.npn.core.mail.MailAccount
 import dev.npn.core.mail.MailCheckError
 import dev.npn.core.mail.MailCheckReport
 import dev.npn.core.mail.MailFailureReason
-import dev.npn.core.mail.MailSecretFailure
 import dev.npn.core.mail.MailState
+import dev.npn.core.secrets.SecretFailure
 import dev.npn.core.sync.CloudSyncConfig
 import dev.npn.core.sync.SyncFailure
 import dev.npn.core.sync.SyncOutcome
@@ -152,7 +152,7 @@ class QueueViewModelTest : FakeSessionTest() {
             // A secret store that cannot be read is a problem before any check has failed on it.
             session.mail.state.value =
                 session.mail.state.value
-                    .copy(lastError = null, credentialProblem = MailSecretFailure.UNAVAILABLE)
+                    .copy(lastError = null, credentialProblem = SecretFailure.UNAVAILABLE)
             advanceUntilIdle()
             vm.mail.value?.problem shouldBe MailFailureReason.SECRET_UNAVAILABLE
 

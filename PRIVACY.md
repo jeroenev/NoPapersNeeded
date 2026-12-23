@@ -26,8 +26,9 @@ with your files is covered by that provider's privacy policy.
 your choice (such as OpenAI, Anthropic, Google, Mistral, or a server you run yourself). When you
 use it, the app sends that provider the text of the documents involved and your question, or the
 page images for handwriting and table reading. The app asks before sending documents, and the
-provider's own privacy policy applies to what it receives. Your API key is kept with the app's
-settings on your device.
+provider's own privacy policy applies to what it receives. Your API key is kept on your
+device, in the system's own secret storage (the keyring on Linux, the Credential Manager on Windows,
+the Keystore on Android).
 
 **Document scanning on Android.** The camera scanner is Google's ML Kit document scanner, which
 runs on your device through Google Play services. Your scans are not uploaded, but Google may

@@ -1,13 +1,14 @@
 package dev.npn.core.mail
 
 import dev.npn.core.fs.NpnPaths
+import dev.npn.core.secrets.SecretStore
 import dev.npn.core.util.NpnJson
 import kotlinx.serialization.Serializable
 
 /**
  * One desktop user's IMAP account, as the library's journal keeps it: one setting per field, so two
  * devices that change different fields at once both keep their change. The password is deliberately
- * absent: it lives only in the OS secret store ([MailCredentialStore]), under [accountKey].
+ * absent: it lives only in the OS secret store ([SecretStore]), under [accountKey].
  *
  * The account is library data (every device that could import from it should see the same
  * filters and post-action), while the password, whether this device imports at all, whether it

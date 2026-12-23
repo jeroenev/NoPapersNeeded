@@ -1,16 +1,25 @@
 package dev.npn.app
 
 import androidx.lifecycle.ViewModelStore
+import dev.npn.app.ui.common.uiText
+import dev.npn.app.ui.settings.SettingsViewModel
 import dev.npn.app.ui.settings.TextSetting
 import dev.npn.core.ai.AiProvider
 import dev.npn.core.ai.AiReasoningLevel
 import dev.npn.core.ai.AiTagging
+import dev.npn.core.secrets.SecretFailure
+import dev.npn.core.secrets.SecretStoreException
+import dev.npn.core.settings.KeyringSettings
+import dev.npn.core.testing.FakeSecretStore
+import dev.npn.core.util.NpnLog
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.shouldBe
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import no_papers_needed.composeapp.generated.resources.*
 import kotlin.test.Test
 
 /** The AI endpoint on the AI settings pane: provider, base URL, key, model and tagging limits. */
@@ -132,6 +141,50 @@ class SettingsAiEndpointTest : FakeSessionTest() {
             store.clear()
             advanceUntilIdle()
             settings.settingsFlow.value.aiApiKey shouldBe "sk-secret"
+        }
+
+    /** Without a keyring the key is not saved, the user is told why, and what was typed stays in the field. */
+    @Test
+    fun aKeyTheSystemKeyringRefusesIsReported() =
+        runTest(dispatcher) {
+            val model = vm()
+            collecting(model.state)
+            val messages = collecting(screen.messages)
+            settings.failEdit = { throw SecretStoreException(SecretFailure.UNAVAILABLE) }
+
+            model.type(TextSetting.AI_API_KEY, "sk-secret")
+            advanceUntilIdle()
+
+            messages.map { it.text } shouldContainExactly
+                listOf(uiText(Res.string.common_save_setting_failed, uiText(Res.string.common_keyring_unavailable)))
+            model.state.value.snapshot.aiApiKey shouldBe "sk-secret"
+        }
+
+    /**
+     * A typed key goes to the keyring, not into the settings. After a restart a request made from the
+     * screen waits for it to be read, and one typed since wins over it.
+     */
+    @Test
+    fun aRequestFromTheScreenHasTheKeyFromTheKeyring() =
+        runTest(dispatcher) {
+            val keyring = FakeSecretStore()
+
+            fun drafts() =
+                SettingsViewModel(KeyringSettings(settings, keyring, NpnLog.None), session.maintenance).aiDrafts
+
+            drafts().run {
+                type(TextSetting.AI_API_KEY, "sk-saved")
+                doneTyping(TextSetting.AI_API_KEY)
+            }
+            advanceUntilIdle()
+            settings.settingsFlow.value.aiApiKey shouldBe ""
+            keyring.secrets.values.toList() shouldContainExactly listOf("sk-saved")
+
+            val restarted = drafts()
+            restarted.shown.first().aiApiKey shouldBe ""
+            restarted.current().aiApiKey shouldBe "sk-saved"
+            restarted.type(TextSetting.AI_API_KEY, "sk-typed")
+            restarted.current().aiApiKey shouldBe "sk-typed"
         }
 
     /** A base URL typed for one provider is not saved for the next. */

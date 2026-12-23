@@ -1,5 +1,6 @@
 package dev.npn.core.mail
 
+import dev.npn.core.secrets.SecretFailure
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runCurrent
@@ -225,7 +226,7 @@ class MailServiceTest {
             val fixture =
                 fixture(
                     transport = transport,
-                    credentials = FakeCredentials(failure = MailSecretFailure.UNAVAILABLE),
+                    credentials = FakeCredentials(failure = SecretFailure.UNAVAILABLE),
                 )
             val report = fixture.service.checkNow()
             assertEquals(MailFailureReason.SECRET_UNAVAILABLE, report.errors.single().reason)
@@ -262,7 +263,7 @@ class MailServiceTest {
     @Test
     fun savingWithAnUnavailableSecretStoreKeepsTheAccountButReportsTheKeyring() =
         runTest {
-            val fixture = fixture(credentials = FakeCredentials(failure = MailSecretFailure.UNAVAILABLE))
+            val fixture = fixture(credentials = FakeCredentials(failure = SecretFailure.UNAVAILABLE))
             val outcome =
                 fixture.service.saveAccount(
                     account.copy(host = "other.example.com"),

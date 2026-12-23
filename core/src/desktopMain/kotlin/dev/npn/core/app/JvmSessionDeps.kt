@@ -9,12 +9,13 @@ import dev.npn.core.mail.JakartaMailTransport
 import dev.npn.core.mail.MailTransport
 import dev.npn.core.mail.PdfBoxMailPdfRenderer
 import dev.npn.core.mail.UnsupportedMailTransport
-import dev.npn.core.mail.desktopMailCredentials
 import dev.npn.core.ocr.OcrEngine
 import dev.npn.core.ocr.TesseractCliEngine
 import dev.npn.core.pdf.DirThumbnailStore
 import dev.npn.core.pdf.PdfBoxEngine
 import dev.npn.core.pdf.renderParallelism
+import dev.npn.core.secrets.SecretKind
+import dev.npn.core.secrets.desktopSecretStore
 import dev.npn.core.settings.AppDirs
 import dev.npn.core.settings.PlatformDirs
 import dev.npn.core.settings.SessionSettings
@@ -87,7 +88,7 @@ fun jvmSessionDeps(
         syncSetup = syncSetup,
         syncStaging = DirectoryStaging(Path.of(dirs.syncDir)),
         mailTransport = mailTransport,
-        mailCredentials = desktopMailCredentials(),
+        mailCredentials = desktopSecretStore(SecretKind.MAIL_PASSWORD),
         mailPdfRenderer = PdfBoxMailPdfRenderer(),
         priceSource = priceSource,
     )

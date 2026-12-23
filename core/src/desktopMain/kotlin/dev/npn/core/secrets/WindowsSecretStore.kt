@@ -1,4 +1,4 @@
-package dev.npn.core.mail
+package dev.npn.core.secrets
 
 import com.sun.jna.Function
 import com.sun.jna.Memory
@@ -13,19 +13,19 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /**
- * Mail passwords in the Windows Credential Manager (`CredWriteW`/`CredReadW`/`CredDeleteW` in
- * advapi32), through the JNA dependency libsecret already uses on Linux. Each password is a generic
- * credential of the signed-in Windows user, kept on this machine only (never roamed) and protected
- * by Windows for that user; it shows in Control Panel → Credential Manager → Windows Credentials as
- * `dev.npn.MailAccount:<account>`.
+ * Secrets in the Windows Credential Manager (`CredWriteW`/`CredReadW`/`CredDeleteW` in advapi32),
+ * through the JNA dependency libsecret already uses on Linux. Each is a generic credential of the
+ * signed-in Windows user, kept on this machine only (never roamed) and protected by Windows for that
+ * user; it shows in Control Panel → Credential Manager → Windows Credentials as
+ * `<SecretKind.schema>:<account>`.
  *
- * There is no plain-text fallback: a host whose Credential Manager cannot be reached gets a typed
- * [MailSecretFailure]. The password is passed only to `CredWriteW`, its buffer is zeroed after,
- * and it is never logged.
+ * A host whose Credential Manager cannot be reached gets a typed [SecretFailure]. The secret is
+ * passed only to `CredWriteW`, its buffer is zeroed after, and it is never logged.
  */
-internal class WindowsMailCredentialStore(
+internal class WindowsSecretStore(
+    private val kind: SecretKind,
     private val io: CoroutineDispatcher = Dispatchers.IO,
-) : MailCredentialStore {
+) : SecretStore {
     private val api: CredentialApi? by lazy {
         if (!isWindows()) null else runCatching { CredentialApi() }.getOrNull()
     }
@@ -34,69 +34,71 @@ internal class WindowsMailCredentialStore(
         get() = api != null
 
     override suspend fun store(
-        accountKey: String,
-        password: String,
-    ): MailSecretResult<Unit> =
+        account: String,
+        secret: String,
+    ): SecretResult<Unit> =
         withContext(io) {
-            val lib = api ?: return@withContext MailSecretResult.Failed(MailSecretFailure.UNAVAILABLE)
-            val secret = password.toByteArray(Charsets.UTF_8)
-            if (secret.size > MAX_BLOB_BYTES) return@withContext MailSecretResult.Failed(MailSecretFailure.STORE_FAILED)
-            val blob = Memory(maxOf(secret.size, 1).toLong())
+            val lib = api ?: return@withContext SecretResult.Failed(SecretFailure.UNAVAILABLE)
+            val bytes = secret.toByteArray(Charsets.UTF_8)
+            if (bytes.size > MAX_BLOB_BYTES) return@withContext SecretResult.Failed(SecretFailure.STORE_FAILED)
+            val blob = Memory(maxOf(bytes.size, 1).toLong())
             try {
-                blob.write(0, secret, 0, secret.size)
+                blob.write(0, bytes, 0, bytes.size)
                 val credential =
                     Credential().apply {
                         type = CRED_TYPE_GENERIC
-                        targetName = WString(targetName(accountKey))
-                        userName = WString(accountKey)
-                        credentialBlobSize = secret.size
+                        targetName = WString(targetName(account))
+                        userName = WString(account)
+                        credentialBlobSize = bytes.size
                         credentialBlob = blob
                         persist = CRED_PERSIST_LOCAL_MACHINE
                     }
                 val written = lib.write.invokeInt(arrayOf<Any?>(credential, 0)) != 0
-                if (written) MailSecretResult.Success(Unit) else MailSecretResult.Failed(MailSecretFailure.STORE_FAILED)
+                if (written) SecretResult.Success(Unit) else SecretResult.Failed(SecretFailure.STORE_FAILED)
             } finally {
                 blob.clear()
-                secret.fill(0)
+                bytes.fill(0)
             }
         }
 
-    override suspend fun load(accountKey: String): MailSecretResult<String?> =
+    override suspend fun load(account: String): SecretResult<String?> =
         withContext(io) {
-            val lib = api ?: return@withContext MailSecretResult.Failed(MailSecretFailure.UNAVAILABLE)
+            val lib = api ?: return@withContext SecretResult.Failed(SecretFailure.UNAVAILABLE)
             val found = PointerByReference()
             val read =
-                lib.read.invokeInt(arrayOf<Any?>(WString(targetName(accountKey)), CRED_TYPE_GENERIC, 0, found)) != 0
+                lib.read.invokeInt(arrayOf<Any?>(WString(targetName(account)), CRED_TYPE_GENERIC, 0, found)) != 0
             if (!read) {
                 return@withContext if (Native.getLastError() == ERROR_NOT_FOUND) {
-                    MailSecretResult.Success(null)
+                    SecretResult.Success(null)
                 } else {
-                    MailSecretResult.Failed(MailSecretFailure.UNAVAILABLE)
+                    SecretResult.Failed(SecretFailure.UNAVAILABLE)
                 }
             }
-            val pointer = found.value ?: return@withContext MailSecretResult.Success(null)
+            val pointer = found.value ?: return@withContext SecretResult.Success(null)
             try {
                 val credential = Credential(pointer).apply { read() }
                 val size = credential.credentialBlobSize
                 val bytes = credential.credentialBlob?.takeIf { size > 0 }?.getByteArray(0, size) ?: ByteArray(0)
-                MailSecretResult.Success(String(bytes, Charsets.UTF_8).also { bytes.fill(0) })
+                SecretResult.Success(String(bytes, Charsets.UTF_8).also { bytes.fill(0) })
             } finally {
                 lib.free.invokeVoid(arrayOf<Any?>(pointer))
             }
         }
 
-    override suspend fun clear(accountKey: String): MailSecretResult<Unit> =
+    override suspend fun clear(account: String): SecretResult<Unit> =
         withContext(io) {
-            val lib = api ?: return@withContext MailSecretResult.Failed(MailSecretFailure.UNAVAILABLE)
+            val lib = api ?: return@withContext SecretResult.Failed(SecretFailure.UNAVAILABLE)
             val deleted =
-                lib.delete.invokeInt(arrayOf<Any?>(WString(targetName(accountKey)), CRED_TYPE_GENERIC, 0)) != 0
+                lib.delete.invokeInt(arrayOf<Any?>(WString(targetName(account)), CRED_TYPE_GENERIC, 0)) != 0
             // Nothing to remove is what clearing asked for.
             if (deleted || Native.getLastError() == ERROR_NOT_FOUND) {
-                MailSecretResult.Success(Unit)
+                SecretResult.Success(Unit)
             } else {
-                MailSecretResult.Failed(MailSecretFailure.STORE_FAILED)
+                SecretResult.Failed(SecretFailure.STORE_FAILED)
             }
         }
+
+    private fun targetName(account: String): String = "${kind.schema}:$account"
 
     private class CredentialApi {
         private val advapi: NativeLibrary = NativeLibrary.getInstance("Advapi32")
@@ -168,21 +170,19 @@ internal class WindowsMailCredentialStore(
 
         const val ERROR_NOT_FOUND = 1168
 
-        fun targetName(accountKey: String): String = "dev.npn.MailAccount:$accountKey"
-
         fun isWindows(): Boolean = System.getProperty("os.name").orEmpty().startsWith("Windows", ignoreCase = true)
     }
 }
 
 /**
- * The keyring this desktop has: the Credential Manager on Windows, the secret service (libsecret)
- * on Linux, and none elsewhere, where email import is then not offered.
+ * The secret storage this desktop has for [kind]: the Credential Manager on Windows, the secret
+ * service (libsecret) on Linux, and none elsewhere.
  */
-internal fun desktopMailCredentials(): MailCredentialStore {
+fun desktopSecretStore(kind: SecretKind): SecretStore {
     val os = System.getProperty("os.name").orEmpty().lowercase()
     return when {
-        os.startsWith("windows") -> WindowsMailCredentialStore()
-        os.contains("linux") -> LibsecretMailCredentialStore()
-        else -> UnsupportedMailCredentialStore
+        os.startsWith("windows") -> WindowsSecretStore(kind)
+        os.contains("linux") -> LibsecretSecretStore(kind)
+        else -> UnsupportedSecretStore
     }
 }

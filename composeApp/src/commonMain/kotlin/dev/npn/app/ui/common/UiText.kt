@@ -4,6 +4,8 @@ import androidx.compose.material3.SnackbarDuration
 import androidx.compose.runtime.Composable
 import dev.npn.core.index.MetadataWriteBlocked
 import dev.npn.core.index.WriteBlock
+import dev.npn.core.secrets.SecretFailure
+import dev.npn.core.secrets.SecretStoreException
 import kotlinx.coroutines.flow.MutableStateFlow
 import no_papers_needed.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.PluralStringResource
@@ -83,14 +85,24 @@ fun uiText(
 
 /**
  * This failure's reason as message text, for the "%s" of a "Could not …: %s" sentence: a localized
- * reason for a write refused because a newer version of the app changed the library, else its
+ * reason for a write refused because a newer version of the app changed the library, or for a
+ * failure of the system's keyring, else its
  * message, else its class name, else a localized "unknown error".
  */
 fun Throwable.reasonText(): UiText =
     (this as? MetadataWriteBlocked)?.block?.reasonText()
+        ?: (this as? SecretStoreException)?.reason?.textRes()?.let { uiText(it) }
         ?: message?.takeIf { it.isNotBlank() }?.let(UiText::Raw)
         ?: this::class.simpleName?.let(UiText::Raw)
         ?: uiText(Res.string.common_unknown_error)
+
+/** Why the system's keyring could not be used, for the "%s" of a "Could not …: %s" sentence. */
+internal fun SecretFailure.textRes(): StringResource =
+    when (this) {
+        SecretFailure.UNSUPPORTED -> Res.string.common_keyring_unsupported
+        SecretFailure.UNAVAILABLE -> Res.string.common_keyring_unavailable
+        SecretFailure.STORE_FAILED -> Res.string.common_keyring_store_failed
+    }
 
 /**
  * Why writes are refused, in the user's terms: only a newer app reads the library, the journal is

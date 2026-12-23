@@ -32,6 +32,7 @@ import dev.npn.app.ui.common.HelpText
 import dev.npn.app.ui.common.SettingsSection
 import dev.npn.app.ui.common.SwitchRow
 import dev.npn.app.ui.common.formatEpochDateTime
+import dev.npn.app.ui.common.textRes
 import dev.npn.core.mail.MailAccount
 import dev.npn.core.mail.MailDeviceChoices
 import dev.npn.core.mail.MailFilter

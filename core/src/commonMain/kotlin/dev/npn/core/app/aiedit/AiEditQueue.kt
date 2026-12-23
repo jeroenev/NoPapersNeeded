@@ -305,12 +305,13 @@ internal class AiEditQueue(
     }
 
     /**
-     * The run to work on now, or null when there is nothing to do: the endpoint is unconfigured,
+     * The run to work on now, or null when there is nothing to do: the endpoint is unconfigured or its
+     * key unreadable,
      * this process spends nothing on AI ([held]), a systemic failure is still being waited out, or
      * no run has a document left to suggest.
      */
     private suspend fun dueJob(): AiEditJobEntity? {
-        if (held || !readConfig().configured) return null
+        if (held || !readConfig().usable) return null
         val now = clock.nowMillis()
         if (health.coolingDown(now)) return null
         return dao.nextDueJob(now)

@@ -6,6 +6,7 @@ import dev.npn.app.ui.common.MessagesViewModel
 import dev.npn.app.ui.common.UiText
 import dev.npn.app.ui.common.newViewModelScope
 import dev.npn.app.ui.common.reasonText
+import dev.npn.app.ui.common.textRes
 import dev.npn.app.ui.common.uiText
 import dev.npn.core.mail.MailAccount
 import dev.npn.core.mail.MailCheckReport

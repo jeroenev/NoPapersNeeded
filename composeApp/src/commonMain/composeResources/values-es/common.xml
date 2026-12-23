@@ -24,6 +24,9 @@
     <string name="common_view_list">Lista</string>
     <string name="common_view_grid">Cuadrícula</string>
     <string name="common_unknown_error">error desconocido</string>
+    <string name="common_keyring_unsupported">el llavero del sistema no es compatible con esta plataforma</string>
+    <string name="common_keyring_unavailable">el llavero del sistema no está disponible</string>
+    <string name="common_keyring_store_failed">el llavero del sistema no pudo guardarla</string>
     <string name="common_writes_need_newer_app">la biblioteca tiene cambios de una versión más reciente de la app; actualízala para poder modificarla</string>
     <string name="common_writes_journal_incomplete">al historial de la biblioteca le falta un archivo (aún se está sincronizando o se ha perdido); la biblioteca es de solo lectura hasta que llegue</string>
     <string name="common_writes_reconcile_failed">no se pudo leer el historial de cambios de la biblioteca; es de solo lectura hasta que la próxima comprobación salga bien</string>

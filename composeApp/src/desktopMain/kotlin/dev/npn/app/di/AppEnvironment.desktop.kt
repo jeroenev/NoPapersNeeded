@@ -7,7 +7,10 @@ import dev.npn.core.app.DesktopLog
 import dev.npn.core.app.desktopRclone
 import dev.npn.core.app.jvmSessionDeps
 import dev.npn.core.ocr.TesseractCliEngine
+import dev.npn.core.secrets.SecretKind
+import dev.npn.core.secrets.desktopSecretStore
 import dev.npn.core.settings.AppDirs
+import dev.npn.core.settings.KeyringSettings
 import dev.npn.core.settings.SessionSettings
 import dev.npn.core.settings.SettingsRepositoryImpl
 import dev.npn.core.sync.RcloneTransport
@@ -22,12 +25,13 @@ import java.nio.file.Path
 
 /**
  * Desktop [AppEnvironment] factory. Builds a [DefaultAppEnvironment] with a file-backed
- * [SettingsRepositoryImpl]; the per-library JVM wiring itself is `core`'s [jvmSessionDeps], so
- * this only checks that a location can be opened and binds the session's settings to the
- * repository.
+ * [SettingsRepositoryImpl], its AI key in the system's keyring; the per-library JVM wiring itself is
+ * `core`'s [jvmSessionDeps], so this only checks that a location can be opened and binds the
+ * session's settings to the repository.
  */
 fun createAppEnvironment(): AppEnvironment {
-    val settings = SettingsRepositoryImpl(DesktopLog)
+    val settings =
+        KeyringSettings(SettingsRepositoryImpl(DesktopLog), desktopSecretStore(SecretKind.AI_API_KEY), DesktopLog)
     return DefaultAppEnvironment(
         settings,
         watchedFolder = { location -> JvmWatchedFolder(Path.of(location)) },

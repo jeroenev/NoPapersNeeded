@@ -1,5 +1,8 @@
 package dev.npn.core.mail
 
+import dev.npn.core.secrets.SecretFailure
+import dev.npn.core.secrets.SecretResult
+import dev.npn.core.secrets.SecretStore
 import dev.npn.core.util.EpochClock
 import dev.npn.core.util.NpnLog
 import kotlinx.coroutines.flow.Flow
@@ -84,8 +87,8 @@ internal class FakeAccountStore(
 /** A keyring of one password per account key; [password] is the one of [testAccount]'s key. */
 internal class FakeCredentials(
     password: String? = "secret",
-    var failure: MailSecretFailure? = null,
-) : MailCredentialStore {
+    var failure: SecretFailure? = null,
+) : SecretStore {
     val passwords = mutableMapOf<String, String>()
 
     /** Every key read, in order: whether the keyring was touched at all. */
@@ -101,27 +104,27 @@ internal class FakeCredentials(
             if (value == null) passwords.remove(passwordKey()) else passwords[passwordKey()] = value
         }
 
-    override val available: Boolean get() = failure != MailSecretFailure.UNSUPPORTED
+    override val available: Boolean get() = failure != SecretFailure.UNSUPPORTED
 
     override suspend fun store(
-        accountKey: String,
-        password: String,
-    ): MailSecretResult<Unit> {
-        failure?.let { return MailSecretResult.Failed(it) }
-        passwords[accountKey] = password
-        return MailSecretResult.Success(Unit)
+        account: String,
+        secret: String,
+    ): SecretResult<Unit> {
+        failure?.let { return SecretResult.Failed(it) }
+        passwords[account] = secret
+        return SecretResult.Success(Unit)
     }
 
-    override suspend fun load(accountKey: String): MailSecretResult<String?> {
-        loads += accountKey
-        failure?.let { return MailSecretResult.Failed(it) }
-        return MailSecretResult.Success(passwords[accountKey])
+    override suspend fun load(account: String): SecretResult<String?> {
+        loads += account
+        failure?.let { return SecretResult.Failed(it) }
+        return SecretResult.Success(passwords[account])
     }
 
-    override suspend fun clear(accountKey: String): MailSecretResult<Unit> {
-        failure?.let { return MailSecretResult.Failed(it) }
-        passwords.remove(accountKey)
-        return MailSecretResult.Success(Unit)
+    override suspend fun clear(account: String): SecretResult<Unit> {
+        failure?.let { return SecretResult.Failed(it) }
+        passwords.remove(account)
+        return SecretResult.Success(Unit)
     }
 }
 

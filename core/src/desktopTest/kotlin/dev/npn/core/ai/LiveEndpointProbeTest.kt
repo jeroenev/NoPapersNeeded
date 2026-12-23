@@ -2,13 +2,15 @@ package dev.npn.core.ai
 
 import ai.koog.prompt.llm.LLMCapability
 import dev.npn.core.db.TempIndexDb
+import dev.npn.core.secrets.SecretKind
+import dev.npn.core.secrets.desktopSecretStore
+import dev.npn.core.settings.KeyringSettings
 import dev.npn.core.settings.SettingsRepositoryImpl
 import dev.npn.core.settings.toAiConfig
 import dev.npn.core.util.NpnLog
 import io.kotest.matchers.collections.shouldNotBeEmpty
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
 import org.junit.Assume.assumeTrue
@@ -129,7 +131,15 @@ class LiveEndpointProbeTest {
      * would be the wrong answer.
      */
     private fun liveConfig(): AiConfig {
-        val stored = runBlocking { SettingsRepositoryImpl(NpnLog.None).settings.first() }.toAiConfig()
+        val stored =
+            runBlocking {
+                KeyringSettings(
+                    SettingsRepositoryImpl(NpnLog.None),
+                    desktopSecretStore(SecretKind.AI_API_KEY),
+                    NpnLog.None,
+                    movesStoredKey = false,
+                ).withApiKey()
+            }.toAiConfig()
         val config =
             stored.copy(
                 enabled = true,

@@ -7,6 +7,9 @@ import dev.npn.app.platform.isAppPrivateLocation
 import dev.npn.core.ai.HttpAiPriceSource
 import dev.npn.core.app.androidRclone
 import dev.npn.core.app.androidSessionDeps
+import dev.npn.core.secrets.SecretKind
+import dev.npn.core.secrets.androidSecretStore
+import dev.npn.core.settings.KeyringSettings
 import dev.npn.core.settings.SessionSettings
 import dev.npn.core.settings.SettingsRepositoryImpl
 import dev.npn.core.sync.RcloneTransport
@@ -18,13 +21,19 @@ import java.nio.file.Paths
 
 /**
  * Android [AppEnvironment] factory. Builds a [DefaultAppEnvironment] with a SharedPreferences
- * [SettingsRepositoryImpl]; the per-library wiring itself is `core`'s [androidSessionDeps], so this
- * only checks that a location can be opened and binds the session's settings to the repository.
+ * [SettingsRepositoryImpl], its AI key encrypted under the Keystore; the per-library wiring itself is
+ * `core`'s [androidSessionDeps], so this only checks that a location can be opened and binds the
+ * session's settings to the repository.
  */
 fun createAppEnvironment(context: Context): AppEnvironment {
     val appContext = context.applicationContext
     return ReminderRuntime.create {
-        val settings = SettingsRepositoryImpl(appContext)
+        val settings =
+            KeyringSettings(
+                SettingsRepositoryImpl(appContext),
+                androidSecretStore(appContext, SecretKind.AI_API_KEY),
+                AndroidLog,
+            )
         DefaultAppEnvironment(
             settings,
             watchedFolder = { location -> androidWatchedFolder(appContext, location) },

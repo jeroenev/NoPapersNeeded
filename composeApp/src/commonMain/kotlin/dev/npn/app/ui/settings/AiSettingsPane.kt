@@ -140,6 +140,7 @@ private fun AiEndpointSettings(
         AiApiKeyField(
             provider = state.snapshot.aiProvider,
             apiKey = state.snapshot.aiApiKey,
+            unreadable = state.snapshot.aiApiKeyUnreadable,
             onSetApiKey = { key -> actions.type(TextSetting.AI_API_KEY, key) },
             onDone = { actions.doneTyping(TextSetting.AI_API_KEY) },
         )
@@ -386,6 +387,7 @@ private fun AiBaseUrlField(
 private fun AiApiKeyField(
     provider: AiProvider,
     apiKey: String,
+    unreadable: Boolean,
     onSetApiKey: (String) -> Unit,
     onDone: () -> Unit,
 ) {
@@ -399,10 +401,10 @@ private fun AiApiKeyField(
         supportingText = {
             Text(
                 text =
-                    if (provider.requiresApiKey) {
-                        stringResource(Res.string.common_settings_api_key_help_provider)
-                    } else {
-                        stringResource(Res.string.common_settings_api_key_help)
+                    when {
+                        unreadable -> stringResource(Res.string.common_settings_api_key_unreadable)
+                        provider.requiresApiKey -> stringResource(Res.string.common_settings_api_key_help_provider)
+                        else -> stringResource(Res.string.common_settings_api_key_help)
                     },
             )
         },

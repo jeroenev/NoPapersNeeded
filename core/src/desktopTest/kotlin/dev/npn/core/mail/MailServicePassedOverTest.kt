@@ -1,5 +1,6 @@
 package dev.npn.core.mail
 
+import dev.npn.core.secrets.SecretFailure
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
@@ -171,7 +172,7 @@ class MailServicePassedOverTest {
             val fixture =
                 mailFixture(
                     transport = transport,
-                    credentials = FakeCredentials(failure = MailSecretFailure.UNSUPPORTED),
+                    credentials = FakeCredentials(failure = SecretFailure.UNSUPPORTED),
                 )
             runCurrent()
 

@@ -107,6 +107,8 @@ class DefaultAppEnvironment(
         log.runLogged("Opening the watched folder") { watchedFolder(location) }
 
     init {
+        // On its own: it waits as long as the user takes to unlock their keyring.
+        appScope.launch { settings.withApiKey() }
         // The app lock follows the saved setting: enabling it, changing its secret or its timeout
         // applies without reopening the app, and disabling it unlocks and forgets the hash.
         appScope.launch {

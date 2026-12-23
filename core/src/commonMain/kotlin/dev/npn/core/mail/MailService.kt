@@ -1,5 +1,8 @@
 package dev.npn.core.mail
 
+import dev.npn.core.secrets.SecretFailure
+import dev.npn.core.secrets.SecretResult
+import dev.npn.core.secrets.SecretStore
 import dev.npn.core.util.EpochClock
 import dev.npn.core.util.NpnLog
 import dev.npn.core.util.info
@@ -96,7 +99,7 @@ data class MailState(
     val transportAvailable: Boolean = true,
     val pdfAvailable: Boolean = true,
     /** Set when a password was asked for but the OS secret store could not be used. */
-    val credentialProblem: MailSecretFailure? = null,
+    val credentialProblem: SecretFailure? = null,
     /** The running check's progress; null while none runs. */
     val progress: MailProgress? = null,
     /** A Cancel was asked for and the running check stops after the message in hand. */
@@ -143,7 +146,7 @@ sealed interface MailSaveOutcome {
 
     /** The password could not be put in, or removed from, the OS secret store. */
     data class CredentialFailed(
-        val reason: MailSecretFailure,
+        val reason: SecretFailure,
     ) : MailSaveOutcome
 }
 
@@ -188,7 +191,7 @@ interface MailAccountStore {
  */
 internal class MailService(
     private val store: MailAccountStore,
-    credentials: MailCredentialStore,
+    credentials: SecretStore,
     /** What sets this library's keyring entries apart from another library's on the same desktop. */
     keyScope: String,
     private val cursors: MailCursorStore,
@@ -209,7 +212,7 @@ internal class MailService(
         val checking: Boolean = false,
         val cursor: MailCursor? = null,
         val lastReport: MailCheckReport? = null,
-        val credentialProblem: MailSecretFailure? = null,
+        val credentialProblem: SecretFailure? = null,
         val progress: MailProgress? = null,
         val cancelRequested: Boolean = false,
     )
@@ -337,7 +340,7 @@ internal class MailService(
     override suspend fun clearPassword(): MailSaveOutcome {
         val account = store.current()
         return when (val result = passwords.clear(account)) {
-            is MailSecretResult.Success -> {
+            is SecretResult.Success -> {
                 cursors.setRefusedLogin(null)
                 runtime.update {
                     it.copy(hasPassword = false, passwordKnown = true, credentialProblem = null, loginRefused = false)
@@ -345,7 +348,7 @@ internal class MailService(
                 MailSaveOutcome.Saved
             }
 
-            is MailSecretResult.Failed -> {
+            is SecretResult.Failed -> {
                 runtime.update { it.copy(credentialProblem = result.reason) }
                 MailSaveOutcome.CredentialFailed(result.reason)
             }
@@ -498,11 +501,11 @@ internal class MailService(
     private suspend fun loadPassword(account: MailAccount): PasswordLoad {
         val password =
             when (val stored = passwords.load(account)) {
-                is MailSecretResult.Success -> {
+                is SecretResult.Success -> {
                     stored.value?.takeIf(String::isNotBlank)
                 }
 
-                is MailSecretResult.Failed -> {
+                is SecretResult.Failed -> {
                     runtime.update {
                         it.copy(hasPassword = false, passwordKnown = false, credentialProblem = stored.reason)
                     }
@@ -889,13 +892,13 @@ internal class MailService(
             return
         }
         when (val stored = passwords.load(account)) {
-            is MailSecretResult.Success -> {
+            is SecretResult.Success -> {
                 runtime.update {
                     it.copy(hasPassword = !stored.value.isNullOrBlank(), passwordKnown = true, credentialProblem = null)
                 }
             }
 
-            is MailSecretResult.Failed -> {
+            is SecretResult.Failed -> {
                 runtime.update {
                     it.copy(
                         hasPassword = false,
@@ -923,11 +926,11 @@ internal class MailService(
 
     private suspend fun storedPassword(account: MailAccount): String? =
         when (val result = passwords.load(account)) {
-            is MailSecretResult.Success -> {
+            is SecretResult.Success -> {
                 result.value?.takeIf(String::isNotBlank)
             }
 
-            is MailSecretResult.Failed -> {
+            is SecretResult.Failed -> {
                 runtime.update { it.copy(credentialProblem = result.reason) }
                 null
             }

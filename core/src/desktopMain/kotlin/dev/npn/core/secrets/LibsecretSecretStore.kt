@@ -1,39 +1,41 @@
-package dev.npn.core.mail
+package dev.npn.core.secrets
 
 import com.sun.jna.Function
 import com.sun.jna.Memory
 import com.sun.jna.NativeLibrary
 import com.sun.jna.Pointer
 import com.sun.jna.ptr.PointerByReference
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /**
- * Mail passwords in the Linux secret service (libsecret) through the JNA dependency the journal's
- * publication helper already uses. There is no plain-text fallback: a host without libsecret, or a
- * service that refuses the call, gets a typed [MailSecretFailure].
+ * Secrets in the Linux secret service (libsecret) through the JNA dependency the journal's
+ * publication helper already uses. A host without libsecret, or a service that refuses the call,
+ * gets a typed [SecretFailure].
  *
- * The password is passed straight to `secret_password_store_sync` and never logged. The schema has
- * one string attribute, `account`, whose value is [MailAccount.accountKey].
+ * The secret is passed straight to `secret_password_store_sync` and never logged. The schema,
+ * [SecretKind.schema], has one string attribute, `account`.
  */
-internal class LibsecretMailCredentialStore(
-    private val io: kotlinx.coroutines.CoroutineDispatcher = Dispatchers.IO,
-) : MailCredentialStore {
-    private val library: SecretLibrary? by lazy { runCatching { SecretLibrary() }.getOrNull() }
+internal class LibsecretSecretStore(
+    private val kind: SecretKind,
+    private val io: CoroutineDispatcher = Dispatchers.IO,
+) : SecretStore {
+    private val library: SecretLibrary? by lazy { runCatching { SecretLibrary(kind) }.getOrNull() }
 
     override val available: Boolean
         get() = library != null
 
     override suspend fun store(
-        accountKey: String,
-        password: String,
-    ): MailSecretResult<Unit> =
+        account: String,
+        secret: String,
+    ): SecretResult<Unit> =
         withContext(io) {
-            val lib = library ?: return@withContext MailSecretResult.Failed(MailSecretFailure.UNAVAILABLE)
+            val lib = library ?: return@withContext SecretResult.Failed(SecretFailure.UNAVAILABLE)
             val error = PointerByReference()
-            val label = cString(LABEL)
-            val secret = cString(password)
-            val account = cString(accountKey)
+            val label = cString(kind.label)
+            val value = cString(secret)
+            val accountName = cString(account)
             val attribute = cString(ACCOUNT_ATTRIBUTE)
             val stored =
                 lib.store.invoke(
@@ -42,73 +44,75 @@ internal class LibsecretMailCredentialStore(
                         lib.schema.memory,
                         null,
                         label,
-                        secret,
+                        value,
                         null,
                         error,
                         attribute,
-                        account,
+                        accountName,
                         null,
                     ),
                 ) as Int
             lib.discardError(error)
-            if (stored != 0) MailSecretResult.Success(Unit) else MailSecretResult.Failed(MailSecretFailure.STORE_FAILED)
+            if (stored != 0) SecretResult.Success(Unit) else SecretResult.Failed(SecretFailure.STORE_FAILED)
         }
 
-    override suspend fun load(accountKey: String): MailSecretResult<String?> =
+    override suspend fun load(account: String): SecretResult<String?> =
         withContext(io) {
-            val lib = library ?: return@withContext MailSecretResult.Failed(MailSecretFailure.UNAVAILABLE)
+            val lib = library ?: return@withContext SecretResult.Failed(SecretFailure.UNAVAILABLE)
             val error = PointerByReference()
             val attribute = cString(ACCOUNT_ATTRIBUTE)
-            val account = cString(accountKey)
+            val accountName = cString(account)
             val found =
                 lib.lookup.invoke(
                     Pointer::class.java,
-                    arrayOf<Any?>(lib.schema.memory, null, error, attribute, account, null),
+                    arrayOf<Any?>(lib.schema.memory, null, error, attribute, accountName, null),
                 ) as Pointer?
             val failed = error.value != null
             lib.discardError(error)
             if (failed) {
                 found?.let(lib::free)
-                return@withContext MailSecretResult.Failed(MailSecretFailure.UNAVAILABLE)
+                return@withContext SecretResult.Failed(SecretFailure.UNAVAILABLE)
             }
-            if (found == null) return@withContext MailSecretResult.Success(null)
-            val password =
+            if (found == null) return@withContext SecretResult.Success(null)
+            val secret =
                 try {
                     found.getString(0, Charsets.UTF_8.name())
                 } finally {
                     lib.free(found)
                 }
-            MailSecretResult.Success(password)
+            SecretResult.Success(secret)
         }
 
-    override suspend fun clear(accountKey: String): MailSecretResult<Unit> =
+    override suspend fun clear(account: String): SecretResult<Unit> =
         withContext(io) {
-            val lib = library ?: return@withContext MailSecretResult.Failed(MailSecretFailure.UNAVAILABLE)
+            val lib = library ?: return@withContext SecretResult.Failed(SecretFailure.UNAVAILABLE)
             val error = PointerByReference()
             val attribute = cString(ACCOUNT_ATTRIBUTE)
-            val account = cString(accountKey)
+            val accountName = cString(account)
             val cleared =
                 lib.clear.invoke(
                     Integer.TYPE,
-                    arrayOf<Any?>(lib.schema.memory, null, error, attribute, account, null),
+                    arrayOf<Any?>(lib.schema.memory, null, error, attribute, accountName, null),
                 ) as Int
             val failed = error.value != null
             lib.discardError(error)
             // FALSE without an error is "there was nothing to remove": what clearing asked for.
             if (cleared != 0 || !failed) {
-                MailSecretResult.Success(Unit)
+                SecretResult.Success(Unit)
             } else {
-                MailSecretResult.Failed(MailSecretFailure.STORE_FAILED)
+                SecretResult.Failed(SecretFailure.STORE_FAILED)
             }
         }
 
-    private class SecretLibrary {
-        private val secret: NativeLibrary = load("secret-1", soname("libsecret-1"), "libsecret-1.so")
+    private class SecretLibrary(
+        kind: SecretKind,
+    ) {
+        private val libsecret: NativeLibrary = load("secret-1", soname("libsecret-1"), "libsecret-1.so")
         private val glib: NativeLibrary = load("glib-2.0", soname("libglib-2.0"), "libglib-2.0.so")
-        val schema = Schema()
-        val store: Function = secret.getFunction("secret_password_store_sync")
-        val lookup: Function = secret.getFunction("secret_password_lookup_sync")
-        val clear: Function = secret.getFunction("secret_password_clear_sync")
+        val schema = Schema(kind)
+        val store: Function = libsecret.getFunction("secret_password_store_sync")
+        val lookup: Function = libsecret.getFunction("secret_password_lookup_sync")
+        val clear: Function = libsecret.getFunction("secret_password_clear_sync")
         private val freeFunction: Function = glib.getFunction("g_free")
         private val errorFree: Function = glib.getFunction("g_error_free")
 
@@ -132,8 +136,10 @@ internal class LibsecretMailCredentialStore(
      * there increment, memory past the end. Laid out by hand so JNA needs no structure definitions;
      * all pointer targets stay in [name] and [attribute] so they outlive every call.
      */
-    private class Schema {
-        private val name = cString(SCHEMA_NAME)
+    private class Schema(
+        kind: SecretKind,
+    ) {
+        private val name = cString(kind.schema)
         private val attribute = cString(ACCOUNT_ATTRIBUTE)
         val memory = Memory(SCHEMA_BYTES)
 
@@ -147,9 +153,7 @@ internal class LibsecretMailCredentialStore(
     }
 
     private companion object {
-        const val SCHEMA_NAME = "dev.npn.MailAccount"
         const val ACCOUNT_ATTRIBUTE = "account"
-        const val LABEL = "No Papers Needed mail password"
 
         /** `const gchar *name` and `SecretSchemaFlags flags`, padded to the attribute array. */
         const val NAME_OFFSET = 0L

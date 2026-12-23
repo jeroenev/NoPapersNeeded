@@ -76,7 +76,4 @@
     <string name="email_reason_move_folder_not_found">le dossier où déplacer les e-mails importés n’existe pas sur le serveur</string>
     <string name="email_reason_post_action_unsupported">le serveur ne peut pas déplacer un seul message</string>
 
-    <string name="email_secret_unsupported">le trousseau du système n’est pas pris en charge sur cette plateforme</string>
-    <string name="email_secret_unavailable">le trousseau du système n’est pas disponible</string>
-    <string name="email_secret_store_failed">le trousseau du système a refusé d’enregistrer le mot de passe</string>
 </resources>

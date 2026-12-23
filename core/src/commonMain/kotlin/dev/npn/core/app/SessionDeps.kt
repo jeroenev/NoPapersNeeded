@@ -4,15 +4,15 @@ import dev.npn.core.ai.AiPriceSource
 import dev.npn.core.db.DeviceDatabase
 import dev.npn.core.db.NpnDatabase
 import dev.npn.core.fs.LibraryFileSystem
-import dev.npn.core.mail.MailCredentialStore
 import dev.npn.core.mail.MailPdfRenderer
 import dev.npn.core.mail.MailTransport
-import dev.npn.core.mail.UnsupportedMailCredentialStore
 import dev.npn.core.mail.UnsupportedMailPdfRenderer
 import dev.npn.core.mail.UnsupportedMailTransport
 import dev.npn.core.ocr.OcrEngine
 import dev.npn.core.pdf.PdfEngine
 import dev.npn.core.pdf.ThumbnailStore
+import dev.npn.core.secrets.SecretStore
+import dev.npn.core.secrets.UnsupportedSecretStore
 import dev.npn.core.settings.SessionSettings
 import dev.npn.core.sync.CloudSetup
 import dev.npn.core.sync.LocalStaging
@@ -67,7 +67,7 @@ class SessionDeps(
     /** The IMAP client; the unsupported one on a host that does not offer email import (Android). */
     val mailTransport: MailTransport = UnsupportedMailTransport,
     /** The OS secret store for the mail password; never a plain-text fallback. */
-    val mailCredentials: MailCredentialStore = UnsupportedMailCredentialStore,
+    val mailCredentials: SecretStore = UnsupportedSecretStore,
     /** Renders an email as a PDF; the unsupported one on a host without the desktop PDF stack. */
     val mailPdfRenderer: MailPdfRenderer = UnsupportedMailPdfRenderer,
     /**

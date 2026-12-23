@@ -1,5 +1,8 @@
 package dev.npn.core.mail
 
+import dev.npn.core.secrets.SecretFailure
+import dev.npn.core.secrets.SecretResult
+import dev.npn.core.secrets.SecretStore
 import dev.npn.core.util.NpnLog
 import dev.npn.core.util.info
 import dev.npn.core.util.runCatchingCancellable
@@ -15,7 +18,7 @@ import dev.npn.core.util.warn
  * read, and only into an empty one.
  */
 internal class MailPasswords(
-    private val credentials: MailCredentialStore,
+    private val credentials: SecretStore,
     private val cursors: MailCursorStore,
     private val keyScope: String,
     private val log: NpnLog,
@@ -23,7 +26,7 @@ internal class MailPasswords(
     val available: Boolean get() = credentials.available
 
     /** [account]'s password; a missing one is a success holding null or blank. */
-    suspend fun load(account: MailAccount): MailSecretResult<String?> {
+    suspend fun load(account: MailAccount): SecretResult<String?> {
         adoptLegacy(account)
         return credentials.load(key(account))
     }
@@ -32,9 +35,9 @@ internal class MailPasswords(
     suspend fun store(
         account: MailAccount,
         password: String,
-    ): MailSecretFailure? = (credentials.store(key(account), password) as? MailSecretResult.Failed)?.reason
+    ): SecretFailure? = (credentials.store(key(account), password) as? SecretResult.Failed)?.reason
 
-    suspend fun clear(account: MailAccount): MailSecretResult<Unit> = credentials.clear(key(account))
+    suspend fun clear(account: MailAccount): SecretResult<Unit> = credentials.clear(key(account))
 
     /** Remove [account]'s password, which nothing reads any more; a failure is only logged. */
     suspend fun forget(account: MailAccount) = clearQuietly(key(account))
@@ -46,14 +49,14 @@ internal class MailPasswords(
         if (cursors.legacyPasswordMoved()) return
         val present =
             when (val loaded = credentials.load(key(account))) {
-                is MailSecretResult.Failed -> return
-                is MailSecretResult.Success -> !loaded.value.isNullOrBlank()
+                is SecretResult.Failed -> return
+                is SecretResult.Success -> !loaded.value.isNullOrBlank()
             }
         if (!present) {
             val old =
                 when (val loaded = credentials.load(account.legacyAccountKey)) {
-                    is MailSecretResult.Failed -> return
-                    is MailSecretResult.Success -> loaded.value?.takeIf(String::isNotBlank)
+                    is SecretResult.Failed -> return
+                    is SecretResult.Success -> loaded.value?.takeIf(String::isNotBlank)
                 }
             if (old != null) {
                 if (store(account, old) != null) return

@@ -61,7 +61,7 @@ internal class UnattendedAiPolicy(
      * availability (`OcrEngine.available`) is checked by the selector; this is purely the
      * permission to spend.
      */
-    suspend fun autoOcr(): Boolean = readConfig().let { it.configured && it.ocrAuto && !paused(it) }
+    suspend fun autoOcr(): Boolean = readConfig().let { it.usable && it.ocrAuto && !paused(it) }
 
     /**
      * Should a document this replica just OCR'd be queued for enrichment (tags, empty fields)
@@ -69,8 +69,8 @@ internal class UnattendedAiPolicy(
      */
     suspend fun autoEnrich(): Boolean = readConfig().let { it.configured && it.autoOnOcr }
 
-    /** May the enrichment queue spend now: [autoEnrich], and the limit not reached. */
-    suspend fun mayEnrichNow(): Boolean = readConfig().let { it.configured && it.autoOnOcr && !paused(it) }
+    /** May the enrichment queue spend now: [autoEnrich], the key readable, and the limit not reached. */
+    suspend fun mayEnrichNow(): Boolean = readConfig().let { it.usable && it.autoOnOcr && !paused(it) }
 
     /** Whether the spending limit, or a process that is [held], holds automatic AI back right now. */
     suspend fun paused(): Boolean = paused(readConfig())

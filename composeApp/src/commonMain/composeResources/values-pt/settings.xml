@@ -104,6 +104,7 @@
     <string name="common_settings_api_key">Chave de API</string>
     <string name="common_settings_api_key_help">Salva apenas neste dispositivo; deixe em branco para servidores locais.</string>
     <string name="common_settings_api_key_help_provider">Salva apenas neste dispositivo; enviada somente ao provedor selecionado.</string>
+    <string name="common_settings_api_key_unreadable">O chaveiro do sistema não forneceu a chave salva. Desbloqueie-o e reinicie o aplicativo ou digite a chave novamente.</string>
     <string name="common_settings_model">Modelo</string>
     <string name="common_settings_model_help">ID exato do modelo listado pelo servidor (%1$s), ex.: %2$s ou %3$s.</string>
     <string name="common_settings_model_pick_help">Carregue os modelos do provedor com a seta ou digite um ID de modelo.</string>

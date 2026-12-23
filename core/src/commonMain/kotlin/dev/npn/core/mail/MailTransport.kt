@@ -300,59 +300,6 @@ object UnsupportedMailTransport : MailTransport {
     ): MailOpenResult = MailOpenResult.Failed(MailFailureReason.UNSUPPORTED)
 }
 
-/** Why the OS secret store could not be used. Mapped to a whole sentence in `composeApp`. */
-enum class MailSecretFailure {
-    UNSUPPORTED,
-    UNAVAILABLE,
-    STORE_FAILED,
-}
-
-/** The outcome of one secret-store operation; the password itself is never part of a failure. */
-sealed interface MailSecretResult<out T> {
-    data class Success<T>(
-        val value: T,
-    ) : MailSecretResult<T>
-
-    data class Failed(
-        val reason: MailSecretFailure,
-    ) : MailSecretResult<Nothing>
-}
-
-/**
- * The one place a mail password may be kept: the OS secret store (libsecret on desktop). There is
- * deliberately no plain-text fallback; a host without a working store returns [MailSecretFailure]
- * and the account cannot be saved with a password.
- */
-interface MailCredentialStore {
-    /** Whether this host has a secret store at all. */
-    val available: Boolean
-
-    suspend fun store(
-        accountKey: String,
-        password: String,
-    ): MailSecretResult<Unit>
-
-    suspend fun load(accountKey: String): MailSecretResult<String?>
-
-    suspend fun clear(accountKey: String): MailSecretResult<Unit>
-}
-
-/** The credential store of a host where the feature is not offered (Android). */
-object UnsupportedMailCredentialStore : MailCredentialStore {
-    override val available: Boolean = false
-
-    override suspend fun store(
-        accountKey: String,
-        password: String,
-    ): MailSecretResult<Unit> = MailSecretResult.Failed(MailSecretFailure.UNSUPPORTED)
-
-    override suspend fun load(accountKey: String): MailSecretResult<String?> =
-        MailSecretResult.Failed(MailSecretFailure.UNSUPPORTED)
-
-    override suspend fun clear(accountKey: String): MailSecretResult<Unit> =
-        MailSecretResult.Failed(MailSecretFailure.UNSUPPORTED)
-}
-
 /**
  * This device's progress through one mailbox folder. [uidValidity] names the mailbox generation, so
  * a server that reset its UIDs is detected rather than skipped; [lastUid] is the last message that

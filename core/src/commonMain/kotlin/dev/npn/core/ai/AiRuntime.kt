@@ -6,6 +6,8 @@ import ai.koog.prompt.executor.llms.MultiLLMPromptExecutor
 import ai.koog.prompt.executor.model.PromptExecutor
 import ai.koog.prompt.llm.LLModel
 import ai.koog.prompt.params.LLMParams
+import dev.npn.core.secrets.SecretFailure
+import dev.npn.core.secrets.SecretStoreException
 import io.ktor.client.HttpClient
 
 /**
@@ -62,6 +64,7 @@ internal class AiRuntime(
             transport: HttpClient? = null,
             newTransport: () -> HttpClient = { HttpClient() },
         ): AiRuntime {
+            if (config.apiKeyUnread) throw SecretStoreException(SecretFailure.UNAVAILABLE)
             val owned = if (transport == null) newTransport() else null
             val base = transport ?: checkNotNull(owned)
             val factory = AiProviderClients.of(config.provider)

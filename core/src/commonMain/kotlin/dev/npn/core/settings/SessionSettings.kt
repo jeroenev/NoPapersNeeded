@@ -37,7 +37,7 @@ class SessionSettings(
             SessionSettings(
                 ocrLanguage = { OcrLanguages.effective(settings.settings.value.ocrLanguage, systemLanguage()) },
                 legacyLibrarySettings = settings::legacyLibrarySettings,
-                aiConfig = { settings.settings.value.toAiConfig(systemLanguage()) },
+                aiConfig = { settings.withApiKey().toAiConfig(systemLanguage()) },
                 holdUnattendedAi = holdUnattendedAi,
             )
     }

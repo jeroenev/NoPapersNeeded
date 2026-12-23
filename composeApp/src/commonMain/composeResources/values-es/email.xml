@@ -76,7 +76,4 @@
     <string name="email_reason_move_folder_not_found">la carpeta de destino para el correo importado no existe en el servidor</string>
     <string name="email_reason_post_action_unsupported">el servidor no puede mover un solo mensaje</string>
 
-    <string name="email_secret_unsupported">el llavero del sistema no es compatible con esta plataforma</string>
-    <string name="email_secret_unavailable">el llavero del sistema no está disponible</string>
-    <string name="email_secret_store_failed">el llavero del sistema no pudo guardar la contraseña</string>
 </resources>

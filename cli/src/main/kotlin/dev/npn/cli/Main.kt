@@ -1,8 +1,11 @@
 package dev.npn.cli
 
 import dev.npn.core.app.desktopFileLog
+import dev.npn.core.secrets.SecretKind
+import dev.npn.core.secrets.desktopSecretStore
 import dev.npn.core.settings.CliAccess
 import dev.npn.core.settings.CliInstall
+import dev.npn.core.settings.KeyringSettings
 import dev.npn.core.settings.SettingsRepository
 import dev.npn.core.settings.SettingsRepositoryImpl
 import dev.npn.core.settings.SettingsSnapshot
@@ -121,7 +124,9 @@ private suspend fun runHeadless(
     System.setProperty("java.awt.headless", "true")
     val log = desktopFileLog(paths.dataDir.toString())
     val settings = readSettings(paths, log) ?: return Exit.OK.code
-    HeadlessHost(paths, settings, install, log, beforeClose = beforeClose).run()
+    // The key is only read, and only when AI work the user asked for in the app needs it.
+    val withKey = KeyringSettings(settings, desktopSecretStore(SecretKind.AI_API_KEY), log, movesStoredKey = false)
+    HeadlessHost(paths, withKey, install, log, beforeClose = beforeClose).run()
     return Exit.OK.code
 }
 

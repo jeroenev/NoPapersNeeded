@@ -105,6 +105,7 @@
     <string name="common_settings_api_key">API key</string>
     <string name="common_settings_api_key_help">Stored only on this device; leave empty for local servers</string>
     <string name="common_settings_api_key_help_provider">Stored only on this device; sent only to the selected provider.</string>
+    <string name="common_settings_api_key_unreadable">The system keyring did not give out the saved key. Unlock it and restart the app, or enter the key again.</string>
     <string name="common_settings_model">Model</string>
     <string name="common_settings_model_help">Exact model ID as listed by the server (%1$s), e.g. %2$s or %3$s.</string>
     <string name="common_settings_model_pick_help">Load the provider's models with the arrow, or type a model ID.</string>

@@ -76,7 +76,4 @@
     <string name="email_reason_move_folder_not_found">der Zielordner für importierte E-Mails existiert auf dem Server nicht</string>
     <string name="email_reason_post_action_unsupported">der Server kann keine einzelne Nachricht verschieben</string>
 
-    <string name="email_secret_unsupported">der Schlüsselbund des Systems wird auf dieser Plattform nicht unterstützt</string>
-    <string name="email_secret_unavailable">der Schlüsselbund des Systems ist nicht verfügbar</string>
-    <string name="email_secret_store_failed">der Schlüsselbund des Systems hat das Speichern des Passworts verweigert</string>
 </resources>

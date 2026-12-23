@@ -1,4 +1,4 @@
-package dev.npn.core.mail
+package dev.npn.core.secrets
 
 import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.test.runTest
@@ -10,32 +10,32 @@ import kotlin.test.Test
  * Round trip through the real Windows Credential Manager. Runs on Windows only (the Windows CI job
  * runs these tests); elsewhere the store reports itself unavailable and the test is skipped.
  */
-class WindowsMailCredentialStoreTest {
+class WindowsSecretStoreTest {
     @Test
     fun storedPasswordLoadsBackAndClears() =
         runTest {
-            val store = WindowsMailCredentialStore()
+            val store = WindowsSecretStore(SecretKind.AI_API_KEY)
             assumeTrue("not Windows", store.available)
             val key = "npn-test-${UUID.randomUUID()}"
-            store.store(key, "s3cret-ü") shouldBe MailSecretResult.Success(Unit)
+            store.store(key, "s3cret-ü") shouldBe SecretResult.Success(Unit)
             try {
-                store.load(key) shouldBe MailSecretResult.Success("s3cret-ü")
+                store.load(key) shouldBe SecretResult.Success("s3cret-ü")
                 // Saving again replaces the password rather than adding a second credential.
-                store.store(key, "other") shouldBe MailSecretResult.Success(Unit)
-                store.load(key) shouldBe MailSecretResult.Success("other")
+                store.store(key, "other") shouldBe SecretResult.Success(Unit)
+                store.load(key) shouldBe SecretResult.Success("other")
             } finally {
                 store.clear(key)
             }
-            store.load(key) shouldBe MailSecretResult.Success(null)
+            store.load(key) shouldBe SecretResult.Success(null)
             // Clearing what is not there is what clearing asked for.
-            store.clear(key) shouldBe MailSecretResult.Success(Unit)
+            store.clear(key) shouldBe SecretResult.Success(Unit)
         }
 
     @Test
     fun elsewhereTheStoreIsUnavailableAndRefusesTyped() =
         runTest {
-            val store = WindowsMailCredentialStore()
+            val store = WindowsSecretStore(SecretKind.AI_API_KEY)
             assumeTrue("on Windows", !store.available)
-            store.load("any") shouldBe MailSecretResult.Failed(MailSecretFailure.UNAVAILABLE)
+            store.load("any") shouldBe SecretResult.Failed(SecretFailure.UNAVAILABLE)
         }
 }

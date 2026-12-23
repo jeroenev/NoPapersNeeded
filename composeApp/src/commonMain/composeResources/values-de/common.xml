@@ -24,6 +24,9 @@
     <string name="common_view_list">Liste</string>
     <string name="common_view_grid">Raster</string>
     <string name="common_unknown_error">unbekannter Fehler</string>
+    <string name="common_keyring_unsupported">der Schlüsselbund des Systems wird auf dieser Plattform nicht unterstützt</string>
+    <string name="common_keyring_unavailable">der Schlüsselbund des Systems ist nicht verfügbar</string>
+    <string name="common_keyring_store_failed">der Schlüsselbund des Systems hat das Speichern verweigert</string>
     <string name="common_writes_need_newer_app">die Bibliothek enthält Änderungen einer neueren Version der App; aktualisiere die App, um etwas zu ändern</string>
     <string name="common_writes_journal_incomplete">im Verlauf der Bibliothek fehlt eine Datei (wird noch synchronisiert oder ging verloren); die Bibliothek ist schreibgeschützt, bis sie da ist</string>
     <string name="common_writes_reconcile_failed">das Lesen des Änderungsverlaufs der Bibliothek ist fehlgeschlagen; die Bibliothek ist schreibgeschützt, bis die nächste Prüfung gelingt</string>

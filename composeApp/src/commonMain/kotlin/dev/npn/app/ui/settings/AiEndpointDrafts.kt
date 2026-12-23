@@ -6,7 +6,6 @@ import dev.npn.core.settings.SettingsSnapshot
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import no_papers_needed.composeapp.generated.resources.*
 
@@ -46,8 +45,11 @@ internal class AiEndpointDrafts(
             combine(typedText.map { (setting, typed) -> typed.draft.map { setting to it } }) { it.toList() },
         ) { snapshot, drafts -> snapshot.withTyped(drafts) }
 
-    /** The settings as the screen shows them, typed values included, for a request made from it. */
-    suspend fun current(): SettingsSnapshot = over(settings.settings.first())
+    /**
+     * The settings as the screen shows them, typed values included, for a request made from it. Waits
+     * for the saved key to be read ([SettingsRepository.withApiKey]).
+     */
+    suspend fun current(): SettingsSnapshot = over(settings.withApiKey())
 
     /** [snapshot] with what is typed into each field right now in place of the saved values. */
     fun over(snapshot: SettingsSnapshot): SettingsSnapshot =

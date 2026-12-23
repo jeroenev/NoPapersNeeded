@@ -104,6 +104,7 @@
     <string name="common_settings_api_key">API-Schlüssel</string>
     <string name="common_settings_api_key_help">Wird nur auf diesem Gerät gespeichert; für lokale Server leer lassen.</string>
     <string name="common_settings_api_key_help_provider">Wird nur auf diesem Gerät gespeichert und nur an den gewählten Anbieter gesendet.</string>
+    <string name="common_settings_api_key_unreadable">Der Schlüsselbund des Systems hat den gespeicherten Schlüssel nicht freigegeben. Entsperre ihn und starte die App neu oder gib den Schlüssel erneut ein.</string>
     <string name="common_settings_model">Modell</string>
     <string name="common_settings_model_help">Exakte Modell-ID wie vom Server aufgelistet (%1$s), z. B. %2$s oder %3$s.</string>
     <string name="common_settings_model_pick_help">Lade die Modelle des Anbieters mit dem Pfeil oder gib eine Modell-ID ein.</string>
