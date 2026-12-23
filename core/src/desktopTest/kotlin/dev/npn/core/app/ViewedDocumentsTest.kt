@@ -16,6 +16,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -38,8 +39,10 @@ class ViewedDocumentsTest {
         var opened = 0
         var closed = 0
         var drawing: () -> Unit = {}
+        var opening: suspend () -> Unit = {}
 
         override suspend fun open(file: OpenFile): PdfDocumentHandle {
+            opening()
             val handle = engine.open(file)
             opened++
             return object : PdfDocumentHandle by handle {
@@ -257,6 +260,21 @@ class ViewedDocumentsTest {
             first.cancelAndJoin()
             rig.turnTo(row, 2)
             rig.engine.opened shouldBe 1
+        }
+
+    /** Opening parses the document on the desktop, so it is as bounded as drawing: two at once here. */
+    @Test
+    fun noMoreDocumentsAreOpenedAtOnceThanTheGateLetsDraw() =
+        viewing { rig ->
+            var opening = 0
+            var most = 0
+            rig.engine.opening = {
+                most = maxOf(most, ++opening)
+                delay(1.seconds)
+                opening--
+            }
+            listOf("a.pdf", "b.pdf", "c.pdf").map { rig.add(it) }.map { launch { rig.turnTo(it) } }.joinAll()
+            most shouldBe 2
         }
 
     private companion object {

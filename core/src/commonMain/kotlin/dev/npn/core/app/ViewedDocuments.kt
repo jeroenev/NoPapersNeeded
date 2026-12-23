@@ -31,7 +31,8 @@ import kotlin.time.Duration
  *   page counts as the document's.
  * - **Concurrency.** The PDF libraries take one call at a time per document, so its pages take turns,
  *   first asked first drawn, before they take a permit of the [renderGate]: a page that waits for its
- *   document keeps no other document's from being drawn.
+ *   document keeps no other document's from being drawn. The permit covers opening the document too,
+ *   as the desktop parses it then.
  * - **How long.** At most [MAX_OPEN] stay open, the ones viewed last, which covers a document and its
  *   neighbours in a pager. Each closes [keepOpen] after the last page asked of any, or with the
  *   session ([close]). An open document costs a file descriptor and its parsed structure, never its
@@ -96,7 +97,7 @@ internal class ViewedDocuments(
                 }
             }
         try {
-            return slot.turn.withLock { slot.draw(row, pageIndex, maxDim) }
+            return slot.turn.withLock { renderGate.render { slot.draw(row, pageIndex, maxDim) } }
         } finally {
             withContext(NonCancellable) { release(slot) }
         }
@@ -109,10 +110,7 @@ internal class ViewedDocuments(
     ): ByteArray? {
         val current = view?.takeIf { fs.stat(row.relPath) == it.proof } ?: reopen(row) ?: return null
         // A page given up on (turned past) is drawn to its end first, so the document stays sound.
-        val drawn =
-            runCatchingCancellable {
-                renderGate.render { current.pdf.renderPagePngOrNull(pageIndex, maxDim) }
-            }
+        val drawn = runCatchingCancellable { current.pdf.renderPagePngOrNull(pageIndex, maxDim) }
         if (fs.stat(row.relPath) != current.proof) {
             val its = current.holds(row.docId)
             closeView()
