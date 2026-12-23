@@ -8,6 +8,7 @@ import dev.npn.core.fs.OpenFile
 import dev.npn.core.fs.libraryPdfs
 import dev.npn.core.fs.withNameToken
 import dev.npn.core.pdf.PdfBoxEngine
+import dev.npn.core.pdf.PdfDocumentHandle
 import dev.npn.core.pdf.PdfEngine
 import dev.npn.core.pdf.PdfFixtures
 import io.kotest.matchers.collections.shouldBeEmpty
@@ -119,6 +120,74 @@ class SplitServiceTest {
             result.shouldBeInstanceOf<SplitService.Result.Failed>().reason shouldBe SplitFailure.DOCUMENT_UNAVAILABLE
             rig.fs.libraryPdfs() shouldBe listOf("contract.pdf")
             rig.fs.readBytes("contract.pdf") shouldBe overwritten
+        }
+
+    /** The library's filesystem, counting in [open] the files opened over it and not closed again. */
+    private class CountingOpenFiles(
+        private val real: LibraryFileSystem,
+    ) : LibraryFileSystem by real {
+        var opened = 0
+        var open = 0
+
+        override suspend fun openFile(relPath: String): OpenFile {
+            val file = real.openFile(relPath)
+            opened++
+            open++
+            return object : OpenFile by file {
+                override fun close() {
+                    open--
+                    file.close()
+                }
+            }
+        }
+    }
+
+    /** An original left open could not be trashed after its split on Windows. */
+    @Test
+    fun aSplitClosesTheFileWhetherItCompletesOrNot() =
+        runTest {
+            val original = stageOriginal()
+            val failing = FailingPart(2, IllegalStateException("bad page"))
+            for (engine in listOf(failing, PdfBoxEngine())) {
+                val fs = CountingOpenFiles(rig.fs)
+
+                SplitService(fs, engine, rig.importService, dao).split(original.docId, listOf(0..0, 1..1))
+
+                fs.opened shouldBe 1
+                fs.open shouldBe 0
+            }
+        }
+
+    @Test
+    fun aSplitIntoOnePartIsRefused() =
+        runTest {
+            val original = stageOriginal()
+
+            val result = splitService(rig.fs).split(original.docId, listOf(0..1))
+
+            result.shouldBeInstanceOf<SplitService.Result.Failed>().reason shouldBe SplitFailure.INVALID_PARTS
+            rig.fs.libraryPdfs() shouldBe listOf("contract.pdf")
+        }
+
+    /** The page count would be another file's, and so would the answer that the parts do not fit it. */
+    @Test
+    fun aFileWrittenOverWhileItsPagesAreCountedIsNotSplit() =
+        runTest {
+            val original = stageOriginal()
+            val overwritten = PdfFixtures.embeddedTextPdf("another file")
+            val real = PdfBoxEngine()
+            val engine =
+                object : PdfEngine by real {
+                    override suspend fun open(file: OpenFile): PdfDocumentHandle {
+                        Files.write(rig.libRoot.resolve("contract.pdf"), overwritten)
+                        return real.open(file)
+                    }
+                }
+
+            val result = SplitService(rig.fs, engine, rig.importService, dao).split(original.docId, listOf(0..0, 1..1))
+
+            result.shouldBeInstanceOf<SplitService.Result.Failed>().reason shouldBe SplitFailure.DOCUMENT_UNAVAILABLE
+            rig.fs.libraryPdfs() shouldBe listOf("contract.pdf")
         }
 
     /** Parts go through the import's placement, so a deleted document's old path does not swallow one. */
