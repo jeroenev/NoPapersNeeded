@@ -189,7 +189,8 @@ coordinator's `writer` is private, so no caller outside `core` can reach a raw w
   (`locked`), so every entry point is main-safe and `close()` doubles as the barrier the session
   needs before its database is closed.
 - The `FoldedState` is folded on demand, not at boot: readers go to the Room projection, and only
-  writers and rescans pay for the replay, once per session.
+  writers and rescans pay for the replay, once per session. It is not kept across sessions: why
+  is in [docs/adr/0002-no-snapshot-of-the-fold.md](docs/adr/0002-no-snapshot-of-the-fold.md).
 - A step that reads and writes the journal under the lock does so through `LockedJournal`, which
   the coordinator hands to it (`serialized`).
 - Every fold writes in one Room transaction (`Indexer.projection`), which a commit's journal

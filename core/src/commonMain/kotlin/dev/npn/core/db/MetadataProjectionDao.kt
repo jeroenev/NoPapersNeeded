@@ -89,8 +89,17 @@ interface MetadataProjectionDao {
         device: String,
     ): MetadataEventEntity?
 
+    /** Every event, ordered by HLC. A test seam: a fold of the whole journal reads [allEventJson]. */
     @Query("SELECT * FROM metadata_events ORDER BY hlcPhysical, hlcCounter, hlcDevice")
     suspend fun allEvents(): List<MetadataEventEntity>
+
+    /**
+     * The canonical JSON of every event, in no particular order: all a fold of the whole journal needs,
+     * as it comes out the same in any order ([dev.npn.core.journal.FoldedState]). A third of the time
+     * of [allEvents], which reads seven more columns and walks an index to order them.
+     */
+    @Query("SELECT canonicalJson FROM metadata_events")
+    suspend fun allEventJson(): List<String>
 
     /**
      * Events carrying one operation kind, ordered by HLC (causal order). The open path uses this

@@ -429,7 +429,8 @@ internal class MetadataAccumulator(
      * choices drive the UI): a handful of events against a table holding every event ever recorded,
      * so the reuse path need not materialize the whole state for them.
      */
-    suspend fun loadStateOf(operation: String): FoldedState = fold(dao.eventsForOperation(operation))
+    suspend fun loadStateOf(operation: String): FoldedState =
+        fold(dao.eventsForOperation(operation).map { it.canonicalJson })
 
     suspend fun persistAllocator(
         physicalMillis: Long,
@@ -526,11 +527,11 @@ internal class MetadataAccumulator(
         dao.ingest(local.source, local.events, local.actor)
     }
 
-    suspend fun loadState(): FoldedState = fold(dao.allEvents())
+    suspend fun loadState(): FoldedState = fold(dao.allEventJson())
 
-    private fun fold(events: List<MetadataEventEntity>): FoldedState =
+    private fun fold(canonicalEvents: List<String>): FoldedState =
         FoldedState().also { state ->
-            events.forEach { stored -> state.apply(EventDecoderRegistry.decodeStored(stored.canonicalJson)) }
+            canonicalEvents.forEach { state.apply(EventDecoderRegistry.decodeStored(it)) }
         }
 
     private suspend fun fail(
