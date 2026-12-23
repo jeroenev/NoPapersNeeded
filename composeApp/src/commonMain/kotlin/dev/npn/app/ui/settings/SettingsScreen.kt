@@ -155,17 +155,17 @@ fun SettingsScreen(
     // Picking a pane: a selection on wide, a drill-down on compact (see below).
     val select = { id: SettingsCategoryId, reveal: Boolean -> if (wide) vm.pick(id) else onOpenCategory(id, reveal) }
 
-    // The viewmodel's writes, plus the ways out of a pane; one object for the screen's life,
-    // calling whichever callbacks the latest composition passed.
+    // The ways out of a pane: one object for the screen's life, calling whichever callbacks the
+    // latest composition passed.
     val currentChangeLibrary by rememberUpdatedState(onChangeLibrary)
     val currentAutoMatchRules by rememberUpdatedState(onAutoMatchRules)
     val currentAiSpendKind by rememberUpdatedState(onAiSpendKind)
     val currentDevices by rememberUpdatedState(onDevices)
     val currentSelect by rememberUpdatedState(select)
     val currentOpenDocument by rememberUpdatedState(onOpenDocument)
-    val paneActions =
-        remember(vm) {
-            object : SettingsPaneActions, SettingsActions by vm, ReminderSettingsActions by vm {
+    val navigation =
+        remember {
+            object : SettingsNavigation {
                 override fun changeLibrary() = currentChangeLibrary()
 
                 override fun openAutoMatchRules() = currentAutoMatchRules()
@@ -176,9 +176,21 @@ fun SettingsScreen(
 
                 override fun openCategory(id: SettingsCategoryId) = currentSelect(id, false)
 
-                override fun openFieldDialog(dialog: FieldDialog?) = vm.openFieldDialog(dialog)
-
                 override fun openDocument(docId: String) = currentOpenDocument(docId)
+            }
+        }
+    val host =
+        remember(vm, settings, session, appLock, outliving) {
+            SettingsPaneHost(vm, settings, session, appLock, outliving, navigation)
+        }
+    val paneActions =
+        remember(vm) {
+            object :
+                SettingsPaneActions,
+                SettingsActions by vm,
+                ReminderSettingsActions by vm,
+                SettingsNavigation by navigation {
+                override fun openFieldDialog(dialog: FieldDialog?) = vm.openFieldDialog(dialog)
 
                 override fun openSecurityDialog(dialog: SecurityDialog?) = vm.openSecurityDialog(dialog)
             }
@@ -208,6 +220,7 @@ fun SettingsScreen(
                 category ?: picked
             },
         snackbar = snackbar,
+        host = host,
         paneState = paneState,
         paneActions = paneActions,
         revealAdvanced = revealAdvanced,
@@ -247,6 +260,7 @@ private fun SettingsScaffold(
     wide: Boolean,
     selected: SettingsCategoryId?,
     snackbar: SnackbarHostState,
+    host: SettingsPaneHost,
     paneState: SettingsPaneState,
     paneActions: SettingsPaneActions,
     /** Whether the route asked for the open pane's Advanced disclosure expanded. */
@@ -273,7 +287,15 @@ private fun SettingsScaffold(
     val pane =
         remember {
             movableContentOf { args: SettingsPaneArgs ->
-                SettingsPane(args.category, args.state, args.actions, args.showTitle, args.reveal, args.modifier)
+                SettingsPane(
+                    args.category,
+                    args.host,
+                    args.state,
+                    args.actions,
+                    args.showTitle,
+                    args.reveal,
+                    args.modifier,
+                )
             }
         }
     Scaffold(
@@ -301,6 +323,7 @@ private fun SettingsScaffold(
                         pane(
                             SettingsPaneArgs(
                                 openCategory,
+                                host,
                                 paneState,
                                 paneActions,
                                 showTitle = true,
@@ -315,6 +338,7 @@ private fun SettingsScaffold(
                     pane(
                         SettingsPaneArgs(
                             openCategory,
+                            host,
                             paneState,
                             paneActions,
                             showTitle = false,
@@ -428,6 +452,7 @@ private class CategorySearch(
 /** What [SettingsPane] is shown with, as one value its movable content takes. */
 private class SettingsPaneArgs(
     val category: SettingsCategory?,
+    val host: SettingsPaneHost,
     val state: SettingsPaneState,
     val actions: SettingsPaneActions,
     val showTitle: Boolean,
@@ -443,6 +468,7 @@ private class SettingsPaneArgs(
 @Composable
 private fun SettingsPane(
     category: SettingsCategory?,
+    host: SettingsPaneHost,
     state: SettingsPaneState,
     actions: SettingsPaneActions,
     showTitle: Boolean,
@@ -458,7 +484,7 @@ private fun SettingsPane(
             Text(text = stringResource(category.title), style = MaterialTheme.typography.headlineSmall)
         }
         CompositionLocalProvider(LocalRevealAdvanced provides reveal) {
-            category.content(state, actions)
+            category.content(host, state, actions)
         }
     }
 }

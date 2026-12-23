@@ -12,8 +12,6 @@ import dev.npn.core.app.LibraryVerificationProgress
 import dev.npn.core.app.LibraryVerificationReport
 import dev.npn.core.app.ReminderSettings
 import dev.npn.core.app.TrashSettings
-import dev.npn.core.mail.MailAccount
-import dev.npn.core.mail.MailDeviceChoices
 import dev.npn.core.model.FieldDef
 import dev.npn.core.security.LockTimeout
 import dev.npn.core.settings.CliAccess
@@ -320,40 +318,6 @@ interface SettingsActions : ProblemReportActions {
      * access Android would not keep, or one in the library, leaves the one before and says so.
      */
     fun watchedFolderPicked(pick: FolderPick)
-
-    /**
-     * Save the IMAP account, with [password] when one was typed (null keeps the saved one), and what
-     * this device decides for itself ([device]: whether it checks the account, and may log in
-     * unencrypted).
-     */
-    fun saveMailAccount(
-        account: MailAccount,
-        password: String?,
-        device: MailDeviceChoices,
-        onSuccess: () -> Unit,
-    )
-
-    /** Remove the password from the OS secret store, leaving the account configured otherwise. */
-    fun clearMailPassword(onSuccess: () -> Unit)
-
-    /** The email pane opened: read from the keyring whether this device has the password. */
-    fun mailPaneOpened()
-
-    /** Connect with these values and report only that it worked, without importing anything. */
-    fun testMailConnection(
-        account: MailAccount,
-        password: String?,
-        allowPlain: Boolean,
-    )
-
-    /** Check the saved account now, whatever the switch and interval say. */
-    fun checkMailNow()
-
-    /** Check now, reading again first the emails earlier checks left in the mailbox. */
-    fun retryPassedOverMail()
-
-    /** Stop the running mail check after the message in hand; the next check goes on from there. */
-    fun cancelMailCheck()
 }
 
 /** The library's reminder settings, split from [SettingsActions] because that interface is already large. */

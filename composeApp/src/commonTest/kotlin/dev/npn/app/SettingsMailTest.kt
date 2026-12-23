@@ -19,7 +19,7 @@ class SettingsMailTest : FakeSessionTest() {
     @Test
     fun passwordDraftIsAcknowledgedOnlyAfterSuccess() =
         runTest(dispatcher) {
-            val model = settingsVm(session = session)
+            val model = emailSettingsVm()
             var acknowledgements = 0
             session.mail.saveOutcome = MailSaveOutcome.AccountInvalid
             model.saveMailAccount(MailAccount(), "draft", MailDeviceChoices(enabledHere = true)) { acknowledgements++ }
@@ -40,7 +40,7 @@ class SettingsMailTest : FakeSessionTest() {
     @Test
     fun openingThePaneLooksUpThePassword() =
         runTest(dispatcher) {
-            val model = settingsVm(session = session)
+            val model = emailSettingsVm()
 
             model.mailPaneOpened()
             runCurrent()
@@ -52,7 +52,7 @@ class SettingsMailTest : FakeSessionTest() {
     @Test
     fun retryingPassedOverMailRunsACheck() =
         runTest(dispatcher) {
-            val model = settingsVm(session = session)
+            val model = emailSettingsVm()
 
             model.retryPassedOverMail()
             runCurrent()
@@ -67,7 +67,7 @@ class SettingsMailTest : FakeSessionTest() {
     @Test
     fun checkNowReportsFailuresCancelsAndEmptyChecksButNotImports() =
         runTest(dispatcher) {
-            val model = settingsVm(session = session)
+            val model = emailSettingsVm()
             val messages = collecting(model.messages.map { it.text })
 
             session.mail.report =
@@ -96,7 +96,7 @@ class SettingsMailTest : FakeSessionTest() {
     @Test
     fun cancelReachesTheMailFacet() =
         runTest(dispatcher) {
-            val model = settingsVm(session = session)
+            val model = emailSettingsVm()
             model.cancelMailCheck()
             session.mail.cancels shouldBe 1
         }

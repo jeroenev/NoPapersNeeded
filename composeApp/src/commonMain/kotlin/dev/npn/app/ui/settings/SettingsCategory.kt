@@ -20,7 +20,6 @@ import dev.npn.app.platform.ocrHasLanguageSetting
 import dev.npn.app.platform.supportsEmailImport
 import dev.npn.app.ui.automation.AutomationSettingsPane
 import dev.npn.app.ui.diagnostics.ProblemReportState
-import dev.npn.core.mail.MailState
 import dev.npn.core.model.FieldDef
 import dev.npn.core.model.ReviewMode
 import dev.npn.core.rules.AutoMatchRule
@@ -75,8 +74,6 @@ internal data class SettingsPaneState(
     val rules: List<AutoMatchRule>? = null,
     /** The library check's live state, and its last result. */
     val verification: LibraryVerificationState = LibraryVerificationState(),
-    /** The IMAP account, last check and credential state email import shows. */
-    val mail: MailState = MailState(),
     /** The app-lock dialog Settings has open, if any. */
     val securityDialog: SecurityDialog? = null,
     /** The check of the current secret [securityDialog] asks for. */
@@ -88,26 +85,10 @@ internal data class SettingsPaneState(
 /** What a settings pane can do: change a setting ([SettingsActions]), or open what one leads to. */
 internal interface SettingsPaneActions :
     SettingsActions,
-    ReminderSettingsActions {
-    /** Pick another library folder; a document with unsaved changes is offered back first. */
-    fun changeLibrary()
-
-    fun openAutoMatchRules()
-
-    /** Open the spend page of one kind of AI work, by its [AiSpendKinds] key. */
-    fun openAiSpendKind(kind: String)
-
-    /** Open the devices that share the library ([DevicesScreen]). */
-    fun openDevices()
-
-    /** Open another category's pane, as picking it in the list does. */
-    fun openCategory(id: SettingsCategoryId)
-
+    ReminderSettingsActions,
+    SettingsNavigation {
     /** Open the field manager's [dialog], or change what it holds; null closes it. */
     fun openFieldDialog(dialog: FieldDialog?)
-
-    /** Open [docId]'s detail, for a conflict or check finding that still names a document. */
-    fun openDocument(docId: String)
 
     /** Open the app-lock dialog, or close the open one with null. */
     fun openSecurityDialog(dialog: SecurityDialog?)
@@ -131,7 +112,7 @@ internal class SettingsCategory(
     val title: StringResource,
     val icon: ImageVector,
     val keywords: List<StringResource>,
-    val content: @Composable (SettingsPaneState, SettingsPaneActions) -> Unit,
+    val content: @Composable (SettingsPaneHost, SettingsPaneState, SettingsPaneActions) -> Unit,
     val advancedKeywords: List<StringResource> = emptyList(),
 )
 
@@ -158,7 +139,7 @@ internal val SettingsCategories: List<SettingsCategory> =
                     Res.string.common_settings_verify_library,
                     Res.string.common_settings_devices,
                 ),
-            content = { state, actions -> LibrarySettingsPane(state, actions) },
+            content = { _, state, actions -> LibrarySettingsPane(state, actions) },
             advancedKeywords =
                 listOf(
                     Res.string.common_settings_advanced,
@@ -180,7 +161,7 @@ internal val SettingsCategories: List<SettingsCategory> =
                     Res.string.common_settings_ocr_match_app_language.takeIf { ocrHasLanguageSetting() },
                     Res.string.common_settings_ocr_other_language.takeIf { ocrHasLanguageSetting() },
                 ),
-            content = { state, actions -> ImportSettingsPane(state, actions) },
+            content = { _, state, actions -> ImportSettingsPane(state, actions) },
         ),
         // Email import is a desktop feature; Android has neither the IMAP client nor the keyring,
         // so the category is absent there rather than a pane of dead controls.
@@ -229,7 +210,7 @@ internal val SettingsCategories: List<SettingsCategory> =
                         Res.string.email_never_checked,
                         Res.string.email_last_error,
                     ),
-                content = { state, actions -> EmailSettingsPane(state, actions) },
+                content = { host, _, _ -> EmailSettingsPane(host) },
             )
         } else {
             null
@@ -248,7 +229,7 @@ internal val SettingsCategories: List<SettingsCategory> =
                     Res.string.automation_inbox_open,
                     Res.string.automation_manual_title,
                 ),
-            content = { state, actions -> AutomationSettingsPane(state, actions) },
+            content = { _, state, actions -> AutomationSettingsPane(state, actions) },
         ),
         SettingsCategory(
             id = SettingsCategoryId.DOCUMENTS,
@@ -269,7 +250,7 @@ internal val SettingsCategories: List<SettingsCategory> =
                     Res.string.common_settings_trash,
                     Res.string.common_settings_trash_retention_days,
                 ),
-            content = { state, actions -> DocumentSettingsPane(state, actions) },
+            content = { _, state, actions -> DocumentSettingsPane(state, actions) },
         ),
         SettingsCategory(
             id = SettingsCategoryId.CLOUD_SYNC,
@@ -292,7 +273,7 @@ internal val SettingsCategories: List<SettingsCategory> =
                     Res.string.common_sync_health_title,
                     Res.string.common_sync_health_retry,
                 ),
-            content = { state, actions -> CloudSyncSettingsPane(state, actions) },
+            content = { _, state, actions -> CloudSyncSettingsPane(state, actions) },
         ),
         SettingsCategory(
             id = SettingsCategoryId.AI,
@@ -322,7 +303,7 @@ internal val SettingsCategories: List<SettingsCategory> =
                     // The reasoning and tag-limit controls sit behind this disclosure.
                     Res.string.common_settings_advanced,
                 ),
-            content = { state, actions -> AiSettingsPane(state, actions) },
+            content = { _, state, actions -> AiSettingsPane(state, actions) },
             advancedKeywords =
                 listOf(
                     Res.string.common_settings_advanced,
@@ -349,7 +330,7 @@ internal val SettingsCategories: List<SettingsCategory> =
                     Res.string.common_settings_language,
                     Res.string.common_settings_language_system,
                 ),
-            content = { state, actions -> AppearanceSettingsPane(state, actions) },
+            content = { _, state, actions -> AppearanceSettingsPane(state, actions) },
         ),
         SettingsCategory(
             id = SettingsCategoryId.SECURITY,
@@ -387,7 +368,7 @@ internal val SettingsCategories: List<SettingsCategory> =
                     } else {
                         emptyList()
                     },
-            content = { state, actions -> SecuritySettingsPane(state, actions) },
+            content = { _, state, actions -> SecuritySettingsPane(state, actions) },
         ),
         SettingsCategory(
             id = SettingsCategoryId.ABOUT,
@@ -404,7 +385,7 @@ internal val SettingsCategories: List<SettingsCategory> =
                     Res.string.common_settings_report_problem,
                     Res.string.common_settings_report_problem_help,
                 ),
-            content = { state, actions -> AboutSettingsPane(state, actions) },
+            content = { _, state, actions -> AboutSettingsPane(state, actions) },
         ),
     )
 

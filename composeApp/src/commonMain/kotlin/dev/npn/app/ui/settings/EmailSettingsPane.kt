@@ -25,6 +25,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.npn.app.ui.common.Dropdown
 import dev.npn.app.ui.common.HelpText
 import dev.npn.app.ui.common.SettingsSection
@@ -43,10 +45,10 @@ import org.jetbrains.compose.resources.stringResource
 /** Section headings' labels are the accessors (the section title), so search finds them by name. */
 @Composable
 internal fun EmailSettingsPane(
-    state: SettingsPaneState,
-    actions: SettingsPaneActions,
+    host: SettingsPaneHost,
+    vm: EmailSettingsViewModel = viewModel { EmailSettingsViewModel(host.session.mail, host.screen.sink) },
 ) {
-    val mail = state.mail
+    val mail by vm.state.collectAsStateWithLifecycle()
     // The form is one draft: every field is written when Save is pressed, not once per keystroke
     // (a journal event per character would be permanent). It survives recreation with the screen.
     val savedChoices = MailDeviceChoices(enabledHere = mail.enabledHere, allowPlain = mail.allowPlainHere)
@@ -54,7 +56,7 @@ internal fun EmailSettingsPane(
     SideEffect { form.follow(mail.account, savedChoices) }
     // The keyring is read for the pane, not at every start where this device does not import.
     DisposableEffect(Unit) {
-        actions.mailPaneOpened()
+        vm.mailPaneOpened()
         onDispose {}
     }
     val draft = form.draft
@@ -201,7 +203,7 @@ internal fun EmailSettingsPane(
                     val submitted = password
                     val account = whenSaved()
                     val choices = form.choices
-                    actions.saveMailAccount(account, submitted.ifBlank { null }, choices) {
+                    vm.saveMailAccount(account, submitted.ifBlank { null }, choices) {
                         if (password == submitted) password = ""
                         // Edits made while the save ran are the user's newer intent; keep them.
                         if (form.whenSaved() == account && form.choices == choices) form.saved(account, choices)
@@ -211,7 +213,7 @@ internal fun EmailSettingsPane(
             ) { Text(stringResource(Res.string.email_save)) }
             OutlinedButton(
                 onClick = {
-                    actions.testMailConnection(
+                    vm.testMailConnection(
                         whenSaved(),
                         password.ifBlank { null },
                         form.choices.allowPlain,
@@ -221,16 +223,16 @@ internal fun EmailSettingsPane(
             ) { Text(stringResource(Res.string.email_test)) }
             CheckButtons(
                 mail = mail,
-                actions = actions,
+                vm = vm,
                 onClearPassword = {
                     val submitted = password
-                    actions.clearMailPassword { if (password == submitted) password = "" }
+                    vm.clearMailPassword { if (password == submitted) password = "" }
                 },
             )
         }
 
         Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            MailCheckStatus(mail, onRetry = actions::retryPassedOverMail)
+            MailCheckStatus(mail, onRetry = vm::retryPassedOverMail)
             // A running check has not failed yet: the last one's error would read as this one's.
             mail.lastError?.takeUnless { mail.checking }?.let {
                 Text(
@@ -297,18 +299,18 @@ private fun PostActionSection(
 @Composable
 private fun CheckButtons(
     mail: MailState,
-    actions: SettingsPaneActions,
+    vm: EmailSettingsViewModel,
     onClearPassword: () -> Unit,
 ) {
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         if (mail.checking) {
             OutlinedButton(
-                onClick = actions::cancelMailCheck,
+                onClick = vm::cancelMailCheck,
                 enabled = !mail.cancelling,
             ) { Text(stringResource(Res.string.email_cancel_check)) }
         } else {
             OutlinedButton(
-                onClick = actions::checkMailNow,
+                onClick = vm::checkMailNow,
                 enabled = mail.transportAvailable,
             ) { Text(stringResource(Res.string.email_check_now)) }
         }

@@ -5,9 +5,10 @@ import androidx.lifecycle.viewModelScope
 import dev.npn.app.platform.FolderPick
 import dev.npn.app.platform.copyToClipboard
 import dev.npn.app.platform.recentLogTail
+import dev.npn.app.ui.common.MessageSink
 import dev.npn.app.ui.common.MessagesViewModel
-import dev.npn.app.ui.common.UiText
 import dev.npn.app.ui.common.WhileSubscribedTimeout
+import dev.npn.app.ui.common.newViewModelScope
 import dev.npn.app.ui.common.reasonText
 import dev.npn.app.ui.common.uiState
 import dev.npn.app.ui.common.uiText
@@ -22,12 +23,6 @@ import dev.npn.core.ai.AiSelfTestReport
 import dev.npn.core.app.LibraryFilter
 import dev.npn.core.app.LibrarySession
 import dev.npn.core.app.ReminderSettings
-import dev.npn.core.mail.MailAccount
-import dev.npn.core.mail.MailCheckReport
-import dev.npn.core.mail.MailDeviceChoices
-import dev.npn.core.mail.MailSaveOutcome
-import dev.npn.core.mail.MailState
-import dev.npn.core.mail.MailTestOutcome
 import dev.npn.core.model.FieldDef
 import dev.npn.core.model.LibrarySort
 import dev.npn.core.model.ReviewMode
@@ -130,7 +125,9 @@ class SettingsViewModel(
     compute: CoroutineDispatcher = Dispatchers.Default,
     /** The recent log tail; a test avoids touching the real log file. */
     readLog: suspend (Long) -> String = ::recentLogTail,
-) : MessagesViewModel(),
+    /** The screen's messages, which its panes' viewmodels send theirs through too. */
+    internal val sink: MessageSink = MessageSink(),
+) : MessagesViewModel(newViewModelScope(), sink),
     SettingsActions,
     ReminderSettingsActions {
     private val content = session.content
@@ -143,7 +140,6 @@ class SettingsViewModel(
     private val sync = session.sync
     private val maintenance = session.maintenance
     private val documents = session.documents
-    private val mail = session.mail
 
     private val typedTemplate =
         TypedSetting<String>(viewModelScope) { template ->
@@ -264,122 +260,6 @@ class SettingsViewModel(
     private val fieldDialog = saved.uiState<FieldDialog?>(FIELD_DIALOG_KEY, null)
 
     internal fun openFieldDialog(dialog: FieldDialog?) = fieldDialog.set(dialog)
-
-    override fun saveMailAccount(
-        account: MailAccount,
-        password: String?,
-        device: MailDeviceChoices,
-        onSuccess: () -> Unit,
-    ) = launchReporting(Res.string.email_save_failed) {
-        when (val outcome = mail.saveAccount(account, password, device)) {
-            MailSaveOutcome.Saved -> {
-                onSuccess()
-                message(uiText(Res.string.email_saved))
-            }
-
-            MailSaveOutcome.AccountInvalid -> {
-                message(uiText(Res.string.email_account_invalid))
-            }
-
-            is MailSaveOutcome.CredentialFailed -> {
-                message(uiText(Res.string.email_save_failed, uiText(outcome.reason.textRes())))
-            }
-        }
-    }
-
-    override fun clearMailPassword(onSuccess: () -> Unit) =
-        launchReporting(Res.string.email_save_failed) {
-            when (val outcome = mail.clearPassword()) {
-                MailSaveOutcome.Saved -> {
-                    onSuccess()
-                    message(uiText(Res.string.email_password_removed))
-                }
-
-                MailSaveOutcome.AccountInvalid -> {
-                    message(uiText(Res.string.email_account_invalid))
-                }
-
-                is MailSaveOutcome.CredentialFailed -> {
-                    message(uiText(Res.string.email_save_failed, uiText(outcome.reason.textRes())))
-                }
-            }
-        }
-
-    override fun mailPaneOpened() {
-        viewModelScope.launch {
-            // A keyring that cannot be read is in the mail state; a closed library has nothing to say.
-            runCatchingCancellable { mail.lookUpPassword() }
-        }
-    }
-
-    override fun testMailConnection(
-        account: MailAccount,
-        password: String?,
-        allowPlain: Boolean,
-    ) {
-        viewModelScope.launch {
-            val outcome =
-                runCatchingCancellable { mail.testConnection(account, password, allowPlain) }.getOrElse {
-                    message(uiText(Res.string.email_test_failed, it.reasonText()))
-                    return@launch
-                }
-            when (outcome) {
-                MailTestOutcome.Ok -> {
-                    message(uiText(Res.string.email_test_ok))
-                }
-
-                is MailTestOutcome.Failed -> {
-                    message(uiText(Res.string.email_test_failed, uiText(outcome.reason.textRes())))
-                }
-            }
-        }
-    }
-
-    override fun checkMailNow() = reportCheck { mail.checkNow() }
-
-    override fun retryPassedOverMail() = reportCheck { mail.retryPassedOver() }
-
-    private fun reportCheck(check: suspend () -> MailCheckReport) {
-        viewModelScope.launch {
-            runCatchingCancellable { check() }.fold(
-                onSuccess = { report -> checkReportText(report)?.let(::message) },
-                onFailure = { message(uiText(Res.string.email_check_failed, it.reasonText())) },
-            )
-        }
-    }
-
-    override fun cancelMailCheck() = mail.cancelCheck()
-
-    /**
-     * What a check did: the first typed reason it stopped on, that it was cancelled, or its counts.
-     * Null when it imported documents: the app says so itself, with the way to them.
-     */
-    private fun checkReportText(report: MailCheckReport): UiText? {
-        val error = report.errors.firstOrNull()
-        return when {
-            error != null -> {
-                uiText(Res.string.email_check_failed, uiText(error.reason.textRes()))
-            }
-
-            report.cancelled -> {
-                uiText(Res.string.email_check_cancelled)
-            }
-
-            report.importedDocIds.isNotEmpty() -> {
-                null
-            }
-
-            else -> {
-                uiText(
-                    Res.string.email_check_report,
-                    report.messagesSeen,
-                    report.imported,
-                    report.duplicates,
-                    report.skipped,
-                )
-            }
-        }
-    }
 
     /** The app-lock set-or-change dialog, kept through recreation as the field dialog is. */
     private val securityDialog = saved.uiState<SecurityDialog?>(SECURITY_DIALOG_KEY, null)
@@ -511,7 +391,7 @@ class SettingsViewModel(
             state,
             aiModels,
             aiSelfTest,
-            combine(reviewMode, cloudState, rules, mail.state, ::SettingsCore),
+            combine(reviewMode, cloudState, rules, ::SettingsCore),
             combine(
                 combine(
                     fields,
@@ -537,7 +417,6 @@ class SettingsViewModel(
                 cloud = core.cloud,
                 rules = core.rules,
                 verification = verify,
-                mail = core.mail,
                 securityDialog = extras.security,
                 securityCheck = extras.securityCheck,
                 problemReport = extras.problemReport,
@@ -554,7 +433,6 @@ class SettingsViewModel(
                 fieldUsage.value,
                 fieldDialog.value,
                 rules = rules.value,
-                mail = mail.state.value,
                 securityDialog = securityDialog.value,
                 problemReport = problemReport.value,
             ),
@@ -983,10 +861,9 @@ class SettingsViewModel(
 private fun SettingsSnapshot.withTyped(drafts: List<Pair<TextSetting, String?>>): SettingsSnapshot =
     drafts.fold(this) { snapshot, (setting, typed) -> typed?.let { setting.with(snapshot, it) } ?: snapshot }
 
-/** The library's settings and mail state combined for the pane registry. */
+/** The library's settings combined for the pane registry. */
 private data class SettingsCore(
     val reviewMode: ReviewMode,
     val cloud: CloudSyncState,
     val rules: List<AutoMatchRule>?,
-    val mail: MailState,
 )

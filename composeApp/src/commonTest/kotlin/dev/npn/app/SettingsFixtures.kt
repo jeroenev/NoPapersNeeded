@@ -7,18 +7,19 @@ import dev.npn.app.ui.settings.AiModelListState
 import dev.npn.app.ui.settings.AiSelfTestState
 import dev.npn.app.ui.settings.CloudOAuthApps
 import dev.npn.app.ui.settings.CloudSetupActions
+import dev.npn.app.ui.settings.EmailSettingsViewModel
 import dev.npn.app.ui.settings.FieldDialog
 import dev.npn.app.ui.settings.ReviewMigration
 import dev.npn.app.ui.settings.SecurityDialog
 import dev.npn.app.ui.settings.SettingsCategoryId
+import dev.npn.app.ui.settings.SettingsNavigation
 import dev.npn.app.ui.settings.SettingsPaneActions
+import dev.npn.app.ui.settings.SettingsPaneHost
 import dev.npn.app.ui.settings.SettingsPaneState
 import dev.npn.app.ui.settings.SettingsUiState
 import dev.npn.app.ui.settings.SettingsViewModel
 import dev.npn.app.ui.settings.TextSetting
 import dev.npn.core.ai.AiProvider
-import dev.npn.core.mail.MailAccount
-import dev.npn.core.mail.MailDeviceChoices
 import dev.npn.core.model.FieldDef
 import dev.npn.core.model.ReviewMode
 import dev.npn.core.security.AppLock
@@ -30,6 +31,7 @@ import dev.npn.core.settings.SettingsSnapshot
 import dev.npn.core.sync.RcloneProvider
 import dev.npn.core.util.MonotonicClock
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 
 /** A Settings viewmodel that counts the library folder and any folder under it as in the library. */
 internal fun SessionFakes.settingsVm(
@@ -38,14 +40,14 @@ internal fun SessionFakes.settingsVm(
     saved: SavedStateHandle = SavedStateHandle(),
     outliving: CoroutineScope? = null,
     copy: suspend (String) -> Unit = ::copyToClipboard,
-    compute: kotlinx.coroutines.CoroutineDispatcher = kotlinx.coroutines.Dispatchers.Default,
+    compute: kotlinx.coroutines.CoroutineDispatcher = Dispatchers.Default,
     readLog: suspend (Long) -> String = { "" },
     oauthApps: CloudOAuthApps = CloudOAuthApps.NONE,
     lock: AppLock = AppLock(settings.settings.value.appLock, MonotonicClock { 0L }),
     createLockCredential: (
         String,
     ) -> LockCredential = { LockCrypto.create(it, iterations = LockCrypto.MIN_ITERATIONS) },
-    lockDispatcher: kotlinx.coroutines.CoroutineDispatcher = kotlinx.coroutines.Dispatchers.Default,
+    lockDispatcher: kotlinx.coroutines.CoroutineDispatcher = Dispatchers.Default,
 ) = SettingsViewModel(
     settings,
     session,
@@ -61,6 +63,8 @@ internal fun SessionFakes.settingsVm(
     compute = compute,
     readLog = readLog,
 )
+
+internal fun SessionFakes.emailSettingsVm() = EmailSettingsViewModel(session.mail)
 
 /** What a settings pane shows for [snapshot], with no AI models, self-test or fields loaded. */
 internal fun paneState(
@@ -164,29 +168,6 @@ internal open class NoSettingsPaneActions : SettingsPaneActions {
 
     override fun watchedFolderPicked(pick: FolderPick) = Unit
 
-    override fun saveMailAccount(
-        account: MailAccount,
-        password: String?,
-        device: MailDeviceChoices,
-        onSuccess: () -> Unit,
-    ) = Unit
-
-    override fun clearMailPassword(onSuccess: () -> Unit) = Unit
-
-    override fun mailPaneOpened() = Unit
-
-    override fun testMailConnection(
-        account: MailAccount,
-        password: String?,
-        allowPlain: Boolean,
-    ) = Unit
-
-    override fun checkMailNow() = Unit
-
-    override fun retryPassedOverMail() = Unit
-
-    override fun cancelMailCheck() = Unit
-
     override fun changeLibrary() = Unit
 
     override fun openAutoMatchRules() = Unit
@@ -231,3 +212,29 @@ internal object NoCloudSetupActions : CloudSetupActions {
 
     override fun disconnect() = Unit
 }
+
+/** Ways out of a settings pane that lead nowhere. */
+internal object NoSettingsNavigation : SettingsNavigation {
+    override fun changeLibrary() = Unit
+
+    override fun openAutoMatchRules() = Unit
+
+    override fun openAiSpendKind(kind: String) = Unit
+
+    override fun openDevices() = Unit
+
+    override fun openCategory(id: SettingsCategoryId) = Unit
+
+    override fun openDocument(docId: String) = Unit
+}
+
+/** What the settings screen hands its panes, over these fakes; a pane rendered with it builds its own viewmodel. */
+internal fun SessionFakes.settingsPaneHost() =
+    SettingsPaneHost(
+        screen = settingsVm(),
+        settings = settings,
+        session = session,
+        appLock = AppLock(settings.settings.value.appLock, MonotonicClock { 0L }),
+        outliving = CoroutineScope(Dispatchers.Unconfined),
+        navigation = NoSettingsNavigation,
+    )

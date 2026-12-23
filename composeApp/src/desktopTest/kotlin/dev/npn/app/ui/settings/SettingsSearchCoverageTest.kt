@@ -8,9 +8,12 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import dev.npn.app.EnglishLocaleTest
+import dev.npn.app.FreshFakes
 import dev.npn.app.NoSettingsPaneActions
 import dev.npn.app.paneState
+import dev.npn.app.settingsPaneHost
 import dev.npn.app.ui.closing
+import dev.npn.app.ui.hostedScene
 import dev.npn.app.ui.isEditable
 import dev.npn.app.ui.nodes
 import dev.npn.app.ui.onUiThread
@@ -40,12 +43,13 @@ class SettingsSearchCoverageTest : EnglishLocaleTest() {
 
     /** The labels [category]'s pane shows, and what search knows of it. */
     private fun render(category: SettingsCategory): Pair<List<String>, SettingsCategoryLabels> {
+        val host = FreshFakes().settingsPaneHost()
         var search: SettingsCategoryLabels? = null
         val scene =
-            ImageComposeScene(WIDTH, HEIGHT) {
+            hostedScene(WIDTH, HEIGHT) {
                 NpnTheme(darkTheme = false) {
                     search = settingsCategoryLabels().single { it.category.id == category.id }
-                    Column { category.content(EVERYTHING_SHOWN, NoSettingsPaneActions()) }
+                    Column { category.content(host, EVERYTHING_SHOWN, NoSettingsPaneActions()) }
                 }
             }
         return scene.closing {
