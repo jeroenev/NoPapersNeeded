@@ -382,7 +382,9 @@ cloud, eight) do not converge, which fails the run. Then:
   internal sentinel. A document it reports missing that the index has no row of (the journal shows
   it, the index lost it) is never one whose last copy in the folder the app took itself. The
   outside world and the sync tool, carrying out another device's change, are the faults this
-  allows; after a full sync, no replica's folder holds a document any replica reports missing.
+  allows, and so is another device's import of a deleted document whose event came before its file,
+  while the bytes are still held elsewhere; after a full sync, no replica's folder holds a document
+  any replica reports missing.
 - Every file in the trash holds the bytes of the document its name names (the hash prefix
   `NpnPaths.trashPath` gives it): one holding other bytes is a file the trash took under a
   document's name, hidden from the library for good, since no rescan indexes the trash and neither

@@ -5,6 +5,25 @@ import dev.npn.core.journal.JournalEvent
 import dev.npn.core.journal.JournalOp
 
 /**
+ * The app's removal of [docId]'s last copy in this folder, when that was its latest loss here; null
+ * otherwise, and for a document another device brought back since (an import of a deleted document's
+ * bytes) whose event came here before its file: this device took its copy while the journal had the
+ * document deleted, and the file is on its way (seed 12230281). That excuses the removal only while
+ * the bytes are held elsewhere: with no copy left to come, the app took the last one.
+ */
+internal fun InMemoryLibraryFileSystem.tookOnlyCopy(docId: String): LossAt? =
+    losses
+        .recordsOf(docId)
+        .lastOrNull { it.lastHere }
+        ?.takeIf { it.loss == Loss.APP }
+        ?.takeUnless {
+            deleteAuthority.undeletedElsewhere(docId, publications::isOwnObject) && heldElsewhere(docId, NO_PATH)
+        }
+
+/** The path to leave out when every path counts. */
+private const val NO_PATH = ""
+
+/**
  * Whether the app holds an authorizing fact each time it takes from one folder the last copy there of
  * a document's bytes (a delete with no other of the library's copies left in that folder): the
  * folder's journal has the document deleted for good, in the trash, or superseded by a relink. A
@@ -45,6 +64,26 @@ class SimDeleteAuthority(
         violations +=
             "t=$atMillis the app deleted '$path', the last copy here of ${hash.take(ID)}, with no tombstone, " +
             "trash or relink of it in this folder's journal (${history().joinToString("; ")})"
+    }
+
+    /**
+     * Whether [hash] is shown again and the last event in this folder's journal that undid its delete
+     * came from another device: its object is none this folder's app published ([ownObject], by the
+     * object's bytes). That device had the document's file then. A restore from the trash is no such
+     * event, as a device can publish one without the file.
+     */
+    fun undeletedElsewhere(
+        hash: String,
+        ownObject: (ByteArray) -> Boolean,
+    ): Boolean {
+        if (authority(hash) != null) return false
+        val returned =
+            journalObjects()
+                .flatMap { (path, bytes) ->
+                    decoded.getOrPut(path) { journalEventsIn(bytes) }.map { it to bytes }
+                }.filter { (event, _) -> event.doc == hash && event.op is JournalOp.DocUndelete }
+                .maxByOrNull { (event, _) -> event.hlc } ?: return false
+        return !ownObject(returned.second)
     }
 
     /** What in this folder's journal lets the app delete [hash]'s bytes, or null when nothing does. */

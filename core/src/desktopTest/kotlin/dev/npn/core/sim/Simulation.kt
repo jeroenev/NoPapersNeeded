@@ -484,7 +484,8 @@ internal class Simulation(
      * the library lists as missing is always reported. A document the index has no row of that it
      * reports missing must not be one whose last copy here the app took itself: the journal would
      * then show a document the app removed (a split's part it took back, say). The outside world and
-     * the sync tool, carrying another device's change, are the injected faults this allows.
+     * the sync tool, carrying another device's change, are the injected faults this allows
+     * ([tookOnlyCopy]). After a full sync, [verifiedMissingButHeld] judges as well.
      */
     private fun checkVerification(view: LibraryView) {
         val report = world.read("verify library") { session.maintenance.verifyLibrary() }
@@ -508,7 +509,7 @@ internal class Simulation(
             val docId = problem.docId ?: fail("verification reported a document with no id: $problem")
             held[docId]?.let { fail("verification reports ${docId.take(ID)} missing while '$it' holds its bytes") }
             if (problem.kind == VerificationProblemKind.DOCUMENT_MISSING && !problem.openable) {
-                fs.losses.recordsOf(docId).lastOrNull { it.lastHere }?.takeIf { it.loss == Loss.APP }?.let {
+                fs.tookOnlyCopy(docId)?.let {
                     fail(
                         "verification reports ${docId.take(ID)} missing, which the journal shows but the " +
                             "app took from '${it.path}' at t=${it.atMillis}",

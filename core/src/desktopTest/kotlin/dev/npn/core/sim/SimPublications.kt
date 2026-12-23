@@ -47,6 +47,9 @@ class SimPublications(
     /** The journal objects, by hash, this folder's app published from a transaction it made. */
     private val ownObjects = HashSet<String>()
 
+    /** Whether [bytes] are a journal object of a transaction this folder's app made. */
+    fun isOwnObject(bytes: ByteArray): Boolean = sha256Bytes(bytes) in ownObjects
+
     /** Every size and mtime the app moved each document's bytes into the trash with, by their hash. */
     private val trashedStats = HashMap<String, MutableSet<Pair<Long, Long>>>()
 
