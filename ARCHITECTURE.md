@@ -383,9 +383,10 @@ truth; the user just never picks it.
   device only (`KEPT_ON_THIS_DEVICE`).
 - Bytes a relink superseded (a bake's original) leave the remote before their successor goes up,
   and a replica holding them at the successor's path makes way for it. They leave only for a
-  successor whose file is there: on the remote, or in this library (its trash counts), where its
-  hash is checked right before the delete; or for one deleted for good. With the successor's file
-  lost, the old copy may be the last of the document, so it stays until a device has that file.
+  successor whose file is on the remote or in this library (the trash counts), looked at again right
+  before the delete (a fresh `stat` there, the hash here), or for one deleted for good. With the
+  successor's file lost, the old copy may be the last of the document, so it stays until a device
+  has that file.
 - The remote's trash is purged by the local trash's rule (`TrashOps.purgeOlderThan`, section 6.3):
   an entry goes once every document its name could stand for left the library longer ago than the
   retention by the journal's trash times, and it was identified as one of them; never by mtime, and

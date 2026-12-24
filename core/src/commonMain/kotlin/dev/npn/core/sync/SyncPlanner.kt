@@ -165,15 +165,23 @@ sealed interface SyncAction {
         val docId: String?,
         val path: String,
         val expected: RemoteEntry,
-        /** The library file the copy may go for: without it holding its document, the copy stays. */
-        val replacedBy: LocalCopy? = null,
+        /** The file the copy may go for: with that one gone by now, the copy stays. */
+        val replacedBy: Replacement? = null,
     ) : Remote
 
-    /** A library file, and the document it is to hold. */
-    data class LocalCopy(
-        val docId: String,
-        val relPath: String,
-    )
+    /** A file a [DeleteRemote] counts on, looked at again right before the delete. */
+    sealed interface Replacement {
+        /** The library file or trash entry at [relPath], which is to hold [docId]. */
+        data class Here(
+            val docId: String,
+            val relPath: String,
+        ) : Replacement
+
+        /** The remote's copy, still as [entry] listed it. */
+        data class OnRemote(
+            val entry: RemoteEntry,
+        ) : Replacement
+    }
 
     data class DownloadTrash(
         val entry: RemoteEntry,
@@ -350,22 +358,22 @@ class SyncPlanner(
     private fun planSupersededRemoteDocuments() {
         for ((path, docId) in remoteDocIdAt) {
             val successor = local.journal[docId]?.supersededBy ?: continue
-            val entry = remote.documents.getValue(path)
-            if (successor in remoteDocsById || successor in remoteTrashById ||
-                local.journal[successor]?.deleted == true
-            ) {
-                deleteRemote(docId, path, entry)
-            } else {
-                localCopyOf(successor)?.let { deleteRemote(docId, path, entry, replacedBy = it) }
+            val replacement = copyOf(successor)
+            if (replacement != null || local.journal[successor]?.deleted == true) {
+                deleteRemote(docId, path, remote.documents.getValue(path), replacement)
             }
         }
     }
 
-    /** The library file or trash entry that is to hold [docId], verified before anything goes for it. */
-    private fun localCopyOf(docId: String): SyncAction.LocalCopy? {
+    /** A copy of [docId], live or in the trash: the remote's, or else the library's; null when neither has one. */
+    private fun copyOf(docId: String): SyncAction.Replacement? {
+        val there =
+            remoteDocsById[docId]?.firstOrNull()?.let(remote.documents::getValue)
+                ?: remoteTrashById[docId]?.firstOrNull()?.let(remote.trash::getValue)
+        if (there != null) return SyncAction.Replacement.OnRemote(there)
         val doc = localById[docId] ?: return null
-        val path = if (doc.fileAtRelPath) doc.relPath else doc.trashEntry
-        return path?.let { SyncAction.LocalCopy(docId, it) }
+        val here = if (doc.fileAtRelPath) doc.relPath else doc.trashEntry
+        return here?.let { SyncAction.Replacement.Here(docId, it) }
     }
 
     // ---- live documents -------------------------------------------------------------------
@@ -379,7 +387,9 @@ class SyncPlanner(
             // other replica still has the document deleted and would delete an upload at once. For
             // the same reason the remote's trash is to lose its copies ([planDeleted]), and once
             // every replica imported the bytes, none has the document as a deleted row to do it.
-            if (doc.fileAtRelPath) deleteRemoteTrashCopies(doc.docId)
+            if (doc.fileAtRelPath) {
+                deleteRemoteTrashCopies(doc.docId, SyncAction.Replacement.Here(doc.docId, doc.relPath))
+            }
             conflicts += SyncConflict(doc.docId, doc.relPath, ConflictKind.KEPT_ON_THIS_DEVICE)
             return
         }
@@ -564,9 +574,12 @@ class SyncPlanner(
      * is live, so it goes here, or it would stay for good, bytes the user can neither see nor purge
      * from the app.
      */
-    private fun deleteRemoteTrashCopies(docId: String) {
+    private fun deleteRemoteTrashCopies(
+        docId: String,
+        replacedBy: SyncAction.Replacement? = null,
+    ) {
         for (path in remoteTrashById[docId].orEmpty()) {
-            if (path !in claimedRemote) deleteRemote(docId, path, remote.trash.getValue(path))
+            if (path !in claimedRemote) deleteRemote(docId, path, remote.trash.getValue(path), replacedBy)
         }
     }
 
@@ -574,7 +587,7 @@ class SyncPlanner(
         docId: String?,
         path: String,
         entry: RemoteEntry,
-        replacedBy: SyncAction.LocalCopy? = null,
+        replacedBy: SyncAction.Replacement? = null,
     ) {
         if (!deletingRemote.add(path)) return
         remoteActions += SyncAction.DeleteRemote(docId, path, entry, replacedBy)

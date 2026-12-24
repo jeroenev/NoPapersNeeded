@@ -67,7 +67,8 @@ class SyncPlannerUnrecordedReturnTest {
     @Test
     fun itsCopyInTheRemotesTrashGoes() {
         val result = plan(listOf(live, trashed))
-        result.remote shouldContainExactly listOf(SyncAction.DeleteRemote(docA, trashA, trashed))
+        result.remote shouldContainExactly
+            listOf(SyncAction.DeleteRemote(docA, trashA, trashed, SyncAction.Replacement.Here(docA, "a.pdf")))
         result.local.shouldBeEmpty()
         result.conflicts.single().kind shouldBe ConflictKind.KEPT_ON_THIS_DEVICE
     }

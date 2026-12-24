@@ -2,6 +2,7 @@ package dev.npn.core.sync
 
 import dev.npn.core.fs.LibraryFileSystem
 import dev.npn.core.fs.holds
+import dev.npn.core.sync.SyncAction.Replacement
 import dev.npn.core.util.runCatchingCancellable
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
@@ -295,8 +296,22 @@ class RemotePusher(
             report.conflicts += SyncConflict(action.docId, action.path, ConflictKind.REMOTE_CHANGED)
             return
         }
-        if (action.replacedBy?.let { !fs.holds(it.relPath, it.docId) } == true) {
-            report.conflicts += SyncConflict(action.docId, action.path, ConflictKind.LOCAL_CHANGED)
+        val lost =
+            when (val copy = action.replacedBy) {
+                null -> {
+                    null
+                }
+
+                is Replacement.Here -> {
+                    ConflictKind.LOCAL_CHANGED.takeUnless { fs.holds(copy.relPath, copy.docId) }
+                }
+
+                is Replacement.OnRemote -> {
+                    ConflictKind.REMOTE_CHANGED.takeUnless { stillExpected(copy.entry.path, copy.entry) }
+                }
+            }
+        if (lost != null) {
+            report.conflicts += SyncConflict(action.docId, action.path, lost)
             return
         }
         store.delete(action.path)

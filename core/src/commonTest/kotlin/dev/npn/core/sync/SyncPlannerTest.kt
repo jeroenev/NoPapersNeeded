@@ -254,7 +254,7 @@ class SyncPlannerTest {
         // The original goes first, so the baked document's upload finds its name free.
         result.remote shouldContainExactly
             listOf(
-                SyncAction.DeleteRemote(docA, "x.pdf", entry("x.pdf"), SyncAction.LocalCopy(docB, "x.pdf")),
+                SyncAction.DeleteRemote(docA, "x.pdf", entry("x.pdf"), SyncAction.Replacement.Here(docB, "x.pdf")),
                 SyncAction.UploadDocument(docB, "x.pdf", "x.pdf"),
             )
         result.local.shouldBeEmpty()

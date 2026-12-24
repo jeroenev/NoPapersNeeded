@@ -113,7 +113,7 @@ class RelinkLoopSimulationTest {
                         first.fs.externalWriteAtomic("a.pdf", a)
                         first.fs.externalWriteAtomic("b.pdf", b)
                         world.advance(SETTLED_MILLIS)
-                        repeat(SYNC_ROUNDS) { members.forEach { it.syncOnce() } }
+                        repeat(SYNC_ROUNDS) { members.forEach { member -> member.syncOnce() } }
                         remote!!.holds(docA).shouldBeTrue()
 
                         // Every device loses its files before it syncs again; the cloud has the only copies.
@@ -137,7 +137,7 @@ class RelinkLoopSimulationTest {
                                 .maintenance
                                 .applyRelink(docA, docB)
                         }
-                        repeat(SYNC_ROUNDS) { members.forEach { it.syncOnce() } }
+                        repeat(SYNC_ROUNDS) { members.forEach { member -> member.syncOnce() } }
                     }
                 }, sync)
             simulation.run()

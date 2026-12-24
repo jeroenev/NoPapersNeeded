@@ -73,7 +73,7 @@ class SyncPlannerSupersededTest {
     fun itGoesForTheSuccessorsFileHereWhichIsVerifiedFirst() {
         plan(successor(fileHere = true)).remote shouldContainExactly
             listOf(
-                SyncAction.DeleteRemote(docA, "a.pdf", old, SyncAction.LocalCopy(docB, "b.pdf")),
+                SyncAction.DeleteRemote(docA, "a.pdf", old, SyncAction.Replacement.Here(docB, "b.pdf")),
                 SyncAction.UploadDocument(docB, "b.pdf", "b.pdf"),
             )
     }
@@ -81,14 +81,15 @@ class SyncPlannerSupersededTest {
     @Test
     fun itGoesForTheSuccessorsFileInTheTrashHere() {
         plan(successor(trashed = true, trashEntry = trashB), trashed = true).remote shouldContain
-            SyncAction.DeleteRemote(docA, "a.pdf", old, SyncAction.LocalCopy(docB, trashB))
+            SyncAction.DeleteRemote(docA, "a.pdf", old, SyncAction.Replacement.Here(docB, trashB))
     }
 
     @Test
-    fun itGoesForACopyOfTheSuccessorOnTheRemote() {
-        val gone = SyncAction.DeleteRemote(docA, "a.pdf", old)
-        plan(remote = listOf(RemoteEntry("b.pdf", SIZE, now))).remote shouldContainExactly listOf(gone)
-        plan(remote = listOf(RemoteEntry(trashB, SIZE, now)), trashed = true).remote shouldContainExactly listOf(gone)
+    fun itGoesForACopyOfTheSuccessorOnTheRemoteWhichIsLookedAtAgain() {
+        for (copy in listOf(RemoteEntry("b.pdf", SIZE, now), RemoteEntry(trashB, SIZE, now))) {
+            plan(remote = listOf(copy), trashed = copy.path == trashB).remote shouldContainExactly
+                listOf(SyncAction.DeleteRemote(docA, "a.pdf", old, SyncAction.Replacement.OnRemote(copy)))
+        }
     }
 
     /** The user deleted the document, its older version with it. */
