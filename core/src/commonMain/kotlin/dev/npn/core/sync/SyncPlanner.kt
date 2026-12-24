@@ -348,7 +348,10 @@ class SyncPlanner(
         if (journal?.supersededBy != null || journal?.trashed == true) return
         if (journal?.deleted == true) {
             // An import brought deleted bytes back on this device without a record of it: every
-            // other replica still has the document deleted and would delete an upload at once.
+            // other replica still has the document deleted and would delete an upload at once. For
+            // the same reason the remote's trash is to lose its copies ([planDeleted]), and once
+            // every replica imported the bytes, none has the document as a deleted row to do it.
+            if (doc.fileAtRelPath) deleteRemoteTrashCopies(doc.docId)
             conflicts += SyncConflict(doc.docId, doc.relPath, ConflictKind.KEPT_ON_THIS_DEVICE)
             return
         }
@@ -526,11 +529,12 @@ class SyncPlanner(
     }
 
     /**
-     * The library shows [docId], with its file here, and the remote holds it live: an entry of it in
-     * the remote's trash is a copy an earlier trash left, as a restore moves one entry back and a
-     * trash can have several (one per replica that parked its file under its own name). The trash
-     * purge keeps an entry while its document is live, so it goes here, or it would stay for good,
-     * bytes the user can neither see nor purge from the app.
+     * The library shows [docId], with its file here, and either the remote holds it live or the
+     * journal has it deleted for good: an entry of it in the remote's trash is a copy an earlier
+     * trash left, as a restore moves one entry back and a trash can have several (one per replica
+     * that parked its file under its own name). The trash purge keeps an entry while its document
+     * is live, so it goes here, or it would stay for good, bytes the user can neither see nor purge
+     * from the app.
      */
     private fun deleteRemoteTrashCopies(docId: String) {
         for (path in remoteTrashById[docId].orEmpty()) {
@@ -745,7 +749,13 @@ class SyncPlanner(
         return docs.none { it.deleted || it.fileAtRelPath || it.trashEntry != null }
     }
 
-    private fun markedDeleted(trashPath: String): Boolean = docsForMarker(trashPath).any { it.deleted }
+    /**
+     * Whether the entry at [trashPath] is one of a document deleted for good, by its row or by the
+     * journal: a row an unrecorded import brought back shows the document, and the entry, put up,
+     * would only be deleted again by the next pass ([planLive]).
+     */
+    private fun markedDeleted(trashPath: String): Boolean =
+        docsForMarker(trashPath).any { it.deleted || local.journal[it.docId]?.deleted == true }
 
     private fun docsForMarker(trashPath: String): List<LocalDocument> {
         val marker = NpnPaths.trashHashPrefix(NpnPaths.fileName(trashPath)) ?: return emptyList()

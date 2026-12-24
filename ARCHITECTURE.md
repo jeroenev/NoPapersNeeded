@@ -389,7 +389,8 @@ truth; the user just never picks it.
   never one no document accounts for. A trash keeps one entry there: a replica mirroring it parks
   its file under the name of the entry the remote already holds, and puts up no entry of a document
   it shows live. An entry of a document this replica holds live, while the remote holds it live
-  too, is a copy an earlier trash left, and goes at once.
+  too, is a copy an earlier trash left, and goes at once; so does one of a document deleted for good
+  that an import brought back here unrecorded, as no replica may be left to show it deleted.
 - A missing remote file is unknown, never a deletion; a remote PDF that could not be identified is
   left alone on both sides until it can be. Nothing is deleted or replaced to settle a conflict:
   occupied targets are reported (`ConflictKind`) and the copy named for its bytes (section 6.1).

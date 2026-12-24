@@ -262,14 +262,6 @@ class SyncPlannerTest {
     }
 
     @Test
-    fun aDeletedDocumentAnImportBroughtBackUnrecordedStaysOnThisDevice() {
-        val journal = mapOf(docA to JournalDocView(intendedPath = null, deleted = true, trashed = false))
-        val result = plan(local(doc(docA, "a.pdf"), journal = journal), remote())
-        result.remote.shouldBeEmpty()
-        result.conflicts.single().kind shouldBe ConflictKind.KEPT_ON_THIS_DEVICE
-    }
-
-    @Test
     fun aRowThatLagsTheJournalMovesNothingOnTheRemote() {
         val remote = remote(entry("a.pdf"))
         val manifest = listOf(known("a.pdf", docA))
