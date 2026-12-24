@@ -116,6 +116,11 @@ jobs:
         with:
           cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
 
+      # Apart from the mutating, and tried twice: without a cache every job downloads all of Gradle's
+      # plugins and dependencies, and one failed download among a dozen jobs would fail the run.
+      - name: Compile
+        run: ./gradlew :core:desktopTestClasses || { sleep 30; ./gradlew :core:desktopTestClasses; }
+
       # The hosted runner (a public repository's ubuntu-latest) has 4 vCPUs and 16 GB. Two test
       # processes, each with up to 768 MB of heap beside Gradle's: memory would allow four, but the
       # simulation's test JVMs ran no faster four to a runner than two (simulation.yml), and a busy
@@ -269,6 +274,9 @@ jobs:
         uses: ./.github/actions/setup-build
         with:
           cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
+
+      - name: Compile # twice, as in `mutate`
+        run: ./gradlew :core:desktopTestClasses || { sleep 30; ./gradlew :core:desktopTestClasses; }
 
       - name: Mutate the methods that differ
         env:
