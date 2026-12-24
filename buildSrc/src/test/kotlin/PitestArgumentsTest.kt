@@ -65,6 +65,27 @@ class PitestArgumentsTest {
     }
 
     @Test
+    fun aWholePackageAndANestedClassAreClassGlobsToo() {
+        val globs = listOf("dev.npn.core.journal.*", "dev.npn.core.index.Indexer", "dev.npn.core.index.Indexer$*")
+        assertEquals(globs, arguments().copy(targetClassGlobs = globs).targetClasses)
+    }
+
+    @Test
+    fun aRefusedFilterSaysWhatToWrite() {
+        val glob =
+            assertFailsWith<IllegalArgumentException> { arguments().copy(targetClassGlobs = listOf("*.Indexer")) }
+        assertTrue("dev.npn.core.index.*" in glob.message!!, glob.message)
+        val name = assertFailsWith<IllegalArgumentException> { arguments(packages = listOf("dev.npn.core.journal.*")) }
+        assertTrue("package alone" in name.message!!, name.message)
+    }
+
+    @Test
+    fun onlyAShardMayFindNoMutants() {
+        assertFalse(commandLine(arguments()).any { "failWhenNoMutations" in it })
+        assertTrue("--failWhenNoMutations=false" in commandLine(arguments().copy(mayFindNoMutants = true)))
+    }
+
+    @Test
     fun aChangedMainSourceStandsForItsClasses() {
         val globs =
             ChangedClassGlobs.of(

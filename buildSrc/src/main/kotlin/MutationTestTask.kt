@@ -1,11 +1,15 @@
+import org.gradle.api.GradleException
 import org.gradle.api.file.ConfigurableFileCollection
 import org.gradle.api.file.DirectoryProperty
+import org.gradle.api.file.RegularFileProperty
 import org.gradle.api.provider.ListProperty
 import org.gradle.api.provider.Property
 import org.gradle.api.tasks.Classpath
 import org.gradle.api.tasks.Input
+import org.gradle.api.tasks.InputFile
 import org.gradle.api.tasks.InputFiles
 import org.gradle.api.tasks.JavaExec
+import org.gradle.api.tasks.Optional
 import org.gradle.api.tasks.OutputDirectory
 import org.gradle.api.tasks.PathSensitive
 import org.gradle.api.tasks.PathSensitivity
@@ -75,6 +79,19 @@ abstract class MutationTestTask : JavaExec() {
     @get:Input
     abstract val targetClassGlobs: ListProperty<String>
 
+    /**
+     * One part of a run split over machines, `2/6`: only this shard's share of the classes is
+     * mutated, and [ShardManifest] goes beside the report for the merge. Unset, the whole run.
+     */
+    @get:Input
+    @get:Optional
+    abstract val shard: Property<String>
+
+    /** The table that balances the shards ([MutationCosts]). */
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.NONE)
+    abstract val classCosts: RegularFileProperty
+
     init {
         mainClass.set("org.pitest.mutationtest.commandline.MutationCoverageReport")
         excludedClasses.convention(KotlinDefaults.EXCLUDED_CLASSES)
@@ -93,34 +110,68 @@ abstract class MutationTestTask : JavaExec() {
         classPathFile.writeText(testClasspath.files.joinToString("\n", postfix = "\n") { it.absolutePath })
         val report = reportDirectory.get().asFile
         report.deleteRecursively()
-        setArgs(
-            PitestArguments(
-                targetPackages = targetPackages.get(),
-                targetClassGlobs = targetClassGlobs.get(),
-                targetTests = targetTests.get(),
-                excludedTestClasses = excludedTestClasses.get(),
-                excludedClasses = excludedClasses.get(),
-                excludedMethods = excludedMethods.get(),
-                avoidCallsTo = avoidCallsTo.get(),
-                mutators = mutators.get(),
-                threads = threads.get(),
-                // A mutant can crash a minion in native code (the bundled SQLite), which PIT counts
-                // as a kill; its crash log belongs with the task's files, not in the module.
-                minionJvmArgs =
-                    minionJvmArgs.get() +
-                        listOf(
-                            "-XX:ErrorFile=${temporaryDir.absolutePath}/hs_err_pid%p.log",
-                            "-XX:-CreateCoredumpOnCrash",
-                        ),
-            ).toCommandLine(
-                reportDir = report,
-                classPathFile = classPathFile,
-                mutableCodePaths = mutableCodePaths.files.filter { it.exists() },
-                sourceDirs = sourceDirectories.files.filter { it.exists() },
-            ),
-        )
-        super.exec()
+        val whole = arguments()
+        val manifest = shard.orNull?.let { manifest(Shard.parse(it), whole) }
+        val arguments =
+            when {
+                manifest == null -> whole
+                else -> whole.copy(targetClassGlobs = MutableClasses.globs(manifest.classes), mayFindNoMutants = true)
+            }
+        if (manifest == null || manifest.classes.isNotEmpty()) {
+            setArgs(
+                arguments.toCommandLine(
+                    reportDir = report,
+                    classPathFile = classPathFile,
+                    mutableCodePaths = mutableCodePaths.files.filter { it.exists() },
+                    sourceDirs = sourceDirectories.files.filter { it.exists() },
+                ),
+            )
+            super.exec()
+        }
+        if (manifest != null) {
+            report.mkdirs()
+            // A small run can leave a shard without a class, or with none PIT finds a mutant in.
+            val xml = File(report, ShardMerge.REPORT)
+            if (manifest.classes.isEmpty()) xml.writeText(ShardMerge.EMPTY_REPORT)
+            manifest.write(File(report, ShardManifest.FILE))
+        }
     }
+
+    private fun manifest(
+        shard: Shard,
+        arguments: PitestArguments,
+    ): ShardManifest {
+        val classes =
+            MutableClasses.find(
+                mutableCodePaths.files.filter { it.exists() },
+                arguments.targetClasses,
+                arguments.excludedClasses,
+            )
+        if (classes.isEmpty()) throw GradleException("No class matches ${arguments.targetClasses}")
+        val measured = MutationCosts.parse(classCosts.get().asFile.readText())
+        return ShardManifest.of(shard, MutationCosts.estimate(classes, measured))
+    }
+
+    private fun arguments() =
+        PitestArguments(
+            targetPackages = targetPackages.get(),
+            targetClassGlobs = targetClassGlobs.get(),
+            targetTests = targetTests.get(),
+            excludedTestClasses = excludedTestClasses.get(),
+            excludedClasses = excludedClasses.get(),
+            excludedMethods = excludedMethods.get(),
+            avoidCallsTo = avoidCallsTo.get(),
+            mutators = mutators.get(),
+            threads = threads.get(),
+            // A mutant can crash a minion in native code (the bundled SQLite), which PIT counts
+            // as a kill; its crash log belongs with the task's files, not in the module.
+            minionJvmArgs =
+                minionJvmArgs.get() +
+                    listOf(
+                        "-XX:ErrorFile=${temporaryDir.absolutePath}/hs_err_pid%p.log",
+                        "-XX:-CreateCoredumpOnCrash",
+                    ),
+        )
 
     /** What a Kotlin compilation adds that no test should have to pin down. */
     object KotlinDefaults {
@@ -176,14 +227,22 @@ data class PitestArguments(
     val mutators: List<String>,
     val threads: Int,
     val minionJvmArgs: List<String>,
+    /** A shard of a small run can hold only classes without a mutant; any other run without one is a mistake. */
+    val mayFindNoMutants: Boolean = false,
 ) {
     init {
         require(targetPackages.isNotEmpty()) { "No package to mutate" }
         targetPackages.forEach { name ->
-            require(PACKAGE.matches(name)) { "Not a package name: '$name'" }
+            require(PACKAGE.matches(name)) {
+                "Not a package name: '$name'. Name the package alone (dev.npn.core.index): " +
+                    "its subpackages are included."
+            }
         }
         targetClassGlobs.forEach { glob ->
-            require(CLASS_GLOB.matches(glob)) { "Not a class name glob: '$glob'" }
+            require(CLASS_GLOB.matches(glob)) {
+                "Not a class name glob: '$glob'. Write a qualified class, with a * at the end for the names it " +
+                    "starts (dev.npn.core.index.Indexer*), or a package's classes (dev.npn.core.index.*)."
+            }
         }
         require(targetTests.isNotEmpty()) { "No test class to run" }
         require(threads >= 1) { "PIT needs at least one thread, not $threads" }
@@ -214,6 +273,7 @@ data class PitestArguments(
             option("jvmArgs", minionJvmArgs)
             option("outputFormats", listOf("HTML", "XML"))
             option("timestampedReports", "false")
+            if (mayFindNoMutants) option("failWhenNoMutations", "false")
             // A spinner writes a character per tick, which buries a CI log or a redirected run.
             option("verbosity", "NO_SPINNER")
         }
@@ -235,7 +295,10 @@ data class PitestArguments(
     private companion object {
         val PACKAGE = Regex("[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)*")
 
-        /** A qualified class name, at least a package and a class, with an optional trailing `*`. */
-        val CLASS_GLOB = Regex("[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)+\\*?")
+        /**
+         * A qualified class name, at least a package and a class, with an optional trailing `*`; the
+         * class may be the `*` alone, for a whole package, or a nested one (`Indexer$*`).
+         */
+        val CLASS_GLOB = Regex("[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)*\\.([A-Za-z_][A-Za-z0-9_$]*\\*?|\\*)")
     }
 }

@@ -1,20 +1,24 @@
 name: Mutation testing
 
-# PIT over core's index and app packages (docs/MUTATION_TESTING.md). A run takes far
-# longer than the per-commit checks, so it runs on demand only, never from ci.yml or a schedule:
-# PIT writes its report only at the end, so a run the step's time-box cuts short shows nothing.
+# PIT over core's index, app and journal packages (docs/MUTATION_TESTING.md). A run takes far longer
+# than the per-commit checks, so it runs on demand only, never from ci.yml, a push or a schedule.
 #
-# `since` mutates only the classes of core changed since a ref, which takes minutes, for feedback on
-# a change. A run over the default packages is the measurement: its report (`mutation-report`) is
-# kept 30 days, and the run's summary compares its score with the last such run's; the run fails
-# when a package's score dropped. Other runs upload `mutation-report-partial` and compare nothing.
+# Without inputs it is the full measurement: the packages' classes are split over six jobs that run
+# at once, and `report` joins their reports, failing when one is missing. The result is the artifact
+# `mutation-report-<commit>`, kept 30 days.
+#
+# On a branch the full measurement is then compared with the commit the branch left develop at. That
+# commit is measured once for everyone: `baseline` reuses its report, waits for a run that is making
+# it, or starts one. One run of each version proves nothing (#144), so `confirm` runs every class
+# that differs three times more on both versions, and `verdict` fails only on a drop all runs agree
+# on. No baseline, or a job that did not finish, is a failure too, never a pass.
+#
+# On develop or main, or with `commit`, a run only measures that commit, or finds that it already
+# was, and compares nothing. `since`, `classes` and `packages` are feedback on part of the code:
+# they upload `mutation-report-partial` and compare nothing either.
 on:
   workflow_dispatch:
     inputs:
-      packages:
-        description: "Comma-separated packages to mutate instead of the default (e.g. dev.npn.core.index)"
-        required: false
-        default: ""
       since:
         description: "Mutate only the classes of core changed since this ref (e.g. origin/develop)"
         required: false
@@ -23,30 +27,89 @@ on:
         description: "Comma-separated PIT class globs to mutate instead (e.g. dev.npn.core.index.Indexer*)"
         required: false
         default: ""
+      packages:
+        description: "Comma-separated packages to mutate instead of the default (e.g. dev.npn.core.index)"
+        required: false
+        default: ""
+      base:
+        description: "Compare with this commit or ref (default: where the branch left develop)"
+        required: false
+        default: ""
+      commit:
+        description: "Only measure this commit (a full SHA), as the baseline for others"
+        required: false
+        default: ""
+
+# mutation-baseline.sh finds the runs measuring a commit by this title.
+run-name: >-
+  ${{ inputs.commit != '' && format('Mutation baseline {0}', inputs.commit)
+  || format('{0}{1}{2}{3}', inputs.since, inputs.classes, inputs.packages, inputs.base) != '' && 'Mutation testing'
+  || contains(fromJSON('["refs/heads/develop", "refs/heads/main"]'), github.ref)
+  && format('Mutation baseline {0}', github.sha) || 'Mutation testing' }}
 
 permissions:
   contents: read
-  actions: read # the comparison downloads the last full run's report
+  actions: read # the comparison downloads the baseline's report
 
+# One run at a time measures a commit for others, and nothing cancels it: a second one waits, then
+# finds the report and stops. A branch's newer full run replaces its older one. Partial runs are
+# left alone.
 concurrency:
-  group: mutation-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: >-
+    ${{ inputs.commit != '' && format('mutation-baseline-{0}', inputs.commit)
+    || format('{0}{1}{2}', inputs.since, inputs.classes, inputs.packages) != '' && format('mutation-{0}', github.run_id)
+    || inputs.base == '' && contains(fromJSON('["refs/heads/develop", "refs/heads/main"]'), github.ref)
+    && format('mutation-baseline-{0}', github.sha) || format('mutation-{0}', github.ref) }}
+  cancel-in-progress: >-
+    ${{ inputs.commit == '' && !contains(fromJSON('["refs/heads/develop", "refs/heads/main"]'), github.ref) }}
+
+env:
+  GH_REPO: ${{ github.repository }}
 
 jobs:
-  mutation:
-    name: Mutation testing (core)
+  plan:
+    name: Plan
     runs-on: ubuntu-latest
-    timeout-minutes: 180
-    env:
-      PACKAGES: ${{ inputs.packages }}
-      SINCE: ${{ inputs.since }}
-      CLASSES: ${{ inputs.classes }}
-      FULL: ${{ inputs.packages == '' && inputs.since == '' && inputs.classes == '' }}
+    timeout-minutes: 10
+    outputs:
+      commit: ${{ steps.plan.outputs.commit }}
+      base: ${{ steps.plan.outputs.base }} # empty: nothing to compare
+      shards: ${{ steps.plan.outputs.shards }} # empty: the commit was measured already
+      artifact: ${{ steps.plan.outputs.artifact }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0 # `since` diffs against another ref
+          fetch-depth: 0 # finds where the branch left develop
+
+      - name: Plan the run
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SINCE: ${{ inputs.since }}
+          CLASSES: ${{ inputs.classes }}
+          PACKAGES: ${{ inputs.packages }}
+          BASE: ${{ inputs.base }}
+          COMMIT: ${{ inputs.commit }}
+        run: bash .github/scripts/mutation-plan.sh
+
+  mutate:
+    name: Mutate shard ${{ matrix.shard }}
+    needs: plan
+    if: needs.plan.outputs.shards != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    strategy:
+      # The others finish, so re-running a failed shard alone completes the run.
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.plan.outputs.shards) }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.plan.outputs.commit }}
+          fetch-depth: ${{ inputs.since == '' && 1 || 0 }} # `since` diffs against another ref
 
       - name: Set up the build
         uses: ./.github/actions/setup-build
@@ -55,34 +118,233 @@ jobs:
 
       # The hosted runner (a public repository's ubuntu-latest) has 4 vCPUs and 16 GB. Two test
       # processes, each with up to 768 MB of heap beside Gradle's: memory would allow four, but the
-      # simulation's test JVMs ran no faster four to a runner than two (simulation.yml); measure
-      # before raising it. Cut off before the job's limit, so the report still uploads.
+      # simulation's test JVMs ran no faster four to a runner than two (simulation.yml), and a busy
+      # runner makes more mutants time out; measure before raising it.
       - name: Mutation tests
         timeout-minutes: 165
+        env:
+          SHARD: ${{ matrix.shard }}
+          SINCE: ${{ inputs.since }}
+          CLASSES: ${{ inputs.classes }}
+          PACKAGES: ${{ inputs.packages }}
         run: >-
-          ./gradlew :core:mutationTest -Pnpn.mutation.threads=2
+          ./gradlew :core:mutationTest -Pnpn.mutation.threads=2 "-Pnpn.mutation.shard=$SHARD"
           ${PACKAGES:+"-Pnpn.mutation.packages=$PACKAGES"}
           ${SINCE:+"-Pnpn.mutation.since=$SINCE"}
           ${CLASSES:+"-Pnpn.mutation.classes=$CLASSES"}
 
-      - name: Upload the mutation report
-        if: success() || failure()
+      - name: Upload the shard's report
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ${{ env.FULL == 'true' && 'mutation-report' || 'mutation-report-partial' }}
+          name: mutation-shard-${{ strategy.job-index }}
           path: core/build/reports/pitest
-          if-no-files-found: ignore
+          if-no-files-found: error
+          overwrite: true # by a re-run of the job
+          retention-days: 5
+
+  report:
+    name: Join the shards
+    needs: [plan, mutate]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.plan.outputs.commit }}
+
+      - name: Set up the build
+        uses: ./.github/actions/setup-build
+        with:
+          cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
+
+      - name: Download the shards' reports
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: mutation-shard-*
+          path: ${{ runner.temp }}/report/shards
+
+      # Fails when a shard is missing, cut short, or mutated anything but its own classes.
+      - name: Join the reports
+        run: >-
+          ./gradlew :core:mergeMutationReports
+          "-Pnpn.mutation.shards=$RUNNER_TEMP/report/shards"
+          "-Pnpn.mutation.merged=$RUNNER_TEMP/report/mutations.xml"
+
+      - name: Upload the mutation report
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ needs.plan.outputs.artifact }}
+          path: ${{ runner.temp }}/report
+          if-no-files-found: error
+          overwrite: true
           retention-days: 30
 
-      - name: Compare with the last full run
-        if: success() && env.FULL == 'true'
+  baseline:
+    name: Baseline
+    needs: plan
+    if: needs.plan.outputs.base != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    permissions:
+      contents: read
+      actions: write # starts the baseline's run when there is none
+    outputs:
+      run: ${{ steps.wait.outputs.run }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Find or wait for the baseline's report
+        id: wait
         env:
           GH_TOKEN: ${{ github.token }}
+          BASE: ${{ needs.plan.outputs.base }}
+          REF: ${{ github.ref_name }}
+        run: |
+          run=$(bash .github/scripts/mutation-baseline.sh wait "$BASE" "$REF")
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+
+  differences:
+    name: Find the differences
+    needs: [plan, report, baseline]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      reruns: ${{ steps.differences.outputs.reruns }}
+      any: ${{ steps.differences.outputs.any }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up the build
+        uses: ./.github/actions/setup-build
+        with:
+          cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
+
+      - name: List the classes to run again
+        id: differences
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE: ${{ needs.plan.outputs.base }}
+          BASE_RUN: ${{ needs.baseline.outputs.run }}
+          COMMIT: ${{ needs.plan.outputs.commit }}
+        run: |
+          both="$RUNNER_TEMP/comparison"
+          mkdir -p "$both"
+          bash .github/scripts/mutation-baseline.sh download "$BASE_RUN" "$BASE" "$RUNNER_TEMP/baseline"
+          bash .github/scripts/mutation-baseline.sh download "$GITHUB_RUN_ID" "$COMMIT" "$RUNNER_TEMP/current"
+          cp "$RUNNER_TEMP/baseline/mutations.xml" "$both/baseline.xml"
+          cp "$RUNNER_TEMP/current/mutations.xml" "$both/current.xml"
+          ./gradlew :core:planMutationReruns "-Pnpn.mutation.baseline=$both/baseline.xml" \
+            "-Pnpn.mutation.current=$both/current.xml" "-Pnpn.mutation.rerunPlan=$both/reruns.json"
+          echo "reruns=$(jq -c . "$both/reruns.json")" >> "$GITHUB_OUTPUT"
+          echo "any=$(jq '.include | length > 0' "$both/reruns.json")" >> "$GITHUB_OUTPUT"
+
+      - name: Upload both reports
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mutation-comparison
+          path: ${{ runner.temp }}/comparison
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 30
+
+  confirm:
+    name: Run again (${{ matrix.name }})
+    needs: [plan, differences]
+    if: needs.differences.outputs.any == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.differences.outputs.reruns) }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ matrix.side == 'baseline' && needs.plan.outputs.base || needs.plan.outputs.commit }}
+
+      - name: Set up the build
+        uses: ./.github/actions/setup-build
+        with:
+          cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
+
+      - name: Mutate the classes that differ
+        env:
+          NAME: ${{ matrix.name }}
+          CLASSES: ${{ matrix.classes }}
+        run: |
+          ./gradlew :core:mutationTest -Pnpn.mutation.threads=2 "-Pnpn.mutation.classes=$CLASSES"
+          cp core/build/reports/pitest/mutations.xml "$RUNNER_TEMP/$NAME.xml"
+
+      - name: Upload the report
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mutation-rerun-${{ matrix.name }}
+          path: ${{ runner.temp }}/${{ matrix.name }}.xml
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 30
+
+  verdict:
+    name: Compare with the baseline
+    needs: [plan, mutate, report, baseline, differences, confirm]
+    if: ${{ !cancelled() && needs.plan.outputs.base != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      # `confirm` is skipped when nothing differs; anything else unfinished means no comparison.
+      - name: Check that there is something to compare
+        env:
+          BASE: ${{ needs.plan.outputs.base }}
+          BASELINE: ${{ needs.baseline.result }}
+          REPORT: ${{ needs.report.result }}
+          DIFFERENCES: ${{ needs.differences.result }}
+          CONFIRM: ${{ needs.confirm.result }}
+          ANY: ${{ needs.differences.outputs.any }}
+        run: |
+          if [[ "$DIFFERENCES" != success || ( "$ANY" == true && "$CONFIRM" != success ) ]]; then
+            {
+              echo "### NOT COMPARED with $BASE"
+              echo
+              echo "This run says nothing about the mutation score. This version's report: $REPORT," \
+                "the baseline's: $BASELINE, the reruns: $CONFIRM. Re-run the failed jobs."
+            } | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up the build
+        uses: ./.github/actions/setup-build
+        with:
+          cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
+
+      - name: Download both reports
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: mutation-comparison
+          path: ${{ runner.temp }}/comparison
+
+      - name: Download the reruns
+        if: needs.differences.outputs.any == 'true'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: mutation-rerun-*
+          path: ${{ runner.temp }}/reruns
+          merge-multiple: true
+
+      - name: Compare
+        env:
+          BASE: ${{ needs.plan.outputs.base }}
+          BASE_RUN: ${{ needs.baseline.outputs.run }}
         run: |
           set -o pipefail # a dropped score fails the step, not just tee
-          baseline="$RUNNER_TEMP/mutation-baseline"
-          bash .github/scripts/mutation-baseline.sh "$baseline"
-          if [ -f "$baseline/mutations.xml" ]; then
-            ./gradlew -q :core:compareMutationScore "-Pnpn.mutation.baseline=$baseline/mutations.xml" \
-              | tee -a "$GITHUB_STEP_SUMMARY"
-          fi
+          both="$RUNNER_TEMP/comparison"
+          mkdir -p "$RUNNER_TEMP/reruns"
+          echo "Compared with $BASE, measured by run $BASE_RUN." | tee -a "$GITHUB_STEP_SUMMARY"
+          ./gradlew -q :core:compareMutationScore "-Pnpn.mutation.baseline=$both/baseline.xml" \
+            "-Pnpn.mutation.current=$both/current.xml" "-Pnpn.mutation.rerunPlan=$both/reruns.json" \
+            "-Pnpn.mutation.reruns=$RUNNER_TEMP/reruns" | tee -a "$GITHUB_STEP_SUMMARY"

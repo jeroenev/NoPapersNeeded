@@ -187,8 +187,9 @@ tasks.withType<Test>().matching { it.name == "desktopTest" }.configureEach {
 }
 
 // Mutation testing over the desktop target (docs/MUTATION_TESTING.md): on demand only, locally or
-// through mutation.yml, never in `check`. -Pnpn.mutation.packages=a.b,c.d picks other packages (each with
-// its subpackages), -Pnpn.mutation.threads the number of test processes.
+// through mutation.yml, never in `check`. The default packages take hours: mutation.yml runs them, split
+// with -Pnpn.mutation.shard=2/6, and a laptop only a few named classes. -Pnpn.mutation.packages=a.b,c.d
+// picks other packages (each with its subpackages), -Pnpn.mutation.threads the number of test processes.
 val repoRoot: Directory = rootProject.layout.projectDirectory
 val pitest =
     configurations.create("pitest") {
@@ -197,22 +198,26 @@ val pitest =
 dependencies {
     pitest(libs.pitest.command.line)
 }
+val mutationCosts = layout.projectDirectory.file("mutation/costs.tsv")
 tasks.register<MutationTestTask>("mutationTest") {
     group = "verification"
-    description = "Mutation-tests core's index and app packages against the desktop tests (PIT)."
+    description = "Mutation-tests core's index, app and journal packages against the desktop tests (PIT)."
     val desktopTest = tasks.named<Test>("desktopTest")
     val desktopMain = kotlin.jvm("desktop").compilations.getByName("main")
+    val desktopTests = kotlin.jvm("desktop").compilations.getByName("test")
     classpath = pitest
     javaLauncher.set(desktopTest.flatMap { it.javaLauncher })
     workingDir = projectDir
-    testClasspath.from(desktopTest.map { it.classpath })
+    // The desktopTest task's own classpath, without that task: PIT runs the suite itself, for its
+    // coverage, and taking the classpath from the task would run it a second time first.
+    testClasspath.from(desktopTests.output.allOutputs, desktopTests.runtimeDependencyFiles)
     mutableCodePaths.from(desktopMain.output.classesDirs)
     sourceDirectories.from(desktopMain.allKotlinSourceSets.map { it.kotlin.srcDirs })
     targetPackages.set(
         providers
             .gradleProperty("npn.mutation.packages")
             .map { list -> list.split(',').map { it.trim() }.filter { it.isNotEmpty() } }
-            .orElse(listOf("dev.npn.core.index", "dev.npn.core.app")),
+            .orElse(listOf("dev.npn.core.index", "dev.npn.core.app", "dev.npn.core.journal")),
     )
     targetTests.set(listOf("dev.npn.core.*"))
     excludedTestClasses.set(
@@ -232,8 +237,10 @@ tasks.register<MutationTestTask>("mutationTest") {
     )
     minionJvmArgs.set(listOf("-Xmx768m", "-Djava.awt.headless=true"))
     reportDirectory.set(layout.buildDirectory.dir("reports/pitest"))
+    shard.set(providers.gradleProperty("npn.mutation.shard"))
+    classCosts.set(mutationCosts)
     // -Pnpn.mutation.since=<git ref> mutates only the classes of core's main sources changed since
-    // that ref (from where the branch left it): a fraction of the hour the packages take. Not a
+    // that ref (from where the branch left it): a fraction of the hours the packages take. Not a
     // measurement of the packages, so compareMutationScore is for full runs, or for two runs over the
     // same classes: -Pnpn.mutation.classes=a.b.C*,a.b.D* names them, before and after a change.
     val explicitClasses =
@@ -258,14 +265,37 @@ tasks.register<MutationTestTask>("mutationTest") {
     targetClassGlobs.set(explicitClasses.orElse(changedClasses).orElse(emptyList()))
 }
 
+// What mutation.yml does with the reports (docs/MUTATION_TESTING.md). Paths are from the repository's root.
+fun mutationFile(name: String) = repoRoot.file(providers.gradleProperty("npn.mutation.$name"))
+val currentMutationReport = mutationFile("current").orElse(layout.buildDirectory.file("reports/pitest/mutations.xml"))
+tasks.register<MergeMutationReportsTask>("mergeMutationReports") {
+    description = "Joins the reports of a split mutation run, failing when a shard's is missing."
+    shards.set(repoRoot.dir(providers.gradleProperty("npn.mutation.shards")))
+    merged.set(mutationFile("merged"))
+}
+tasks.register<UpdateMutationCostsTask>("updateMutationCosts") {
+    description = "Rewrites core/mutation/costs.tsv, which balances the shards, from a full run's report."
+    report.set(mutationFile("report"))
+    costs.set(mutationCosts)
+}
+tasks.register<PlanMutationRerunsTask>("planMutationReruns") {
+    description = "Lists the classes two full mutation runs differ in, to run them again on both versions."
+    baseline.set(mutationFile("baseline"))
+    current.set(currentMutationReport)
+    plan.set(mutationFile("rerunPlan"))
+}
+
 // Compares the last mutationTest report with an earlier run's mutations.xml and fails when a
-// package's score dropped: ./gradlew :core:compareMutationScore -Pnpn.mutation.baseline=<file>,
-// the path relative to the repository's root. Compare runs over the same packages.
+// package's score dropped: ./gradlew :core:compareMutationScore -Pnpn.mutation.baseline=<file>.
+// Compare runs over the same classes.
 tasks.register<MutationScoreComparisonTask>("compareMutationScore") {
     group = "verification"
     description = "Fails when the mutation score of a package dropped against an earlier run's report."
-    baseline.set(providers.gradleProperty("npn.mutation.baseline").map { repoRoot.file(it) })
-    current.set(layout.buildDirectory.file("reports/pitest/mutations.xml"))
+    mustRunAfter("planMutationReruns")
+    baseline.set(mutationFile("baseline"))
+    current.set(currentMutationReport)
+    rerunPlan.set(mutationFile("rerunPlan"))
+    reruns.set(repoRoot.dir(providers.gradleProperty("npn.mutation.reruns")))
 }
 
 // On a fresh Windows machine PDFBox's first font lookup scans every system font to build its

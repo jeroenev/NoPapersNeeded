@@ -70,10 +70,11 @@ mise wraps Gradle (`mise tasks` lists all).
   -Dnpn.sim.seeds=300 -Dnpn.sim.steps=400 -Dnpn.sim.firstSeed=<fresh>`, on an otherwise idle
   machine (contention halves its speed; a fork count must divide 8). Replay a failure with
   `-Dnpn.sim.seed=<seed> -Dnpn.sim.steps=<steps>`, as its message prints.
-- Mutation testing (PIT, slow): `./gradlew :core:mutationTest` (`mise mutation`);
-  `-Pnpn.mutation.since=origin/develop` for a branch's classes, `-Pnpn.mutation.packages=…` or
-  `-Pnpn.mutation.classes=…` to pick others; `:core:compareMutationScore
-  -Pnpn.mutation.baseline=<mutations.xml>` fails on a drop. Reading a report:
+- Mutation testing (PIT, slow): a full run goes to GitHub, never to the laptop
+  (`gh workflow run mutation.yml --ref <branch>`; `-f since=origin/develop` for a branch's classes
+  only). Locally, only a few named classes: `mise mutation 'dev.npn.core.index.Indexer*'`
+  (`:core:mutationTest -Pnpn.mutation.classes=…`), before and after a change, with
+  `:core:compareMutationScore -Pnpn.mutation.baseline=<mutations.xml>`. Reading a report:
   docs/MUTATION_TESTING.md.
 - Live AI endpoint checks cost money and are opt-in:
   `NPN_LIVE_AI=1 ./gradlew :core:desktopTest --tests 'dev.npn.core.ai.LiveEndpointProbeTest'`.
@@ -114,8 +115,9 @@ mise wraps Gradle (`mise tasks` lists all).
 - `mutation.yml` and `simulation.yml` run on demand only: never schedule them or make a push or
   release wait on them. Start `gh workflow run simulation.yml` once per branch that changes the
   session, index, journal, file system or sync code, on its last commit there, and only then; a
-  later commit there needs another run. While iterating on a finding, replay its seed or run a
-  targeted test, never the long run.
+  later commit there needs another run. Never start a mutation run on `develop` for a baseline: a
+  branch's full run finds, waits for or starts its base commit's. While iterating on a finding,
+  replay its seed or run a targeted test, never the long run.
 
 ## Detekt
 
@@ -207,10 +209,14 @@ Details and the code that enforces each: ARCHITECTURE.md.
 - Done is measured, not reviewed: 300 fresh seeds of 400 steps (`simulation.yml`'s defaults, a
   green summary job) pass once on the branch's last commit that touches the session, index,
   journal, file system or sync code, with `KnownIssues` empty. That is a sample, not a proof: it
-  misses a bug one seed in 100 reaches 5% of the time (docs/SIMULATION_SPEED.md). And the
-  mutation score of `core.index`/`core.app`/`core.journal` must not drop against the last run
-  (`compareMutationScore`; `mutation.yml` compares with the last full run on `develop`, else
-  `main`). Another review round is not a stopping criterion.
+  misses a bug one seed in 100 reaches 5% of the time (docs/SIMULATION_SPEED.md). Another review
+  round is not a stopping criterion.
+- Mutation testing depends on what the branch changes. `core.index`, `core.app` or `core.journal`
+  (main code or their tests): a full `mutation.yml` run on its last such commit is green, so their
+  score has no confirmed drop against the commit the branch left `develop` at. Other main code in
+  `core`: a `since=origin/develop` run, whose survivors you read; a test weakened outside the
+  changed classes then shows up only in a later full run, which is accepted. Neither: no run. A
+  red run that says NOT COMPARED measured nothing: re-run its failed jobs.
 
 ## Agent skills and issues
 

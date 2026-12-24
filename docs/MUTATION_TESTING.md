@@ -9,31 +9,91 @@ would still pass.
 
 It runs over `core`'s `desktop` target, where the session, coordinator, indexer, import and
 lifecycle code lives and where most of the review rounds' bug fixes landed. It is slow, so it never
-runs in `check`, `allTests` or `ci.yml`: run it on demand, locally or through
-`.github/workflows/mutation.yml` (`workflow_dispatch` only), which uploads the HTML report as the
-`mutation-report` artifact for 30 days.
+runs in `check`, `allTests` or `ci.yml`: run it on demand, through `.github/workflows/mutation.yml`
+(`workflow_dispatch` only) or, for a few named classes, locally.
 
 ## Running it
 
-```
-# The default: dev.npn.core.index and dev.npn.core.app (with dev.npn.core.app.aiedit).
-./gradlew :core:mutationTest
-mise mutation
+**Full runs go to GitHub, never to a laptop.** All three packages take about 140 minutes of mutating
+at two test processes, and a laptop doing other work makes more mutants time out.
 
-# Other packages, each with its subpackages; a comma-separated list.
-./gradlew :core:mutationTest -Pnpn.mutation.packages=dev.npn.core.journal
-mise mutation dev.npn.core.journal
-
-# The number of test processes; the default is half the cores.
-./gradlew :core:mutationTest -Pnpn.mutation.threads=4
 ```
+# The measurement: core.index, core.app (with core.app.aiedit) and core.journal, compared with the
+# commit the branch left develop at.
+gh workflow run mutation.yml --ref <branch>
+
+# Feedback on the classes a branch changed, compared with nothing.
+gh workflow run mutation.yml --ref <branch> -f since=origin/develop
+
+# Other packages, each with its subpackages; compared with nothing.
+gh workflow run mutation.yml --ref <branch> -f packages=dev.npn.core.sync
+```
+
+Locally, name a few classes:
+
+```
+mise mutation 'dev.npn.core.index.MetadataAccumulator*'
+./gradlew :core:mutationTest '-Pnpn.mutation.classes=dev.npn.core.index.MetadataAccumulator*' \
+    -Pnpn.mutation.threads=4
+```
+
+`npn.mutation.classes` takes a comma-separated list of qualified class names, each with an optional
+`*` at the end (`Indexer*` takes in `IndexerKt` and any other name it starts), or a package's classes
+(`dev.npn.core.pathrules.*`). It wins over `since`. `npn.mutation.packages` takes package names, without
+the `.*`. The number of test processes is half the cores unless `npn.mutation.threads` says
+otherwise; each takes up to 768 MB of heap on top of Gradle's, so lower it on a busy machine.
 
 The report is `core/build/reports/pitest/index.html`, with `mutations.xml` beside it for scripts.
-Each test process takes up to 768 MB of heap on top of Gradle's, so on a machine that is short of
-memory, or one building something else at the same time, lower the thread count rather than raise it.
 
-The default scope leaves `dev.npn.core.journal` out because a run of all three packages takes well
-over an hour on a laptop; mutate it on its own when working on the journal (15 to 20 minutes).
+Which run a branch needs before it is done: AGENTS.md, "Bugs, reviews and done".
+
+## The full run on GitHub
+
+1. **Six shards at once.** `-Pnpn.mutation.shard=2/6` mutates one share of the classes; a class goes
+   with its nested classes to exactly one shard. `core/mutation/costs.tsv` holds what each class
+   costs, so that the shards take about as long; a class it lacks is priced by its size. An old table
+   only makes the shards uneven. Refresh it when they are, from a full run's report:
+   `./gradlew :core:updateMutationCosts -Pnpn.mutation.report=<mutations.xml>`.
+2. **One report.** The shards' reports are joined into the artifact `mutation-report-<commit>`, kept
+   30 days: `mutations.xml`, and each shard's HTML under `shards/`. The join fails when a shard is
+   missing, cut short, split the classes differently or mutated a class that is not its own.
+3. **One baseline per commit.** The run compares with the commit the branch left `develop` at
+   (`-f base=<ref>` picks another, for a branch on top of a branch). If any run already measured that
+   commit, its report is used; if one is measuring it, the run waits for it; otherwise it starts one,
+   titled "Mutation baseline <commit>". So nobody starts a baseline by hand, and nothing cancels one.
+   A branch measured on its last commit and then merged with `--ff-only` is the next baseline.
+4. **Reruns.** One run of each version proves nothing (below), so every class with a mutant that
+   differs, or with changed code, is mutated three times more on both versions, in jobs of their own.
+5. **The verdict** is in the run's summary: each package's score, and by name the mutants no longer
+   detected, those of changed code no test notices, and those the runs disagree on.
+
+The run fails when a score dropped and the reruns confirm it, and when it could not compare: then
+the summary says NOT COMPARED. Fix or wait out the cause and use "Re-run failed jobs", which keeps
+the shards that finished. A run on `develop` or `main`, or with `-f commit=<sha>`, only measures, and
+says that nothing was compared; if the commit was measured before, it stops there.
+
+### Why one run is not enough
+
+PIT counts a timeout as a kill, and which mutants time out depends on the machine's load; other
+mutants are killed only when a test's coroutines happen to interleave a certain way. Two runs of the
+same `develop` code gave `core.app` 1,510 and 1,473 outright kills and 71 and 148 timeouts (#144).
+So a mutant is judged over all four runs of a version:
+
+- Every run detected it, or none did: settled. It counts as lost when the baseline always detected it
+  and this version never did, and as gained the other way round.
+- Tests failed on it in some runs only: unsettled. It counts alike for both versions, or not at all
+  in changed code, and the summary names it. A test that now catches a fault only sometimes ends up
+  here rather than failing the run, so read that list.
+- It timed out in some runs and survived the others, and no test ever failed on it: the timeout was
+  load, and it does not count as detected against a version that kills it.
+
+A mutant that is killed by chance looks lost at most once in 256 comparisons, at the worst odds
+(half the time in both versions), and fails the run only when its package's score drops with it.
+
+Mutants are matched by class, method and what they change, in bytecode order, not by line. A method
+with another number of the same mutants counts as changed code: its mutants have no counterpart and
+just count towards the score. Adding a lambda renumbers the ones after it, so the list can then name
+a loss and a gain that are the same mutant; the score is not affected.
 
 ## How it is set up
 
@@ -77,12 +137,6 @@ classes), `MetadataWriterImpl`, `DocLifecycleImpl` and `DocContentFacadeImpl`; i
 `FoldedState`, `EventDecoderRegistry` and `JournalEventSerializer`. `core.app` also has the most
 mutants without coverage, so its score sits below its strength.
 
-A complete run of both default packages takes about an hour at four threads on a 16-core laptop;
-run it alone. `mutation.yml` runs it at two threads in a 165-minute step, which may be too short on
-a two-core hosted runner, and PIT writes its report only at the end, so a run cut short shows
-nothing. That is why the workflow has no schedule: dispatch it, preferably over one package
-(`dev.npn.core.index`) at a time.
-
 ## Reading a report
 
 - **Killed**: a covering test failed. **Timed out**: the mutant made a test hang (for example a
@@ -116,15 +170,7 @@ nothing. That is why the workflow has no schedule: dispatch it, preferably over 
   go down?
 - Before trusting a refactor of a class whose survivors you know: the survivors are what the
   suite would let a refactor change.
-- To compare with an earlier run, keep a copy of its `mutations.xml` and run
-  `./gradlew :core:compareMutationScore -Pnpn.mutation.baseline=<that file>` (the path from the
-  repository's root) after the new run. It prints each package's score in both runs and the classes
-  that gained survivors, and fails when the score of a package both runs mutated, or of all of them
-  together, dropped. Compare runs over the same packages: a package mutated only in part looks
-  like a drop or a gain that is not there. `mutation.yml` compares a run over the default packages
-  with the last such run on `develop`, else on `main` (whose report it keeps 30 days; a feature
-  branch's run measures that branch's code, so it is never the baseline), and puts the table in
-  the run's summary.
+- Before calling a branch that changes `core` done: AGENTS.md says which run it needs.
 
 ## A change's classes only
 
@@ -134,9 +180,9 @@ nothing. That is why the workflow has no schedule: dispatch it, preferably over 
 
 mutates only the classes of core's main sources (`commonMain`, `jvmSharedMain`, `desktopMain`) that
 changed since the branch left that ref: a file `Indexer.kt` stands for `Indexer*`, its file class
-and nested classes included. That takes minutes rather than an hour, and shows the survivors a
-change left behind; `mutation.yml` takes the same as its `since` input. It is feedback, not the
-measurement: the score of the packages (AGENTS.md, "Done is measured") comes from a run over them.
+and nested classes included. It shows the survivors a change left behind; `mutation.yml` takes the
+same as its `since` input, which is where to run it when more than a few classes changed. It is
+feedback, not the measurement: it says nothing about a test weakened outside those classes.
 
 To measure a change to a few classes without a run over their packages, name the classes and run
 them before and after the change, then compare the two reports:
@@ -149,7 +195,10 @@ cp core/build/reports/pitest/mutations.xml /tmp/before.xml
 ./gradlew :core:compareMutationScore -Pnpn.mutation.baseline=/tmp/before.xml
 ```
 
-`npn.mutation.classes` takes PIT class globs and wins over `since`.
+`compareMutationScore` prints each package's score in both runs and the mutants that changed, and
+fails when a score dropped. With one run of each version that is a suspicion, not a finding: run
+both again before calling it a drop, or noise. Compare runs over the same classes: a package mutated
+only in part looks like a drop or a gain that is not there.
 
 PIT's own incremental analysis (`--historyInputLocation`) is not available: the PIT version used
 here (1.30) leaves it to arcmutate's commercial history plugin, and without that plugin stops with

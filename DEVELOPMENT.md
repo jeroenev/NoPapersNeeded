@@ -209,8 +209,8 @@ yet, so a command prints nothing there.
 
 `mise test-fast` also runs the shared UI tests; `mise test-all` and `mise check` add the
 Android-target host tests. See [AGENTS.md](AGENTS.md) for the full list.
-`mise mutation` measures how much of `core`'s index and app code the tests would notice going wrong
-(PIT, on demand; see [docs/MUTATION_TESTING.md](docs/MUTATION_TESTING.md)).
+`mise mutation <classes>` measures how much of a few of `core`'s classes the tests would notice going
+wrong (PIT, on demand; whole packages run on GitHub, see [docs/MUTATION_TESTING.md](docs/MUTATION_TESTING.md)).
 Line coverage is opt-in, since Kover's instrumentation slows every test run:
 `./gradlew :composeApp:koverHtmlReportDesktop -Pnpn.coverage=true` (composeApp's report takes in
 core's); CI collects it on pushes to `main` and `develop`.
@@ -575,7 +575,8 @@ The repo is public, so standard runners and artifact storage cost nothing.
   as it reads the code from the compiler; `release.yml` uses no cache at all.
 - `windows.yml` (the Windows build) and `codeql.yml` run on pull requests, pushes to `main` and
   `develop`, and weekly. `secrets.yml` scans for committed secrets.
-- `mutation.yml` (hours over the default packages, minutes with `since`) and `simulation.yml`
+- `mutation.yml` (six jobs at once over the default packages, then reruns of what differs from the
+  branch's base commit; one job with `since`; docs/MUTATION_TESTING.md) and `simulation.yml`
   (about a quarter of an hour: six jobs at once, each under a time budget, and a summary job;
   docs/SIMULATION.md, "Long runs") run on demand only.
 - Pull requests from forks wait for a maintainer's approval before any workflow runs.

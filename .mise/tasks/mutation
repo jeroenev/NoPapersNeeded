@@ -1,19 +1,13 @@
 #!/usr/bin/env bash
-#MISE description="Mutation-test core's index and app packages with PIT (slow; never part of check)"
-#USAGE arg "[packages]" help="Comma-separated packages to mutate instead, each with its subpackages (e.g. dev.npn.core.index)"
+#MISE description="Mutation-test a few of core's classes with PIT (slow; whole packages run on GitHub, mutation.yml)"
+#USAGE arg "<classes>" help="Comma-separated class globs, quoted (e.g. 'dev.npn.core.index.Indexer*')"
 set -euo pipefail
 
-# Wraps :core:mutationTest (docs/MUTATION_TESTING.md); a full run takes a while. The number of
-# test processes defaults to half the cores: set npn.mutation.threads in
-# ~/.gradle/gradle.properties to change it.
+# Wraps :core:mutationTest (docs/MUTATION_TESTING.md). The number of test processes defaults to half
+# the cores: set npn.mutation.threads in ~/.gradle/gradle.properties to change it.
 
 cd "$(git rev-parse --show-toplevel)"
 
-args=(:core:mutationTest)
 # mise exposes declared args as usage_<name>, not positional $1.
-if [ -n "${usage_packages:-}" ]; then
-    args+=("-Pnpn.mutation.packages=$usage_packages")
-fi
-
-./gradlew "${args[@]}"
+./gradlew :core:mutationTest "-Pnpn.mutation.classes=${usage_classes:?}"
 echo ">> Report: core/build/reports/pitest/index.html"
