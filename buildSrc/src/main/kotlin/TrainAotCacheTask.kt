@@ -174,17 +174,38 @@ private class Sandbox(
 
         val process = builder.start()
         val ended = process.waitFor(LIMIT_MINUTES, TimeUnit.MINUTES)
-        if (!ended) process.destroyForcibly().waitFor()
+        if (!ended) stop(process, log(step))
         if (!ended || process.exitValue() != 0) {
             val how = if (ended) "exited with ${process.exitValue()}" else "took over $LIMIT_MINUTES minutes"
-            val tail = log(step).readLines().takeLast(LOG_TAIL).joinToString("\n")
-            throw GradleException("AOT cache, step '$step': the app $how (${log(step)}):\n$tail")
+            // The Windows launcher has no console, so what the app says is only in its own log.
+            val logs = listOf(data.resolve("no-papers-needed/npn.log"), log(step)).filter { it.isFile }
+            val said = logs.joinToString("\n") { "--- $it\n" + it.readLines().takeLast(LOG_TAIL).joinToString("\n") }
+            throw GradleException("AOT cache, step '$step': the app $how\n$said")
         }
     }
 
+    /** Ends a run that hangs, its threads added to [log]. On Windows the app is a child process of its launcher. */
+    private fun stop(
+        process: Process,
+        log: File,
+    ) {
+        val processes = listOf(process.toHandle()) + process.descendants().toList()
+        val jcmd = File(System.getProperty("java.home"), if (windows) "bin/jcmd.exe" else "bin/jcmd")
+        for (each in processes) {
+            ProcessBuilder(jcmd.path, "${each.pid()}", "Thread.print")
+                .redirectErrorStream(true)
+                .redirectOutput(ProcessBuilder.Redirect.appendTo(log))
+                .start()
+                .waitFor(JCMD_LIMIT_SECONDS, TimeUnit.SECONDS)
+        }
+        processes.forEach { it.destroyForcibly() }
+        process.waitFor()
+    }
+
     private companion object {
-        const val LIMIT_MINUTES = 5L
-        const val LOG_TAIL = 40
+        const val LIMIT_MINUTES = 3L
+        const val JCMD_LIMIT_SECONDS = 20L
+        const val LOG_TAIL = 400
         val JVM_OPTION_VARIABLES = setOf("JAVA_TOOL_OPTIONS", "_JAVA_OPTIONS", "JDK_JAVA_OPTIONS")
     }
 }
