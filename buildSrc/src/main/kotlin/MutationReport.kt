@@ -24,6 +24,12 @@ data class MutantCounts(
     }
 }
 
+/** A method by name, its overloads included, in one compiled class: a nested one is its own. */
+data class MutatedMethod(
+    val mutatedClass: String,
+    val name: String,
+)
+
 /**
  * What a mutant changes, without where: line numbers and bytecode positions move whenever code above
  * them does. Several mutants of one method can share a site; their order tells them apart.
@@ -35,6 +41,8 @@ data class MutantSite(
     val mutator: String,
     val description: String,
 ) {
+    val mutatedMethod: MutatedMethod get() = MutatedMethod(mutatedClass, method)
+
     /** The class with its nested classes, lambdas and coroutines counted in. */
     val outerClass: String get() = outerClassOf(mutatedClass)
     val packageName: String get() = outerClass.substringBeforeLast('.', "")

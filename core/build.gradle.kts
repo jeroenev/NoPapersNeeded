@@ -220,6 +220,12 @@ tasks.register<MutationTestTask>("mutationTest") {
             .orElse(listOf("dev.npn.core.index", "dev.npn.core.app", "dev.npn.core.journal")),
     )
     targetTests.set(listOf("dev.npn.core.*"))
+    // mutation.yml's reruns want a few methods of a class only.
+    excludedMethods.set(
+        providers.gradleProperty("npn.mutation.excludedMethods").orElse("").map { list ->
+            MutationTestTask.KotlinDefaults.EXCLUDED_METHODS + list.split(',').filter { it.isNotEmpty() }
+        },
+    )
     excludedTestClasses.set(
         listOf(
             // Calls a paid AI endpoint when NPN_LIVE_AI is set, and is skipped otherwise.
@@ -279,7 +285,7 @@ tasks.register<UpdateMutationCostsTask>("updateMutationCosts") {
     costs.set(mutationCosts)
 }
 tasks.register<PlanMutationRerunsTask>("planMutationReruns") {
-    description = "Lists the classes two full mutation runs differ in, to run them again on both versions."
+    description = "Lists the methods two full mutation runs differ in, to run them again on both versions."
     baseline.set(mutationFile("baseline"))
     current.set(currentMutationReport)
     plan.set(mutationFile("rerunPlan"))

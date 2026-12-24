@@ -9,7 +9,7 @@ name: Mutation testing
 #
 # On a branch the full measurement is then compared with the commit the branch left develop at. That
 # commit is measured once for everyone: `baseline` reuses its report, waits for a run that is making
-# it, or starts one. One run of each version proves nothing (#144), so `confirm` runs every class
+# it, or starts one. One run of each version proves nothing (#144), so `confirm` runs every method
 # that differs three times more on both versions, and `verdict` fails only on a drop all runs agree
 # on. No baseline, or a job that did not finish, is a failure too, never a pass.
 #
@@ -222,7 +222,7 @@ jobs:
         with:
           cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
 
-      - name: List the classes to run again
+      - name: List the methods to run again
         id: differences
         env:
           GH_TOKEN: ${{ github.token }}
@@ -270,12 +270,14 @@ jobs:
         with:
           cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
 
-      - name: Mutate the classes that differ
+      - name: Mutate the methods that differ
         env:
           NAME: ${{ matrix.name }}
           CLASSES: ${{ matrix.classes }}
+          EXCLUDED_METHODS: ${{ matrix.excludedMethods }}
         run: |
-          ./gradlew :core:mutationTest -Pnpn.mutation.threads=2 "-Pnpn.mutation.classes=$CLASSES"
+          ./gradlew :core:mutationTest -Pnpn.mutation.threads=2 "-Pnpn.mutation.classes=$CLASSES" \
+            "-Pnpn.mutation.excludedMethods=$EXCLUDED_METHODS"
           cp core/build/reports/pitest/mutations.xml "$RUNNER_TEMP/$NAME.xml"
 
       - name: Upload the report

@@ -106,17 +106,19 @@ abstract class MutationScoreComparisonTask : DefaultTask() {
     @TaskAction
     fun compare() {
         val confirmed = rerunPlan.isPresent
-        val again =
-            if (confirmed) {
-                MutationReruns.read(MutationReruns.fromMatrix(rerunPlan.get().asFile.readText()), reruns.get().asFile)
-            } else {
-                emptyMap()
-            }
-        val comparison =
-            MutationComparison(
-                MutationRuns(MutationReport.read(baseline.get().asFile), again[Rerun.Side.BASELINE].orEmpty()),
-                MutationRuns(MutationReport.read(current.get().asFile), again[Rerun.Side.CURRENT].orEmpty()),
+        val plan = if (confirmed) MutationReruns.fromMatrix(rerunPlan.get().asFile.readText()) else emptyList()
+
+        fun runs(
+            side: Rerun.Side,
+            report: RegularFileProperty,
+        ): MutationRuns {
+            val full = MutationReport.read(report.get().asFile)
+            return MutationRuns(
+                full,
+                if (confirmed) MutationReruns.read(plan, side, full, reruns.get().asFile) else emptyList(),
             )
+        }
+        val comparison = MutationComparison(runs(Rerun.Side.BASELINE, baseline), runs(Rerun.Side.CURRENT, current))
         logger.quiet(comparison.report())
         checkReport(!comparison.comparesNothing) { "The two runs have no package in common: nothing compared" }
         checkReport(comparison.dropped.isEmpty()) {
@@ -125,7 +127,7 @@ abstract class MutationScoreComparisonTask : DefaultTask() {
                 if (confirmed) {
                     "confirmed by reruns"
                 } else {
-                    "one run of each: run the classes that differ again before trusting it (#144)"
+                    "one run of each: run what differs again before trusting it (#144)"
                 }
             "The mutation score dropped against the baseline ($advice): $drops"
         }

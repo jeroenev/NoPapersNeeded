@@ -1,5 +1,3 @@
-import org.gradle.api.GradleException
-
 /**
  * What every run of one version together says about a mutant. One run is not enough: a mutant can
  * time out because the machine was busy, or be killed only when a test's coroutines happen to
@@ -39,7 +37,7 @@ enum class Verdict(
     }
 }
 
-/** A version's full run, with the reruns of some of its classes. */
+/** A version's full run, with the reruns of some of its methods. */
 class MutationRuns(
     val full: MutationReport,
     reruns: List<MutationReport> = emptyList(),
@@ -54,15 +52,11 @@ class MutationRuns(
     init {
         val outcomes = HashMap<MutantId, MutableList<Outcome>>()
         full.mutants.forEach { outcomes[it.id] = mutableListOf(it.outcome) }
-        for (rerun in reruns) {
-            for ((name, mutants) in rerun.byOuterClass) {
-                // The same code makes the same mutants, so anything else measured another version.
-                val before = full.byOuterClass[name].orEmpty().mapTo(HashSet()) { it.id }
-                if (before != mutants.mapTo(HashSet()) { it.id }) {
-                    throw GradleException("The rerun of $name has other mutants than the full run: not the same code")
-                }
-                mutants.forEach { outcomes.getValue(it.id) += it.outcome }
-            }
+        for (mutant in reruns.flatMap { it.mutants }) {
+            // The same code makes the same mutants, so an unknown one comes from another version.
+            val seen = outcomes[mutant.id]
+            checkReport(seen != null) { "A rerun has a mutant the full run does not: ${mutant.id}" }
+            seen?.add(mutant.outcome)
         }
         judged = full.mutants.map { Judged(it, Verdict.of(outcomes.getValue(it.id))) }
     }
@@ -76,7 +70,7 @@ class MutationRuns(
  * counts only when each version's runs agree among themselves; an unsettled one is named and counts
  * the same for both. A mutant of changed code has no counterpart and counts towards its own
  * version's score, unless its runs disagree. With one run per version there is nothing to disagree
- * with, so a drop is only a suspicion: [differingClasses] is what to run again.
+ * with, so a drop is only a suspicion: [differingMethods] is what to run again.
  */
 class MutationComparison(
     private val baseline: MutationRuns,
@@ -175,14 +169,14 @@ class MutationComparison(
             .map { "${place(it.mutant)} (${it.verdict.label})" }
             .sorted()
 
-    /** Classes in shared packages whose full runs differ in any mutant, whichever way. */
-    val differingClasses: Set<String> =
+    /** Methods in shared packages whose full runs differ in any mutant, whichever way. */
+    val differingMethods: Set<MutatedMethod> =
         buildSet {
-            pairs.filter { it.before.mutant.outcome != it.after.mutant.outcome }.mapTo(this) { it.site.outerClass }
+            pairs.filter { it.before.mutant.outcome != it.after.mutant.outcome }.mapTo(this) { it.site.mutatedMethod }
             (onlyBefore + onlyNow)
                 .map { it.mutant.id.site }
                 .filter { it.packageName in sharedPackages }
-                .mapTo(this) { it.outerClass }
+                .mapTo(this) { it.mutatedMethod }
         }
 
     private fun packagesOf(runs: MutationRuns) = runs.full.mutants.mapTo(HashSet()) { it.id.site.packageName }

@@ -35,7 +35,7 @@ class MutationComparisonTest {
         assertEquals(listOf("p"), comparison.dropped.map { it.name })
         assertEquals(listOf("`p.A.m`, line 2: removed call: killed → not detected"), comparison.lost)
         assertEquals(1, comparison.gained.size)
-        assertEquals(setOf("p.A", "q.B"), comparison.differingClasses)
+        assertEquals(setOf(MutatedMethod("p.A", "m"), MutatedMethod("q.B", "m")), comparison.differingMethods)
         assertTrue("**dropped**" in comparison.report(), comparison.report())
         assertTrue(comparison.lost.single() in comparison.report(), comparison.report())
     }
@@ -76,13 +76,13 @@ class MutationComparisonTest {
         val killedThenHangs = MutationComparison(runs("K", "K", "K", "K"), runs("T", "T", "T", "T"))
         assertTrue(killedThenHangs.dropped.isEmpty(), killedThenHangs.report())
         // Yet the first runs differ, so it is run again.
-        assertEquals(setOf("p.A"), killedThenHangs.differingClasses)
+        assertEquals(setOf(MutatedMethod("p.A", "m")), killedThenHangs.differingMethods)
     }
 
     @Test
     fun movedLinesAreTheSameMutants() {
         val comparison = compare(mutants("p.A", "KSK"), mutants("p.A", "KSK", firstLine = 40))
-        assertTrue(comparison.differingClasses.isEmpty(), comparison.report())
+        assertTrue(comparison.differingMethods.isEmpty(), comparison.report())
         assertTrue(comparison.missedInChangedCode.isEmpty(), comparison.report())
     }
 
@@ -117,7 +117,7 @@ class MutationComparisonTest {
 
         assertTrue(comparison.dropped.isEmpty(), comparison.report())
         assertFalse(comparison.packages.single { it.name == "new" }.compared)
-        assertTrue(comparison.differingClasses.isEmpty())
+        assertTrue(comparison.differingMethods.isEmpty())
         assertFalse(comparison.comparesNothing)
         assertTrue(compare(mutants("old.C", "K"), mutants("new.D", "K")).comparesNothing)
     }
@@ -129,7 +129,7 @@ class MutationComparisonTest {
                 mutants("p.A", "K") + mutants("p.A\$b\$1", "K"),
                 mutants("p.A", "K") + mutants("p.A\$b\$1", "S"),
             )
-        assertEquals(setOf("p.A"), comparison.differingClasses)
+        assertEquals(setOf(MutatedMethod("p.A\$b\$1", "m")), comparison.differingMethods)
         assertEquals(MutantCounts(1, 2), comparison.packages.single().current)
     }
 
@@ -139,17 +139,20 @@ class MutationComparisonTest {
     }
 
     @Test
-    fun theRerunsCoverEveryDifferingClassOnBothVersions() {
-        val baseline = report(mutants("p.A", "KK") + mutants("p.Same", "KS") + mutants("p.Gone", "K"))
-        val current = report(mutants("p.A", "KT") + mutants("p.Same", "KS") + mutants("p.New\$x", "S"))
+    fun theRerunsCoverEveryDifferingMethodOnBothVersionsAndLittleElse() {
+        val same = mutants("p.A", "KS", "same") + mutants("p.Same", "KS")
+        val baseline = report(same + mutants("p.A", "KK") + mutants("p.Gone", "K"))
+        val current = report(same + mutants("p.A", "KT") + mutants("p.New\$x", "S"))
 
         val plan = MutationReruns.plan(baseline, current)
 
         assertEquals(2 * MutationReruns.ROUNDS, plan.size)
         plan.forEach { rerun ->
-            val own = if (rerun.side == Rerun.Side.BASELINE) "p.Gone" else "p.New"
+            val own = if (rerun.side == Rerun.Side.BASELINE) "p.Gone" else "p.New\$x"
             assertEquals(listOf("p.A", own), rerun.classes)
+            assertEquals(listOf("same"), rerun.excludedMethods)
         }
+        assertEquals(3, plan.first().mutantsOf(baseline).size)
         assertEquals(plan, MutationReruns.fromMatrix(MutationReruns.toMatrix(plan)))
         assertEquals(emptyList(), MutationReruns.plan(baseline, baseline))
         assertEquals("""{"include":[]}""", MutationReruns.toMatrix(emptyList()))
@@ -171,13 +174,20 @@ class MutationComparisonTest {
     @Test
     fun aMissingOrPartialRerunFails() {
         val dir = temp.newFolder()
-        val reruns = listOf(Rerun(Rerun.Side.CURRENT, 1, 1, listOf("p.A", "p.B")))
-        assertFailsWith<GradleException> { MutationReruns.read(reruns, dir) }
+        val full = report(mutants("p.A", "KS") + mutants("p.A", "K", "other") + mutants("p.B", "K"))
+        val reruns = listOf(Rerun(Rerun.Side.CURRENT, 1, 1, listOf("p.A"), listOf("other")))
 
-        mutationReport(File(dir, "current-1-1.xml"), mutants("p.A", "K"))
-        assertFailsWith<GradleException> { MutationReruns.read(reruns, dir) }
+        fun read() = MutationReruns.read(reruns, Rerun.Side.CURRENT, full, dir)
+        assertFailsWith<GradleException> { read() }
 
-        mutationReport(File(dir, "current-1-1.xml"), mutants("p.A", "K") + mutants("p.B\$c", "S"))
-        assertEquals(1, MutationReruns.read(reruns, dir).getValue(Rerun.Side.CURRENT).size)
+        val file = File(dir, "current-1-1.xml")
+        mutationReport(file, mutants("p.A", "K"))
+        assertFailsWith<GradleException> { read() }
+
+        mutationReport(file, mutants("p.A", "KS") + mutants("p.B", "K"))
+        assertFailsWith<GradleException> { read() }
+
+        mutationReport(file, mutants("p.A", "SS"))
+        assertEquals(1, read().size)
     }
 }

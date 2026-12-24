@@ -62,8 +62,9 @@ Which run a branch needs before it is done: AGENTS.md, "Bugs, reviews and done".
    commit, its report is used; if one is measuring it, the run waits for it; otherwise it starts one,
    titled "Mutation baseline <commit>". So nobody starts a baseline by hand, and nothing cancels one.
    A branch measured on its last commit and then merged with `--ff-only` is the next baseline.
-4. **Reruns.** One run of each version proves nothing (below), so every class with a mutant that
-   differs, or with changed code, is mutated three times more on both versions, in jobs of their own.
+4. **Reruns.** One run of each version proves nothing (below), so every method with a mutant
+   that differs, or with changed code, is mutated three times more on both versions, in jobs of their
+   own. Of 5,661 mutants, two runs of the same code disagreed on 36.
 5. **The verdict** is in the run's summary: each package's score, and by name the mutants no longer
    detected, those of changed code no test notices, and those the runs disagree on.
 
