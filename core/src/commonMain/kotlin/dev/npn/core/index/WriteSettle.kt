@@ -2,6 +2,7 @@ package dev.npn.core.index
 
 import dev.npn.core.fs.FileMeta
 import dev.npn.core.fs.LibraryFileSystem
+import dev.npn.core.fs.PdfEnd
 import dev.npn.core.fs.hasStoredStat
 import dev.npn.core.util.runCatchingCancellable
 
@@ -53,8 +54,8 @@ internal class WriteSettle(
         fs.stat(meta.relPath)?.hasStoredStat(meta.size, meta.mtimeMillis) == true
 
     private suspend fun hasEofMarker(relPath: String): Boolean {
-        val tail = runCatchingCancellable { fs.readTail(relPath, TAIL_BYTES) }.getOrNull() ?: return false
-        return tail.decodeToString().contains(EOF_MARKER)
+        val tail = runCatchingCancellable { fs.readTail(relPath, PdfEnd.TAIL_BYTES) }.getOrNull() ?: return false
+        return PdfEnd.isIn(tail)
     }
 
     companion object {
@@ -63,10 +64,6 @@ internal class WriteSettle(
 
         /** A file without `%%EOF` is indexed anyway once it has been left alone this long. */
         const val TRAILER_GRACE_MILLIS = 120_000L
-
-        /** Readers look for the end marker within the last 1024 bytes, as Acrobat does. */
-        private const val TAIL_BYTES = 1024
-        private const val EOF_MARKER = "%%EOF"
     }
 }
 

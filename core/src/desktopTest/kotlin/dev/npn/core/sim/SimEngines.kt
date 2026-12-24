@@ -9,8 +9,10 @@ import dev.npn.core.pdf.PdfDocumentHandle
 import dev.npn.core.pdf.PdfEngine
 import dev.npn.core.pdf.PdfOpenException
 import dev.npn.core.pdf.ThumbnailStore
+import dev.npn.core.watch.SourceStat
 import dev.npn.core.watch.WatchedFolder
 import dev.npn.core.watch.WatchedFolderFile
+import dev.npn.core.watch.mayBeDeleted
 import dev.npn.core.xmp.PdfXmpIO
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.channels.BufferOverflow
@@ -18,6 +20,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import java.io.IOException
 import java.nio.file.Path
 import kotlin.io.encoding.Base64
 
@@ -260,7 +263,7 @@ class SimXmpIO(
  * files are read through the library filesystem's [InMemoryLibraryFileSystem.externalSources] hook,
  * by the path [ExternalSource] names. A delete keeps to the interface's contract (only while the
  * file still holds what was imported), and records as a violation a delete of bytes the library
- * has no document of.
+ * has no document of, or of a file a scanner is still writing: the rest of the scan is lost with it.
  *
  * The importer proves the library holds the document ([IngestFacade.holdsDocument]) last, inside
  * the delete, right before the source goes; the proof itself reads the library's file, and the sync
@@ -304,12 +307,17 @@ internal class SimWatchedFolder(
     private class Entry(
         var bytes: ByteArray,
         var mtime: Long,
+        /** Whether a scanner has the file open and has not written all of it yet. */
+        var writing: Boolean = false,
     )
 
     private val files = sortedMapOf<String, Entry>()
     private val events = MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
 
-    /** Deletes of a file whose bytes the library held nowhere: the importer threw away a document. */
+    /**
+     * Deletes of a file whose bytes the library held nowhere, or that was still being written: the
+     * importer threw away a document.
+     */
     val violations = ArrayList<String>()
 
     val root = "/sim-watched/$name"
@@ -331,7 +339,11 @@ internal class SimWatchedFolder(
         events.tryEmit(Unit)
     }
 
-    /** Write [bytes] as [file] in place, [chunks] pieces [intervalMillis] apart, as a scanner app saving slowly. */
+    /**
+     * Write [bytes] as [file] in place, [chunks] pieces [intervalMillis] apart, as a scanner app saving
+     * slowly. It has the file open throughout: once the file is deleted or replaced, what it still
+     * writes goes to the file it opened, which nobody can reach.
+     */
     suspend fun writeInChunks(
         file: String,
         bytes: ByteArray,
@@ -340,11 +352,13 @@ internal class SimWatchedFolder(
     ) {
         val step = (bytes.size + chunks - 1) / chunks
         var written = 0
+        val entry = Entry(ByteArray(0), now())
+        files[file] = entry
         while (written < bytes.size) {
             written = minOf(bytes.size, written + step)
-            val entry = files.getOrPut(file) { Entry(ByteArray(0), now()) }
             entry.bytes = bytes.copyOf(written)
             entry.mtime = now()
+            entry.writing = written < bytes.size
             events.tryEmit(Unit)
             if (written < bytes.size) delay(intervalMillis)
         }
@@ -366,21 +380,34 @@ internal class SimWatchedFolder(
             )
         }
 
+    override suspend fun readTail(
+        file: WatchedFolderFile,
+        maxBytes: Int,
+    ): ByteArray = files[file.name]?.bytes?.takeLast(maxBytes)?.toByteArray() ?: throw IOException("No ${file.name}")
+
     override suspend fun delete(
         file: WatchedFolderFile,
         docId: String,
         libraryHolds: suspend () -> Boolean,
     ): Boolean {
-        val entry = files[file.name] ?: return false
-        if (!file.stillHolds(docId, entry.bytes.size.toLong(), entry.mtime) { sha256Bytes(entry.bytes) }) return false
-        if (!libraryHolds()) return false
-        // The file may have changed while the proof ran.
-        if (files[file.name] !== entry) return false
-        val hash = sha256Bytes(entry.bytes)
+        val mayGo =
+            file.mayBeDeleted(
+                docId,
+                stat = { files[file.name]?.let { SourceStat(it.bytes.size.toLong(), it.mtime) } },
+                hash = { sha256Bytes(files.getValue(file.name).bytes) },
+                libraryHolds = libraryHolds,
+            )
+        if (!mayGo) return false
+        // Taken in the same step as the last stat: what is judged below is what the delete threw away.
+        val deleted = files.remove(file.name)!!
+        val hash = sha256Bytes(deleted.bytes)
+        if (deleted.writing) {
+            violations +=
+                "$name deleted '${file.name}' (${hash.take(ID)}) while a scanner was writing it"
+        }
         if (!accounted(hash) && !takenSinceProof(docId)) {
             violations += "$name deleted '${file.name}' (${hash.take(ID)}), which the library holds nowhere"
         }
-        files.remove(file.name)
         events.tryEmit(Unit)
         return true
     }

@@ -1,6 +1,10 @@
 package dev.npn.core.sim
 
+import dev.npn.core.fs.sha256Bytes
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.string.shouldContain
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import java.lang.reflect.InvocationTargetException
 import java.lang.reflect.Proxy
@@ -39,6 +43,23 @@ class SimWatchedFolderHarnessTest {
         folder.bytesFor(Path.of("/sim-watched/r1/sub/Letter.pdf")) shouldBe null
         folder.bytesFor(Path.of("/sim-watched/r1/Other.pdf")) shouldBe null
     }
+
+    /** A scanner's open file deleted between two chunks loses the rest of the scan: the run fails. */
+    @Test
+    fun deletingAFileAScannerIsStillWritingIsAViolation() =
+        runTest {
+            val folder = SimWatchedFolder("r1", { 0L }, { true }, Losses())
+            val bytes = SimPdf.bytes("scan", "x", SIZE)
+            val scanner = launch { folder.writeInChunks("scan.pdf", bytes, chunks = 2, intervalMillis = 1_000) }
+            runCurrent()
+
+            val start = folder.listPdfs().single().copy(mtimeMillis = 0)
+            folder.delete(start, sha256Bytes(bytes.copyOf(start.size.toInt()))) { true } shouldBe true
+            scanner.join()
+
+            folder.names shouldBe emptyList()
+            folder.violations.single() shouldContain "while a scanner was writing it"
+        }
 
     /**
      * [path] as Windows prints it, `\` between its names, and otherwise [path] itself: the same

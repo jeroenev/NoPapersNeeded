@@ -304,6 +304,11 @@ class DefaultAppEnvironmentTest {
             return emptyList()
         }
 
+        override suspend fun readTail(
+            file: WatchedFolderFile,
+            maxBytes: Int,
+        ) = ByteArray(0)
+
         override suspend fun delete(
             file: WatchedFolderFile,
             docId: String,

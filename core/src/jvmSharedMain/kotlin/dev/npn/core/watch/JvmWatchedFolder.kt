@@ -2,6 +2,7 @@ package dev.npn.core.watch
 
 import dev.npn.core.fs.NpnPaths
 import dev.npn.core.fs.externalSourceOfPath
+import dev.npn.core.fs.readTail
 import dev.npn.core.fs.sha256Hex
 import dev.npn.core.fs.watchDirs
 import kotlinx.coroutines.CoroutineDispatcher
@@ -52,6 +53,14 @@ class JvmWatchedFolder(
             }
         }
 
+    override suspend fun readTail(
+        file: WatchedFolderFile,
+        maxBytes: Int,
+    ): ByteArray =
+        withContext(io) {
+            Files.newInputStream(Paths.get(file.id)).use { it.readTail(file.size, maxBytes) }
+        }
+
     override suspend fun delete(
         file: WatchedFolderFile,
         docId: String,
@@ -60,18 +69,21 @@ class JvmWatchedFolder(
         withContext(io) {
             // Paths.get, not Path.of: the latter is Java 11 and only reached Android at API 34.
             val path = Paths.get(file.id)
-            // Gone already, by another hand: nothing to delete.
-            val attrs =
-                try {
-                    Files.readAttributes(path, BasicFileAttributes::class.java)
-                } catch (_: NoSuchFileException) {
-                    return@withContext false
-                }
-            val holds =
-                file.stillHolds(docId, attrs.size(), attrs.lastModifiedTime().toMillis()) {
-                    Files.newInputStream(path).use { it.sha256Hex() }
-                }
-            holds && libraryHolds() && Files.deleteIfExists(path)
+            file.mayBeDeleted(
+                docId,
+                stat = { statOf(path) },
+                hash = { Files.newInputStream(path).use { it.sha256Hex() } },
+                libraryHolds = libraryHolds,
+            ) && Files.deleteIfExists(path)
+        }
+
+    /** Null for a file gone already, by another hand: nothing to delete. */
+    private fun statOf(path: Path): SourceStat? =
+        try {
+            val attrs = Files.readAttributes(path, BasicFileAttributes::class.java)
+            SourceStat(attrs.size(), attrs.lastModifiedTime().toMillis())
+        } catch (_: NoSuchFileException) {
+            null
         }
 
     override fun changes(): Flow<Unit> = watchDirs(dir, recursive = false, kinds = NEW_OR_REWRITTEN).map { }

@@ -51,6 +51,11 @@ class WatchedFolderSweepTest {
             return files.toList()
         }
 
+        override suspend fun readTail(
+            file: WatchedFolderFile,
+            maxBytes: Int,
+        ): ByteArray = "%%EOF".encodeToByteArray()
+
         override suspend fun delete(
             file: WatchedFolderFile,
             docId: String,

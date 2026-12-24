@@ -904,8 +904,13 @@ Kept by `FoldedState`, `MetadataAccumulator`, `FoldProjection`, `Indexer`:
   refuses one when picked. Delete-after-import removes a source only while it still holds the bytes
   imported: while it has the size and mtime it was listed with, or, from a provider that listed no
   mtime, while it hashes to the document. And only once the library is proved to hold the
-  document, asked last inside `WatchedFolder.delete`, after the source's own check and right before
-  it goes: a library file that went before then leaves the source as the document's last copy.
+  document, asked inside `WatchedFolder.delete` after the source's own check: a library file that
+  went before then leaves the source as the document's last copy. Then the source is statted once
+  more, right before it goes, as a scanner that paused may have written on meanwhile
+  (`mayBeDeleted`, which every implementation and the simulation's folder share).
+- A watched file without a PDF's end marker (`PdfEnd`, as for a rescan's `WriteSettle`) may be a scan
+  whose writer paused between pages with the file open. It is imported only once left alone for ten
+  minutes, and its source is never deleted, as what the writer still writes would be lost with it.
 
 ### 6.10 OCR sidecars, versions and engine selection
 

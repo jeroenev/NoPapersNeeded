@@ -3,6 +3,7 @@ package dev.npn.core.watch
 import dev.npn.core.app.ImportOutcome
 import dev.npn.core.app.ImportTally
 import dev.npn.core.app.IngestFacade
+import dev.npn.core.fs.PdfEnd
 import dev.npn.core.util.EpochClock
 import dev.npn.core.util.NpnLog
 import dev.npn.core.util.Sensitive.Kind.DOCUMENT
@@ -35,8 +36,11 @@ import kotlin.time.TimeSource
  * provider may report 0) is not remembered, as its size alone would also cover a file written under
  * its name since: one kept because it no longer held the imported bytes is imported at the next
  * sweep. Files modified less than [minQuietMillis] ago are skipped — a scanner may still be writing
- * them — and picked up by a later sweep. Failures are retried up to [maxAttempts] times; a
- * cancelled import is not a failure and costs no attempt.
+ * them — and picked up by a later sweep. So is a file that does not end as a PDF does ([PdfEnd]): a
+ * scanner writing page by page can pause for longer than that. One left alone for [minUnendedMillis]
+ * is imported as it is, a damaged PDF that may still open, but never deleted: its writer may still
+ * have it open, and what that writes to a deleted file is lost. Failures are retried up to
+ * [maxAttempts] times; a cancelled import is not a failure and costs no attempt.
  *
  * Sweeps never overlap: every one runs under [sweepLock], which also guards the memory above. A
  * host running several importers over one folder (the continuous one plus an on-demand sweep)
@@ -55,6 +59,7 @@ class WatchedFolderImporter(
     private val sweepLock: Mutex = Mutex(),
     private val clock: EpochClock = SystemEpochClock,
     private val minQuietMillis: Long = DEFAULT_MIN_QUIET_MS,
+    private val minUnendedMillis: Long = DEFAULT_MIN_UNENDED_MS,
     private val maxAttempts: Int = DEFAULT_MAX_ATTEMPTS,
     private val inLibrary: suspend () -> Boolean = { false },
 ) {
@@ -80,8 +85,14 @@ class WatchedFolderImporter(
         var tally = ImportTally()
         val now = clock.nowMillis()
         for (file in folder.listPdfs()) {
-            val key = "${file.id}|${file.size}|${file.mtimeMillis}"
-            if (shouldSkip(key, file, now)) continue
+            val listed = "${file.id}|${file.size}|${file.mtimeMillis}"
+            val skip = shouldSkip(listed, file, now)
+            val ended = !skip && hasEnd(file)
+            // Remembered apart from the file with its end: a writer that reserved the size first, in a
+            // folder that reports no mtime, finishes it with nothing else to show for it.
+            val key = if (ended) listed else "$listed|unended"
+            val waits = !ended && (now - file.mtimeMillis < minUnendedMillis || isHandled(key))
+            if (skip || waits) continue
 
             // Only a closed session throws; that counts as a failed attempt like any other.
             val outcome =
@@ -91,11 +102,11 @@ class WatchedFolderImporter(
             tally += outcome
             when (outcome) {
                 is ImportOutcome.Imported -> {
-                    consume(file, key, outcome.docId)
+                    consume(file, key, outcome.docId, ended)
                 }
 
                 is ImportOutcome.Duplicate -> {
-                    consume(file, key, outcome.existingDocId)
+                    consume(file, key, outcome.existingDocId, ended)
                 }
 
                 is ImportOutcome.Failed, null -> {
@@ -115,30 +126,38 @@ class WatchedFolderImporter(
         key: String,
         file: WatchedFolderFile,
         now: Long,
-    ): Boolean =
-        key in completed ||
-            (attempts[key] ?: 0) >= maxAttempts ||
-            file.size <= 0L ||
-            now - file.mtimeMillis < minQuietMillis
+    ): Boolean = isHandled(key) || file.size <= 0L || now - file.mtimeMillis < minQuietMillis
+
+    private fun isHandled(key: String): Boolean = key in completed || (attempts[key] ?: 0) >= maxAttempts
+
+    /** Whether [file] ends as a complete PDF does; one that cannot be read is not known to. */
+    private suspend fun hasEnd(file: WatchedFolderFile): Boolean =
+        runCatchingCancellable { PdfEnd.isIn(folder.readTail(file, PdfEnd.TAIL_BYTES)) }
+            .onFailure { log.warn("Reading the end of ${sensitive(file.name, DOCUMENT)} failed", it) }
+            .getOrDefault(false)
 
     /**
-     * Remember [file] as handled, and delete it when asked to while it holds [docId]'s bytes. A file
-     * listed with no mtime that was to be deleted is not remembered: its key would also cover a file
-     * of the same size written under its name since, which the delete kept for the next sweep.
+     * Remember [file] as handled, and, when it has [ended], delete it when asked to while it holds
+     * [docId]'s bytes. A file listed with no mtime that was to be deleted is not remembered: its key
+     * would also cover a file of the same size written under its name since, which the delete kept
+     * for the next sweep.
      */
     private suspend fun consume(
         file: WatchedFolderFile,
         key: String,
         docId: String,
+        ended: Boolean,
     ) {
-        val delete = deleteAfterImport()
+        val delete = ended && deleteAfterImport()
         if (file.mtimeMillis != 0L || !delete) completed.add(key)
         if (delete) {
             log.runLogged("Deleting ${sensitive(file.name, DOCUMENT)} from the watched folder after import") {
                 // The library file may have gone while the import ran (deleted or moved out from
                 // outside): the source is then the document's last copy, and stays. Proved last,
                 // right before the delete.
-                folder.delete(file, docId) { ingest.holdsDocument(docId) }
+                // Its end is asked for again: with no mtime, an unfinished scan written under the name
+                // before the import read it would otherwise pass for the finished file listed.
+                if (hasEnd(file)) folder.delete(file, docId) { ingest.holdsDocument(docId) }
             }
         }
     }
@@ -192,6 +211,9 @@ class WatchedFolderImporter(
     companion object {
         const val DEFAULT_POLL_INTERVAL_MS = 60_000L
         const val DEFAULT_MIN_QUIET_MS = 2_000L
+
+        /** A file that does not end as a PDF is imported as it is once left alone this long. */
+        const val DEFAULT_MIN_UNENDED_MS = 600_000L
         const val DEFAULT_MAX_ATTEMPTS = 3
         private const val CHANGE_SETTLE_MS = 1_000L
     }

@@ -22,8 +22,11 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.yield
+import java.nio.ByteBuffer
+import java.nio.channels.FileChannel
 import java.nio.file.Files
 import java.nio.file.Path
+import java.nio.file.StandardOpenOption
 import java.nio.file.attribute.FileTime
 import kotlin.test.Test
 
@@ -327,6 +330,101 @@ class WatchedFolderImporterTest : TempDirTest("npn-watched") {
         val noMtime = listed.copy(mtimeMillis = 0)
         noMtime.unchangedAt(size = 10, mtimeMillis = 6_000) shouldBe false
         noMtime.unchangedAt(size = 10, mtimeMillis = 0) shouldBe false
+    }
+
+    /**
+     * A scanner that writes page by page into the open file, pausing past the quiet window: the start
+     * of the scan is neither imported nor deleted, and the whole scan is once it is there.
+     */
+    @Test
+    fun aScanWhoseWriterPausesWaitsForItsEnd() =
+        appSessionTest { rig ->
+            val whole = PdfFixtures.embeddedTextPdf("a slow scan")
+            val scan = watchDir.resolve("scan.pdf")
+            val importer = WatchedFolderImporter(rig.session, JvmWatchedFolder(watchDir), { true })
+            FileChannel.open(scan, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE).use { open ->
+                open.write(ByteBuffer.wrap(whole, 0, whole.size / 2))
+                age(scan, minutes = 1)
+                importer.scanOnce() shouldBe ImportTally()
+                open.write(ByteBuffer.wrap(whole, whole.size / 2, whole.size - whole.size / 2))
+            }
+            Files.readAllBytes(scan).contentEquals(whole) shouldBe true
+
+            age(scan, minutes = 1)
+            importer.scanOnce().imported shouldBe 1
+            Files.exists(scan) shouldBe false
+        }
+
+    /**
+     * A PDF that never gets its end is imported once left alone long enough, but its source stays, and
+     * a writer that finishes it after all still gets the whole scan in.
+     */
+    @Test
+    fun aFileThatNeverEndsAsAPdfIsImportedLateAndKept() =
+        appSessionTest { rig ->
+            val whole = PdfFixtures.embeddedTextPdf("a very slow scan")
+            val scan = watchDir.resolve("scan.pdf")
+            val importer = WatchedFolderImporter(rig.session, JvmWatchedFolder(watchDir), { true })
+            Files.write(scan, whole.copyOf(whole.size / 2))
+            age(scan, minutes = 11)
+
+            importer.scanOnce().imported shouldBe 1
+            Files.exists(scan) shouldBe true
+            // Handled: not staged and hashed again at every poll.
+            importer.scanOnce() shouldBe ImportTally()
+
+            Files.write(scan, whole)
+            age(scan, minutes = 1)
+            importer.scanOnce().imported shouldBe 1
+            Files.exists(scan) shouldBe false
+        }
+
+    /**
+     * With no mtime to show the swap: a finished PDF was listed, and the import reads the start of
+     * another scan written under its name, whose writer is still at it.
+     */
+    @Test
+    fun withNoMtimeAnUnfinishedScanWrittenBeforeTheImportReadIsKept() =
+        appSessionTest { rig ->
+            stagePdf("scan.pdf", PdfFixtures.embeddedTextPdf("finished"))
+            val next = PdfFixtures.embeddedTextPdf("the next scan")
+            val swapping =
+                object : IngestFacade by rig.session {
+                    override suspend fun importPdf(
+                        source: ExternalSource,
+                        suggestedName: String,
+                    ): ImportOutcome {
+                        stagePdf("scan.pdf", next.copyOf(next.size / 2))
+                        return rig.session.importPdf(source, suggestedName)
+                    }
+                }
+
+            WatchedFolderImporter(swapping, NoMtime(JvmWatchedFolder(watchDir)), { true }).scanOnce().imported shouldBe
+                1
+            Files.exists(watchDir.resolve("scan.pdf")) shouldBe true
+        }
+
+    /** A writer that reserved the file's size first: with no mtime either, only the end shows it finished. */
+    @Test
+    fun withNoMtimeAScanFinishedAtTheSameSizeIsImported() =
+        appSessionTest { rig ->
+            val whole = PdfFixtures.embeddedTextPdf("reserved")
+            val importer = WatchedFolderImporter(rig.session, NoMtime(JvmWatchedFolder(watchDir)), { true })
+            stagePdf("scan.pdf", whole.copyOf(whole.size / 2).copyOf(whole.size))
+            importer.scanOnce().imported shouldBe 1
+            // Handled: not staged and hashed again at every poll.
+            importer.scanOnce() shouldBe ImportTally()
+
+            stagePdf("scan.pdf", whole)
+            importer.scanOnce().imported shouldBe 1
+            Files.exists(watchDir.resolve("scan.pdf")) shouldBe false
+        }
+
+    private fun age(
+        file: Path,
+        minutes: Long,
+    ) {
+        Files.setLastModifiedTime(file, FileTime.fromMillis(System.currentTimeMillis() - minutes * 60_000))
     }
 
     @Test

@@ -809,7 +809,7 @@ internal class SimGenerator(
         val bytes = newPdf()
         val name = random.pick(NAMES)
         val chunks = random.nextInt(2, CHUNKS)
-        val interval = random.nextLong(200, CHUNK_INTERVAL_MILLIS)
+        val interval = random.nextLong(200, SCAN_PAUSE_MILLIS)
         val text = "watched folder: write ${hash(bytes)} as '$name' in $chunks chunks ${interval}ms apart"
         return Planned.Control(text, instant = true) {
             sim.world.launch { folder.writeInChunks(name, bytes, chunks, interval) }
@@ -899,6 +899,9 @@ private const val TICK_MAX_MILLIS = 20L * 60L * 1000L
 private const val DAY_MILLIS = 25L * 60L * 60L * 1000L
 private const val CHUNKS = 6
 private const val CHUNK_INTERVAL_MILLIS = 2_500L
+
+/** A scanner writing page by page pauses for the next page, often past the importer's quiet window. */
+private const val SCAN_PAUSE_MILLIS = 20_000L
 private const val FAULT_TIMES = 4
 private const val BAKED = "baked"
 

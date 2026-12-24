@@ -339,11 +339,13 @@ Across replicas, after every step:
 - A watched folder's importer deletes only a file whose bytes the library has a document of: bytes
   a file in the replica's folder holds, or bytes a relink superseded whose final target, the relink
   chain followed to its end, a file in that folder holds. The folder asks for the proof that the
-  library holds the document last, inside the delete, after the source's own check: when only the
+  library holds the document inside the delete, after the source's own check and before a last stat
+  of the source, by the app's own rule (`mayBeDeleted`): when only the
   sync tool or another process took the document's bytes from the folder while that proof ran, or
   since (which it held when it was made), and the app took none, the delete is no finding, as it
   would be no finding a moment later. A delete with no proof, or after the app itself took the
-  bytes, is one.
+  bytes, is one. So is a delete of a file a scanner has not finished: it has the file open through
+  pauses of up to 20 seconds, and what it writes after the delete is lost.
 
 At rest (every `quiesceEvery` steps, and at the end), deliveries under way land, faults are
 cleared, OCR runs through and background operations end on every replica, the sync tool scans
