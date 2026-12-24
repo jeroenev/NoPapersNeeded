@@ -39,7 +39,9 @@ class RelinkLoopSimulationTest {
                         baking.fs.externalWriteAtomic("b.pdf", b)
                         world.advance(SETTLED_MILLIS)
                         repeat(SYNC_ROUNDS) {
-                            members.forEach { world.read("${it.name} rescans") { it.replica.session!!.rescan() } }
+                            members.forEach { member ->
+                                world.read("${member.name} rescans") { member.replica.session!!.rescan() }
+                            }
                             tool.flush()
                         }
                         world.read("${baking.name} links b to a and bakes a") {

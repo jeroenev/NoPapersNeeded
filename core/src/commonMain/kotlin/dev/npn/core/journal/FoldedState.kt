@@ -493,7 +493,8 @@ internal class FoldedState {
      * that had not seen the bake linked a away (seed 53000226), where a loop taken as it is would
      * leave a shown without its file and the baked document without a's metadata. A document with no
      * earlier relink is current. What falls back can form another loop, which goes the same way. A
-     * document linked to itself stays current.
+     * link made more than once is one link, its latest: an earlier a->b does not come back once the
+     * loop took the later one. A document linked to itself stays current.
      */
     private fun standingRelinks(): Map<String, RelinkClaim> =
         standingRelinksCache ?: resolveLoops().also { standingRelinksCache = it }
@@ -503,7 +504,10 @@ internal class FoldedState {
      * links go, so the order they are found in changes nothing.
      */
     private fun resolveLoops(): Map<String, RelinkClaim> {
-        val latestFirst = relinks.mapValues { (_, claims) -> ArrayDeque(claims.sortedByDescending { it.hlc }) }
+        val latestFirst =
+            relinks.mapValues { (_, claims) ->
+                ArrayDeque(claims.sortedByDescending { it.hlc }.distinctBy { it.newDoc })
+            }
 
         fun standing(doc: String): RelinkClaim? = latestFirst[doc]?.firstOrNull()?.takeIf { it.newDoc != doc }
         while (true) {

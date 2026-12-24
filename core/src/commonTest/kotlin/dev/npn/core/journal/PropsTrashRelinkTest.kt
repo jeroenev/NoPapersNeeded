@@ -219,6 +219,19 @@ class PropsTrashRelinkTest {
         }
     }
 
+    /** A link made twice, with the link back in between: the first one does not come back to hide doc. */
+    @Test
+    fun aRepeatedLinkOnALoopDoesNotFallBackToItself() {
+        val first = relink(1, doc, doc2, 10, "d1")
+        val back = relink(1, doc2, doc, 20, "d2")
+        val again = relink(1, doc, doc2, 30, "d3")
+        for (events in listOf(listOf(first, back, again), listOf(again, back, first), listOf(back, again, first))) {
+            val state = JournalFolder.fold(events)
+            assertEquals(doc, state.resolveDocId(doc))
+            assertEquals(doc2, state.resolveDocId(doc2))
+        }
+    }
+
     /** The links fallen back to can loop as well, and those give way too. */
     @Test
     fun aLoopOfEarlierRelinksGivesWayToo() {
