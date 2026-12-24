@@ -10,6 +10,8 @@ import dev.npn.core.journal.JournalOp
 import dev.npn.core.journal.JournalPaths
 import io.kotest.assertions.withClue
 import io.kotest.matchers.shouldBe
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 
@@ -99,6 +101,7 @@ class SimDeleteAuthorityTest {
                 fs.externalWriteAtomic(NpnPaths.Temp.bakePath("doc.pdf"), BAKED)
                 fs.heldElsewhere = { hash, _ -> elsewhere && hash == sha256Bytes(BAKED) }
                 fs.syncPending = TakingAway("doc.pdf")
+                fs.readBytes(JournalPaths.objectPath(sha256Bytes(relink)))
                 fs.delete(NpnPaths.Temp.bakePath("doc.pdf"))
                 val loss = fs.losses.recordsOf(sha256Bytes(BAKED)).single()
                 loss.lastHere shouldBe true
@@ -113,15 +116,16 @@ class SimDeleteAuthorityTest {
 
     /**
      * Seed 79000282: a failed bake deletes its own output just after another device's bake of the
-     * document, with the same bytes, had its relink land here. The app had not read that object when
-     * it looked at the file. Once it had, or with the bytes held nowhere else, or for a relink of its
-     * own, the delete needs a fact.
+     * document, with the same bytes, had its relink land here, which the app reads only once it asked
+     * for the delete. Read earlier, before the app looks at the file or after, or with the bytes held
+     * nowhere else, or for a relink of its own, the delete needs a fact.
      */
     @Test
     fun aFailedBakesOutputGoesWhileAnotherDevicesRelinkOfItIsUnread() =
         runTest {
             suspend fun violations(
-                readFirst: Boolean = false,
+                readBefore: Boolean = false,
+                readAfter: Boolean = false,
                 elsewhere: Boolean = true,
                 own: Boolean = false,
             ): Int {
@@ -137,16 +141,21 @@ class SimDeleteAuthorityTest {
                 } else {
                     fs.externalWriteAtomic(relinkPath, relink)
                 }
-                if (readFirst) fs.readBytes(relinkPath)
+                if (readBefore) fs.readBytes(relinkPath)
                 fs.sha256(temp)
-                fs.readBytes(relinkPath)
+                if (readAfter) fs.readBytes(relinkPath)
                 fs.heldElsewhere = { hash, _ -> elsewhere && hash == sha256Bytes(BAKED) }
-                fs.delete(temp)
+                fs.faults.arm(SimFaults.Stall(FsMethod.DELETE, temp, millis = 5))
+                val deleting = launch { fs.delete(temp) }
+                runCurrent()
+                fs.readBytes(relinkPath)
+                deleting.join()
                 return fs.deleteAuthority.violations.size
             }
 
             violations() shouldBe 0
-            violations(readFirst = true) shouldBe 1
+            violations(readBefore = true) shouldBe 1
+            violations(readAfter = true) shouldBe 1
             violations(elsewhere = false) shouldBe 1
             violations(own = true) shouldBe 1
         }

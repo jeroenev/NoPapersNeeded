@@ -310,9 +310,8 @@ After every step, on every replica:
   a bake's stale temporary file with the same bytes, while another replica holds them too: the app
   deletes a spare, and what the tool then replaces is the tool's (seed 6244535). Nor does a failed
   bake's output need a fact when another device's bake made the same bytes, still has them, and its
-  relink landed here so late that the app had not read it when it last looked at the file
-  (`SimReads`, seed 79000282): until it reads the relink, the app can only take them for its own
-  spare. An in-place
+  relink landed here but the app had not read it when it asked for the delete (seed 79000282): until
+  it does, the app can only take them for its own spare. An in-place
   restore, or an import that brought a trashed document back, that removed the trash's copy while
   the file it kept was another device's trash still on its way failed here
   (`InPlaceRestoreSimulationTest`). The harness tests of the last-copy check across replicas, which

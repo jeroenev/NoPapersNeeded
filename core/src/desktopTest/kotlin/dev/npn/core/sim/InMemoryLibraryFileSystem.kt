@@ -165,12 +165,12 @@ class InMemoryLibraryFileSystem(
         removing: String? = null,
         effect: () -> T,
     ): T {
+        deleteAuthority.asked(method, path)
         latency.pause()
         faults.stallOf(method, path).takeIf { it > 0 }?.let { delay(it) }
         faults.check(method, path, SimFaults.Point.BEFORE)
         removing?.let { deliverBefore(method, it) }
         actor = method
-        deleteAuthority.reads.called(method, path)
         val result =
             try {
                 effect()
