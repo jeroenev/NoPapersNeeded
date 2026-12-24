@@ -299,10 +299,13 @@ After every step, on every replica:
   the folder is an extra copy's; a copy the sync tool is carrying another device's app's deletion
   (or other bytes) of to the folder is no copy, and one it is carrying there is. Another process's
   change on another device (a user saving over the file there) is nothing the app here can know of,
-  so the file it is about to replace still counts. An in-place restore, or an import that brought a
-  trashed document back, that removed the trash's copy while the file it kept was another device's
-  trash still on its way failed here (`InPlaceRestoreSimulationTest`). The harness tests of the
-  last-copy check across replicas, which delete as the app with no fact on purpose, turn this one off.
+  so the file it is about to replace still counts. So does the document's own file when what goes is
+  a bake's stale temporary file with the same bytes, while another replica holds them too: the app
+  deletes a spare, and what the tool then replaces is the tool's (seed 6244535). An in-place
+  restore, or an import that brought a trashed document back, that removed the trash's copy while
+  the file it kept was another device's trash still on its way failed here
+  (`InPlaceRestoreSimulationTest`). The harness tests of the last-copy check across replicas, which
+  delete as the app with no fact on purpose, turn this one off.
 - Acknowledgment records keep their rules: each one a replica publishes links to its previous
   record's hash, vouches only for journal objects that replica published from a transaction of its
   own, and claims another device's chain only through records whose objects are all in its folder

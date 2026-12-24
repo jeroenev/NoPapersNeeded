@@ -817,7 +817,9 @@ class InMemoryLibraryFileSystem(
         val kept = holdsCopy(hash, except = norm, skip = node.takeIf { inPlace })
         val lastAnywhere = !kept && !heldElsewhere(hash, norm)
         losses.record(hash, LossAt(now(), cause, norm, lastHere = !kept, lastAnywhere = lastAnywhere))
-        if (byApp && !kept) deleteAuthority.tookLastCopy(norm, hash, now()) { historyOf(norm) }
+        if (byApp && !kept && !isSpareBake(norm, hash)) {
+            deleteAuthority.tookLastCopy(norm, hash, now()) { historyOf(norm) }
+        }
     }
 
     /**

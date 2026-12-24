@@ -1,6 +1,7 @@
 package dev.npn.core.sim
 
 import dev.npn.core.fs.NpnPaths
+import dev.npn.core.fs.sha256Bytes
 import dev.npn.core.journal.JournalEvent
 import dev.npn.core.journal.JournalOp
 
@@ -19,6 +20,21 @@ internal fun InMemoryLibraryFileSystem.tookOnlyCopy(docId: String): LossAt? =
         ?.takeUnless {
             deleteAuthority.undeletedElsewhere(docId, publications::isOwnObject) && heldElsewhere(docId, NO_PATH)
         }
+
+/**
+ * Whether [path] is a bake's temporary file that the app may delete as a spare: its document's path
+ * here holds the same bytes ([hash]), and so does another replica's folder. The sync tool may be
+ * about to replace the document's own file, which the app cannot see; that is the tool's to answer
+ * for, as it would be had it come a moment after the delete (seed 6244535). With the bytes held
+ * nowhere else the delete still needs a fact behind it.
+ */
+internal fun InMemoryLibraryFileSystem.isSpareBake(
+    path: String,
+    hash: String,
+): Boolean {
+    val document = NpnPaths.Temp.bakedDocument(path)?.let(::bytesAt) ?: return false
+    return sha256Bytes(document) == hash && heldElsewhere(hash, path)
+}
 
 /** The path to leave out when every path counts. */
 private const val NO_PATH = ""

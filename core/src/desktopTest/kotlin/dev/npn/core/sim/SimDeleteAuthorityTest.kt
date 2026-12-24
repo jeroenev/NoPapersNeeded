@@ -1,5 +1,6 @@
 package dev.npn.core.sim
 
+import dev.npn.core.fs.NpnPaths
 import dev.npn.core.fs.sha256Bytes
 import dev.npn.core.journal.Hlc
 import dev.npn.core.journal.JournalCodec
@@ -78,6 +79,38 @@ class SimDeleteAuthorityTest {
             fs.tookOnlyCopy(docId)?.path shouldBe "doc.pdf"
         }
 
+    /**
+     * Seed 6244535: the app deletes a bake's stale temporary file while the document's own file holds
+     * the same bytes, and the sync tool is about to replace that file. The app cannot see that, so the
+     * delete needs no fact; it does when no other device holds the bytes, or when the file at the
+     * document's path was another one all along. The loss is on record either way.
+     */
+    @Test
+    fun aSpareBakeGoesWithNoFactWhileTheBytesAreHeldElsewhere() =
+        runTest {
+            suspend fun violations(
+                documentHolds: ByteArray,
+                elsewhere: Boolean,
+            ): Int {
+                val fs = InMemoryLibraryFileSystem({ 0 })
+                val relink = encoded(event(at = 1, JournalOp.Relink(sha256Bytes(BAKED))))
+                fs.externalWriteAtomic(JournalPaths.objectPath(sha256Bytes(relink)), relink)
+                fs.externalWriteAtomic("doc.pdf", documentHolds)
+                fs.externalWriteAtomic(NpnPaths.Temp.bakePath("doc.pdf"), BAKED)
+                fs.heldElsewhere = { hash, _ -> elsewhere && hash == sha256Bytes(BAKED) }
+                fs.syncPending = TakingAway("doc.pdf")
+                fs.delete(NpnPaths.Temp.bakePath("doc.pdf"))
+                val loss = fs.losses.recordsOf(sha256Bytes(BAKED)).single()
+                loss.lastHere shouldBe true
+                loss.lastAnywhere shouldBe !elsewhere
+                return fs.deleteAuthority.violations.size
+            }
+
+            violations(documentHolds = BAKED, elsewhere = true) shouldBe 0
+            violations(documentHolds = BAKED, elsewhere = false) shouldBe 1
+            violations(documentHolds = "another file".encodeToByteArray(), elsewhere = true) shouldBe 1
+        }
+
     private fun encoded(event: JournalEvent) = JournalCodec.encodeLines(listOf(event)).encodeToByteArray()
 
     private class Row(
@@ -86,4 +119,20 @@ class SimDeleteAuthorityTest {
         val own: List<JournalEvent>,
         val elsewhere: Boolean,
     )
+
+    /** A sync tool about to take the file at [taken] away. */
+    private class TakingAway(
+        private val taken: String,
+    ) : SyncPending {
+        override fun removing(path: String) = path == taken
+
+        override fun bringing(
+            hash: String,
+            except: String,
+        ) = false
+    }
+
+    private companion object {
+        val BAKED = "the baked document".encodeToByteArray()
+    }
 }
