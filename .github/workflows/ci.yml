@@ -248,6 +248,9 @@ jobs:
       - name: Package desktop app
         run: ./gradlew :desktopApp:packageAppImage
 
+      - name: Check the AOT cache
+        run: bash .github/scripts/check-aot-cache.sh
+
       # The packaged launcher hands its arguments to the command line, which needs no display: a
       # launcher that dropped them would start the window, or print another version.
       - name: Command line from the AppImage

@@ -183,12 +183,14 @@ jobs:
             exit 1
           fi
 
-      - name: Install rpmbuild and flatpak-builder
+      - name: Install rpmbuild, flatpak-builder and Xvfb
         run: |
           sudo apt-get update
           # elfutils carries eu-strip and eu-elfcompress, which flatpak-builder runs on every
-          # module's libraries and fails without.
-          sudo apt-get install --yes --no-install-recommends rpm flatpak flatpak-builder elfutils
+          # module's libraries and fails without. The app runs on Xvfb while its AOT cache is
+          # recorded, and cpio unpacks the .rpm to check it.
+          sudo apt-get install --yes --no-install-recommends \
+            rpm cpio flatpak flatpak-builder elfutils xvfb
           flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
 
       - name: Build AppImage, deb, rpm and Linux tarball
@@ -205,6 +207,9 @@ jobs:
       # Reuses the app image built above; also downloads the Flatpak SDK and compiles Tesseract.
       - name: Build Flatpak bundle
         run: .mise/tasks/package-flatpak
+
+      - name: Check every package's AOT cache
+        run: bash .github/scripts/check-aot-cache.sh
 
       # androidApp-release.apk only exists when signing succeeded; unsigned builds are named
       # androidApp-release-unsigned.apk, so a missing signature fails the copy below. The uploads
@@ -270,6 +275,10 @@ jobs:
       - name: Check the bundled rclone
         shell: bash
         run: bash .github/scripts/check-bundled-rclone.sh
+
+      - name: Check the AOT cache of the installed app
+        shell: bash
+        run: bash .github/scripts/check-aot-cache.sh
 
       - name: Upload to draft release
         shell: bash

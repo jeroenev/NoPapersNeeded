@@ -1,5 +1,6 @@
 import org.gradle.jvm.toolchain.JavaLanguageVersion
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
+import org.jetbrains.compose.desktop.application.tasks.AbstractJPackageTask
 
 plugins {
     id("org.jetbrains.kotlin.jvm")
@@ -128,9 +129,43 @@ compose.desktop {
     }
 }
 
-// createDistributable's output: the jpackage app image (bundled runtime and launcher) that every
-// Linux package below repackages.
-val distributableAppImage = layout.buildDirectory.dir("compose/binaries/main/app/$npnAppName")
+// createDistributable's output, in a directory of its own: the jpackage app image, with the bundled
+// runtime and the launcher.
+val distributableAppImages = "compose/binaries/main/app"
+val distributableAppImage = layout.buildDirectory.dir("$distributableAppImages/$npnAppName")
+
+// --- JDK AOT cache --------------------------------------------------------
+// Every package is built from this copy of the app image, which carries a cache of the classes a
+// start loads (DEVELOPMENT.md, "The AOT cache"). Making it runs the app once;
+// -Pnpn.aot.skip=true packages the app without it, for a quick local build, never for a release.
+val aotAppImages = "aot/app"
+val trainAotCache =
+    tasks.register<TrainAotCacheTask>("trainAotCache") {
+        group = "compose desktop"
+        description = "Adds a JDK AOT cache, recorded by running the app on the demo library, to the app image."
+        dependsOn("createDistributable")
+        appImages.set(layout.buildDirectory.dir(distributableAppImages))
+        library.set(rootProject.layout.projectDirectory.dir("design/demo-library/library"))
+        appName.set(npnAppName)
+        outDir.set(layout.buildDirectory.dir(aotAppImages))
+    }
+val aotSkip =
+    providers
+        .gradleProperty("npn.aot.skip")
+        .map { it.toBoolean() }
+        .getOrElse(false)
+val packagedAppImages = if (aotSkip) distributableAppImages else aotAppImages
+val packagedAppImage = layout.buildDirectory.dir("$packagedAppImages/$npnAppName")
+val createPackagedAppImage: Any = if (aotSkip) "createDistributable" else trainAotCache
+
+// The plugin builds the Windows installers from createDistributable's own image. It registers and
+// configures their tasks after this script, so this waits until the plugin is done.
+afterEvaluate {
+    tasks.withType<AbstractJPackageTask>().named { it == "packageMsi" || it == "packageExe" }.configureEach {
+        dependsOn(createPackagedAppImage)
+        appImage.set(layout.buildDirectory.dir(packagedAppImages))
+    }
+}
 
 // Every Linux package ships the one desktop entry template (linux/), so they share its categories
 // and StartupWMClass; each fills in how it starts the app and names its icon.
@@ -178,10 +213,10 @@ val prepareJPackageResources =
 fun PackageLinuxInstallerTask.packageAs(type: String) {
     group = "compose desktop"
     description = "Builds a Linux .$type from the jpackage app-image output."
-    dependsOn("createDistributable", prepareJPackageResources)
+    dependsOn(createPackagedAppImage, prepareJPackageResources)
 
     packageType.set(type)
-    appImageSrc.set(distributableAppImage)
+    appImageSrc.set(packagedAppImage)
     resourceDir.set(jpackageResourceDir)
     licenseFile.set(rootProject.layout.projectDirectory.file("LICENSE"))
     jpackageTool.set(
@@ -243,7 +278,7 @@ val packageAppImage =
     tasks.register<PackageAppImageTask>("packageAppImage") {
         group = "compose desktop"
         description = "Builds a Linux AppImage from the jpackage app-image output."
-        dependsOn("createDistributable")
+        dependsOn(createPackagedAppImage)
 
         appName.set(npnAppName)
         desktopEntry.set(appImageDesktopEntry.flatMap { it.outFile })
@@ -254,7 +289,7 @@ val packageAppImage =
             "gh-releases-zsync|jeroenev|NoPapersNeeded|$appImageChannel|" +
                 "$npnAppName-*-$appImageArch.AppImage.zsync",
         )
-        appImageSrc.set(distributableAppImage)
+        appImageSrc.set(packagedAppImage)
         appImageTool.set(downloadAppImageTool.flatMap { it.outFile })
         runtimeFile.set(downloadAppImageRuntime.flatMap { it.outFile })
         iconFile.set(npnIconPng)
@@ -364,11 +399,11 @@ val stageLinuxBundle =
     tasks.register<Sync>("stageLinuxBundle") {
         group = "compose desktop"
         description = "Stages the app image with its desktop entry, metainfo and icon."
-        dependsOn("createDistributable")
+        dependsOn(createPackagedAppImage)
         into(linuxBundleStage)
         // jlink leaves the runtime's legal notices read-only, so the copy cannot overwrite them.
         doFirst { (this as Sync).destinationDir.deleteRecursively() }
-        from(distributableAppImage) { into("app") }
+        from(packagedAppImage) { into("app") }
         from(flatpakDesktopEntry) {
             rename(".*", "$npnFlatpakId.desktop")
             into("share")

@@ -94,10 +94,20 @@ abstract class PackageLinuxInstallerTask
                 jpackageArgs.addAll(listOf("--linux-deb-maintainer", maintainerEmail.get()))
             }
 
+            // jpackage stages the image with new file times, which would make the JVM refuse its AOT
+            // cache (see AotCache). dpkg-deb lowers every time after SOURCE_DATE_EPOCH to it, and
+            // rpmbuild does when its macros say so: the second name is the one rpm 4.20 and later read.
+            val macros = temporaryDir.resolve("home/.rpmmacros")
+            macros.parentFile.mkdirs()
+            macros.writeText(
+                "%clamp_mtime_to_source_date_epoch 1\n%build_mtime_policy clamp_to_source_date_epoch\n",
+            )
             execOps
                 .exec {
                     executable = jpackageTool.get()
                     args = jpackageArgs
+                    environment("SOURCE_DATE_EPOCH", AotCache.jarTime(windows = false).epochSecond)
+                    environment("HOME", macros.parentFile.absolutePath)
                 }.assertNormalExitValue()
             logger.lifecycle("The distribution is written to ${dest.absolutePath}")
         }

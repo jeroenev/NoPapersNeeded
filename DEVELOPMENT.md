@@ -151,6 +151,7 @@ The ones that need more than their description:
 - `mise apk-release` is signed only with `NPN_KEYSTORE_*` set, and `mise release <version>`
   bumps the version, tags `v<version>` and pushes; CI publishes the release (see
   [Releases](#releases)).
+- Every Linux package needs `Xvfb` (the `xvfb` package), to record [the AOT cache](#the-aot-cache).
 - `mise package-flatpak` needs `flatpak-builder` and `elfutils` (its `eu-strip`);
   `mise flathub-manifest [version]` derives the
   Flathub manifest for a published release.
@@ -490,6 +491,36 @@ manifest itself changes. Flathub also wants screenshots in the metainfo before i
 the app. Flathub installs `app/` with the modes the tarball stores, so the tarball keeps the
 staged files' modes (Gradle archives store fixed ones by default), and `packageLinuxTarball`
 fails if the launcher or any other executable lost its execute bit.
+
+### The AOT cache
+
+Every desktop package carries a JDK AOT cache (`app.aot`, about 100 MB beside the jars, 16-24 MB of
+the download): the classes a start loads, already parsed and linked, with the profiles the JIT
+compiler needs. The app shows its library in half the time and uses less memory. The uber-jar
+carries none: `java -jar` takes no JVM options from a jar, and a cache works only with the exact JVM
+it was made by.
+
+`:desktopApp:trainAotCache` copies the jpackage app image to `desktopApp/build/aot/app/` and adds the
+cache to the copy, which every package is built from. It starts the packaged app on a copy of the
+demo library; `AotTraining` closes it once the library's screen has settled. The run gets a home,
+settings and app data of its own, and on Linux an empty environment and an Xvfb display, so it needs
+no desktop and never sees the user's library; Linux packaging therefore needs `Xvfb` (the `xvfb`
+package). It adds about 20 seconds. `-Pnpn.aot.skip=true` packages without a cache.
+
+The JVM uses the cache only when nothing it recorded has changed: the JVM itself, the class path, and
+each jar's size **and modification time**. Otherwise it starts as if there were none, only slower, and
+the launcher keeps it quiet about that, since those messages would go to stdout, into a command's
+output. Packaging tools reset file times, so the jars get a fixed one (`AotCache.jarTime`): on Linux
+the epoch, which is what a Flatpak gives every file. `PackageLinuxInstallerTask` makes dpkg-deb and
+rpmbuild keep it. `.github/scripts/check-aot-cache.sh` starts the app from every built package with
+`-XX:AOTMode=on`, which fails when the cache is refused; CI runs it on the AppImage and the `.msi`, a
+release on all of them. To see why an installed app refuses its cache, start it with
+`_JAVA_OPTIONS=-Xlog:aot`. A JVM whose default heap reaches 32 GB (128 GB of memory or more) cannot
+use it, as it then runs without compressed object pointers.
+
+Compose's own `AotMode.AotPrebuild` is not used: its DSL reaches only the `release` (ProGuard) build
+type, it runs the app in the caller's environment and on the caller's display, it leaves the jars'
+times alone, and it adds 29 MB of JRE CDS archives that `-XX:+UseCompactObjectHeaders` cannot use.
 
 ### Updates
 

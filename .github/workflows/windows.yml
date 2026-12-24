@@ -50,6 +50,10 @@ jobs:
         shell: bash
         run: bash .github/scripts/check-bundled-tesseract.sh
 
+      - name: Check the AOT cache of the installed app
+        shell: bash
+        run: bash .github/scripts/check-aot-cache.sh
+
       - name: Upload Windows installer artifacts
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

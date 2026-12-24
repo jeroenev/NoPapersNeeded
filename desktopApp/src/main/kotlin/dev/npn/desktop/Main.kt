@@ -24,6 +24,7 @@ import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.ApplicationScope
 import androidx.compose.ui.window.DialogWindow
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
@@ -203,22 +204,17 @@ private fun runApp() =
         // window is its one writer. The app's name stands in only until the first screen has.
         val title by DesktopBridge.windowTitle.collectAsState()
         val appName = stringResource(Res.string.common_app_name)
+        val close: () -> Unit = {
+            if (!closing) {
+                closing = true
+                scope.launch { closeLibraryThenExit(env) }
+            }
+        }
+        if (AotTraining.active) {
+            LaunchedEffect(env) { AotTraining.run(env.session, close) }
+        }
         Window(
-            onCloseRequest = {
-                if (!closing) {
-                    closing = true
-                    // Closing the session stops OCR (and its tesseract processes) and lets a write in
-                    // progress finish.
-                    scope.launch {
-                        closeThenExit(
-                            close = env::closeLibrary,
-                            timeout = SESSION_CLOSE_TIMEOUT,
-                            log = DesktopLog,
-                            exit = ::exitApplication,
-                        )
-                    }
-                }
-            },
+            onCloseRequest = close,
             visible = !closing,
             title = title ?: appName,
             // Same PNG jpackage installs as the desktop-entry icon; see .mise/tasks/icons.
@@ -291,6 +287,15 @@ private fun runApp() =
             }
         }
     }
+
+/** Closing the session stops OCR (and its tesseract processes) and lets a write in progress finish. */
+private suspend fun ApplicationScope.closeLibraryThenExit(env: AppEnvironment) =
+    closeThenExit(
+        close = env::closeLibrary,
+        timeout = SESSION_CLOSE_TIMEOUT,
+        log = DesktopLog,
+        exit = ::exitApplication,
+    )
 
 /** The command line's way into the open library, listening only while the settings allow it. */
 @Composable
