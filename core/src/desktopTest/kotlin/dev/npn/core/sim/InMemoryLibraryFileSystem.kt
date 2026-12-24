@@ -7,6 +7,7 @@ import dev.npn.core.fs.LibraryFileSystem
 import dev.npn.core.fs.NpnPaths
 import dev.npn.core.fs.OpenFile
 import dev.npn.core.fs.VerifiedPublicationUnavailableException
+import dev.npn.core.fs.collected
 import dev.npn.core.fs.sha256Bytes
 import dev.npn.core.journal.JournalOp
 import dev.npn.core.journal.JournalPath
@@ -241,6 +242,12 @@ class InMemoryLibraryFileSystem(
         val norm = NpnPaths.normalize(relPath)
         io(FsMethod.WRITE_ONCE, norm) { create(norm, bytes.copyOf()).also { publications.wrote(norm) } }
     }
+
+    /** The file appears at once, when all of it was handed over, as the real one's staged write does. */
+    override suspend fun writeChunkedOnce(
+        relPath: String,
+        write: suspend (sink: (ByteArray, Int) -> Unit) -> Unit,
+    ) = writeBytesOnce(relPath, collected(write))
 
     override suspend fun publishVerifiedObjectOnce(
         stagingPath: String,

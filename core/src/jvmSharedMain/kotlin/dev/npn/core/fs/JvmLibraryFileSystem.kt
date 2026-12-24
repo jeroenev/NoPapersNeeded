@@ -222,6 +222,15 @@ internal class JvmLibraryFileSystem(
         Files.write(tmp, bytes, StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING)
     }
 
+    override suspend fun writeChunkedOnce(
+        relPath: String,
+        write: suspend (sink: (ByteArray, Int) -> Unit) -> Unit,
+    ) = installNew(relPath) { tmp ->
+        Files.newOutputStream(tmp, StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING).use { out ->
+            write { bytes, length -> out.write(bytes, 0, length) }
+        }
+    }
+
     /**
      * Create [relPath], which must not exist yet: [fill] writes a temp file in the same directory,
      * which is then installed under the final name without replacement, so a partial file is never
@@ -230,7 +239,7 @@ internal class JvmLibraryFileSystem(
      */
     private suspend fun installNew(
         relPath: String,
-        fill: (tmp: Path) -> Unit,
+        fill: suspend (tmp: Path) -> Unit,
     ) = withContext(io) {
         val target = resolve(relPath)
         if (Files.exists(target)) {

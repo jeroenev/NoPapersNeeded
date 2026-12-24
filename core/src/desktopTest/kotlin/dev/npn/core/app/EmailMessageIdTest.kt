@@ -2,6 +2,7 @@ package dev.npn.core.app
 
 import dev.npn.core.db.searchDocIds
 import dev.npn.core.fs.BytesFile
+import dev.npn.core.fs.collectedIfWhole
 import dev.npn.core.mail.MailImportResult
 import dev.npn.core.model.FieldKeys
 import dev.npn.core.pdf.PdfFixtures
@@ -87,10 +88,7 @@ class EmailMessageIdTest {
                     .shouldBeInstanceOf<MailImportResult.Imported>()
             rig.session.meta.addTag(listOf(imported.docId), "receipt")
 
-            val baked =
-                rig.session.content
-                    .bakedCopyBytes(imported.docId)
-                    .shouldNotBeNull()
+            val baked = collectedIfWhole { rig.session.content.streamBakedCopy(imported.docId, it) }.shouldNotBeNull()
             val xmp = PdfBoxXmpIO().readXmp(BytesFile(baked)).shouldNotBeNull()
 
             XmpParser.parse(xmp).tags shouldBe listOf("receipt")

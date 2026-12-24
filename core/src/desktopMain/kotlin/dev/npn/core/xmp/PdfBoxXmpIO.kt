@@ -1,12 +1,12 @@
 package dev.npn.core.xmp
 
 import dev.npn.core.fs.OpenFile
+import dev.npn.core.fs.asOutputStream
 import dev.npn.core.pdf.loadPdf
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.apache.pdfbox.pdmodel.common.PDMetadata
-import java.io.ByteArrayOutputStream
 
 /**
  * Desktop [PdfXmpIO] backed by Apache PDFBox 3.x.
@@ -33,26 +33,25 @@ internal class PdfBoxXmpIO(
         xmp: String,
         keywords: List<String>,
         title: String?,
-    ): ByteArray =
-        withContext(io) {
-            // It throws IOException on invalid input, satisfying the "must throw" contract.
-            loadPdf(pdf).use { doc ->
-                val xmpBytes = xmp.encodeToByteArray()
-                val metadata = PDMetadata(doc)
-                metadata.importXMPMetadata(xmpBytes)
-                doc.documentCatalog.metadata = metadata
+        sink: (ByteArray, Int) -> Unit,
+    ) = withContext(io) {
+        // It throws IOException on invalid input, satisfying the "must throw" contract.
+        loadPdf(pdf).use { doc ->
+            val xmpBytes = xmp.encodeToByteArray()
+            val metadata = PDMetadata(doc)
+            metadata.importXMPMetadata(xmpBytes)
+            doc.documentCatalog.metadata = metadata
 
-                val info = doc.documentInformation
-                if (keywords.isNotEmpty()) {
-                    info.keywords = keywords.joinToString(", ")
-                }
-                if (title != null) {
-                    info.title = title
-                }
-
-                val out = ByteArrayOutputStream()
-                doc.save(out)
-                out.toByteArray()
+            val info = doc.documentInformation
+            if (keywords.isNotEmpty()) {
+                info.keywords = keywords.joinToString(", ")
             }
+            if (title != null) {
+                info.title = title
+            }
+
+            // PDFBox writes as it goes, each stream copied from where the parse left it.
+            sink.asOutputStream().use { doc.save(it) }
         }
+    }
 }

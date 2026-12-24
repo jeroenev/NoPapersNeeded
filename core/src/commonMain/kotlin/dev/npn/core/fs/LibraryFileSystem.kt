@@ -143,6 +143,16 @@ interface LibraryFileSystem {
     )
 
     /**
+     * [writeBytesOnce] of what [write] hands its sink in chunks (the buffer and how much of it is
+     * filled), for a large PDF that must not be held in memory whole. [relPath] appears once [write]
+     * returned, with everything it handed over; when it fails, nothing is left there.
+     */
+    suspend fun writeChunkedOnce(
+        relPath: String,
+        write: suspend (sink: (ByteArray, Int) -> Unit) -> Unit,
+    )
+
+    /**
      * Atomically expose [stagingPath] as [canonicalPath], refusing replacement. Both paths must be
      * in the same directory and the bytes at both boundaries must hash to [expectedHash]. A
      * canonical object already holding those bytes counts as published; the staging file is

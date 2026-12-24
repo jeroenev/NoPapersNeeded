@@ -16,14 +16,17 @@ interface PdfXmpIO {
     suspend fun readXmp(pdf: OpenFile): String?
 
     /**
-     * Return a new PDF: [xmp] set as the metadata stream, doc-info `Keywords` set to
+     * Write a new PDF to [sink], in chunks (the buffer and how much of it is filled) and never held
+     * in memory whole: [xmp] set as the metadata stream, doc-info `Keywords` set to
      * [keywords] joined by ", " (omitted when empty) and doc-info `Title` set to [title]
-     * (omitted when null). Must throw on invalid PDF input.
+     * (omitted when null). Must throw on invalid PDF
+     * input. What [sink] throws stops the write and is rethrown.
      */
     suspend fun writeBaked(
         pdf: OpenFile,
         xmp: String,
         keywords: List<String>,
         title: String?,
-    ): ByteArray
+        sink: (ByteArray, Int) -> Unit,
+    )
 }

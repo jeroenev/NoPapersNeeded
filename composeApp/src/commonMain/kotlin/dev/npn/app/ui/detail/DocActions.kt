@@ -10,9 +10,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.unit.dp
+import dev.npn.app.platform.DocumentSource
 import dev.npn.app.platform.PdfPrinter
+import dev.npn.app.platform.exportPdf
 import dev.npn.app.platform.rememberPdfPrinter
-import dev.npn.app.platform.sharePdfBytes
+import dev.npn.app.platform.sharePdf
 import dev.npn.app.platform.supportsSharing
 import dev.npn.app.ui.common.ConfirmDialog
 import dev.npn.app.ui.common.TextInputDialog
@@ -39,7 +41,6 @@ import dev.npn.core.fs.NpnPaths
 import io.github.vinceglb.filekit.PlatformFile
 import io.github.vinceglb.filekit.dialogs.FileKitDialogSettings
 import io.github.vinceglb.filekit.dialogs.compose.rememberFileSaverLauncher
-import io.github.vinceglb.filekit.write
 import no_papers_needed.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.stringResource
 
@@ -64,11 +65,14 @@ interface DocumentActions {
     /** Rewrite the library file with the document's metadata. */
     fun bakeInPlace()
 
-    /** Write a copy carrying the document's metadata through [write] (a file the user picked). */
-    fun exportBakedCopy(write: suspend (ByteArray) -> Unit)
+    /**
+     * Write a copy carrying the document's metadata through [write] (to a file the user picked), which
+     * is false when the copy it was handed could not be read.
+     */
+    fun exportBakedCopy(write: suspend (DocumentSource) -> Boolean)
 
-    /** Hand a copy carrying the document's metadata to the platform's share sheet through [share]. */
-    fun shareBakedCopy(share: suspend (ByteArray) -> Unit)
+    /** Hand such a copy to the platform's share sheet through [share], false as in [exportBakedCopy]. */
+    fun shareBakedCopy(share: suspend (DocumentSource) -> Boolean)
 
     /** Print the document's own bytes through the platform's print service, [printer]. */
     fun printDocument(printer: PdfPrinter)
@@ -101,9 +105,11 @@ internal class SavedFirstActions(
 
     override fun bakeInPlace() = afterSave(actions::bakeInPlace)
 
-    override fun exportBakedCopy(write: suspend (ByteArray) -> Unit) = afterSave { actions.exportBakedCopy(write) }
+    override fun exportBakedCopy(write: suspend (DocumentSource) -> Boolean) =
+        afterSave { actions.exportBakedCopy(write) }
 
-    override fun shareBakedCopy(share: suspend (ByteArray) -> Unit) = afterSave { actions.shareBakedCopy(share) }
+    override fun shareBakedCopy(share: suspend (DocumentSource) -> Boolean) =
+        afterSave { actions.shareBakedCopy(share) }
 }
 
 /**
@@ -140,8 +146,8 @@ fun DocActions(
     }
     ShareOrExportButton(
         exportName = exportName(item),
-        onExport = { file -> actions.exportBakedCopy { bytes -> file.write(bytes) } },
-        onShare = { fileName -> actions.shareBakedCopy { bytes -> sharePdfBytes(fileName, bytes) } },
+        onExport = { file -> actions.exportBakedCopy { copy -> exportPdf(file, copy) } },
+        onShare = { fileName -> actions.shareBakedCopy { copy -> sharePdf(fileName, copy) } },
     )
     DocActionsMenu(
         compact = compact,

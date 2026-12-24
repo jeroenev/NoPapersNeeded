@@ -135,14 +135,26 @@ expect suspend fun createLibraryFolder(
 ): String?
 
 /**
- * Hand the given baked PDF bytes to the platform share sheet (e.g. ACTION_SEND on Android).
- * Only called when [supportsSharing] is true. Throws if sharing could not be offered.
+ * Hand the PDF [source] reads to the platform share sheet (ACTION_SEND on Android) as [fileName].
+ * False, with nothing shared, when [source] could not be read. Only called when [supportsSharing]
+ * is true. Throws if sharing could not be offered.
  */
-expect suspend fun sharePdfBytes(
+expect suspend fun sharePdf(
     fileName: String,
-    bytes: ByteArray,
+    source: DocumentSource,
     io: CoroutineDispatcher = Dispatchers.IO,
-)
+): Boolean
+
+/**
+ * Write the PDF [source] reads to [file], which the user picked and which may exist already. False,
+ * with [file] as it was, when [source] could not be read. Only called when [supportsSharing] is
+ * false. Throws if [file] could not be written.
+ */
+expect suspend fun exportPdf(
+    file: PlatformFile,
+    source: DocumentSource,
+    io: CoroutineDispatcher = Dispatchers.IO,
+): Boolean
 
 /**
  * Put [text] on the system clipboard, for a report the user asked to keep or pass on. Throws when

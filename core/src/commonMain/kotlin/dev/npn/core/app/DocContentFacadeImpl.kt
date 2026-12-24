@@ -18,6 +18,7 @@ import dev.npn.core.util.warn
 import dev.npn.core.xmp.BakeRefusedException
 import dev.npn.core.xmp.BakeService
 import dev.npn.core.xmp.NpnXmpData
+import dev.npn.core.xmp.WatchedSink
 
 /**
  * Document-as-bytes facade: thumbnails, page rendering, and XMP baking.
@@ -108,11 +109,19 @@ internal class DocContentFacadeImpl(
             digest.digest().toHexLower() == docId
         } ?: false
 
-    override suspend fun bakedCopyBytes(docId: String): ByteArray? =
-        log.runLogged("Baking a copy of $docId") {
-            val doc = documentDao.getByDocId(docId) ?: return@runLogged null
-            bakeService.bakeToBytes(doc.relPath, docId, buildXmpData(doc))
-        }
+    override suspend fun streamBakedCopy(
+        docId: String,
+        sink: (ByteArray, Int) -> Unit,
+    ): Boolean {
+        val out = WatchedSink(sink)
+        val baked =
+            log.runLogged("Baking a copy of $docId") {
+                val doc = documentDao.getByDocId(docId) ?: return@runLogged false
+                bakeService.bakeTo(doc.relPath, docId, buildXmpData(doc), out)
+            } ?: false
+        out.failure?.let { throw it }
+        return baked
+    }
 
     override suspend fun bakeInPlace(docId: String): BakeOutcome = lifetime.owned { bakes.held { bake(docId) } }
 

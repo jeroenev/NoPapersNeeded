@@ -154,7 +154,9 @@ class OpenFilePdfDeviceTest {
             }
             assertNotNull(engine.firstEmbeddedXml(file) { it })
             assertEquals(null, xmpIO.readXmp(file))
-            val baked = BytesFile(xmpIO.writeBaked(file, "<x/>", listOf("tax"), "A title"))
+            val copy = ByteArrayOutputStream()
+            xmpIO.writeBaked(file, "<x/>", listOf("tax"), "A title") { bytes, length -> copy.write(bytes, 0, length) }
+            val baked = BytesFile(copy.toByteArray())
             assertEquals("<x/>", xmpIO.readXmp(baked))
             engine.open(baked).use { assertEquals("the first page", it.extractText(0)) }
         }

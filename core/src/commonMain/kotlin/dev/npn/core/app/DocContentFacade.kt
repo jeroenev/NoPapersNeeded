@@ -28,7 +28,16 @@ interface DocContentFacade {
         sink: (ByteArray, Int) -> Unit,
     ): Boolean
 
-    suspend fun bakedCopyBytes(docId: String): ByteArray? // export/share with XMP baked
+    /**
+     * Stream a copy of the document with its metadata baked in as XMP into [sink], chunk by chunk as
+     * it is made, never holding it whole: what an export or a share hands out. False when none could
+     * be made (as for [streamDocument]), and what [sink] got must then be thrown away. A [sink] that
+     * throws stops the bake; its exception propagates.
+     */
+    suspend fun streamBakedCopy(
+        docId: String,
+        sink: (ByteArray, Int) -> Unit,
+    ): Boolean
 
     suspend fun bakeInPlace(docId: String): BakeOutcome // explicit user action; emits relink
 

@@ -5,6 +5,7 @@ import androidx.core.content.FileProvider
 import dev.npn.core.fs.NpnPaths
 import dev.npn.core.util.SystemEpochClock
 import io.github.vinceglb.filekit.FileKit
+import io.github.vinceglb.filekit.PlatformFile
 import io.github.vinceglb.filekit.context
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
@@ -12,16 +13,22 @@ import java.io.File
 import java.nio.file.Files
 import kotlin.time.Duration.Companion.days
 
-actual suspend fun sharePdfBytes(
-    fileName: String,
-    bytes: ByteArray,
+actual suspend fun exportPdf(
+    file: PlatformFile,
+    source: DocumentSource,
     io: CoroutineDispatcher,
-) {
+): Boolean = error("Exporting is not supported on Android; share the document instead.")
+
+actual suspend fun sharePdf(
+    fileName: String,
+    source: DocumentSource,
+    io: CoroutineDispatcher,
+): Boolean {
     val context = FileKit.context.applicationContext
     val file =
         withContext(io) {
-            writeShareCopy(File(context.cacheDir, "share"), fileName, bytes, SystemEpochClock.nowMillis())
-        }
+            writeShareCopy(File(context.cacheDir, "share"), fileName, source, SystemEpochClock.nowMillis())
+        } ?: return false
     val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
     val share =
         Intent(Intent.ACTION_SEND).apply {
@@ -36,6 +43,7 @@ actual suspend fun sharePdfBytes(
         LockActivityHandoff.clear()
         throw failure
     }
+    return true
 }
 
 /**
@@ -45,23 +53,32 @@ actual suspend fun sharePdfBytes(
 private val SHARED_COPY_LIFETIME = 1.days
 
 /**
- * Writes [bytes] as the copy shared as [fileName], in a new directory of its own under [shareDir]:
- * its URI is derived from its path, so a later share, even of a document with the same name, never
- * writes to a file an earlier one handed out. The file keeps the name the receiving app shows. Every
- * copy (or entry of the share directory) older than [SHARED_COPY_LIFETIME] at [nowMillis] is
- * deleted first.
+ * Writes what [source] reads as the copy shared as [fileName], in a new directory of its own under
+ * [shareDir]; null, with nothing left there, when [source] could not be read. The copy's URI is
+ * derived from its path, so a later share, even of a document with the same name, never writes to a
+ * file an earlier one handed out. The file keeps the name the receiving app shows. Every copy (or
+ * entry of the share directory) older than [SHARED_COPY_LIFETIME] at [nowMillis] is deleted first.
+ * Blocks on the file it writes.
  */
-internal fun writeShareCopy(
+internal suspend fun writeShareCopy(
     shareDir: File,
     fileName: String,
-    bytes: ByteArray,
+    source: DocumentSource,
     nowMillis: Long,
-): File {
+): File? {
     shareDir.mkdirs()
     val expired = nowMillis - SHARED_COPY_LIFETIME.inWholeMilliseconds
     shareDir.listFiles()?.filter { it.lastModified() < expired }?.forEach { it.deleteRecursively() }
     val dir = Files.createTempDirectory(shareDir.toPath(), null).toFile()
-    return shareFile(dir, fileName).apply { writeBytes(bytes) }
+    var whole = false
+    try {
+        val copy = shareFile(dir, fileName)
+        whole = copy.outputStream().use { out -> source.stream { bytes, length -> out.write(bytes, 0, length) } }
+        return copy.takeIf { whole }
+    } finally {
+        // Cut short, unreadable or cancelled: part of a document, which nobody was handed.
+        if (!whole) dir.deleteRecursively()
+    }
 }
 
 /**

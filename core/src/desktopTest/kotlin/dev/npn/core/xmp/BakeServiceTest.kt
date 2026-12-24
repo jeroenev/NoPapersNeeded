@@ -6,6 +6,7 @@ import dev.npn.core.fs.LibraryFileSystem
 import dev.npn.core.fs.NpnPaths
 import dev.npn.core.fs.OpenFile
 import dev.npn.core.fs.TempDirTest
+import dev.npn.core.fs.collectedIfWhole
 import dev.npn.core.fs.custodyOver
 import dev.npn.core.fs.sha256Bytes
 import dev.npn.core.pdf.PdfFixtures
@@ -27,6 +28,7 @@ import org.apache.pdfbox.pdmodel.PDPage
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.nio.file.Files
+import java.nio.file.StandardOpenOption
 import kotlin.test.Test
 import kotlin.test.assertFailsWith
 
@@ -62,14 +64,15 @@ class BakeServiceTest : TempDirTest("npn-bake-test") {
     }
 
     @Test
-    fun bakeToBytesDoesNotTouchLibraryFile() =
+    fun aBakedCopyDoesNotTouchTheLibraryFile() =
         runTest {
             fs.writeBytesOnce("doc.pdf", fixturePdf())
             val before = fs.readBytes("doc.pdf")
             val docId = sha256Bytes(before)
             val data = xmp(tags = listOf("t"), documentId = docId)
 
-            val baked = BakeService(fs, io, custodyOver(fs)).bakeToBytes("doc.pdf", docId, data).shouldNotBeNull()
+            val service = BakeService(fs, io, custodyOver(fs))
+            val baked = collectedIfWhole { service.bakeTo("doc.pdf", docId, data, it) }.shouldNotBeNull()
 
             // Library file unchanged.
             fs.readBytes("doc.pdf") shouldBe before
@@ -81,12 +84,13 @@ class BakeServiceTest : TempDirTest("npn-bake-test") {
 
     /** Another file at the document's path does not leave carrying the document's metadata. */
     @Test
-    fun bakeToBytesOfAFileThatIsNotTheDocumentsGivesNothing() =
+    fun aBakedCopyOfAFileThatIsNotTheDocumentsGivesNothing() =
         runTest {
             fs.writeBytesOnce("doc.pdf", fixturePdf())
             val data = xmp(tags = listOf("t"), documentId = "a".repeat(64))
 
-            BakeService(fs, io, custodyOver(fs)).bakeToBytes("doc.pdf", "a".repeat(64), data) shouldBe null
+            BakeService(fs, io, custodyOver(fs))
+                .bakeTo("doc.pdf", "a".repeat(64), data) { _, _ -> error("nothing to hand over") } shouldBe false
         }
 
     @Test
@@ -123,7 +127,7 @@ class BakeServiceTest : TempDirTest("npn-bake-test") {
             noRecoveryLitter().shouldBeTrue()
         }
 
-    /** The bake opens the document's file once and hashes that open file, and the rewrite in memory. */
+    /** The bake opens the document's file once and hashes that open file, and so it reads its rewrite back. */
     @Test
     fun aBakeOpensTheDocumentsFileOnceAndReadsNoneWhole() =
         runTest {
@@ -138,7 +142,7 @@ class BakeServiceTest : TempDirTest("npn-bake-test") {
                 ).bakeInPlace("doc.pdf", oldSha, xmp(tags = listOf("t"))) { _, _ -> }
 
             result.shouldNotBeNull() shouldBe fs.sha256("doc.pdf")
-            counting.calls shouldBe listOf("open doc.pdf")
+            counting.calls shouldBe listOf("open doc.pdf", "open doc.pdf.npnbake.tmp")
         }
 
     /** A file that is not the document's is not baked as it: nothing is written and no relink emitted. */
@@ -166,14 +170,15 @@ class BakeServiceTest : TempDirTest("npn-bake-test") {
                         xmp: String,
                         keywords: List<String>,
                         title: String?,
-                    ): ByteArray {
+                        sink: (ByteArray, Int) -> Unit,
+                    ) {
                         Files.write(root.resolve("doc.pdf"), other)
-                        return io.writeBaked(pdf, xmp, keywords, title)
+                        io.writeBaked(pdf, xmp, keywords, title, sink)
                     }
                 }
             val docId = stage(original)
             val baking = BakeService(fs, overwriting, custodyOver(fs))
-            baking.bakeToBytes("doc.pdf", docId, xmp(tags = listOf("t"))) shouldBe null
+            baking.bakeTo("doc.pdf", docId, xmp(tags = listOf("t"))) { _, _ -> } shouldBe false
 
             Files.write(root.resolve("doc.pdf"), original)
             bakeWithoutRelink(baking, docId) shouldBe null
@@ -192,11 +197,11 @@ class BakeServiceTest : TempDirTest("npn-bake-test") {
             val other = "another app's file, written over the document".encodeToByteArray()
             val overwriting =
                 object : LibraryFileSystem by fs {
-                    override suspend fun writeBytesOnce(
+                    override suspend fun writeChunkedOnce(
                         relPath: String,
-                        bytes: ByteArray,
+                        write: suspend (sink: (ByteArray, Int) -> Unit) -> Unit,
                     ) {
-                        fs.writeBytesOnce(relPath, bytes)
+                        fs.writeChunkedOnce(relPath, write)
                         if (relPath == NpnPaths.Temp.bakePath("doc.pdf")) {
                             fs.delete("doc.pdf")
                             fs.writeBytesOnce("doc.pdf", other)
@@ -267,7 +272,8 @@ class BakeServiceTest : TempDirTest("npn-bake-test") {
                         xmp: String,
                         keywords: List<String>,
                         title: String?,
-                    ): ByteArray = fixturePdf() // valid pdf but no npn metadata: does not verify
+                        sink: (ByteArray, Int) -> Unit,
+                    ) = fixturePdf().let { sink(it, it.size) } // valid pdf but no npn metadata: does not verify
                 }
 
             assertFailsWith<BakeRefusedException> {
@@ -282,6 +288,117 @@ class BakeServiceTest : TempDirTest("npn-bake-test") {
             fs.sha256("doc.pdf") shouldBe oldSha
             // Temp cleaned.
             noTempLitter().shouldBeTrue()
+        }
+
+    /**
+     * The disk fills up while the baked bytes are written: that is why the bake failed, not a PDF that
+     * cannot carry the metadata. The part written goes, and the document is as it was.
+     */
+    @Test
+    fun aRewriteThatCannotBeWrittenFailsAsThatAndLeavesNothing() =
+        runTest {
+            val original = fixturePdf()
+            val oldSha = stage(original)
+            val full =
+                object : LibraryFileSystem by fs {
+                    override suspend fun writeChunkedOnce(
+                        relPath: String,
+                        write: suspend (sink: (ByteArray, Int) -> Unit) -> Unit,
+                    ) = fs.writeChunkedOnce(relPath) { sink ->
+                        write { bytes, length ->
+                            sink(bytes, length / 2)
+                            throw IOException("disk full")
+                        }
+                    }
+                }
+
+            assertFailsWith<IOException> { bakeWithoutRelink(BakeService(full, io, custodyOver(full)), oldSha) }
+                .message shouldBe "disk full"
+
+            fs.listAllUnder("").map { it.relPath } shouldBe listOf("doc.pdf")
+            fs.readBytes("doc.pdf") shouldBe original
+        }
+
+    /**
+     * What is on disk is not what was written (a failing disk), though it still is a PDF carrying the
+     * metadata: the bake is refused, since its relink would name bytes the library does not hold.
+     */
+    @Test
+    fun aRewriteThatDoesNotReadBackAsWrittenIsRefused() =
+        runTest {
+            val original = fixturePdf()
+            val oldSha = stage(original)
+            val corrupting =
+                object : LibraryFileSystem by fs {
+                    override suspend fun writeChunkedOnce(
+                        relPath: String,
+                        write: suspend (sink: (ByteArray, Int) -> Unit) -> Unit,
+                    ) {
+                        fs.writeChunkedOnce(relPath, write)
+                        Files.write(root.resolve(relPath), "\n".encodeToByteArray(), StandardOpenOption.APPEND)
+                    }
+                }
+
+            assertFailsWith<BakeRefusedException> {
+                bakeWithoutRelink(BakeService(corrupting, io, custodyOver(corrupting)), oldSha)
+            }
+
+            fs.readBytes("doc.pdf") shouldBe original
+            noTempLitter().shouldBeTrue()
+        }
+
+    /** The document's file cannot be looked at again once the rewrite is written: the rewrite goes. */
+    @Test
+    fun aDocumentThatStopsReadingDuringItsBakeLeavesNoRewrite() =
+        runTest {
+            val original = fixturePdf()
+            val oldSha = stage(original)
+            var written = false
+            val failing =
+                object : LibraryFileSystem by fs {
+                    override suspend fun writeChunkedOnce(
+                        relPath: String,
+                        write: suspend (sink: (ByteArray, Int) -> Unit) -> Unit,
+                    ) {
+                        fs.writeChunkedOnce(relPath, write)
+                        written = true
+                    }
+
+                    override suspend fun stat(relPath: String) =
+                        if (written && relPath == "doc.pdf") throw IOException("gone") else fs.stat(relPath)
+                }
+
+            assertFailsWith<IOException> { bakeWithoutRelink(BakeService(failing, io, custodyOver(failing)), oldSha) }
+
+            written.shouldBeTrue()
+            fs.listAllUnder("").map { it.relPath } shouldBe listOf("doc.pdf")
+            fs.readBytes("doc.pdf") shouldBe original
+        }
+
+    /** A bake cancelled while it reads its rewrite back takes the rewrite with it. */
+    @Test
+    fun aBakeCancelledBeforeItsSwapLeavesNoRewrite() =
+        runTest {
+            val original = fixturePdf()
+            val oldSha = stage(original)
+            var bake: Job? = null
+            val cancelling =
+                object : LibraryFileSystem by fs {
+                    override suspend fun openFile(relPath: String): OpenFile {
+                        if (relPath.endsWith(".npnbake.tmp")) {
+                            bake?.cancel()
+                            yield()
+                        }
+                        return fs.openFile(relPath)
+                    }
+                }
+
+            bake = launch { bakeWithoutRelink(BakeService(cancelling, io, custodyOver(cancelling)), oldSha) }
+            bake.join()
+
+            bake.isCancelled.shouldBeTrue()
+            fs.listAllUnder("").map { it.relPath } shouldBe listOf("doc.pdf")
+            fs.readBytes("doc.pdf") shouldBe original
         }
 
     @Test
@@ -614,18 +731,21 @@ class BakeServiceTest : TempDirTest("npn-bake-test") {
     ) : LibraryFileSystem by fs {
         val calls = ArrayList<String>()
 
+        /** A document, or the baked bytes that are to replace one. */
+        private fun isPdf(relPath: String) = NpnPaths.isPdf(relPath.removeSuffix(".npnbake.tmp"))
+
         override suspend fun readBytes(relPath: String): ByteArray {
-            if (NpnPaths.isPdf(relPath)) calls += "read $relPath"
+            if (isPdf(relPath)) calls += "read $relPath"
             return fs.readBytes(relPath)
         }
 
         override suspend fun openFile(relPath: String): OpenFile {
-            if (NpnPaths.isPdf(relPath)) calls += "open $relPath"
+            if (isPdf(relPath)) calls += "open $relPath"
             return fs.openFile(relPath)
         }
 
         override suspend fun sha256(relPath: String): String {
-            if (NpnPaths.isPdf(relPath)) calls += "sha256 $relPath"
+            if (isPdf(relPath)) calls += "sha256 $relPath"
             return fs.sha256(relPath)
         }
     }

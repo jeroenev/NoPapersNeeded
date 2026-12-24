@@ -36,12 +36,14 @@ actual suspend fun shareDiagnosticsBundle(
     val context = FileKit.context.applicationContext
     val file =
         withContext(io) {
-            writeShareCopy(
-                shareDir = File(context.cacheDir, "share"),
-                fileName = fileName,
-                bytes = content.encodeToByteArray(),
-                nowMillis = SystemEpochClock.nowMillis(),
-            )
+            val bytes = content.encodeToByteArray()
+            val source =
+                DocumentSource { sink ->
+                    sink(bytes, bytes.size)
+                    true
+                }
+            val shareDir = File(context.cacheDir, "share")
+            checkNotNull(writeShareCopy(shareDir, fileName, source, SystemEpochClock.nowMillis()))
         }
     val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
     val share =

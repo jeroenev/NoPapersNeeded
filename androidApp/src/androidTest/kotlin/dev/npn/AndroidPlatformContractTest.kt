@@ -6,7 +6,8 @@ import android.content.Intent
 import android.net.Uri
 import android.security.NetworkSecurityPolicy
 import androidx.test.platform.app.InstrumentationRegistry
-import dev.npn.app.platform.sharePdfBytes
+import dev.npn.app.platform.DocumentSource
+import dev.npn.app.platform.sharePdf
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -34,8 +35,8 @@ class AndroidPlatformContractTest {
             try {
                 val first = "first PDF".encodeToByteArray()
                 val second = "second PDF".encodeToByteArray()
-                sharePdfBytes("npn-regression.pdf", first)
-                sharePdfBytes("npn-regression.pdf", second)
+                assertTrue(sharePdf("npn-regression.pdf", first.asSource()))
+                assertTrue(sharePdf("npn-regression.pdf", second.asSource()))
 
                 assertEquals(2, capture.uris.size)
                 val original = capture.uris.first()
@@ -84,6 +85,12 @@ class AndroidPlatformContractTest {
             executor.shutdownNow()
         }
     }
+
+    private fun ByteArray.asSource() =
+        DocumentSource { sink ->
+            sink(this, size)
+            true
+        }
 
     /** Capture the actual share intent and prevent a system chooser from interrupting the test. */
     private class ShareCapture : Instrumentation.ActivityMonitor() {

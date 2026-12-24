@@ -41,7 +41,7 @@ actual fun rememberPdfPrinter(): PdfPrinter {
 private suspend fun printPdf(
     activity: Activity?,
     fileName: String,
-    source: PrintSource,
+    source: DocumentSource,
     pageCount: Int?,
     io: CoroutineDispatcher = Dispatchers.IO,
 ): PrintOutcome =
@@ -72,7 +72,7 @@ private suspend fun printPdf(
  */
 private class StreamingPrintAdapter(
     private val fileName: String,
-    private val source: PrintSource,
+    private val source: DocumentSource,
     private val pageCount: Int?,
     private val io: CoroutineDispatcher,
 ) : PrintDocumentAdapter() {
@@ -157,7 +157,7 @@ private class PrintCancelled : CancellationException("The print was cancelled")
  * failure to write throws.
  */
 internal suspend fun writePrintStream(
-    source: PrintSource,
+    source: DocumentSource,
     out: OutputStream,
     cancelled: () -> Boolean,
 ): PrintWrite =

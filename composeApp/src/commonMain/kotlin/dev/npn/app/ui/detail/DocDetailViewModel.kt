@@ -1,10 +1,10 @@
 package dev.npn.app.ui.detail
 
 import androidx.lifecycle.viewModelScope
+import dev.npn.app.platform.DocumentSource
 import dev.npn.app.platform.PdfPrinter
 import dev.npn.app.platform.PrintFailure
 import dev.npn.app.platform.PrintOutcome
-import dev.npn.app.platform.PrintSource
 import dev.npn.app.ui.common.MessageSink
 import dev.npn.app.ui.common.MessagesViewModel
 import dev.npn.app.ui.common.UiText
@@ -560,7 +560,7 @@ class DocDetailViewModel private constructor(
         }
 
     /** Write a copy carrying this document's metadata through [write] (a file the user picked). */
-    override fun exportBakedCopy(write: suspend (ByteArray) -> Unit) =
+    override fun exportBakedCopy(write: suspend (DocumentSource) -> Boolean) =
         deliverBakedCopy(
             write,
             delivered = Res.string.detail_exported_baked_copy,
@@ -568,7 +568,7 @@ class DocDetailViewModel private constructor(
         )
 
     /** Hand a copy carrying this document's metadata to the platform's share sheet through [share]. */
-    override fun shareBakedCopy(share: suspend (ByteArray) -> Unit) =
+    override fun shareBakedCopy(share: suspend (DocumentSource) -> Boolean) =
         deliverBakedCopy(
             share,
             delivered = Res.string.detail_shared_baked_copy,
@@ -576,17 +576,12 @@ class DocDetailViewModel private constructor(
         )
 
     private fun deliverBakedCopy(
-        deliver: suspend (ByteArray) -> Unit,
+        deliver: suspend (DocumentSource) -> Boolean,
         delivered: StringResource,
         failed: StringResource,
     ) = launchReporting(failed) {
-        val bytes = content.bakedCopyBytes(docId)
-        if (bytes == null) {
-            message(uiText(Res.string.detail_could_not_bake_copy))
-        } else {
-            deliver(bytes)
-            message(uiText(delivered))
-        }
+        val done = deliver(DocumentSource { sink -> content.streamBakedCopy(docId, sink) })
+        message(uiText(if (done) delivered else Res.string.detail_could_not_bake_copy))
     }
 
     private val printMutex = kotlinx.coroutines.sync.Mutex()
@@ -610,7 +605,7 @@ class DocDetailViewModel private constructor(
                     val pageCount =
                         _ui.value.pageCount.count
                             .takeIf { it > 0 } ?: item.doc.pageCount
-                    val source = PrintSource { sink -> content.streamDocument(docId, sink) }
+                    val source = DocumentSource { sink -> content.streamDocument(docId, sink) }
                     val outcome = printer.print(item.doc.fileName, source, pageCount)
                     when (outcome) {
                         PrintOutcome.Started -> {

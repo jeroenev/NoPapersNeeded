@@ -62,7 +62,7 @@ class DesktopPdfPrinterTest {
 
     /** The library's bytes, streamed [chunk] bytes at a time as the facade does. */
     private fun ByteArray.asSource(chunk: Int = 1024) =
-        PrintSource { sink ->
+        DocumentSource { sink ->
             for (offset in indices step chunk) {
                 val part = copyOfRange(offset, minOf(offset + chunk, size))
                 sink(part, part.size)
@@ -116,7 +116,7 @@ class DesktopPdfPrinterTest {
             val surface = RecordingSurface()
             val before = npnPrintFiles()
 
-            val outcome = printer(surface).print("invoice.pdf", PrintSource { false }, Dispatchers.Unconfined)
+            val outcome = printer(surface).print("invoice.pdf", DocumentSource { false }, Dispatchers.Unconfined)
 
             (outcome as PrintOutcome.Failed).reason shouldBe PrintFailure.DOCUMENT_UNAVAILABLE
             surface.pages shouldBe null

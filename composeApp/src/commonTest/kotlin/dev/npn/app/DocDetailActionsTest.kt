@@ -294,12 +294,12 @@ class DocDetailActionsTest : FakeSessionTest() {
             session.content.bakedBytes = byteArrayOf(1, 2, 3)
             val model = docDetailVm(session = session)
             val messages = collecting(model.messages.map { it.text })
-            var written: ByteArray? = null
+            val written = ArrayList<Byte>()
 
-            model.exportBakedCopy { written = it }
+            model.exportBakedCopy { copy -> copy.stream { bytes, length -> written += bytes.take(length) } }
             advanceUntilIdle()
 
-            written?.toList() shouldBe listOf<Byte>(1, 2, 3)
+            written shouldBe listOf<Byte>(1, 2, 3)
             messages shouldContainExactly listOf(uiText(Res.string.detail_exported_baked_copy))
         }
 
@@ -308,12 +308,10 @@ class DocDetailActionsTest : FakeSessionTest() {
         runTest(dispatcher) {
             val model = docDetailVm()
             val messages = collecting(model.messages.map { it.text })
-            var delivered = false
 
-            model.shareBakedCopy { delivered = true }
+            model.shareBakedCopy { copy -> copy.stream { _, _ -> error("nothing to share") } }
             advanceUntilIdle()
 
-            delivered shouldBe false
             messages shouldContainExactly listOf(uiText(Res.string.detail_could_not_bake_copy))
         }
 

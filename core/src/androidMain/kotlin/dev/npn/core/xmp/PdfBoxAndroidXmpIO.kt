@@ -3,13 +3,13 @@ package dev.npn.core.xmp
 import android.content.Context
 import com.tom_roush.pdfbox.pdmodel.common.PDMetadata
 import dev.npn.core.fs.OpenFile
+import dev.npn.core.fs.asOutputStream
 import dev.npn.core.pdf.PdfBoxAndroidInit
 import dev.npn.core.pdf.loadPdf
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayInputStream
-import java.io.ByteArrayOutputStream
 
 /**
  * Android [PdfXmpIO] backed by pdfbox-android (PDFBox 2.x API under
@@ -43,26 +43,25 @@ internal class PdfBoxAndroidXmpIO(
         xmp: String,
         keywords: List<String>,
         title: String?,
-    ): ByteArray =
-        withContext(io) {
-            PdfBoxAndroidInit.ensure(context)
-            // It throws IOException on invalid input, satisfying the "must throw" contract.
-            loadPdf(context, pdf).use { doc ->
-                val xmpBytes = xmp.encodeToByteArray()
-                val metadata = PDMetadata(doc, ByteArrayInputStream(xmpBytes))
-                doc.documentCatalog.metadata = metadata
+        sink: (ByteArray, Int) -> Unit,
+    ) = withContext(io) {
+        PdfBoxAndroidInit.ensure(context)
+        // It throws IOException on invalid input, satisfying the "must throw" contract.
+        loadPdf(context, pdf).use { doc ->
+            val xmpBytes = xmp.encodeToByteArray()
+            val metadata = PDMetadata(doc, ByteArrayInputStream(xmpBytes))
+            doc.documentCatalog.metadata = metadata
 
-                val info = doc.documentInformation
-                if (keywords.isNotEmpty()) {
-                    info.keywords = keywords.joinToString(", ")
-                }
-                if (title != null) {
-                    info.title = title
-                }
-
-                val out = ByteArrayOutputStream()
-                doc.save(out)
-                out.toByteArray()
+            val info = doc.documentInformation
+            if (keywords.isNotEmpty()) {
+                info.keywords = keywords.joinToString(", ")
             }
+            if (title != null) {
+                info.title = title
+            }
+
+            // PDFBox writes as it goes, each stream copied from where the parse left it.
+            sink.asOutputStream().use { doc.save(it) }
         }
+    }
 }

@@ -9,8 +9,10 @@ import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import java.io.ByteArrayOutputStream
+import java.io.IOException
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.Test
+import kotlin.test.assertFailsWith
 
 /** What the content facade makes of a document's bytes, it makes of the document's own bytes only. */
 class DocContentFacadeTest {
@@ -31,6 +33,18 @@ class DocContentFacadeTest {
             rig.writePdf("doc.pdf", PdfFixtures.imageOnlyPdf(pages = 2))
             rig.session.content.streamDocument(id) { _, _ -> } shouldBe false
             rig.session.content.streamDocument("no-such-document") { _, _ -> } shouldBe false
+        }
+
+    /** A copy that could not be written (a full disk) fails as that, not as a PDF that could not be baked. */
+    @Test
+    fun aBakedCopyThatCannotBeWrittenSaysWhy() =
+        appSessionTest { rig ->
+            val id = rig.addPdf("doc.pdf", PdfFixtures.imageOnlyPdf(pages = 1))
+
+            assertFailsWith<IOException> {
+                rig.session.content.streamBakedCopy(id) { _, _ -> throw IOException("disk full") }
+            }.message shouldBe "disk full"
+            rig.session.content.streamBakedCopy("no-such-document") { _, _ -> } shouldBe false
         }
 
     /**
@@ -57,7 +71,7 @@ class DocContentFacadeTest {
             val content = rig.session.content
             content.pageCount(id) shouldBe null
             content.streamDocument(id) { _, _ -> } shouldBe false
-            content.bakedCopyBytes(id) shouldBe null
+            content.streamBakedCopy(id) { _, _ -> } shouldBe false
 
             rig.rowOf(id).pageCount shouldBe null
         }

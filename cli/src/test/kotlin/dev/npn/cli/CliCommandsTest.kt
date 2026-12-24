@@ -76,6 +76,23 @@ class CliCommandsTest {
             assertEquals(before, rig.libraryState())
         }
 
+    /** A baked copy carries the document's id, into a file and through a pipe alike. */
+    @Test
+    fun exportBakedCopiesCarryTheMetadata() =
+        rigTest { rig ->
+            val (bill, _) = rig.twoDocuments()
+            val before = rig.libraryState()
+            val target = rig.dir.resolve("baked.pdf")
+
+            rig.run("export", bill, "--baked", "-o", target.toString()).exits()
+            val piped = rig.run("export", bill, "--baked", "-o", "-").exits().outBytes
+
+            for (copy in listOf(Files.readAllBytes(target), piped)) {
+                assertTrue(bill in copy.toString(Charsets.ISO_8859_1), "the copy does not carry $bill")
+            }
+            assertEquals(before, rig.libraryState())
+        }
+
     @Test
     fun exportNeverWritesIntoTheLibrary() =
         rigTest { rig ->

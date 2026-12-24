@@ -5,6 +5,7 @@ import dev.npn.core.fs.FileMeta
 import dev.npn.core.fs.FsEvent
 import dev.npn.core.fs.LibraryFileSystem
 import dev.npn.core.fs.NpnPaths
+import dev.npn.core.fs.collectedIfWhole
 import dev.npn.core.model.FieldDef
 import dev.npn.core.model.FieldKeys
 import dev.npn.core.model.FieldType
@@ -73,13 +74,12 @@ class SessionSmokeTest {
         }
 
     @Test
-    fun bakedCopyBytesContainsBakedTag() =
+    fun aBakedCopyContainsBakedTag() =
         appSessionTest { rig ->
             val id = rig.addPdf("a.pdf", "bakeable")
             rig.session.meta.addTag(listOf(id), "receipt")
 
-            val baked = rig.session.content.bakedCopyBytes(id)
-            baked.shouldNotBeNull()
+            val baked = collectedIfWhole { rig.session.content.streamBakedCopy(id, it) }.shouldNotBeNull()
 
             val io = PdfBoxXmpIO()
             val xmp = io.readXmp(BytesFile(baked))

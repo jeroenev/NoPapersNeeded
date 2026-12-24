@@ -9,6 +9,8 @@ class FakeDocContentFacade : DocContentFacade {
     var pageCountValue: Int? = null
     var bakeResult: BakeOutcome = BakeOutcome.Baked
     var failBake: (() -> Nothing)? = null
+
+    /** What [streamBakedCopy] streams; null models a copy that could not be made. */
     var bakedBytes: ByteArray? = null
 
     /**
@@ -42,7 +44,14 @@ class FakeDocContentFacade : DocContentFacade {
         sink: (ByteArray, Int) -> Unit,
     ): Boolean {
         documentStreams++
-        val bytes = documentBytesValue ?: return false
+        return stream(documentBytesValue, sink)
+    }
+
+    private fun stream(
+        bytes: ByteArray?,
+        sink: (ByteArray, Int) -> Unit,
+    ): Boolean {
+        if (bytes == null) return false
         for (offset in bytes.indices step streamChunkSize) {
             val chunk = bytes.copyOfRange(offset, minOf(offset + streamChunkSize, bytes.size))
             sink(chunk, chunk.size)
@@ -50,7 +59,10 @@ class FakeDocContentFacade : DocContentFacade {
         return true
     }
 
-    override suspend fun bakedCopyBytes(docId: String): ByteArray? = bakedBytes
+    override suspend fun streamBakedCopy(
+        docId: String,
+        sink: (ByteArray, Int) -> Unit,
+    ): Boolean = stream(bakedBytes, sink)
 
     override suspend fun bakeInPlace(docId: String): BakeOutcome {
         failBake?.invoke()

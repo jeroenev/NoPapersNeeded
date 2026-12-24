@@ -41,31 +41,20 @@ enum class PrintFailure {
 }
 
 /**
- * A document's bytes, read when the platform needs them and chunk by chunk, never whole in memory:
- * Android reads them when the spooler asks for the document, desktop before its print dialog.
- */
-fun interface PrintSource {
-    /**
-     * Stream the bytes into [sink]; false when they turned out not to be the document's (or could not
-     * be read), and what [sink] got must be thrown away. A [sink] that throws stops the read.
-     */
-    suspend fun stream(sink: (ByteArray, Int) -> Unit): Boolean
-}
-
-/**
  * How a document reaches a printer: the platform's print service, bound to the window that asked
  * ([rememberPdfPrinter]); tests pass a recording fake.
  */
 fun interface PdfPrinter {
     /**
-     * Print the document [source] reads as [fileName]. Only called for a PDF the library still holds,
+     * Print the document [source] reads as [fileName]: Android reads it when the spooler asks for the
+     * document, desktop before its print dialog. Only called for a PDF the library still holds,
      * and never mutates or replaces the document's file. [pageCount] is its page count when the index
      * knows it: Android uses it to let the system's print dialog offer a page range, and desktop
      * reads the count from the PDF itself. Expected failures are the [PrintOutcome] it returns.
      */
     suspend fun print(
         fileName: String,
-        source: PrintSource,
+        source: DocumentSource,
         pageCount: Int?,
     ): PrintOutcome
 }

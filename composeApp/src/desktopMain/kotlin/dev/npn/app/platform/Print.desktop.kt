@@ -63,7 +63,7 @@ internal class DesktopPdfPrinter(
 ) {
     suspend fun print(
         fileName: String,
-        source: PrintSource,
+        source: DocumentSource,
         io: CoroutineDispatcher = Dispatchers.IO,
     ): PrintOutcome {
         // Owner-only permissions: the document is the user's, and the temporary folder is shared.

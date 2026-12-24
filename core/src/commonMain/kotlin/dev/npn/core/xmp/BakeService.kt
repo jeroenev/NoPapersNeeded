@@ -1,6 +1,5 @@
 package dev.npn.core.xmp
 
-import dev.npn.core.fs.BytesFile
 import dev.npn.core.fs.DeleteAuthority
 import dev.npn.core.fs.DeleteGate
 import dev.npn.core.fs.DocumentCustody
@@ -9,9 +8,10 @@ import dev.npn.core.fs.FileMeta
 import dev.npn.core.fs.LibraryFileSystem
 import dev.npn.core.fs.NpnPaths
 import dev.npn.core.fs.OpenFile
+import dev.npn.core.fs.Sha256Digest
 import dev.npn.core.fs.hasStoredStat
 import dev.npn.core.fs.holds
-import dev.npn.core.fs.sha256Bytes
+import dev.npn.core.fs.toHexLower
 import dev.npn.core.fs.withDocument
 import dev.npn.core.util.NpnLog
 import dev.npn.core.util.Sensitive.Kind.DOCUMENT
@@ -38,11 +38,31 @@ internal class BakeDisplacedException(
     message: String,
 ) : IllegalStateException(message)
 
+/** [sink], keeping why it [failure]d first, so that a write's failure is told from the bake's own. */
+internal class WatchedSink(
+    private val sink: (ByteArray, Int) -> Unit,
+) : (ByteArray, Int) -> Unit {
+    var failure: Exception? = null
+        private set
+
+    override fun invoke(
+        bytes: ByteArray,
+        length: Int,
+    ) {
+        try {
+            sink(bytes, length)
+        } catch (failed: Exception) {
+            failure = failure ?: failed
+            throw failed
+        }
+    }
+}
+
 /**
  * Orchestrates XMP baking on top of a [LibraryFileSystem] and a [PdfXmpIO].
  *
  * Two flows:
- * - [bakeToBytes]: export/share path. Produces baked bytes; the library file is never touched.
+ * - [bakeTo]: export/share path. Streams a baked copy; the library file is never touched.
  * - [bakeInPlace]: explicit, user-invoked rewrite of the library file, followed by a relink so
  *   document identity (the sha256) follows the new bytes.
  *
@@ -77,24 +97,94 @@ internal class BakeService(
     private val superseded = DeleteAuthority.Superseded(facts)
 
     /**
-     * Bake [data] into a copy of the document [docId]'s file at [relPath] and return the new bytes,
-     * or null when the file there is not the document's: another file would leave carrying this
-     * document's metadata. The library file is not modified. The document id, when present in
-     * [data], is written verbatim (callers typically set it to [docId]).
+     * Stream a copy of the document [docId]'s file at [relPath] with [data] baked in into [sink].
+     * False when the file there is not the document's, or stopped being it while it was read: what
+     * [sink] got must then be thrown away, as another file would leave carrying this document's
+     * metadata. The library file is not modified. The document id, when present in [data], is written
+     * verbatim (callers typically set it to [docId]).
      */
-    suspend fun bakeToBytes(
+    suspend fun bakeTo(
         relPath: String,
         docId: String,
         data: NpnXmpData,
-    ): ByteArray? = fs.withDocument(relPath, docId) { bake(it.file, data) }
+        sink: (ByteArray, Int) -> Unit,
+    ): Boolean = fs.withDocument(relPath, docId) { bake(it.file, data, sink) } != null
 
-    /** Merge [data] into the XMP already in [src] and write it, with the keywords and title, into a copy. */
+    /** Merge [data] into the XMP already in [src] and write a copy with it, the keywords and title to [sink]. */
     private suspend fun bake(
         src: OpenFile,
         data: NpnXmpData,
-    ): ByteArray {
+        sink: (ByteArray, Int) -> Unit,
+    ) {
         val effective = XmpMerger.merge(io.readXmp(src), data)
-        return io.writeBaked(src, XmpSerializer.serialize(effective), data.tags, effective.title)
+        io.writeBaked(src, XmpSerializer.serialize(effective), data.tags, effective.title, sink)
+    }
+
+    /**
+     * Write [src], the file of the document at [norm], to [tmpPath] with [data] baked in, and return
+     * the SHA-256 of what was written. [BakeRefusedException] says the PDF cannot carry it; a file
+     * that stopped reading and a write that failed (a full disk) fail as themselves.
+     */
+    private suspend fun writeBaked(
+        src: OpenFile,
+        data: NpnXmpData,
+        norm: String,
+        tmpPath: String,
+    ): String {
+        val digest = Sha256Digest()
+        fs.writeChunkedOnce(tmpPath) { sink ->
+            val out =
+                WatchedSink { bytes, length ->
+                    digest.update(bytes, 0, length)
+                    sink(bytes, length)
+                }
+            runCatchingCancellable { bake(src, data, out) }.onFailure {
+                out.failure?.let { unwritten -> throw unwritten }
+                // Read again first: a file that stopped reading fails here, as itself.
+                src.sha256()
+                throw BakeRefusedException("$norm cannot carry baked metadata", it)
+            }
+        }
+        return digest.digest().toHexLower()
+    }
+
+    /**
+     * Bake the file of the document [docId] at [norm] into [tmpPath] and return the SHA-256 the file
+     * there reads back with, or null when [norm] is not, or no longer, the document's. However it ends
+     * without that hash (a file that stopped reading, a cancelled bake), [tmpPath] does not stay.
+     */
+    private suspend fun verifiedBake(
+        norm: String,
+        docId: String,
+        data: NpnXmpData,
+        tmpPath: String,
+    ): String? {
+        // Clear any stale temp from a prior interrupted bake so the write does not fail; one that
+        // cannot be read stays, and this bake fails with that.
+        if (fs.exists(tmpPath)) setAsideLeftover(norm, tmpPath)
+        var verified = false
+        try {
+            val newSha =
+                fs.withDocument(norm, docId) { writeBaked(it.file, data, norm, tmpPath) } ?: return null
+            // Verify by re-reading the temp file (round-trips through the real filesystem).
+            verified =
+                runCatchingCancellable {
+                    fs.openFile(tmpPath).use { it.sha256() == newSha && carriesNpnMetadata(it) }
+                }.getOrDefault(false)
+            if (!verified) {
+                throw BakeRefusedException("Bake verification failed for $norm; original left untouched")
+            }
+            return newSha
+        } finally {
+            if (!verified) {
+                withContext(NonCancellable) {
+                    // Left behind, the next bake of this document removes it first.
+                    log.runLogged("Removing the unfinished bake of ${sensitive(norm, DOCUMENT)}") {
+                        if (fs.exists(tmpPath)) setAsideLeftover(norm, tmpPath)
+                    }
+                }
+            }
+        }
     }
 
     /**
@@ -102,12 +192,12 @@ internal class BakeService(
      * a relink from [docId] to the new sha256. Returns null, with nothing written or relinked, when
      * the file is not the document's: its bytes do not hash to [docId], or it changed before the swap.
      *
-     * Sequence: open the file and check its hash -> produce baked bytes from it, and check it still
-     * holds the document -> write them to a sibling temp file -> re-read the temp and verify it is
-     * what was written and carries our metadata -> re-stat the original -> move it aside, under a
-     * recovery name -> check it hashes to [docId] -> move the temp into its path -> [emitRelink]
-     * (skipped when the bytes came out identical) -> delete the original aside. The new sha256 is that
-     * of the verified bytes.
+     * Sequence: open the file and check its hash -> write the baked bytes made from it to a sibling
+     * temp file, hashing them on the way -> check the file still holds the document -> re-read the
+     * temp and verify it is what was written and carries our metadata -> re-stat the original -> move
+     * it aside, under a recovery name -> check it hashes to [docId] -> move the temp into its path ->
+     * [emitRelink] (skipped when the bytes came out identical) -> delete the original aside. The new
+     * sha256 is that of the verified bytes.
      *
      * The bake only replaces the bytes it read and proved to be the document's: another app or a
      * sync tool may write over the file at any point, so the file goes only while it still has the
@@ -148,35 +238,8 @@ internal class BakeService(
         val read = fs.stat(norm)?.takeIf { !it.isDirectory } ?: return null
         // Ensure documentId reflects the pre-bake identity when the caller did not set one.
         val effectiveData = if (data.documentId == null) data.copy(documentId = docId) else data
-        val bakedBytes =
-            fs.withDocument(norm, docId) { document ->
-                runCatchingCancellable { bake(document.file, effectiveData) }.getOrElse {
-                    // Read again first: a file that stopped reading fails here, as itself.
-                    document.file.sha256()
-                    throw BakeRefusedException("$norm cannot carry baked metadata", it)
-                }
-            } ?: return null
-
         val tmpPath = NpnPaths.Temp.bakePath(norm)
-        // Clear any stale temp from a prior interrupted bake so writeBytesOnce does not fail; one
-        // that cannot be read stays, and this bake fails with that.
-        if (fs.exists(tmpPath)) setAsideLeftover(norm, tmpPath)
-        fs.writeBytesOnce(tmpPath, bakedBytes)
-
-        // Verify by re-reading the temp file (round-trips through the real filesystem).
-        val verified =
-            runCatchingCancellable {
-                val written = fs.readBytes(tmpPath)
-                written.contentEquals(bakedBytes) && carriesNpnMetadata(written)
-            }.getOrDefault(false)
-        if (!verified) {
-            // Left behind, the next bake of this document removes it first.
-            log.runLogged(
-                "Removing the unverified bake of ${sensitive(norm, DOCUMENT)}",
-            ) { setAsideLeftover(norm, tmpPath) }
-            throw BakeRefusedException("Bake verification failed for $norm; original left untouched")
-        }
-        val newSha = sha256Bytes(bakedBytes)
+        val newSha = verifiedBake(norm, docId, effectiveData, tmpPath) ?: return null
 
         return withContext(NonCancellable) {
             // Only the file that was read goes: same size and mtime as then.
@@ -307,9 +370,9 @@ internal class BakeService(
         }
     }
 
-    /** Whether [pdfBytes] carry recognizable npn metadata: a `npn:documentId` or at least one `dc:subject` tag. */
-    private suspend fun carriesNpnMetadata(pdfBytes: ByteArray): Boolean {
-        val data = XmpParser.parse(io.readXmp(BytesFile(pdfBytes)) ?: return false)
+    /** Whether [pdf] carries recognizable npn metadata: a `npn:documentId` or at least one `dc:subject` tag. */
+    private suspend fun carriesNpnMetadata(pdf: OpenFile): Boolean {
+        val data = XmpParser.parse(io.readXmp(pdf) ?: return false)
         return data.documentId != null || data.tags.isNotEmpty()
     }
 

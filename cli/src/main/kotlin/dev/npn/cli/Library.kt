@@ -82,8 +82,14 @@ internal interface LibraryReads {
         sink: (ByteArray, Int) -> Unit,
     ): Boolean
 
-    /** A copy of the document with its metadata in XMP; the library's file is not touched. */
-    suspend fun bakedCopy(docId: String): ByteArray?
+    /**
+     * A copy of the document with its metadata in XMP, into [sink]; false when it could not be made.
+     * The library's file is not touched.
+     */
+    suspend fun streamBakedCopy(
+        docId: String,
+        sink: (ByteArray, Int) -> Unit,
+    ): Boolean
 
     suspend fun counts(): LibraryDiagnostics
 

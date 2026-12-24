@@ -551,11 +551,11 @@ class BakeInPlaceTest {
                     return fs.openFile(relPath)
                 }
 
-                override suspend fun writeBytesOnce(
+                override suspend fun writeChunkedOnce(
                     relPath: String,
-                    bytes: ByteArray,
+                    write: suspend (sink: (ByteArray, Int) -> Unit) -> Unit,
                 ) {
-                    fs.writeBytesOnce(relPath, bytes)
+                    fs.writeChunkedOnce(relPath, write)
                     if (moment == Moment.AFTER_REWRITE && relPath == NpnPaths.Temp.bakePath(path)) replace(fs)
                 }
             }
@@ -590,14 +590,13 @@ class BakeInPlaceTest {
 
         fun over(fs: LibraryFileSystem): LibraryFileSystem =
             object : LibraryFileSystem by fs {
-                override suspend fun readBytes(relPath: String): ByteArray {
-                    val bytes = fs.readBytes(relPath)
+                override suspend fun openFile(relPath: String): OpenFile {
                     if (relPath == NpnPaths.Temp.bakePath(path)) {
                         val n = reads.getAndIncrement()
                         reached.send(Unit)
                         gates.getOrNull(n)?.await()
                     }
-                    return bytes
+                    return fs.openFile(relPath)
                 }
             }
     }

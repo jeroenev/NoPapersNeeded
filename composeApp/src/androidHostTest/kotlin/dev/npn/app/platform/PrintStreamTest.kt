@@ -16,7 +16,7 @@ class PrintStreamTest {
             val out = ByteArrayOutputStream()
             val seen = mutableListOf<Int>()
             val source =
-                PrintSource { sink ->
+                DocumentSource { sink ->
                     for (chunk in chunks) {
                         sink(chunk, chunk.size)
                         // Written through before the next chunk is read: nothing is held back.
@@ -37,7 +37,7 @@ class PrintStreamTest {
             val out = ByteArrayOutputStream()
             var read = 0
             val source =
-                PrintSource { sink ->
+                DocumentSource { sink ->
                     for (chunk in chunks) {
                         read++
                         sink(chunk, chunk.size)
@@ -55,7 +55,7 @@ class PrintStreamTest {
     fun bytesThatAreNotTheDocumentFailTheWrite() =
         runTest {
             val source =
-                PrintSource { sink ->
+                DocumentSource { sink ->
                     sink(chunks.first(), CHUNK)
                     false
                 }

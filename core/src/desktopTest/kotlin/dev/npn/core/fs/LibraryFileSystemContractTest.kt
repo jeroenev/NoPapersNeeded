@@ -38,6 +38,34 @@ abstract class LibraryFileSystemContract {
         }
 
     @Test
+    fun aChunkedWriteHoldsWhatWasHandedOverAndRefusesAnExistingTarget() =
+        runTest {
+            fs.writeChunkedOnce("a/b/doc.pdf") { sink ->
+                val buffer = bytes("one, ")
+                sink(buffer, buffer.size)
+                // A buffer is the writer's to fill again, and only its start counts.
+                bytes("two").copyInto(buffer)
+                sink(buffer, 3)
+            }
+            fs.readBytes("a/b/doc.pdf") shouldBe bytes("one, two")
+            assertFailsWith<IllegalStateException> { fs.writeChunkedOnce("a/b/doc.pdf") { it(bytes("three"), 5) } }
+            fs.readBytes("a/b/doc.pdf") shouldBe bytes("one, two")
+        }
+
+    @Test
+    fun aChunkedWriteThatFailsLeavesNoFile() =
+        runTest {
+            fs.writeBytesOnce("inbox/other.pdf", bytes("other"))
+            assertFailsWith<IOException> {
+                fs.writeChunkedOnce("inbox/doc.pdf") { sink ->
+                    sink(bytes("part"), 4)
+                    throw IOException("unreadable from here on")
+                }
+            }
+            fs.listAllUnder("inbox").map { it.relPath } shouldBe listOf("inbox/other.pdf")
+        }
+
+    @Test
     fun statAndExistsTellAFileADirectoryAndNothingApart() =
         runTest {
             fs.stat("missing.pdf") shouldBe null

@@ -76,7 +76,10 @@ internal class SessionReads(
         sink: (ByteArray, Int) -> Unit,
     ): Boolean = session.content.streamDocument(docId, sink)
 
-    override suspend fun bakedCopy(docId: String): ByteArray? = session.content.bakedCopyBytes(docId)
+    override suspend fun streamBakedCopy(
+        docId: String,
+        sink: (ByteArray, Int) -> Unit,
+    ): Boolean = session.content.streamBakedCopy(docId, sink)
 
     override suspend fun counts(): LibraryDiagnostics = session.maintenance.counts()
 

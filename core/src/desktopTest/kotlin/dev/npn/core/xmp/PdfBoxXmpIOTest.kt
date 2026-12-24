@@ -1,14 +1,17 @@
 package dev.npn.core.xmp
 
 import dev.npn.core.fs.BytesFile
+import dev.npn.core.fs.collected
 import io.kotest.matchers.booleans.shouldBeTrue
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.test.runTest
 import org.apache.pdfbox.pdmodel.PDDocument
 import org.apache.pdfbox.pdmodel.PDPage
+import org.apache.pdfbox.pdmodel.common.PDStream
 import org.junit.Assume.assumeTrue
 import java.io.ByteArrayOutputStream
+import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertFailsWith
 
@@ -39,7 +42,7 @@ class PdfBoxXmpIOTest {
                     reviewed = "true",
                 )
             val xmp = XmpSerializer.serialize(data)
-            val baked = io.writeBaked(BytesFile(fixturePdf()), xmp, data.tags, data.title)
+            val baked = collected { io.writeBaked(BytesFile(fixturePdf()), xmp, data.tags, data.title, it) }
 
             io.readXmp(BytesFile(baked)) shouldBe xmp
         }
@@ -49,7 +52,7 @@ class PdfBoxXmpIOTest {
         runTest {
             val tags = listOf("a", "b", "c")
             val xmp = XmpSerializer.serialize(xmp(tags = tags, title = "Doc T"))
-            val baked = io.writeBaked(BytesFile(fixturePdf()), xmp, tags, "Doc T")
+            val baked = collected { io.writeBaked(BytesFile(fixturePdf()), xmp, tags, "Doc T", it) }
 
             org.apache.pdfbox.Loader.loadPDF(baked).use { doc ->
                 doc.documentInformation.keywords shouldBe "a, b, c"
@@ -61,8 +64,27 @@ class PdfBoxXmpIOTest {
     fun writeBakedThrowsOnGarbage() =
         runTest {
             assertFailsWith<Throwable> {
-                io.writeBaked(BytesFile("not a pdf".encodeToByteArray()), "<x/>", listOf("t"), null)
+                io.writeBaked(BytesFile("not a pdf".encodeToByteArray()), "<x/>", listOf("t"), null) { _, _ -> }
             }
+        }
+
+    /** A large PDF leaves in chunks, whatever the size of the streams in it: none is held whole. */
+    @Test
+    fun aBakedCopyIsHandedOverInChunks() =
+        runTest {
+            val chunk = 64 * 1024
+            val stream = Random(1).nextBytes(40 * chunk)
+            val pdf =
+                PDDocument().use { doc ->
+                    doc.addPage(PDPage().apply { setContents(PDStream(doc, stream.inputStream())) })
+                    ByteArrayOutputStream().also { doc.save(it) }.toByteArray()
+                }
+            val lengths = ArrayList<Int>()
+
+            io.writeBaked(BytesFile(pdf), "<x/>", listOf("t"), null) { _, length -> lengths += length }
+
+            (lengths.sum() > stream.size).shouldBeTrue()
+            (lengths.max() <= chunk).shouldBeTrue()
         }
 
     @Test
@@ -76,7 +98,7 @@ class PdfBoxXmpIOTest {
         runTest {
             val data = xmp(tags = listOf("interoptag"), documentId = "f".repeat(64))
             val xmp = XmpSerializer.serialize(data)
-            val baked = io.writeBaked(BytesFile(fixturePdf()), xmp, data.tags, null)
+            val baked = collected { io.writeBaked(BytesFile(fixturePdf()), xmp, data.tags, null, it) }
 
             // Metadata streams are typically stored uncompressed. Check the raw bytes first; if the
             // strings are not literally present (compression), fall back to the exported XMP.
@@ -100,7 +122,7 @@ class PdfBoxXmpIOTest {
             val exiftool = onPathOrSkip("exiftool")
             val data = xmp(tags = listOf("exiftooltag"), title = "Exif Title")
             val xmp = XmpSerializer.serialize(data)
-            val baked = io.writeBaked(BytesFile(fixturePdf()), xmp, data.tags, data.title)
+            val baked = collected { io.writeBaked(BytesFile(fixturePdf()), xmp, data.tags, data.title, it) }
 
             val tmp = java.io.File.createTempFile("npn-exif", ".pdf")
             try {

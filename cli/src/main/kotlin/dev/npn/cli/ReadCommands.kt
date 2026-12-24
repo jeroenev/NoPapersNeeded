@@ -567,8 +567,6 @@ internal class ExportCommand :
         library: LibraryReads,
         item: DocListItem,
     ) {
-        // A baked copy is whole once it is read: it is never streamed.
-        if (baked) return copy(library, item, fileOut)
         val temp = Files.createTempFile("npn-export-", ".pdf")
         try {
             Files.newOutputStream(temp).use { copy(library, item, it) }
@@ -599,11 +597,9 @@ internal class ExportCommand :
         sink: java.io.OutputStream,
     ) {
         val id = item.doc.docId
-        if (baked) {
-            sink.write(library.bakedCopy(id) ?: throw unreadable(item))
-        } else if (!library.streamDocument(id) { bytes, length -> sink.write(bytes, 0, length) }) {
-            throw unreadable(item)
-        }
+        val write = { bytes: ByteArray, length: Int -> sink.write(bytes, 0, length) }
+        val whole = if (baked) library.streamBakedCopy(id, write) else library.streamDocument(id, write)
+        if (!whole) throw unreadable(item)
         sink.flush()
     }
 }

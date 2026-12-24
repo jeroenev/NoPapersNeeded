@@ -16,6 +16,7 @@ import org.jetbrains.skia.Image
 import java.awt.Toolkit
 import java.awt.datatransfer.StringSelection
 import java.io.File
+import java.nio.file.Files
 import java.nio.file.Paths
 
 actual suspend fun loadImageBitmap(
@@ -117,13 +118,36 @@ actual suspend fun createLibraryFolder(
     name: String,
 ): String? = LocalLibraryFolders.create(parentLocation, name)
 
-actual suspend fun sharePdfBytes(
+actual suspend fun sharePdf(
     fileName: String,
-    bytes: ByteArray,
+    source: DocumentSource,
     io: CoroutineDispatcher,
-) {
-    error("Sharing is not supported on desktop; export via the save-file dialog instead.")
-}
+): Boolean = error("Sharing is not supported on desktop; export via the save-file dialog instead.")
+
+/**
+ * Through a private temporary file: [file] may be one the user chose to replace, which a [source]
+ * that fails half way must leave as it was.
+ */
+actual suspend fun exportPdf(
+    file: PlatformFile,
+    source: DocumentSource,
+    io: CoroutineDispatcher,
+): Boolean =
+    withContext(io) {
+        // Owner-only permissions: the document is the user's, and the temporary folder is shared.
+        val temp = Files.createTempFile("npn-export-", ".pdf")
+        var whole = false
+        try {
+            whole =
+                Files.newOutputStream(temp).use { out ->
+                    source.stream { bytes, length -> out.write(bytes, 0, length) }
+                }
+            if (whole) file.file.outputStream().use { Files.copy(temp, it) }
+        } finally {
+            Files.deleteIfExists(temp)
+        }
+        whole
+    }
 
 actual suspend fun copyToClipboard(text: String) {
     val selection = StringSelection(text)

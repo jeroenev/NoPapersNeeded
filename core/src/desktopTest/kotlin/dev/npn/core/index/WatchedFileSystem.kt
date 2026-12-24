@@ -80,6 +80,14 @@ internal class WatchedFileSystem(
         delegate.writeBytesOnce(relPath, bytes)
     }
 
+    override suspend fun writeChunkedOnce(
+        relPath: String,
+        write: suspend (sink: (ByteArray, Int) -> Unit) -> Unit,
+    ) {
+        record("write", relPath)
+        delegate.writeChunkedOnce(relPath, write)
+    }
+
     override suspend fun publishVerifiedObjectOnce(
         stagingPath: String,
         canonicalPath: String,

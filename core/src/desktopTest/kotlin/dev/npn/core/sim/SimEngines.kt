@@ -252,19 +252,22 @@ class SimXmpIO(
         xmp: String,
         keywords: List<String>,
         title: String?,
-    ): ByteArray {
+        sink: (ByteArray, Int) -> Unit,
+    ) {
         val pdfBytes = pdf.readAll()
         if (!SimPdf.isPdf(pdfBytes)) throw PdfOpenException("Not a simulated PDF")
         val label = "${SimPdf.labelOf(
             pdfBytes,
         ).substringBefore('+')}+baked-${sha256Bytes(pdfBytes + xmp.encodeToByteArray()).take(LABEL)}"
-        return SimPdf.bytes(
-            label,
-            SimPdf.textOf(pdfBytes).ifEmpty { null },
-            sizes.sizeOf(label),
-            pages = SimPdf.pagesOf(pdfBytes),
-            xmp = xmp,
-        )
+        val baked =
+            SimPdf.bytes(
+                label,
+                SimPdf.textOf(pdfBytes).ifEmpty { null },
+                sizes.sizeOf(label),
+                pages = SimPdf.pagesOf(pdfBytes),
+                xmp = xmp,
+            )
+        sink(baked, baked.size)
     }
 
     private companion object {

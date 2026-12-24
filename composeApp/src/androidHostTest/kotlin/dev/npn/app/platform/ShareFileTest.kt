@@ -1,8 +1,11 @@
 package dev.npn.app.platform
 
+import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
+import kotlinx.coroutines.test.runTest
 import java.io.File
+import java.io.IOException
 import java.nio.file.Files
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -42,33 +45,68 @@ class ShareFileTest {
         assertFailsWith<IllegalArgumentException> { shareFile(share, "") }
     }
 
+    /** What [writeShareCopy] makes of a document holding [bytes]. */
+    private suspend fun shared(
+        fileName: String,
+        bytes: ByteArray,
+    ): File =
+        writeShareCopy(
+            share,
+            fileName,
+            { sink ->
+                sink(bytes, bytes.size)
+                true
+            },
+            now,
+        ).shouldNotBeNull()
+
     @Test
-    fun twoSharesWithOneNameGetTwoFilesAndTheFirstKeepsItsBytes() {
-        val first = writeShareCopy(share, "Invoice.pdf", "first".encodeToByteArray(), now)
-        val second = writeShareCopy(share, "Invoice.pdf", "second".encodeToByteArray(), now)
+    fun twoSharesWithOneNameGetTwoFilesAndTheFirstKeepsItsBytes() =
+        runTest {
+            val first = shared("Invoice.pdf", "first".encodeToByteArray())
+            val second = shared("Invoice.pdf", "second".encodeToByteArray())
 
-        second shouldNotBe first
-        first.name shouldBe "Invoice.pdf"
-        second.name shouldBe "Invoice.pdf"
-        first.parentFile?.parentFile shouldBe share
-        second.parentFile?.parentFile shouldBe share
-        first.readBytes().decodeToString() shouldBe "first"
-        second.readBytes().decodeToString() shouldBe "second"
-    }
+            second shouldNotBe first
+            first.name shouldBe "Invoice.pdf"
+            second.name shouldBe "Invoice.pdf"
+            first.parentFile?.parentFile shouldBe share
+            second.parentFile?.parentFile shouldBe share
+            first.readBytes().decodeToString() shouldBe "first"
+            second.readBytes().decodeToString() shouldBe "second"
+        }
 
     @Test
-    fun aShareOlderThanADayIsDeletedAndARecentOneKept() {
-        val old = writeShareCopy(share, "Old.pdf", byteArrayOf(1), now).ageBy(2.days)
-        val recent = writeShareCopy(share, "Recent.pdf", byteArrayOf(2), now).ageBy(1.hours)
-        val legacy = File(share, "Flat.pdf").apply { writeBytes(byteArrayOf(3)) }.ageBy(2.days)
+    fun aShareOlderThanADayIsDeletedAndARecentOneKept() =
+        runTest {
+            val old = shared("Old.pdf", byteArrayOf(1)).ageBy(2.days)
+            val recent = shared("Recent.pdf", byteArrayOf(2)).ageBy(1.hours)
+            val legacy = File(share, "Flat.pdf").apply { writeBytes(byteArrayOf(3)) }.ageBy(2.days)
 
-        val next = writeShareCopy(share, "Next.pdf", byteArrayOf(4), now)
+            val next = shared("Next.pdf", byteArrayOf(4))
 
-        old.exists() shouldBe false
-        legacy.exists() shouldBe false
-        recent.readBytes() shouldBe byteArrayOf(2)
-        next.readBytes() shouldBe byteArrayOf(4)
-    }
+            old.exists() shouldBe false
+            legacy.exists() shouldBe false
+            recent.readBytes() shouldBe byteArrayOf(2)
+            next.readBytes() shouldBe byteArrayOf(4)
+        }
+
+    /** A copy cut short is part of a document: nothing of it stays, whether the read or the write failed. */
+    @Test
+    fun aCopyThatCouldNotBeReadLeavesNothingBehind() =
+        runTest {
+            writeShareCopy(
+                share,
+                "Cut.pdf",
+                { sink ->
+                    sink(byteArrayOf(1), 1)
+                    false
+                },
+                now,
+            ) shouldBe null
+            assertFailsWith<IOException> { writeShareCopy(share, "Full.pdf", { throw IOException("disk full") }, now) }
+
+            share.list().orEmpty().toList() shouldBe emptyList()
+        }
 
     /** Dates this share's copy (and the directory it was written to) [age] before [now]. */
     private fun File.ageBy(age: Duration): File =
