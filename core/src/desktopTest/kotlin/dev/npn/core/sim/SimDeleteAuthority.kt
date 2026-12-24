@@ -22,18 +22,55 @@ internal fun InMemoryLibraryFileSystem.tookOnlyCopy(docId: String): LossAt? =
         }
 
 /**
- * Whether [path] is a bake's temporary file that the app may delete as a spare: its document's path
- * here holds the same bytes ([hash]), and so does another replica's folder. The sync tool may be
- * about to replace the document's own file, which the app cannot see; that is the tool's to answer
- * for, as it would be had it come a moment after the delete (seed 6244535). With the bytes held
- * nowhere else the delete still needs a fact behind it.
+ * Whether [path] is a bake's temporary file that the app may delete as a spare, another replica
+ * holding the same bytes ([hash]), for either of two reasons; with the bytes held nowhere else the
+ * delete still needs a fact behind it:
+ * - its document's path here holds them too. The sync tool may be about to replace the document's
+ *   own file, which the app cannot see; that is the tool's to answer for, as it would be had it come
+ *   a moment after the delete (seed 6244535);
+ * - only another device's bake made them a document, by a relink the app had not read when it last
+ *   looked at the file ([SimDeleteAuthority.relinkedUnread]). To the app they are its own
+ *   failed bake's output, as they were until that object landed (seed 79000282). Once the app read
+ *   the relink, they are a document's bytes, which it may not delete.
  */
 internal fun InMemoryLibraryFileSystem.isSpareBake(
     path: String,
     hash: String,
 ): Boolean {
-    val document = NpnPaths.Temp.bakedDocument(path)?.let(::bytesAt) ?: return false
-    return sha256Bytes(document) == hash && heldElsewhere(hash, path)
+    val document = NpnPaths.Temp.bakedDocument(path) ?: return false
+    if (!heldElsewhere(hash, path)) return false
+    return bytesAt(document)?.let(::sha256Bytes) == hash ||
+        deleteAuthority.relinkedUnread(path, hash, publications::isOwnObject)
+}
+
+/**
+ * The order in which the app read journal objects and bakes' temporary files in one folder: the first
+ * read of an object, from which the app may know what it says, and the latest look at a temporary
+ * file, which every decision about it follows.
+ */
+internal class SimReads {
+    private var calls = 0
+    private val firstRead = HashMap<String, Int>()
+    private val lastLook = HashMap<String, Int>()
+
+    fun called(
+        method: FsMethod,
+        path: String,
+    ) {
+        if (method != FsMethod.READ && method != FsMethod.SHA256) return
+        calls++
+        if (path.startsWith("${NpnPaths.JOURNAL_DIR}/")) firstRead.putIfAbsent(path, calls)
+        if (NpnPaths.Temp.bakedDocument(path) != null) lastLook[path] = calls
+    }
+
+    /** Whether the app looked at the temporary file at [path], and had not read [journalObject] by then. */
+    fun lookedBeforeReading(
+        path: String,
+        journalObject: String,
+    ): Boolean {
+        val looked = lastLook[path] ?: return false
+        return firstRead[journalObject]?.let { it > looked } ?: true
+    }
 }
 
 /** The path to leave out when every path counts. */
@@ -101,6 +138,23 @@ class SimDeleteAuthority(
                 .maxByOrNull { (event, _) -> event.hlc } ?: return false
         return !ownObject(returned.second)
     }
+
+    /** When the app read each journal object here, and each bake's temporary file. */
+    internal val reads = SimReads()
+
+    /**
+     * Whether every relink onto [hash] in this folder is another device's ([ownObject] says which are
+     * not), whose object the app had not read when it last looked at the file at [path].
+     */
+    fun relinkedUnread(
+        path: String,
+        hash: String,
+        ownObject: (ByteArray) -> Boolean,
+    ): Boolean =
+        journalObjects()
+            .filter { (at, bytes) ->
+                decoded.getOrPut(at) { journalEventsIn(bytes) }.any { (it.op as? JournalOp.Relink)?.newDoc == hash }
+            }.all { (relink, bytes) -> !ownObject(bytes) && reads.lookedBeforeReading(path, relink) }
 
     /** What in this folder's journal lets the app delete [hash]'s bytes, or null when nothing does. */
     fun authority(hash: String): String? {

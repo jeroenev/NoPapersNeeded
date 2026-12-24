@@ -111,6 +111,46 @@ class SimDeleteAuthorityTest {
             violations(documentHolds = "another file".encodeToByteArray(), elsewhere = true) shouldBe 1
         }
 
+    /**
+     * Seed 79000282: a failed bake deletes its own output just after another device's bake of the
+     * document, with the same bytes, had its relink land here. The app had not read that object when
+     * it looked at the file. Once it had, or with the bytes held nowhere else, or for a relink of its
+     * own, the delete needs a fact.
+     */
+    @Test
+    fun aFailedBakesOutputGoesWhileAnotherDevicesRelinkOfItIsUnread() =
+        runTest {
+            suspend fun violations(
+                readFirst: Boolean = false,
+                elsewhere: Boolean = true,
+                own: Boolean = false,
+            ): Int {
+                val fs = InMemoryLibraryFileSystem({ 0 })
+                val temp = NpnPaths.Temp.bakePath("doc.pdf")
+                fs.writeBytesOnce(temp, BAKED)
+                val relink = encoded(event(at = 1, JournalOp.Relink(sha256Bytes(BAKED))))
+                val relinkPath = JournalPaths.objectPath(sha256Bytes(relink))
+                if (own) {
+                    val staged = "${NpnPaths.parentDir(relinkPath)}/staged.tmp"
+                    fs.writeBytesOnce(staged, relink)
+                    fs.publishVerifiedObjectOnce(staged, relinkPath, sha256Bytes(relink))
+                } else {
+                    fs.externalWriteAtomic(relinkPath, relink)
+                }
+                if (readFirst) fs.readBytes(relinkPath)
+                fs.sha256(temp)
+                fs.readBytes(relinkPath)
+                fs.heldElsewhere = { hash, _ -> elsewhere && hash == sha256Bytes(BAKED) }
+                fs.delete(temp)
+                return fs.deleteAuthority.violations.size
+            }
+
+            violations() shouldBe 0
+            violations(readFirst = true) shouldBe 1
+            violations(elsewhere = false) shouldBe 1
+            violations(own = true) shouldBe 1
+        }
+
     private fun encoded(event: JournalEvent) = JournalCodec.encodeLines(listOf(event)).encodeToByteArray()
 
     private class Row(

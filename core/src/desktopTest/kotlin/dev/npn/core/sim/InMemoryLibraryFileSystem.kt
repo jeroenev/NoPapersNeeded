@@ -170,6 +170,7 @@ class InMemoryLibraryFileSystem(
         faults.check(method, path, SimFaults.Point.BEFORE)
         removing?.let { deliverBefore(method, it) }
         actor = method
+        deleteAuthority.reads.called(method, path)
         val result =
             try {
                 effect()
