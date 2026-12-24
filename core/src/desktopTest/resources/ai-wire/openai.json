@@ -24,6 +24,7 @@
                         }
                     ],
                     "model": "gpt-4.1-mini",
+                    "reasoning_effort": "medium",
                     "stream": true,
                     "stream_options": {
                         "include_usage": true
@@ -283,6 +284,7 @@
                         }
                     ],
                     "model": "gpt-4.1-mini",
+                    "reasoning_effort": "medium",
                     "stream": true,
                     "stream_options": {
                         "include_usage": true
@@ -360,6 +362,7 @@
                         }
                     ],
                     "model": "gpt-4.1-mini",
+                    "reasoning_effort": "medium",
                     "stream": true,
                     "stream_options": {
                         "include_usage": true
@@ -395,6 +398,7 @@
                         }
                     ],
                     "model": "gpt-4.1-mini",
+                    "reasoning_effort": "low",
                     "stream": false
                 },
                 "headers": {

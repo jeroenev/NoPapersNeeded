@@ -64,7 +64,7 @@ class ZenGoResponsesStreamTest {
         model: String,
     ): Boolean =
         AiRuntime.build(AiConfig(enabled = true, provider = provider, apiKey = "unused", model = model)).use {
-            it.client is ResponsesClient
+            it.usesResponsesApi()
         }
 
     private fun zenGoConfig(model: String) =

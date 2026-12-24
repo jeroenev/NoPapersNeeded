@@ -24,6 +24,7 @@
                         }
                     ],
                     "model": "kimi-k2.6",
+                    "reasoning_effort": "medium",
                     "stream": true,
                     "stream_options": {
                         "include_usage": true
@@ -284,6 +285,7 @@
                         }
                     ],
                     "model": "kimi-k2.6",
+                    "reasoning_effort": "medium",
                     "stream": true,
                     "stream_options": {
                         "include_usage": true
@@ -362,6 +364,7 @@
                         }
                     ],
                     "model": "kimi-k2.6",
+                    "reasoning_effort": "medium",
                     "stream": true,
                     "stream_options": {
                         "include_usage": true
@@ -398,6 +401,7 @@
                         }
                     ],
                     "model": "kimi-k2.6",
+                    "reasoning_effort": "low",
                     "stream": false
                 },
                 "headers": {

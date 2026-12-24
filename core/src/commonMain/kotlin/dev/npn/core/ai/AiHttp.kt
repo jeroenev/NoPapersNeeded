@@ -29,9 +29,13 @@ import kotlinx.serialization.json.longOrNull
 import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.Uuid
 
-/** An AI endpoint refused a request or broke off its answer; [message] is its own text where it gave one. */
+/**
+ * An AI endpoint refused a request or broke off its answer; [message] is its own text where it gave
+ * one, and [status] the HTTP status when that is what told of the failure.
+ */
 class AiEndpointException(
     message: String,
+    val status: Int? = null,
 ) : Exception(message)
 
 /**
@@ -135,7 +139,7 @@ internal class AiHttp(
             }.execute { response ->
                 if (!response.status.isSuccess()) {
                     val said = serverText(response.bodyAsText()) ?: response.status.description
-                    throw AiEndpointException("HTTP ${response.status.value}: $said")
+                    throw AiEndpointException("HTTP ${response.status.value}: $said", response.status.value)
                 }
                 read(response)
             }

@@ -70,16 +70,15 @@ internal object AiProviderClients {
 
     /**
      * [AiProvider.OPENAI] serves both of OpenAI's APIs, and [AiProvider.CUSTOM] servers implement
-     * chat/completions while often naming a model `gpt-...`: both stay on chat/completions.
-     *
-     * No reasoning level is sent, here or to [openCodeGo]: OpenAI refuses a `reasoning_effort` on a
-     * model that does not reason, a model id does not say whether it does, and the AI edits' level
-     * is [AiReasoningLevel.LOW] unless the user changed it, so sending it would fail every edit on
-     * such a model.
+     * chat/completions while often naming a model `gpt-...`: both stay on chat/completions. Not
+     * every model takes the level, which [ReasoningFallbackClient] deals with.
      */
     private val openAi =
-        ProviderClientFactory { apiKey, baseUrl, model, base ->
-            chatCompletions(AiHttp(base, normalizeBaseUrl(baseUrl), bearer(apiKey.ifBlank { NO_KEY })), model)
+        ProviderClientFactory(
+            reasoning = { _, level, _ -> buildJsonObject { put("reasoning_effort", level.toEffort()) } },
+        ) { apiKey, baseUrl, model, base ->
+            val http = AiHttp(base, normalizeBaseUrl(baseUrl), bearer(apiKey.ifBlank { NO_KEY }))
+            ReasoningFallbackClient(chatCompletions(http, model))
         }
 
     /**
@@ -88,7 +87,17 @@ internal object AiProviderClients {
      * encodes the same split for `opencode-go`). It also refuses a request without a session header.
      */
     private val openCodeGo =
-        ProviderClientFactory { apiKey, baseUrl, model, base ->
+        ProviderClientFactory(
+            reasoning = { model, level, _ ->
+                buildJsonObject {
+                    if (isOpenAiFamilyModel(model)) {
+                        putJsonObject("reasoning") { put("effort", level.toEffort()) }
+                    } else {
+                        put("reasoning_effort", level.toEffort())
+                    }
+                }
+            },
+        ) { apiKey, baseUrl, model, base ->
             val http =
                 AiHttp(
                     base,
@@ -96,7 +105,9 @@ internal object AiProviderClients {
                     bearer(apiKey.ifBlank { NO_KEY }),
                     conversationHeader = "x-opencode-session",
                 )
-            if (isOpenAiFamilyModel(model)) ResponsesClient(http, model) else chatCompletions(http, model)
+            ReasoningFallbackClient(
+                if (isOpenAiFamilyModel(model)) ResponsesClient(http, model) else chatCompletions(http, model),
+            )
         }
 
     /** What a server that takes no key gets for one: some of them want the header all the same. */
@@ -260,6 +271,16 @@ internal object AiProviderClients {
         val budget = level.toBudget()
         return budgetClaudeParams(maxTokens = budget + ANTHROPIC_ANSWER_HEADROOM, budget = budget)
     }
+
+    /** The effort label of OpenAI's two APIs, and of the servers that follow them. */
+    private fun AiReasoningLevel.toEffort(): String =
+        when (this) {
+            AiReasoningLevel.DEFAULT -> error("DEFAULT never maps to params")
+            AiReasoningLevel.NONE -> "none"
+            AiReasoningLevel.LOW -> "low"
+            AiReasoningLevel.MEDIUM -> "medium"
+            AiReasoningLevel.HIGH -> "high"
+        }
 
     private fun AiReasoningLevel.toBudget(): Int =
         when (this) {

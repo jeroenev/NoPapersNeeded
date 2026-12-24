@@ -151,7 +151,7 @@ class LiveEndpointProbeTest {
             "No usable endpoint: configure Settings > AI assistant, or set ${ENABLE_VAR}_MODEL / " +
                 "${ENABLE_VAR}_KEY / ${ENABLE_VAR}_BASE_URL / ${ENABLE_VAR}_PROVIDER."
         }
-        val responsesApi = AiRuntime.build(config).use { it.client is ResponsesClient }
+        val responsesApi = AiRuntime.build(config).use { it.usesResponsesApi() }
         println("PROBE endpoint provider=${config.provider} model=${config.model} responsesApi=$responsesApi")
         return config
     }

@@ -45,15 +45,32 @@ class AiRuntimeTest {
         }
     }
 
-    /**
-     * OpenAI refuses a reasoning effort on a model that does not reason, and the default level of an
-     * AI edit is LOW: sent there, it would fail every edit on such a model.
-     */
     @Test
     fun providersWithoutAMappedReasoningSettingIgnoreTheLevel() {
-        val mapped = setOf(AiProvider.ANTHROPIC, AiProvider.GOOGLE, AiProvider.OLLAMA)
-        (AiProvider.entries - mapped).forEach { provider ->
+        listOf(AiProvider.MISTRAL, AiProvider.DEEPSEEK, AiProvider.OPENROUTER).forEach { provider ->
             AiReasoningLevel.entries.forEach { level -> params(provider, level) shouldBe "{}" }
+        }
+    }
+
+    @Test
+    fun openAiCompatibleEndpointsGetAnEffortLabel() {
+        val labels =
+            mapOf(
+                AiReasoningLevel.NONE to "none",
+                AiReasoningLevel.LOW to "low",
+                AiReasoningLevel.MEDIUM to "medium",
+                AiReasoningLevel.HIGH to "high",
+            )
+        for ((level, label) in labels) {
+            for (toolLoop in listOf(true, false)) {
+                val field = """{"reasoning_effort":"$label"}"""
+                params(AiProvider.OPENAI, level, "gpt-5.6-luna", toolLoop) shouldBe field
+                params(AiProvider.CUSTOM, level, "gpt-5.6-luna", toolLoop) shouldBe field
+                params(AiProvider.OPENCODE_GO, level, "kimi-k2.6", toolLoop) shouldBe field
+                // Those models are served on the Responses API, which spells it another way.
+                params(AiProvider.OPENCODE_GO, level, "gpt-5.6-luna", toolLoop) shouldBe
+                    """{"reasoning":{"effort":"$label"}}"""
+            }
         }
     }
 

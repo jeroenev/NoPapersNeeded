@@ -23,6 +23,8 @@ internal class AiRequest(
     /** The characters sent, for an estimate when the provider reports no usage; an image not included. */
     val chars: Int get() = system.length + messages.sumOf { it.chars } + tools.sumOf { it.chars }
 
+    fun withoutParams() = AiRequest(system, messages, NO_PARAMS, tools, pageImage, conversation)
+
     companion object {
         val NO_PARAMS = JsonObject(emptyMap())
     }

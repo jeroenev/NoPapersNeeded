@@ -39,5 +39,6 @@ modules into every package.
 
 - A provider's new feature or breaking change is ours to follow. The recordings prove what is sent,
   not that a provider accepts it: that takes `LiveEndpointProbeTest`, which costs money.
-- A reasoning level is still not sent to the OpenAI-compatible providers, as before; why is in
-  `AiProviderClients`.
+- OpenAI, OpenCode Go and custom servers are sent the reasoning level the user chose. No model id
+  says whether the model takes one, so a request refused with it is sent once more without
+  (`ReasoningFallbackClient`): such a model answers at its own level, and the user is not told.

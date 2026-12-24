@@ -36,6 +36,9 @@
                         }
                     ],
                     "model": "gpt-5.6-luna",
+                    "reasoning": {
+                        "effort": "medium"
+                    },
                     "stream": true,
                     "tools": [
                         {
@@ -291,6 +294,9 @@
                         }
                     ],
                     "model": "gpt-5.6-luna",
+                    "reasoning": {
+                        "effort": "medium"
+                    },
                     "stream": true,
                     "tools": "as in the first request"
                 },
@@ -390,6 +396,9 @@
                         }
                     ],
                     "model": "gpt-5.6-luna",
+                    "reasoning": {
+                        "effort": "medium"
+                    },
                     "stream": true,
                     "tools": "as in the first request"
                 },
@@ -435,6 +444,9 @@
                         }
                     ],
                     "model": "gpt-5.6-luna",
+                    "reasoning": {
+                        "effort": "low"
+                    },
                     "stream": false
                 },
                 "headers": {

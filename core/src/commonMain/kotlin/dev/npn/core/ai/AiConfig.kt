@@ -44,7 +44,8 @@ enum class AiProvider(
  * How much reasoning/thinking effort a model call may spend, chosen separately for the chat
  * assistant and for AI-edit suggestion calls. [DEFAULT] keeps the endpoint's own behaviour.
  * Mapping is provider-specific (Anthropic effort or thinking budget, Google thinking budget,
- * Ollama `think`); the others always behave like [DEFAULT] — see `AiProviderClients`.
+ * Ollama `think`, an effort label for OpenAI, OpenCode Go and custom servers); the others always
+ * behave like [DEFAULT] — see `AiProviderClients`.
  */
 enum class AiReasoningLevel {
     /** No override: whatever the provider does out of the box for the model. */

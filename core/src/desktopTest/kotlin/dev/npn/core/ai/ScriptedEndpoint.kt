@@ -97,3 +97,7 @@ internal class ScriptedEndpoint : AutoCloseable {
             listOf("accept", "anthropic-version", "authorization", "x-api-key", "x-goog-api-key", "x-opencode-session")
     }
 }
+
+/** Whether this runtime speaks the Responses API to its endpoint, and not another. */
+internal fun AiRuntime.usesResponsesApi(): Boolean =
+    ((client as? ReasoningFallbackClient)?.client ?: client) is ResponsesClient
