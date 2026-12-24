@@ -220,6 +220,9 @@ in `docs/adr/` (`docs/agents/domain.md`).
 - `develop` is the integration branch: branch from it, target pull requests at it. `main` is the
   release branch (DEVELOPMENT.md, "Releases").
 - Commit messages: `[fix/foo] Imperative summary` (the branch name in brackets).
+- Opening a pull request: push the feature branch first (`git push -u origin <branch>`, which runs the
+  pre-push hook), then call `pull_request_create`; a branch that tool still has to push waits on the
+  user's approval. Never `--no-verify`, and never push `main` or `develop` this way.
 - In a shared checkout, inspect the staged diff and stage only your hunks. Keep branches to one
   concern, rebase on `develop`, and merge with `--ff-only`. Preserve other agents' work and
   branches. Ask before changing Git configuration or hooks.
