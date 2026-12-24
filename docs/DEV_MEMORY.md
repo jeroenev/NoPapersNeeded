@@ -291,7 +291,7 @@ its branch is rebased onto them. "Machine" changes apply to every worktree at on
 | 7 | `org.gradle.workers.max=4` (§5) | repo | −0.9 GB on a cold Android build; also caps test forks | done | low; measured not slower once. CI has 4 vCPUs anyway |
 | 8 | Rebase the active worktrees onto `develop`, and remove the stale ones (38 worktrees, 34 without the queue) | machine habit | Every build queues and gets the caps. Fewer daemon configurations | 30 min | none |
 | 9 | Grow the swapfile from 16 to 32 GiB, and keep zswap as it is | machine | Moves the hard OOM ceiling from 46 to 62 GiB. Idle daemons, browser tabs and agents swap out well and compress about 3 : 1 | 10 min | low with #2 in place. Without #2, more swap means a slow machine before the kill instead of a quick kill |
-| 10 | A remote build cache that CI populates from `develop` (Develocity, or a self-hosted `gradle/build-cache-node`) | infra + repo | A new worktree's first build takes compiles from the cache. No Kotlin daemon starts for cache hits (measured locally), saving 2.7–3.5 GB and minutes | 0.5–1 day | low |
+| 10 | A remote build cache that CI populates from `develop` | infra + repo | Measured on 2026-12-24 and not worth it with one development machine: the local cache already holds what it would supply (below) | 0.5–1 day | a poisoned entry reaches every build |
 | 11 | Leave whole-suite and typed verification to CI. Locally run `--tests` for the classes changed. The pre-push hook's whole desktop suites (four test JVMs, about 3 GB each run) could become opt-in when an agent pushes | repo policy | 3 GB per push that skips it | small | lower local coverage before push; CI's required `build` job still gates |
 | 12 | Make an idle daemon actually shrink: `-XX:-G1PeriodicGCInvokesConcurrent -XX:MaxHeapFreeRatio=30`, or idle timeouts of 5–10 minutes | repo/machine | Up to ~1–2 GB per idle Gradle daemon (today's periodic GC returned nothing) | measure first | low; a full GC every 5–10 minutes on an idle daemon |
 
@@ -299,6 +299,23 @@ Applied on the measured machine on 2026-11-29: #1, #2 (the slice and `NPN_GRADLE
 prefix drop-in), #8 (23 worktrees of merged or closed PRs removed; the rest still need a rebase) and #9 (a second 16 GiB swapfile). #4–#7 are this branch.
 
 Measured or reasoned, but not recommended:
+- **A remote build cache filled from `develop`** (#10; measured on 2026-12-24 at `400cecdc3`).
+  - A full cache is worth a lot: one core test class plus composeApp's desktop test compile took
+    111 s with an empty cache and 9 s with a full one served from localhost; `assembleDebug`
+    without rclone took 120 s and 7 s.
+  - The machine's own cache is already that full. The first build of a new worktree took 12 s with
+    every Kotlin compile `FROM-CACHE`, and so did the desktop compiles of the four `develop` pushes
+    before it, back to 11 December. `assembleDebug` at three of the five missed at most
+    `androidApp`'s own small compile (16–47 s). Branches are built here before they merge
+    fast-forward, so `develop`'s tip has usually been compiled here first.
+  - It does little for branches: CI's pull requests start from the cache `develop` wrote, and eight
+    of the nine runs checked took 0–2 of their 56 Kotlin and KSP compiles from it. A change in `core`
+    recompiles what depends on it, and one in `buildSrc` or its plugins changes every key.
+  - The keys would match. A simulated CI build (Temurin, its own Gradle home, another path) got this
+    machine's keys for every task, except composeApp's when `npn.drive.clientId` and
+    `npn.drive.clientSecret` are set in `~/.gradle/gradle.properties`: `generateBuildInfo` compiles
+    them in.
+  - Worth another look with a second development machine or contributor.
 - **`MALLOC_ARENA_MAX=2`** for the daemons: 0.1–0.2 GB measured, not worth a change.
 - **Test-JVM GC flags** (SerialGC, compact headers): within noise.
 - **Kotlin in-process compilation** (`kotlin.compiler.execution.strategy=in-process`): saves one
