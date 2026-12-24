@@ -295,6 +295,10 @@ class RemotePusher(
             report.conflicts += SyncConflict(action.docId, action.path, ConflictKind.REMOTE_CHANGED)
             return
         }
+        if (action.replacedBy?.let { !fs.holds(it.relPath, it.docId) } == true) {
+            report.conflicts += SyncConflict(action.docId, action.path, ConflictKind.LOCAL_CHANGED)
+            return
+        }
         store.delete(action.path)
         manifest.remove(action.path)
         report.deletedRemote++

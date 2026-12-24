@@ -343,6 +343,9 @@ Across replicas, after every step:
   (another device's upload landing on a document a pass had just moved there, before the pass
   looked at the result) made that replica take the document for one the remote held, delete every
   other copy of it there as an extra, and the replicas never converged (#98).
+- Nor does one delete there the last copy anywhere of a document linked to another (a relink) whose
+  own bytes are in no folder and not in the cloud, unless a journal has either trashed or deleted
+  (`SimRemote.violations`): the relink lets the old copy go for the new document's sake only.
 - No replica blocks writes as `JOURNAL_DAMAGED`: objects are write-once and named by their hash, the
   tool delivers each whole by a rename and shows a file in transfer under its temporary name, and
   nothing deletes one, so a journal a library finds damaged is a bug.

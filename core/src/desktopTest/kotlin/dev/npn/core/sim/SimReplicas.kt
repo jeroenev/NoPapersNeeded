@@ -293,7 +293,7 @@ internal class SyncSimulation(
         private fun salted(n: Int) = config.seed * SALT + index * REPLICA_SALT + n
     }
 
-    val members = List(sync.replicas) { Member(it) }
+    val members = List(sync.replicas) { Member(it) }.also { all -> remote?.folders = all.map { it.fs } }
 
     /** The replicas that have joined: the ones that take steps and are checked. */
     private val present: List<Member> get() = members.filter { it.joined }
@@ -607,7 +607,10 @@ internal class SyncSimulation(
                 fail(member, "${member.name} blocks writes as JOURNAL_DAMAGED (the log says why)")
             }
         }
-        remote?.let { cloud -> members.forEach { checkManifest(it, cloud) } }
+        remote?.let { cloud ->
+            cloud.violations.firstOrNull()?.let { fail(members[0], "cloud sync deleted $it") }
+            members.forEach { checkManifest(it, cloud) }
+        }
     }
 
     /** What a replica's cloud sync knows of the remote names the document each file holds ([wrongManifestEntry]). */

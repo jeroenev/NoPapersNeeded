@@ -3,6 +3,9 @@ package dev.npn.core.sim
 import dev.npn.core.db.DeviceDatabase
 import dev.npn.core.fs.NpnPaths
 import dev.npn.core.fs.sha256Bytes
+import dev.npn.core.journal.JournalFolder
+import dev.npn.core.journal.JournalPath
+import dev.npn.core.journal.JournalPaths
 import dev.npn.core.sync.DropboxContentHash
 import dev.npn.core.sync.RemoteEntry
 import dev.npn.core.sync.RemoteStore
@@ -57,6 +60,12 @@ internal class SimRemote(
     /** Off while the simulation brings everything to rest: a full sync must be able to converge. */
     var faultsOn = true
 
+    /** The replicas' folders, where a document deleted here may still have a copy ([violations]). */
+    var folders: List<InMemoryLibraryFileSystem> = emptyList()
+
+    /** Each delete here of the last copy of a document linked to one whose bytes are nowhere either. */
+    val violations = ArrayList<String>()
+
     override suspend fun availability(): TransportAvailability = TransportAvailability.Available("sim")
 
     override fun open(remote: String): RemoteStore = this
@@ -103,7 +112,39 @@ internal class SimRemote(
 
     override suspend fun delete(path: String) {
         call("delete $path")
-        files.remove(key(path) ?: throw IOException("Not found on the remote: $path"))
+        val removed = files.remove(key(path) ?: throw IOException("Not found on the remote: $path"))!!
+        if (NpnPaths.isDocumentPath(path)) judgeDelete(path, sha256Bytes(removed.bytes))
+    }
+
+    /**
+     * A relink lets the old document's copy go because the new one stands for it. With the new one's
+     * bytes in no folder and not here, though neither was trashed nor deleted by any replica's
+     * journal, the last copy taken was the document's last of all.
+     */
+    private fun judgeDelete(
+        path: String,
+        hash: String,
+    ) {
+        fun held(doc: String) = holds(doc) || folders.any { it.holdsCopy(doc, except = "") }
+        if (held(hash)) return
+        val objects = HashMap(files.mapValues { it.value.bytes })
+        folders.forEach { objects += it.allFiles() }
+        val state =
+            JournalFolder.fold(
+                objects
+                    .filterKeys {
+                        JournalPaths.classify(
+                            it,
+                        ) is JournalPath.ObjectV2
+                    }.values
+                    .flatMap(::journalEventsIn),
+            )
+        val successor = state.resolveDocId(hash)
+        val gone = listOf(hash, successor).any { state.isDeleted(it) || state.isTrashed(it) }
+        if (successor == hash || gone || held(successor)) return
+        violations +=
+            "'$path', the last copy of ${hash.take(HASH_SHOWN)}, went for ${successor.take(HASH_SHOWN)}, " +
+            "whose bytes are nowhere"
     }
 
     /** Whether a file on the remote holds [hash]: the library's copy there, which a pass brings back. */

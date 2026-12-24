@@ -165,7 +165,15 @@ sealed interface SyncAction {
         val docId: String?,
         val path: String,
         val expected: RemoteEntry,
+        /** The library file the copy may go for: without it holding its document, the copy stays. */
+        val replacedBy: LocalCopy? = null,
     ) : Remote
+
+    /** A library file, and the document it is to hold. */
+    data class LocalCopy(
+        val docId: String,
+        val relPath: String,
+    )
 
     data class DownloadTrash(
         val entry: RemoteEntry,
@@ -221,7 +229,8 @@ data class SyncPlan(
  *   delete), and a replica applies the same file move to its own copy once the remote confirms the
  *   document is no longer live there. Without that mirror the next rescan would resurrect the file,
  *   because the indexer treats a file on disk as authoritative.
- * - Bytes a relink superseded (a bake's original) leave the remote, and are never installed.
+ * - Bytes a relink superseded (a bake's original) are never installed, and leave the remote once
+ *   their successor's file is here or there: with it nowhere, they may be all that is left.
  * - The remote trash is purged by the local trash's rule: by the journal's trash times, never by
  *   mtime, and never an entry no document accounts for.
  * - Paths collide case-insensitively, as on the consumer clouds that fold case.
@@ -332,12 +341,31 @@ class SyncPlanner(
      * successor: it goes, as the bake removed it locally, and the successor takes its place by the
      * ordinary rules. Planned first, so the path it frees is free for the successor's upload, which
      * runs after it. Nothing ever installs superseded bytes ([planUnknownRemoteDocuments]).
+     *
+     * It goes only for a successor whose file the remote or this library has, in the trash or out
+     * of it, or that the journal has deleted for good. A document can be linked to one whose file is
+     * lost since, and the old copy is then the last of either; a device that has the file, or the
+     * pass that brings it, deletes the copy.
      */
     private fun planSupersededRemoteDocuments() {
         for ((path, docId) in remoteDocIdAt) {
-            if (local.journal[docId]?.supersededBy == null) continue
-            deleteRemote(docId, path, remote.documents.getValue(path))
+            val successor = local.journal[docId]?.supersededBy ?: continue
+            val entry = remote.documents.getValue(path)
+            if (successor in remoteDocsById || successor in remoteTrashById ||
+                local.journal[successor]?.deleted == true
+            ) {
+                deleteRemote(docId, path, entry)
+            } else {
+                localCopyOf(successor)?.let { deleteRemote(docId, path, entry, replacedBy = it) }
+            }
         }
+    }
+
+    /** The library file or trash entry that is to hold [docId], verified before anything goes for it. */
+    private fun localCopyOf(docId: String): SyncAction.LocalCopy? {
+        val doc = localById[docId] ?: return null
+        val path = if (doc.fileAtRelPath) doc.relPath else doc.trashEntry
+        return path?.let { SyncAction.LocalCopy(docId, it) }
     }
 
     // ---- live documents -------------------------------------------------------------------
@@ -546,9 +574,10 @@ class SyncPlanner(
         docId: String?,
         path: String,
         entry: RemoteEntry,
+        replacedBy: SyncAction.LocalCopy? = null,
     ) {
         if (!deletingRemote.add(path)) return
-        remoteActions += SyncAction.DeleteRemote(docId, path, entry)
+        remoteActions += SyncAction.DeleteRemote(docId, path, entry, replacedBy)
     }
 
     // ---- trashed documents ----------------------------------------------------------------
