@@ -211,7 +211,7 @@ private fun runApp() =
             }
         }
         if (AotTraining.active) {
-            LaunchedEffect(env) { AotTraining.run(env.session, close) }
+            LaunchedEffect(env) { AotTraining.run(env::openPersistedLibrary, env.session, DesktopLog, close) }
         }
         Window(
             onCloseRequest = close,

@@ -1,6 +1,8 @@
 package dev.npn.desktop
 
 import dev.npn.core.app.LibrarySession
+import dev.npn.core.util.NpnLog
+import dev.npn.core.util.info
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
@@ -20,17 +22,23 @@ internal object AotTraining {
     private val SETTLE = 8.seconds
 
     /**
-     * Wait for the library, let its screen settle, then [close] the window as the user would. Without
-     * a library the run does not end, and the build's time limit fails it: a cache recorded then would
-     * be used and look right, but miss most of what a start loads.
+     * [open] the library, let its screen settle, then [close] the window as the user would. The window
+     * opens it too, whichever asks first, but only shows a failure; here one ends the run, with its
+     * reason in [log]. A run that never gets a library does not end, and the build's time limit fails
+     * it: a cache recorded then would be used and look right, but miss most of what a start loads.
      */
     suspend fun run(
+        open: suspend () -> Unit,
         session: StateFlow<LibrarySession?>,
+        log: NpnLog,
         close: () -> Unit,
         settle: Duration = SETTLE,
     ) {
+        open()
         session.first { it != null }
+        log.info("AOT training: the library is open")
         delay(settle)
+        log.info("AOT training: closing the window")
         close()
     }
 }

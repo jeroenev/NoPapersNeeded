@@ -1,15 +1,18 @@
 package dev.npn.desktop
 
 import dev.npn.core.app.LibrarySession
+import dev.npn.core.util.NpnLog
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runTest
+import java.io.IOException
 import java.lang.reflect.Proxy
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.hours
@@ -21,17 +24,16 @@ class AotTrainingTest {
     private val session = MutableStateFlow<LibrarySession?>(null)
     private var closed = false
 
-    private suspend fun train() = AotTraining.run(session, close = { closed = true }, settle = 5.seconds)
+    private suspend fun train(open: suspend () -> Unit = {}) =
+        AotTraining.run(open, session, NpnLog.None, close = { closed = true }, settle = 5.seconds)
 
     @Test
     fun closesOnceTheOpenLibraryHasSettled() =
         runTest {
-            launch {
+            train(open = {
                 delay(2.seconds)
                 session.value = openLibrary()
-            }
-
-            train()
+            })
 
             assertTrue(closed)
             assertEquals(7.seconds.inWholeMilliseconds, currentTime)
@@ -42,6 +44,14 @@ class AotTrainingTest {
         runTest {
             backgroundScope.launch { train() }
             delay(1.hours)
+
+            assertFalse(closed)
+        }
+
+    @Test
+    fun aLibraryThatDoesNotOpenEndsTheRun() =
+        runTest {
+            assertFailsWith<IOException> { train(open = { throw IOException("no such library") }) }
 
             assertFalse(closed)
         }
