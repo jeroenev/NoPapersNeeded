@@ -89,6 +89,7 @@ The property is not part of the compile task's cache key, so another worktree ca
 from the shared local build cache.
 
 After a series of edits (a new Room query, an `expect` signature, new files), its classes matched a
-clean build's, except for a redundant store and load in three to eleven classes.
+clean build's except for three, each with a redundant store and load. An earlier run left eleven
+different, `SavedView`'s serializer among them; those were not inspected.
 
 Next: when a Kotlin release fixes KT-90955, run the benchmark on it without the workaround.
