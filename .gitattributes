@@ -1,1 +1,3 @@
 androidApp/src/main/generated/baselineProfiles/*.txt -diff linguist-generated
+# Journal objects are named by their hash, so a checkout on Windows must not change their line ends.
+design/demo-library/library/** -text
