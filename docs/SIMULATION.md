@@ -250,7 +250,9 @@ only there, not in the log. ci.yml keeps running only the CI-sized test above, i
   (`SimReplica.hardCrash`) pauses the process, takes images of both databases between two
   transactions (`VACUUM INTO`, as a killed process leaves them committed), and kills it: nothing of
   it runs again, not even a `finally`. The next open runs over the images. A soft crash cancels the
-  scope, so `finally` blocks still run.
+  scope, so `finally` blocks still run, all of them to their end before the next session opens or
+  the index is dropped: a host awaits its session's work before it closes a database, so work under
+  a closed one would be the simulation's own doing (seed 91226304).
 - The fakes are `SimPdfEngine` (any bytes starting `%PDF-` open; `text:` lines are the text layer,
   `pages:` the page count, so documents split; every split part is a new file, as PDFBox stamps a
   new document's `/ID` from the clock, so two replicas splitting one document make other parts),

@@ -136,14 +136,22 @@ internal class SimReplica(
     /** Start [block] as an operation of this replica's process, so a hard crash stops it with the session. */
     fun <T> launch(block: suspend () -> T): Deferred<T> = world.launch(life, block)
 
-    /** Abandon the session without closing it; its scope is cancelled, so `finally` blocks still run. */
+    /**
+     * Abandon the session without closing it; its scope is cancelled, so `finally` blocks still run,
+     * and all of them to their end: an import that is undone while its storage stalls can take longer
+     * than [UNWIND_MILLIS]. No host opens a session or closes a database under work of the last one
+     * that still runs: it awaits that work (`SessionLifetime.close`), or its process is gone with it
+     * ([hardCrash]).
+     */
     fun crash() {
         fs.openFiles.clear()
-        scopeJob?.cancel()
+        val unwinding = scopeJob
+        unwinding?.cancel()
         scopeJob = null
         session = null
         // Let the cancelled work unwind (its NonCancellable cleanups, Room's rollbacks).
         world.advance(UNWIND_MILLIS)
+        unwinding?.let { world.drive(it, "the unwinding of $installationId's abandoned session") }
     }
 
     /**
@@ -333,17 +341,17 @@ internal class SimWorld(
     ): Deferred<T> = operations.async(context) { block() }
 
     /**
-     * Advance virtual time until [deferred] completes, in small slices so the operation's end is
+     * Advance virtual time until [job] completes, in small slices so the operation's end is
      * seen close to when it happens; throws [SimHang] once [budgetMillis] have passed without it.
      */
     fun drive(
-        deferred: Deferred<*>,
+        job: Job,
         what: String,
         budgetMillis: Long = HANG_BUDGET_MILLIS,
     ) {
         scheduler.runCurrent()
         val start = scheduler.currentTime
-        while (!deferred.isCompleted) {
+        while (!job.isCompleted) {
             val waited = scheduler.currentTime - start
             if (waited >= budgetMillis) throw SimHang("$what did not finish within ${budgetMillis}ms of virtual time")
             val slice =

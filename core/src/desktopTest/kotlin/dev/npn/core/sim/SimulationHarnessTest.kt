@@ -7,6 +7,9 @@ import dev.npn.core.journal.JournalPath
 import dev.npn.core.journal.JournalPaths
 import dev.npn.core.util.NpnLog
 import io.kotest.assertions.throwables.shouldThrow
+import io.kotest.matchers.booleans.shouldBeFalse
+import io.kotest.matchers.booleans.shouldBeTrue
+import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
@@ -92,6 +95,32 @@ class SimulationHarnessTest {
             failure.message shouldContain "a bug was logged"
         }
 
+    /**
+     * An abandoned session's work ends before the next one opens, and before the index is dropped:
+     * an import that is undone while its storage stalls takes longer than an ordinary unwind, and a
+     * database closed under it is a crash no host can meet (seed 91226304).
+     */
+    @Test
+    fun aStalledImportOfACrashedSessionEndsBeforeItsIndexIsDropped() =
+        runTest {
+            val outcomes = ArrayList<String>()
+            allFromTheStart { step ->
+                if (step == 1) {
+                    val member = members[0]
+                    member.fs.faults.disarmAll()
+                    member.fs.faults.arm(SimFaults.Stall(FsMethod.MOVE, "inbox/stalled.pdf", STALLED_MILLIS))
+                    val bytes = SimPdf.bytes("stalled", "x", PLANTED_SIZE)
+                    val open = member.replica.session!!
+                    val import = member.replica.launch { open.importPdfBytes(bytes, "stalled.pdf") }
+                    world.advance(MOVE_STARTED_MILLIS)
+                    import.isCompleted.shouldBeFalse()
+                    outcomes += member.sim.dropIndexAndReopen(crash = true)
+                    import.isCompleted.shouldBeTrue()
+                }
+            }.run()
+            outcomes shouldBe listOf("crashed, dropped, reopened")
+        }
+
     @Test
     fun storageWithoutAPublicationPrimitiveRefusesTheLibrary() =
         runTest {
@@ -110,5 +139,9 @@ class SimulationHarnessTest {
         const val HARNESS_SEED = 7L
         const val STEPS = 30
         const val PLANTED_SIZE = 900
+
+        /** Longer than [SimReplica.crash] lets virtual time pass in any case. */
+        const val STALLED_MILLIS = 2 * SimReplica.UNWIND_MILLIS
+        const val MOVE_STARTED_MILLIS = 1_000L
     }
 }
