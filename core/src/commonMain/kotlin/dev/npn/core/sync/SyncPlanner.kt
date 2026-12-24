@@ -672,8 +672,10 @@ class SyncPlanner(
             val owner = docsForMarker(path).singleOrNull { it.size == size }
             // An entry of a document live here (a restore that kept the trash's copy) is no trash
             // to carry: the remote gets the live file, and would delete such an entry again
-            // ([deleteRemoteTrashCopies]).
-            if (uploadable(path) && owner?.let(::liveHere) != true) {
+            // ([deleteRemoteTrashCopies]). Nor is one of a document deleted for good that an
+            // unrecorded import brought back here ([planLive]).
+            val settled = owner != null && (liveHere(owner) || local.journal[owner.docId]?.deleted == true)
+            if (uploadable(path) && !settled) {
                 remoteActions += SyncAction.UploadTrash(path, owner?.docId)
             }
         }
@@ -749,13 +751,7 @@ class SyncPlanner(
         return docs.none { it.deleted || it.fileAtRelPath || it.trashEntry != null }
     }
 
-    /**
-     * Whether the entry at [trashPath] is one of a document deleted for good, by its row or by the
-     * journal: a row an unrecorded import brought back shows the document, and the entry, put up,
-     * would only be deleted again by the next pass ([planLive]).
-     */
-    private fun markedDeleted(trashPath: String): Boolean =
-        docsForMarker(trashPath).any { it.deleted || local.journal[it.docId]?.deleted == true }
+    private fun markedDeleted(trashPath: String): Boolean = docsForMarker(trashPath).any { it.deleted }
 
     private fun docsForMarker(trashPath: String): List<LocalDocument> {
         val marker = NpnPaths.trashHashPrefix(NpnPaths.fileName(trashPath)) ?: return emptyList()
