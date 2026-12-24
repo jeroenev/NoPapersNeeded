@@ -11,7 +11,7 @@ then) at `400cecdc3`, Kotlin 2.5.0. No module was split.
 2. Until Kotlin does better, splitting helps in proportion to the lines no longer recompiled. The
    leaves alone save about 3 s per edit. The 8 s needs `app` and `index` in modules of their own.
 3. Kotlin's incremental compilation of common sources saves the same 8–9 s and moves no file. It is
-   experimental, and as of 2.5.20-Beta1 it has a bug that breaks builds here. Once that is fixed, a
+   experimental, and up to 2.5.20-Beta1 it has bugs that break builds here. Once those are fixed, a
    split has under a second of compile time left to save per edit.
 
 ## Measurements
@@ -80,7 +80,7 @@ What it costs:
 |---|---|
 | 2.5.0, `kotlin.jvm.enableIncrementalCompilationOfCommonSources=true` | Correct output, but a false `EXPECT_ACTUAL_IR_MISMATCH` error in an unedited file (KT-90955) after a few edits, until a full recompile |
 | The same plus `kotlin.internal.jvm.enableKmpClasspathMetadataForIncrementalCompilation=false` | No failure in 132 builds, warm-up included. Common code can see platform declarations, below |
-| 2.5.20-Beta1, on by default | Correct output, the same false error, in `composeApp` |
+| 2.5.20-Beta1, on by default | Correct output. `core`'s false error is gone, but one body edit in `core` gives `composeApp` the same kind of error (`TrashViewModel.selectTab`), twice out of two clean starts |
 | 2.5.0, `kotlin.kmp.separateCompilation=true` | `core` does not compile: common code uses JVM-only API |
 
 With the workaround an incremental build accepted a `commonMain` call to a `desktopMain` function,
@@ -92,4 +92,8 @@ After a series of edits (a new Room query, an `expect` signature, new files), it
 clean build's except for three, each with a redundant store and load. An earlier run left eleven
 different, `SavedView`'s serializer among them; those were not inspected.
 
-Next: when a Kotlin release fixes KT-90955, run the benchmark on it without the workaround.
+KT-90955's fix (JetBrains/kotlin#9403) is in 2.5.20-Beta1, not in 2.5.0. The error left in Beta1 looks
+like the gap that JetBrains/kotlin commit `cb4bd38415` (master, 2026-12-11) closes: references from
+the platform module were not collected. Beta1 lacks that commit, and no build with it was tried here.
+
+Next: on the first Kotlin release with that commit, run the benchmark without the workaround.
