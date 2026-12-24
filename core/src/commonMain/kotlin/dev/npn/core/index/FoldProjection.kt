@@ -58,6 +58,7 @@ internal sealed interface FoldScope {
             ): Events {
                 val documents = LinkedHashSet<String>()
                 val styledTags = LinkedHashSet<String>()
+                val relinked = LinkedHashSet<String>()
                 for (event in events) {
                     event.doc?.let(documents::add)
                     // Rename/merge/relink/style fan out to more docs/tags; every other op touches
@@ -72,9 +73,10 @@ internal sealed interface FoldScope {
                         }
 
                         // Its old document (event.doc) is superseded and the new one now shows the
-                        // old one's metadata; the chain of both is added below.
+                        // old one's metadata, unless it closes a loop, which changes what every
+                        // document on the loop resolves to, and what an earlier relink of one led to.
                         is JournalOp.Relink -> {
-                            documents += op.newDoc
+                            relinked += op.newDoc
                         }
 
                         // A definition change is library-wide: every document's projection of that
@@ -92,6 +94,7 @@ internal sealed interface FoldScope {
                         -> {}
                     }
                 }
+                if (relinked.isNotEmpty()) documents += state.relinkedWith(relinked)
                 // A document shows its predecessors' metadata: an event on any of a chain changes
                 // the row of the document the chain resolves to.
                 for (doc in documents.toList()) {

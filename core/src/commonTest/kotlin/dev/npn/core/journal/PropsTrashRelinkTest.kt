@@ -188,4 +188,68 @@ class PropsTrashRelinkTest {
         // order independent
         assertEquals(doc3, JournalFolder.fold(listOf(rZ, rA)).resolveDocId(doc))
     }
+
+    /** Two devices each linked a document to the one the other linked away: neither link stands. */
+    @Test
+    fun linksThatFormALoopHideNeitherDocument() {
+        val state = JournalFolder.fold(listOf(relink(1, doc, doc2, 10, "d1"), relink(1, doc2, doc, 20, "d2")))
+        assertEquals(doc, state.resolveDocId(doc))
+        assertEquals(doc2, state.resolveDocId(doc2))
+        assertTrue(state.isCurrent(doc))
+        assertTrue(state.isCurrent(doc2))
+        assertEquals(emptyList(), state.predecessorsOf(doc))
+        assertEquals(emptyList(), state.predecessorsOf(doc2))
+    }
+
+    /**
+     * Seed 53000226: a bake made doc3 of doc, and a device that had not seen it linked doc to doc2,
+     * which another had linked to doc. The bake's relink stands, so doc is not shown without its file.
+     */
+    @Test
+    fun aDocumentOnALoopFallsBackToItsEarlierRelink() {
+        val bake = relink(1, doc, doc3, 10, "d1")
+        val there = relink(1, doc2, doc, 20, "d2")
+        val back = relink(1, doc, doc2, 30, "d3")
+        for (events in listOf(listOf(bake, there, back), listOf(back, there, bake), listOf(there, back, bake))) {
+            val state = JournalFolder.fold(events)
+            assertEquals(doc3, state.resolveDocId(doc))
+            assertEquals(doc2, state.resolveDocId(doc2))
+            assertEquals(listOf(doc), state.predecessorsOf(doc3))
+            assertEquals(10L, state.keepTime(doc))
+        }
+    }
+
+    /** The links fallen back to can loop as well, and those give way too. */
+    @Test
+    fun aLoopOfEarlierRelinksGivesWayToo() {
+        val doc4 = "d".repeat(64)
+        val state =
+            JournalFolder.fold(
+                listOf(
+                    relink(1, doc, doc4, 5, "d1"),
+                    relink(2, doc, doc3, 10, "d1"),
+                    relink(1, doc3, doc, 15, "d2"),
+                    relink(1, doc2, doc, 20, "d3"),
+                    relink(3, doc, doc2, 30, "d1"),
+                ),
+            )
+        assertEquals(doc4, state.resolveDocId(doc))
+        assertEquals(doc3, state.resolveDocId(doc3))
+        assertEquals(doc2, state.resolveDocId(doc2))
+    }
+
+    /** A later relink of a document on the loop, to one outside it, ends the loop: the rest stand again. */
+    @Test
+    fun aLaterRelinkOutOfALoopEndsIt() {
+        val state = JournalFolder.fold(listOf(relink(1, doc, doc2, 10, "d1"), relink(1, doc2, doc, 20, "d2")))
+        state.apply(relink(2, doc, doc3, 30, "d1"))
+        assertEquals(doc3, state.resolveDocId(doc))
+        assertEquals(doc3, state.resolveDocId(doc2))
+    }
+
+    @Test
+    fun aDocumentLinkedToItselfIsCurrent() {
+        val state = JournalFolder.fold(listOf(relink(1, doc, doc2, 10, "d1"), relink(2, doc, doc, 20, "d1")))
+        assertEquals(doc, state.resolveDocId(doc))
+    }
 }

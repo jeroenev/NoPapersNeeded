@@ -96,6 +96,42 @@ class RelinkInheritanceTest {
             }
         }
 
+    /**
+     * A relink that closes a loop, a onto b, b onto c and c onto a, takes every link of it back: each
+     * document is shown again, b too, which the closing relink does not name.
+     */
+    @Test
+    fun aRelinkThatClosesALoopShowsEveryDocumentOnItAgain() =
+        runTest {
+            IndexRig.create().use { rig ->
+                val names = listOf("a.pdf", "b.pdf", "c.pdf")
+                names.forEach { rig.writePdf(it, it) }
+                val coordinator = rig.coordinator()
+                coordinator.rescan()
+                val (a, b, c) =
+                    names.map {
+                        rig.db
+                            .documentDao()
+                            .requireRowAtPath(it)
+                            .docId
+                    }
+
+                suspend fun shown() =
+                    listOf(a, b, c).filter {
+                        rig.db
+                            .documentDao()
+                            .getByDocId(it)
+                            ?.deleted == false
+                    }
+                coordinator.commitAndApply(listOf(PendingOp.relink(a, b)))
+                coordinator.commitAndApply(listOf(PendingOp.relink(b, c)))
+                shown() shouldContainExactly listOf(c)
+
+                coordinator.commitAndApply(listOf(PendingOp.relink(c, a)))
+                shown() shouldContainExactly listOf(a, b, c)
+            }
+        }
+
     /** A rig whose library holds one document, `c.pdf`, handed to [block] with a coordinator and its id. */
     private suspend fun withCurrent(block: suspend (IndexRig, JournalCoordinator, String) -> Unit) =
         IndexRig.create().use { rig ->

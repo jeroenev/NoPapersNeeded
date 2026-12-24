@@ -784,6 +784,13 @@ Kept by `BakeService`, `BakeRelink`, `DocContentFacadeImpl` and `FoldedState`:
   inherited views; the own-register views are test seams. The relink op supersedes: the old
   document is hidden (`resolveDocId`, `isCurrent`) and its bytes are a duplicate of the target
   while the library shows it (section 6.2).
+- **Relinks that form a loop all give way** (`FoldedState.resolveDocId`). Two devices make one when
+  each links a document missing there to one missing on the other before their journals meet. Either
+  link could hide the only document whose file is there, so neither stands: each document falls back
+  to its relink before that (a bake's, say), or is shown for itself when it has none. An incremental
+  fold projects every document the new relink ties to its own (`FoldedState.relinkedWith`), as
+  closing a loop, or leading out of one, changes them all. Two documents linked to each other stay
+  apart whichever is linked again; linking one to a third document settles both.
 - So an edit of the old document made after the relink, by a device that had not seen it, reaches
   the target as soon as it is folded, and nothing is copied, converges or can overwrite a newer
   edit. A document's history is its own events.

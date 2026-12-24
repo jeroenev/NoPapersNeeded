@@ -17,7 +17,8 @@ import dev.npn.core.model.SystemProperty
  *   rename's HLC (chained). Adds strictly after a rename keep their literal name.
  * - Props are last-writer-wins by HLC. Trash/restore is LWW, and so is delete/undelete; an
  *   undelete also takes the document out of the trash, and a delete that wins hides the document
- *   whatever its trash state. Relinks resolve to the highest-HLC winner per old doc.
+ *   whatever its trash state. Relinks resolve to the highest-HLC winner per old doc, but for
+ *   links that form a loop, which contradict each other and all give way ([standingRelinks]).
  * - The effective views read one id's own events. The inherited ones read a relink target's
  *   together with its predecessors': one register per field or property, LWW across all of them
  *   (a clear included), and one OR-set of tags.
@@ -78,8 +79,11 @@ internal class FoldedState {
         val stat: FileStat? = null,
     ) : HlcStamped
 
-    // --- relinks: oldDoc -> all claims; winner is highest hlc ---
+    // --- relinks: oldDoc -> all claims; winner is the highest hlc outside a loop ([standingRelinks]) ---
     private val relinks = HashMap<String, ArrayList<RelinkClaim>>()
+
+    // [standingRelinks], derived on demand and cached until the next relink applies.
+    private var standingRelinksCache: Map<String, RelinkClaim>? = null
 
     // [predecessorsOf] for every target, derived on demand and cached until the next relink applies.
     private var predecessorsCache: Map<String, List<String>>? = null
@@ -200,6 +204,7 @@ internal class FoldedState {
 
             is JournalOp.Relink -> {
                 relinks.getOrPut(doc) { ArrayList() }.add(RelinkClaim(op.newDoc, hlc))
+                standingRelinksCache = null
                 predecessorsCache = null
             }
 
@@ -443,7 +448,7 @@ internal class FoldedState {
     fun keepTime(doc: String): Long? =
         when {
             isDeleted(doc) -> deletedAtMillis(doc)
-            resolveDocId(doc) != doc -> relinks[doc]?.maxByOrNull { it.hlc }?.hlc?.physicalMillis
+            resolveDocId(doc) != doc -> standingRelinks()[doc]?.hlc?.physicalMillis
             isTrashed(doc) -> trashedAtMillis(doc)
             else -> restoredAtMillis(doc)
         }
@@ -469,15 +474,80 @@ internal class FoldedState {
     /**
      * Resolve the effective (current) document id by following the relink chain from [doc].
      * a->b->c yields c. Concurrent relinks for the same old doc resolve to the highest-HLC
-     * winner (deviceId tiebreak inside HLC guarantees determinism).
+     * winner (deviceId tiebreak inside HLC guarantees determinism), and links that form a loop
+     * give way to earlier ones ([standingRelinks]).
      */
     fun resolveDocId(doc: String): String {
+        val standing = standingRelinks()
         var current = doc
-        val seen = HashSet<String>()
-        while (seen.add(current)) {
-            current = relinks[current]?.maxByOrNull { it.hlc }?.newDoc ?: break
+        while (true) current = standing[current]?.newDoc ?: return current
+    }
+
+    /**
+     * The relink that stands for each superseded document: its latest, unless the latest links form
+     * a loop. Two devices make one when each links a document missing there to the one missing on
+     * the other before their journals meet: a->b and b->a, both of which say that the document they
+     * lead to is the one to keep. Neither can be believed over the other, as either could hide the
+     * only document whose file is there, so no link on a loop stands, and each of its documents
+     * falls back to the relink before it: one that a bake wrote for a still stands when a device
+     * that had not seen the bake linked a away (seed 53000226), where a loop taken as it is would
+     * leave a shown without its file and the baked document without a's metadata. A document with no
+     * earlier relink is current. What falls back can form another loop, which goes the same way. A
+     * document linked to itself stays current.
+     */
+    private fun standingRelinks(): Map<String, RelinkClaim> =
+        standingRelinksCache ?: resolveLoops().also { standingRelinksCache = it }
+
+    /**
+     * [standingRelinks], worked out. Loops share no document, and one stays a loop until its own
+     * links go, so the order they are found in changes nothing.
+     */
+    private fun resolveLoops(): Map<String, RelinkClaim> {
+        val latestFirst = relinks.mapValues { (_, claims) -> ArrayDeque(claims.sortedByDescending { it.hlc }) }
+
+        fun standing(doc: String): RelinkClaim? = latestFirst[doc]?.firstOrNull()?.takeIf { it.newDoc != doc }
+        while (true) {
+            val looping = docsOnLoops(latestFirst.keys) { standing(it)?.newDoc }
+            if (looping.isEmpty()) break
+            looping.forEach { latestFirst.getValue(it).removeFirst() }
         }
-        return current
+        return latestFirst.keys.mapNotNull { doc -> standing(doc)?.let { doc to it } }.toMap()
+    }
+
+    /** Every one of [docs] that following [next] from it leads back to. */
+    private fun docsOnLoops(
+        docs: Set<String>,
+        next: (String) -> String?,
+    ): Set<String> {
+        val done = HashSet<String>()
+        val looping = HashSet<String>()
+        for (start in docs) {
+            val path = LinkedHashSet<String>()
+            var current: String? = start
+            while (current != null && current !in done && path.add(current)) current = next(current)
+            if (current != null && current in path) looping += path.dropWhile { it != current }
+            done += path
+        }
+        return looping
+    }
+
+    /**
+     * Every document a relink ever tied to one of [docs], directly or through others, whether the
+     * relink stands or not, and [docs] themselves: the ones whose [resolveDocId] a relink of [docs]
+     * can change, as one that closes a loop or opens it does ([standingRelinks]).
+     */
+    fun relinkedWith(docs: Set<String>): Set<String> {
+        val neighbours = HashMap<String, MutableSet<String>>()
+        for ((old, claims) in relinks) {
+            for (claim in claims) {
+                neighbours.getOrPut(old) { HashSet() } += claim.newDoc
+                neighbours.getOrPut(claim.newDoc) { HashSet() } += old
+            }
+        }
+        val found = LinkedHashSet(docs)
+        val open = ArrayDeque(docs)
+        while (open.isNotEmpty()) neighbours[open.removeFirst()]?.forEach { if (found.add(it)) open += it }
+        return found
     }
 
     /**
