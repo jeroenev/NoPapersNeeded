@@ -398,6 +398,20 @@ internal class BakeService(
     }
 
     /**
+     * The swap never moved the original: another hand took the file before it could, and nothing of
+     * the document's is at the bake's path [norm] to restore. The baked bytes stay a leftover the
+     * next bake of the document removes first.
+     */
+    private fun warnMovedAway(
+        norm: String,
+        tmpPath: String,
+    ) {
+        val document = sensitive(norm, DOCUMENT)
+        val bakedAt = sensitive(tmpPath, DOCUMENT)
+        log.warn("$document was moved away before its bake could swap it; the baked bytes stay at $bakedAt")
+    }
+
+    /**
      * Put the original back at [norm] after the swap failed, so the document keeps its hash
      * [oldSha]. The original is at [norm] still (the move aside failed) or under [aside], an
      * ordinary recovery name, so one version is on disk at every step: baked bytes that a failed
@@ -408,8 +422,9 @@ internal class BakeService(
      * fails too is logged with where the original is, which the next rescan indexes; [read] is the
      * original's stat when the bake read it, which proves it under [aside]. One whose
      * swap never got to move the original ([movedAside] false) and finds it at neither place lost
-     * nothing: another hand (the app's own path move, a sync tool, the user) took the file between
-     * the bake's last look and its move, and that hand's rescan indexes it where it went.
+     * nothing: another hand (the app's own path move, a sync tool, the user) took the file, and that
+     * hand's rescan indexes it where it went. It can do so at any moment, so also between two looks
+     * of this restore (seed 52000014): what counts is where the original is once the restore failed.
      */
     private suspend fun restoreOriginal(
         norm: String,
@@ -425,13 +440,10 @@ internal class BakeService(
         suspend fun asideHolds() = runCatchingCancellable { holdsWhatWasRead(aside, read, oldSha) }.getOrDefault(false)
 
         suspend fun normHolds() = runCatchingCancellable { fs.holds(norm, oldSha) }.getOrDefault(false)
-        if (!movedAside && !normHolds() && !asideHolds()) {
-            // The swap never moved the original: another hand took the file before it could, and
-            // nothing of the document's is at the bake's path to restore. The baked bytes stay a
-            // leftover the next bake of the document removes first.
-            val document = sensitive(norm, DOCUMENT)
-            val bakedAt = sensitive(tmpPath, DOCUMENT)
-            log.warn("$document was moved away before its bake could swap it; the baked bytes stay at $bakedAt")
+        // Still at its path, so the bake never moved it: whatever takes it from here is another hand.
+        val neverMoved = !movedAside && normHolds()
+        if (!movedAside && !neverMoved && !asideHolds()) {
+            warnMovedAway(norm, tmpPath)
             return
         }
         runCatchingCancellable {
@@ -496,6 +508,10 @@ internal class BakeService(
                     log.warn(
                         "$message: ${sensitive(folder, FOLDER)} was deleted meanwhile, and the original with it$baked",
                     )
+                }
+
+                neverMoved -> {
+                    warnMovedAway(norm, tmpPath)
                 }
 
                 else -> {

@@ -479,6 +479,54 @@ class BakeServiceTest : TempDirTest("npn-bake-test") {
             log.entries.none { it.error is IllegalStateException }.shouldBeTrue()
         }
 
+    /**
+     * The same a moment later: the storage refused the move aside, and the other hand takes the
+     * file right after the restore found it at its path (seed 52000014, a rename meanwhile). The bake
+     * moved nothing, so the document is not lost, and this is no error either.
+     */
+    @Test
+    fun aFileMovedAwayWhileARefusedSwapIsUndoneIsNotAnError() =
+        runTest {
+            val original = fixturePdf()
+            val oldSha = stage(original)
+            val log = RecordingLog()
+            val racing =
+                object : LibraryFileSystem by fs {
+                    var refused = false
+
+                    override suspend fun move(
+                        fromRelPath: String,
+                        toRelPath: String,
+                    ) {
+                        if (fromRelPath == "doc.pdf") {
+                            refused = true
+                            throw IOException("refused")
+                        }
+                        fs.move(fromRelPath, toRelPath)
+                    }
+
+                    override suspend fun sha256(relPath: String): String {
+                        val hash = fs.sha256(relPath)
+                        if (refused && relPath == "doc.pdf") fs.move("doc.pdf", "elsewhere/doc.pdf")
+                        return hash
+                    }
+                }
+            assertFailsWith<IOException> {
+                bakeWithoutRelink(
+                    BakeService(racing, io, custodyOver(racing), log),
+                    oldSha,
+                )
+            }
+
+            fs.readBytes("elsewhere/doc.pdf") shouldBe original
+            noRecoveryLitter().shouldBeTrue()
+            log.entries.none { it.level == NpnLog.Level.ERROR }.shouldBeTrue()
+            log.entries
+                .any { it.level == NpnLog.Level.WARN && "moved away before its bake" in it.message }
+                .shouldBeTrue()
+            log.entries.none { it.error is IllegalStateException }.shouldBeTrue()
+        }
+
     @Test
     fun aFailedRelinkLeavesAnExternalReplacementAloneAndKeepsTheOriginalForRecovery() =
         runTest {

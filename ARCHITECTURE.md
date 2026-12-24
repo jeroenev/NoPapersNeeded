@@ -769,7 +769,9 @@ Kept by `BakeService`, `BakeRelink`, `DocContentFacadeImpl` and `FoldedState`:
   in the keep store, nor one an open bake intent names (`DocumentCustody.owedOriginals`), whose keep
   into the store is still owed. Between the original's move aside and the baked bytes' move in, the path is
   free for a moment; whoever takes it then, the bake's undo leaves that file alone and the original
-  under its recovery name (an accepted race, logged as a warning). Bakes run one at a time, each
+  under its recovery name (an accepted race, logged as a warning). A file another hand takes from
+  the path before the bake moved it, at any point of the bake's undo too, is not lost either: that
+  is a warning, and only an original the bake moved and nothing holds any more is an error. Bakes run one at a time, each
   whole, under the session's `BakeLock`; every bake of a
   path writes the same temporary file, and its relink must name the bytes it installed. A trash or delete for
   good holds that lock too, so it waits for a bake and then acts on the document the bake made

@@ -22,6 +22,7 @@ import dev.npn.core.rules.RuleField
 import dev.npn.core.watch.WatchedFolderImporter
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlin.random.Random
@@ -73,6 +74,7 @@ enum class OpKind(
     BAKE_RESTORE_REFUSED(1),
     BAKE_LEFTOVER_UNREADABLE(1),
     BAKE_STALLED(1),
+    BAKE_TAKEN(1),
     IMPORT_MULTIPAGE(3),
     SPLIT(4),
     SPLIT_SEEN_FAILING(1),
@@ -268,6 +270,7 @@ internal class SimGenerator(
             OpKind.BAKE_RESTORE_REFUSED -> s.live.pickOrNull()?.let { bakeRestoreRefused(sim, it, bake(it)) }
             OpKind.BAKE_LEFTOVER_UNREADABLE -> s.live.pickOrNull()?.let { bakeLeftoverUnreadable(sim, it, bake(it)) }
             OpKind.BAKE_STALLED -> s.live.pickOrNull()?.let { bakeStalled(random, sim, it, bake(it)) }
+            OpKind.BAKE_TAKEN -> s.live.pickOrNull()?.let { bakeTaken(sim, it, bake(it), rename(it)) }
             OpKind.IMPORT_MULTIPAGE -> importMultipage()
             OpKind.SPLIT -> splitAny(s)
             OpKind.SPLIT_SEEN_FAILING -> splitAny(s)?.let { splitSeenFailing(random, sim, syncScan, it) }
@@ -1137,9 +1140,7 @@ private fun bakeRescanned(
     doc: SimDoc,
     bake: Planned.Act,
 ): Planned.Group {
-    val folder = NpnPaths.parentDir(doc.relPath)
-    val aside = (if (folder.isEmpty()) "" else "$folder/") + NpnPaths.Temp.RECOVERY_PREFIX
-    val rule = SimFaults.Rule(FsMethod.MOVE, aside, SimFaults.Point.AFTER, times = 1)
+    val rule = SimFaults.Rule(FsMethod.MOVE, recoveryPrefix(doc), SimFaults.Point.AFTER, times = 1)
     val fault =
         Planned.Control("arm fault $rule", instant = true) {
             sim.fs.faults.arm(rule)
@@ -1318,4 +1319,46 @@ private fun legacyUnusedStyle(random: Random): Planned.Act {
         }
         "styled $tag"
     }
+}
+
+/**
+ * [bake] of [doc] whose move of the original aside the storage refuses, while the user [rename]s the
+ * document as the bake looks for the original to put back: the rename can take the file between two
+ * of the bake's looks. The bake moved nothing, so the original is not lost, and the bake must not
+ * report it on disk nowhere.
+ */
+private fun bakeTaken(
+    sim: Simulation,
+    doc: SimDoc,
+    bake: Planned.Act,
+    rename: Planned.Act,
+): Planned.Group {
+    val rule = SimFaults.Rule(FsMethod.MOVE, recoveryPrefix(doc), SimFaults.Point.BEFORE, times = 1)
+    val fault =
+        Planned.Control("arm fault $rule", instant = true) {
+            sim.fs.faults.arm(rule)
+            "armed"
+        }
+    val ended = CompletableDeferred<Unit>()
+    val fired = sim.fs.faults.fired
+    val baked =
+        Planned.Act(bake.text) { session ->
+            try {
+                bake.body(session)
+            } finally {
+                ended.complete(Unit)
+            }
+        }
+    val taken =
+        Planned.Act("${rename.text} once the bake's move aside failed") { session ->
+            while (!ended.isCompleted && sim.fs.faults.fired == fired) delay(1)
+            rename.body(session)
+        }
+    return Planned.Group(listOf(baked, taken), listOf(0L to fault))
+}
+
+/** Where a bake of [doc] moves its original aside, whatever the nonce in its name. */
+private fun recoveryPrefix(doc: SimDoc): String {
+    val folder = NpnPaths.parentDir(doc.relPath)
+    return (if (folder.isEmpty()) "" else "$folder/") + NpnPaths.Temp.RECOVERY_PREFIX
 }

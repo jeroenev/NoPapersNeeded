@@ -265,9 +265,11 @@ only there, not in the log. ci.yml keeps running only the CI-sized test above, i
   OCR completions, bake in place (also one whose move of the original aside lands but reports a
   failure while the app rescans back to back, so a rescan can list the original under its recovery
   name while the bake puts it back, one whose moves into place and back are both refused, one
-  that cannot read the hash of a temporary file an earlier bake left at its path, and one whose move
+  that cannot read the hash of a temporary file an earlier bake left at its path, one whose move
   of the baked bytes into place stalls past `WriteSettle.QUIET_MILLIS`, so the relink's own rescan
-  finds the baked file settled and the original under its recovery name),
+  finds the baked file settled and the original under its recovery name, and one whose move of the
+  original aside is refused while the user renames the document, which can take the file while the
+  bake looks for it to put back),
   multi-page imports and split (also one whose trash of the
   original fails while the sync tool scans the replica part-way, so a part it takes back may be on
   the other devices already), the relink of a missing document to other bytes, pages and thumbnails
