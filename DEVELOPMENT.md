@@ -494,27 +494,28 @@ fails if the launcher or any other executable lost its execute bit.
 
 ### The AOT cache
 
-Every desktop package carries a JDK AOT cache (`app.aot`, about 100 MB beside the jars, 16-24 MB of
+Every Linux package carries a JDK AOT cache (`app.aot`, about 100 MB beside the jars, 16-24 MB of
 the download): the classes a start loads, already parsed and linked, with the profiles the JIT
 compiler needs. The app shows its library in half the time and uses less memory. The uber-jar
 carries none: `java -jar` takes no JVM options from a jar, and a cache works only with the exact JVM
-it was made by.
+it was made by. The Windows installers carry none either: the installed app refused it, because the
+jars did not get the recorded file times back from the `.msi`.
 
 `:desktopApp:trainAotCache` copies the jpackage app image to `desktopApp/build/aot/app/` and adds the
 cache to the copy, which every package is built from. It starts the packaged app on a copy of the
 demo library; `AotTraining` closes it once the library's screen has settled. The run gets a home,
-settings and app data of its own, and on Linux an empty environment and an Xvfb display, so it needs
-no desktop and never sees the user's library; Linux packaging therefore needs `Xvfb` (the `xvfb`
+settings and app data of its own, an empty environment and an Xvfb display, so it needs no desktop
+and never sees the user's library; packaging therefore needs `Xvfb` (the `xvfb`
 package). It adds about 20 seconds. `-Pnpn.aot.skip=true` packages without a cache.
 
 The JVM uses the cache only when nothing it recorded has changed: the JVM itself, the class path, and
 each jar's size **and modification time**. Otherwise it starts as if there were none, only slower, and
 the launcher keeps it quiet about that, since those messages would go to stdout, into a command's
-output. Packaging tools reset file times, so the jars get a fixed one (`AotCache.jarTime`): on Linux
-the epoch, which is what a Flatpak gives every file. `PackageLinuxInstallerTask` makes dpkg-deb and
+output. Packaging tools reset file times, so the jars get a fixed one (`AotCache.JAR_TIME`): the
+epoch, which is what a Flatpak gives every file. `PackageLinuxInstallerTask` makes dpkg-deb and
 rpmbuild keep it. `.github/scripts/check-aot-cache.sh` starts the app from every built package with
-`-XX:AOTMode=on`, which fails when the cache is refused; CI runs it on the AppImage and the `.msi`, a
-release on all of them. To see why an installed app refuses its cache, start it with
+`-XX:AOTMode=on`, which fails when the cache is refused; CI runs it on the AppImage, a release on
+all of them. To see why an installed app refuses its cache, start it with
 `_JAVA_OPTIONS=-Xlog:aot`. A JVM whose default heap reaches 32 GB (128 GB of memory or more) cannot
 use it, as it then runs without compressed object pointers.
 

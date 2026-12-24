@@ -2,7 +2,7 @@
 # Starts the app from every package built so far with -XX:AOTMode=on, which makes the JVM exit when it
 # cannot use the package's AOT cache. A user's app would start without it and say nothing, only slower:
 # the JVM refuses the cache when a jar's size or time is not the recorded one, which is up to the
-# packaging tools (AotCache in buildSrc). Run after the package tasks; from Git Bash on Windows.
+# packaging tools (AotCache in buildSrc). Run after the package tasks.
 set -euo pipefail
 
 cd "$(git rev-parse --show-toplevel)"
@@ -22,8 +22,7 @@ check() {
         echo "$output"
         exit 1
     fi
-    # The Windows launcher has no console to print the version to.
-    if [ "${OS-}" != Windows_NT ] && ! grep -qx "$expected" <<<"$output"; then
+    if ! grep -qx "$expected" <<<"$output"; then
         echo "::error::$package printed no version $expected:"
         echo "$output"
         exit 1
@@ -61,20 +60,6 @@ for bundle in "$packages"/flatpak/*.flatpak; do
     # Where flatpak checks the files out, with the times the app sees; the bundled runtime runs on the host.
     check "${bundle##*/}" "$location/files/lib/no-papers-needed/bin/no-papers-needed"
     unset FLATPAK_USER_DIR
-done
-
-# Installs the app, so only on a CI runner. The .exe installer wraps this same .msi. A cabinet stores
-# local times without their zone, so the install happens in another time zone than the build: a user's
-# is rarely the runner's.
-for msi in "$packages"/compose/binaries/main/msi/*.msi; do
-    [ -e "$msi" ] || continue
-    if [ -z "${CI-}" ]; then
-        echo "${msi##*/} is only checked in CI, where it can be installed" >&2
-        continue
-    fi
-    tzutil.exe //s "Tokyo Standard Time"
-    msiexec.exe //i "$(cygpath -w "$msi")" //qn //norestart
-    check "${msi##*/}" "$(cygpath "$PROGRAMFILES")/no-papers-needed/no-papers-needed.exe"
 done
 
 if [ "$checked" = 0 ]; then

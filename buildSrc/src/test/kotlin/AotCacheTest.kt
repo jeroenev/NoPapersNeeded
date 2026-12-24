@@ -1,5 +1,4 @@
 import java.io.File
-import java.time.Instant
 import kotlin.io.path.createTempDirectory
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -37,15 +36,10 @@ class AotCacheTest {
         val jar = root.resolve("a.jar").apply { writeText("jar") }
         val cfg = root.resolve("a.cfg").apply { writeText("cfg") }
 
-        AotCache.stampJars(root, Instant.EPOCH)
+        AotCache.stampJars(root)
 
         assertEquals(0, jar.lastModified())
         assertEquals(true, cfg.lastModified() > 0)
-    }
-
-    @Test
-    fun windowsTimeFitsACabinetThatCountsInStepsOfTwoSeconds() {
-        assertEquals(0, AotCache.jarTime(windows = true).epochSecond % 2)
     }
 
     @Test

@@ -1,6 +1,5 @@
 import org.gradle.jvm.toolchain.JavaLanguageVersion
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
-import org.jetbrains.compose.desktop.application.tasks.AbstractJPackageTask
 
 plugins {
     id("org.jetbrains.kotlin.jvm")
@@ -135,7 +134,7 @@ val distributableAppImages = "compose/binaries/main/app"
 val distributableAppImage = layout.buildDirectory.dir("$distributableAppImages/$npnAppName")
 
 // --- JDK AOT cache --------------------------------------------------------
-// Every package is built from this copy of the app image, which carries a cache of the classes a
+// Every Linux package is built from this copy of the app image, which carries a cache of the classes a
 // start loads (DEVELOPMENT.md, "The AOT cache"). Making it runs the app once;
 // -Pnpn.aot.skip=true packages the app without it, for a quick local build, never for a release.
 val aotAppImages = "aot/app"
@@ -157,15 +156,6 @@ val aotSkip =
 val packagedAppImages = if (aotSkip) distributableAppImages else aotAppImages
 val packagedAppImage = layout.buildDirectory.dir("$packagedAppImages/$npnAppName")
 val createPackagedAppImage: Any = if (aotSkip) "createDistributable" else trainAotCache
-
-// The plugin builds the Windows installers from createDistributable's own image. It registers and
-// configures their tasks after this script, so this waits until the plugin is done.
-afterEvaluate {
-    tasks.withType<AbstractJPackageTask>().named { it == "packageMsi" || it == "packageExe" }.configureEach {
-        dependsOn(createPackagedAppImage)
-        appImage.set(layout.buildDirectory.dir(packagedAppImages))
-    }
-}
 
 // Every Linux package ships the one desktop entry template (linux/), so they share its categories
 // and StartupWMClass; each fills in how it starts the app and names its icon.

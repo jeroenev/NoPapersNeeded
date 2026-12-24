@@ -83,7 +83,7 @@ mise wraps Gradle (`mise tasks` lists all).
   `testing-on-android` skill (`mise deploy`, `mise emulator --headless`).
 - Android builds cross-compile the bundled rclone, so they need Go 1.26+ and NDK 29
   (DEVELOPMENT.md); `-Pnpn.rclone.skip=true` skips it while iterating, never for a release.
-- Desktop packages run the app once, on Xvfb and a copy of the demo library, to record the AOT cache
+- Linux packages run the app once, on Xvfb and a copy of the demo library, to record the AOT cache
   they ship (`trainAotCache`; DEVELOPMENT.md, "The AOT cache"); `-Pnpn.aot.skip=true` leaves it out
   while iterating, never for a release. A JVM option added to the launcher, or a packaging step that
   changes a jar or its file time, can make the JVM refuse the cache without a word:

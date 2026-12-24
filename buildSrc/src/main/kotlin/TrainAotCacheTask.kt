@@ -15,12 +15,12 @@ import java.util.Properties
 import java.util.concurrent.TimeUnit
 
 /**
- * Copies the jpackage app image and adds a JDK AOT cache to the copy, which every package is then
+ * Copies the Linux jpackage app image and adds a JDK AOT cache to the copy, which every Linux package is then
  * built from: classes already loaded and linked, so the app starts faster and in less memory.
  *
  * The cache is made by running the app itself once (`AotTraining` in desktopApp closes it): on a
- * copy of [library], with a home, settings and app data of its own, and on Linux on an Xvfb display
- * of its own with nothing of the caller's environment, so it reads and writes no user data and needs
+ * copy of [library], with a home, settings and app data of its own, on an Xvfb display of its
+ * own and with nothing of the caller's environment, so it reads and writes no user data and needs
  * no desktop. The task fails when the finished image does not start on its cache.
  *
  * Compose's `AotMode.AotPrebuild` does the same for the `release` build type only, which these
@@ -45,8 +45,6 @@ abstract class TrainAotCacheTask : DefaultTask() {
     @get:OutputDirectory
     abstract val outDir: DirectoryProperty
 
-    private val windows = System.getProperty("os.name").startsWith("Windows")
-
     @TaskAction
     fun train() {
         val name = appName.get()
@@ -55,13 +53,13 @@ abstract class TrainAotCacheTask : DefaultTask() {
         val image = out.resolve(name)
         TreeCopy.keepingModes(appImages.get().asFile.resolve(name), image)
 
-        val appDir = AotCache.appDir(image, windows)
-        AotCache.stampJars(appDir, AotCache.jarTime(windows))
-        val launcher = AotCache.launcher(image, name, windows)
+        val appDir = AotCache.appDir(image)
+        AotCache.stampJars(appDir)
+        val launcher = AotCache.launcher(image, name)
         val cache = appDir.resolve(AotCache.FILE_NAME)
 
         temporaryDir.deleteRecursively()
-        val sandbox = Sandbox(temporaryDir, windows)
+        val sandbox = Sandbox(temporaryDir)
         sandbox.openOnStart(library.get().asFile)
         val recording = temporaryDir.resolve("recording.aotconf")
         val record =
@@ -86,9 +84,8 @@ abstract class TrainAotCacheTask : DefaultTask() {
         logger.lifecycle("AOT cache of ${cache.length() / BYTES_PER_MB} MB added to $image")
     }
 
-    /** Runs [block] with the name of a display: an Xvfb of its own on Linux, the desktop's on Windows. */
-    private fun withDisplay(block: (String?) -> Unit) {
-        if (windows) return block(null)
+    /** Runs [block] with the name of a display of its own, an Xvfb. */
+    private fun withDisplay(block: (String) -> Unit) {
         val log = temporaryDir.resolve("xvfb.log")
         val xvfb =
             try {
@@ -120,7 +117,6 @@ abstract class TrainAotCacheTask : DefaultTask() {
 /** The home, settings and app data the training run gets in place of the user's, under [root]. */
 private class Sandbox(
     private val root: File,
-    private val windows: Boolean,
 ) {
     private val home = root.resolve("home").apply { mkdirs() }
     private val config = root.resolve("config").apply { mkdirs() }
@@ -152,23 +148,15 @@ private class Sandbox(
                 .redirectErrorStream(true)
                 .redirectOutput(log(step))
         val environment = builder.environment()
-        if (windows) {
-            // Windows programs need much of the environment (SystemRoot and so on), so it stays.
-            environment.keys.removeAll(JVM_OPTION_VARIABLES)
-            environment["APPDATA"] = config.path
-            environment["LOCALAPPDATA"] = data.path
-            environment["USERPROFILE"] = home.path
-        } else {
-            val path = environment["PATH"]
-            environment.clear()
-            path?.let { environment["PATH"] = it }
-            environment["HOME"] = home.path
-            environment["XDG_CONFIG_HOME"] = config.path
-            environment["XDG_DATA_HOME"] = data.path
-            environment["XDG_CACHE_HOME"] = root.resolve("cache").path
-            environment["LANG"] = "C.UTF-8"
-            display?.let { environment["DISPLAY"] = it }
-        }
+        val path = environment["PATH"]
+        environment.clear()
+        path?.let { environment["PATH"] = it }
+        environment["HOME"] = home.path
+        environment["XDG_CONFIG_HOME"] = config.path
+        environment["XDG_DATA_HOME"] = data.path
+        environment["XDG_CACHE_HOME"] = root.resolve("cache").path
+        environment["LANG"] = "C.UTF-8"
+        display?.let { environment["DISPLAY"] = it }
         // The JVM takes user.home from the account, not from the environment.
         environment["JAVA_TOOL_OPTIONS"] = AotCache.toolOptions(jvmOptions + "-Duser.home=$home")
 
@@ -177,20 +165,19 @@ private class Sandbox(
         if (!ended) stop(process, log(step))
         if (!ended || process.exitValue() != 0) {
             val how = if (ended) "exited with ${process.exitValue()}" else "took over $LIMIT_MINUTES minutes"
-            // The Windows launcher has no console, so what the app says is only in its own log.
             val logs = listOf(data.resolve("no-papers-needed/npn.log"), log(step)).filter { it.isFile }
             val said = logs.joinToString("\n") { "--- $it\n" + it.readLines().takeLast(LOG_TAIL).joinToString("\n") }
             throw GradleException("AOT cache, step '$step': the app $how\n$said")
         }
     }
 
-    /** Ends a run that hangs, its threads added to [log]. On Windows the app is a child process of its launcher. */
+    /** Ends a run that hangs, its threads added to [log]. */
     private fun stop(
         process: Process,
         log: File,
     ) {
         val processes = listOf(process.toHandle()) + process.descendants().toList()
-        val jcmd = File(System.getProperty("java.home"), if (windows) "bin/jcmd.exe" else "bin/jcmd")
+        val jcmd = File(System.getProperty("java.home"), "bin/jcmd")
         for (each in processes) {
             ProcessBuilder(jcmd.path, "${each.pid()}", "Thread.print")
                 .redirectErrorStream(true)
@@ -206,6 +193,5 @@ private class Sandbox(
         const val LIMIT_MINUTES = 3L
         const val JCMD_LIMIT_SECONDS = 20L
         const val LOG_TAIL = 400
-        val JVM_OPTION_VARIABLES = setOf("JAVA_TOOL_OPTIONS", "_JAVA_OPTIONS", "JDK_JAVA_OPTIONS")
     }
 }

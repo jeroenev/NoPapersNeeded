@@ -4,7 +4,7 @@ import java.nio.file.attribute.FileTime
 import java.time.Instant
 
 /**
- * What a jpackage app image needs to carry a JDK AOT cache (JEP 483/514): where its files are, the
+ * What a Linux jpackage app image needs to carry a JDK AOT cache (JEP 483/514): where its files are, the
  * launcher options that use it, and jar times that every package keeps.
  *
  * The JVM checks each jar's size and modification time against the ones it recorded, and starts
@@ -15,31 +15,22 @@ object AotCache {
     const val FILE_NAME = "app.aot"
 
     /**
-     * The epoch on Linux, the one time a Flatpak can have: OSTree stores no times and checks every
-     * file out with this one. A Windows Installer cabinet starts at 1980 and counts in steps of two
-     * seconds, so Windows gets a time that fits.
+     * The one time a Flatpak can have: OSTree stores no times and checks every file out with this one.
      */
-    fun jarTime(windows: Boolean): Instant = if (windows) Instant.parse("2000-01-01T00:00:00Z") else Instant.EPOCH
+    val JAR_TIME: Instant = Instant.EPOCH
 
     /** The directory jpackage keeps the jars and the launcher's configuration in. */
-    fun appDir(
-        image: File,
-        windows: Boolean,
-    ): File = image.resolve(if (windows) "app" else "lib/app")
+    fun appDir(image: File): File = image.resolve("lib/app")
 
     fun launcher(
         image: File,
         appName: String,
-        windows: Boolean,
-    ): File = image.resolve(if (windows) "$appName.exe" else "bin/$appName")
+    ): File = image.resolve("bin/$appName")
 
-    fun stampJars(
-        appDir: File,
-        time: Instant,
-    ) {
+    fun stampJars(appDir: File) {
         val jars = appDir.listFiles { file -> file.extension == "jar" }.orEmpty()
         require(jars.isNotEmpty()) { "no jars in $appDir" }
-        jars.forEach { Files.setLastModifiedTime(it.toPath(), FileTime.from(time)) }
+        jars.forEach { Files.setLastModifiedTime(it.toPath(), FileTime.from(JAR_TIME)) }
     }
 
     /**

@@ -276,10 +276,6 @@ jobs:
         shell: bash
         run: bash .github/scripts/check-bundled-rclone.sh
 
-      - name: Check the AOT cache of the installed app
-        shell: bash
-        run: bash .github/scripts/check-aot-cache.sh
-
       - name: Upload to draft release
         shell: bash
         env:

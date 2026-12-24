@@ -106,7 +106,7 @@ abstract class PackageLinuxInstallerTask
                 .exec {
                     executable = jpackageTool.get()
                     args = jpackageArgs
-                    environment("SOURCE_DATE_EPOCH", AotCache.jarTime(windows = false).epochSecond)
+                    environment("SOURCE_DATE_EPOCH", AotCache.JAR_TIME.epochSecond)
                     environment("HOME", macros.parentFile.absolutePath)
                 }.assertNormalExitValue()
             logger.lifecycle("The distribution is written to ${dest.absolutePath}")
