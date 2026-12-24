@@ -83,6 +83,9 @@ if [ "${CI-}" = true ] || ! command -v flock >/dev/null 2>&1; then
     exec "$gradlew" "$@"
 fi
 
+# Memory that JVMs of dead builds still hold goes back first; a failure here never stops a build.
+sh "$(dirname -- "$0")/stop-abandoned-jvms.sh" 9>&- || true
+
 slots=${NPN_GRADLE_SLOTS-}
 if [ -z "$slots" ]; then
     mem_kib=$(awk '/^MemTotal:/ { print $2 }' /proc/meminfo 2>/dev/null || true)

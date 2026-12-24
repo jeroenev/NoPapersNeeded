@@ -33,7 +33,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Shell scripts
-        run: shellcheck .githooks/* .mise/tasks/* .github/scripts/* gradle/build-slot.sh
+        run: shellcheck .githooks/* .mise/tasks/* .github/scripts/* gradle/build-slot.sh gradle/stop-abandoned-jvms.sh
 
       # actionlint also shellchecks each workflow's run steps.
       - name: Workflows

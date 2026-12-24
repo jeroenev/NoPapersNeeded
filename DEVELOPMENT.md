@@ -125,6 +125,12 @@ build that runs `gradlew` itself does not wait for its own slot. The `wrapper` t
 back when it regenerates `gradlew` (`GradlewSlotHook` in `buildSrc`, whose test checks the
 committed script has them).
 
+With `NPN_GRADLE_SLICE` set, `build-slot.sh` first runs `gradle/stop-abandoned-jvms.sh`, which stops
+the JVMs in that slice no build can use any more: test workers and PIT minions whose parent is gone
+(a Gradle daemon the kernel killed for memory leaves them behind), and a Kotlin daemon stuck in its
+last session, which never reaches its idle timeout. It prints what it stopped; `--dry-run` only
+lists. Daemons that still serve builds, and everything outside the slice, are left alone.
+
 ### Task runner (mise)
 
 Common build, run, test, and device-deploy commands are wrapped as
