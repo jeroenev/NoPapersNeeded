@@ -120,14 +120,17 @@ interface PdfEngine {
     suspend fun imagesToPdf(images: List<ByteArray>): ByteArray
 
     /**
-     * Build a new PDF containing exactly the pages of [file] at [pageIndices] (0-based, in the
-     * given order). Throws [PdfOpenException] on an invalid source and [IllegalArgumentException]
-     * on an empty or out-of-range index list. The source is never modified.
+     * Write a new PDF containing exactly the pages of [file] at [pageIndices] (0-based, in the
+     * given order) to [sink] in chunks (the buffer and how much of it is filled): the pages of a
+     * large PDF are too large to hold in memory whole. Throws [PdfOpenException] on an invalid source
+     * and [IllegalArgumentException] on an empty or out-of-range index list; what [sink] throws is
+     * rethrown. The source is never modified.
      */
     suspend fun extractPages(
         file: OpenFile,
         pageIndices: List<Int>,
-    ): ByteArray
+        sink: (ByteArray, Int) -> Unit,
+    )
 }
 
 class PdfOpenException(

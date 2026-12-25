@@ -1,6 +1,7 @@
 package dev.npn.core.pdf
 
 import dev.npn.core.fs.OpenFile
+import dev.npn.core.fs.asOutputStream
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -110,7 +111,8 @@ internal class PdfBoxEngine(
     override suspend fun extractPages(
         file: OpenFile,
         pageIndices: List<Int>,
-    ): ByteArray =
+        sink: (ByteArray, Int) -> Unit,
+    ): Unit =
         withContext(io) {
             require(pageIndices.isNotEmpty()) { "pageIndices must not be empty" }
             loadOrThrow(file).use { src ->
@@ -119,9 +121,7 @@ internal class PdfBoxEngine(
                 }
                 PDDocument().use { dst ->
                     for (index in pageIndices) dst.importPage(src.getPage(index))
-                    val out = ByteArrayOutputStream()
-                    dst.save(out)
-                    out.toByteArray()
+                    sink.asOutputStream().use { dst.save(it) }
                 }
             }
         }

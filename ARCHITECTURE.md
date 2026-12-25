@@ -455,10 +455,10 @@ mapping crashes the process.
 What is made of a document and kept as its own (a thumbnail, page count, creation date, OCR text,
 e-invoice fields, a baked copy) is made in `withDocument`: the open file is hashed as a stream, and
 the result counts only if the path still has its stat afterwards, or the open file its hash. A split
-asks the same per part (`DocumentFile.read`). Baked bytes are never held whole either: the PDF
-library writes them to a sink in chunks, into the bake's temporary file (`writeChunkedOnce`) or the
-copy that is shared or exported. What is built in memory is still a byte array: a PDF made from
-images, and split parts.
+asks the same per part (`DocumentFile.read`). Baked bytes and split parts are never held whole
+either: the PDF library writes them to a sink in chunks, into the bake's temporary file or the part's
+staging file (`writeChunkedOnce`), or the copy that is shared or exported. Only a PDF made from images
+is still built in memory as a byte array.
 
 `ViewedDocuments` keeps the documents being paged through open, so turning a page neither reads the
 file nor parses its structure again:

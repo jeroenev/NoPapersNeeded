@@ -7,7 +7,6 @@ import dev.npn.core.fs.DocumentFile
 import dev.npn.core.fs.LibraryFileSystem
 import dev.npn.core.fs.NpnPaths
 import dev.npn.core.fs.openDocument
-import dev.npn.core.fs.sha256Bytes
 import dev.npn.core.fs.withNameToken
 import dev.npn.core.pdf.PdfEngine
 import dev.npn.core.util.NpnLog
@@ -94,14 +93,13 @@ internal class SplitService(
             for ((i, segment) in segments.withIndex()) {
                 val outcome =
                     runCatchingCancellable {
-                        // Written over since it was opened, the file has another document's pages.
-                        val partBytes =
-                            document.read { pdfEngine.extractPages(it, segment.toList()) }
-                                ?: return Result.Failed(SplitFailure.DOCUMENT_UNAVAILABLE)
                         // Named for its bytes as well: two devices splitting one document make other
                         // bytes (a fresh PDF /ID), which must not meet under one name in the folder.
-                        val name = withNameToken("$baseName.pdf", sha256Bytes(partBytes), label = "part ${i + 1}")
-                        importService.importBytes(partBytes, name, folder)
+                        importService.importWritten(
+                            toDir = folder,
+                            nameFor = { hash -> withNameToken("$baseName.pdf", hash, label = "part ${i + 1}") },
+                        ) { tmpPath -> writePart(document, segment, tmpPath) }
+                            ?: return Result.Failed(SplitFailure.DOCUMENT_UNAVAILABLE)
                     }.getOrElse {
                         log.warn("Making part ${i + 1} of ${sensitive(doc.relPath, DOCUMENT)} failed", it)
                         return Result.Failed(SplitFailure.NOT_COMPLETED)
@@ -115,6 +113,20 @@ internal class SplitService(
             if (!complete) rollBack(parts)
         }
     }
+
+    /**
+     * Write the pages [segment] of [document] to [tmpPath] as they are made, as a part of a large PDF
+     * is too large to hold in memory. False when the file was written over since it was opened: it
+     * then has another document's pages.
+     */
+    private suspend fun writePart(
+        document: DocumentFile,
+        segment: IntRange,
+        tmpPath: String,
+    ): Boolean =
+        document.read { file ->
+            fs.writeChunkedOnce(tmpPath) { sink -> pdfEngine.extractPages(file, segment.toList(), sink) }
+        } != null
 
     /**
      * Take back the parts a split imported, for a split that will not complete. Only the parts it

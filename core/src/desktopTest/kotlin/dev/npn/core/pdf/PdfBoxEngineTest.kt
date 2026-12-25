@@ -13,7 +13,14 @@ import kotlinx.coroutines.test.runTest
 import org.apache.pdfbox.Loader
 import org.apache.pdfbox.cos.COSName
 import org.apache.pdfbox.cos.COSString
+import org.apache.pdfbox.pdmodel.PDDocument
+import org.apache.pdfbox.pdmodel.PDPage
+import org.apache.pdfbox.pdmodel.PDResources
+import org.apache.pdfbox.pdmodel.common.PDStream
+import org.apache.pdfbox.pdmodel.graphics.image.PDImageXObject
 import java.awt.Color
+import java.io.ByteArrayOutputStream
+import kotlin.random.Random
 import kotlin.test.Test
 
 class PdfBoxEngineTest {
@@ -156,6 +163,38 @@ class PdfBoxEngineTest {
                 documentId(otherPdf) shouldNotBe documentId(pdf)
             }
         }
+
+    /** The pages of a large PDF leave in chunks, whatever the size of the streams in them: none is held whole. */
+    @Test
+    fun extractedPagesAreHandedOverInChunks() =
+        runTest {
+            val chunk = 64 * 1024
+            val image = Random(1).nextBytes(40 * chunk)
+            val pdf =
+                PDDocument().use { doc ->
+                    repeat(2) { doc.addPage(PDPage()) }
+                    val resources = PDResources().apply { put(COSName.getPDFName("Im"), imageOf(doc, image)) }
+                    doc.getPage(1).resources = resources
+                    ByteArrayOutputStream().also { doc.save(it) }.toByteArray()
+                }
+            val lengths = ArrayList<Int>()
+            val part = ByteArrayOutputStream()
+
+            engine.extractPages(BytesFile(pdf), listOf(1)) { bytes, length ->
+                lengths += length
+                part.write(bytes, 0, length)
+            }
+
+            part.size() shouldBeGreaterThan image.size
+            lengths.max() shouldBeLessThanOrEqual chunk
+            Loader.loadPDF(part.toByteArray()).use { it.numberOfPages shouldBe 1 }
+        }
+
+    /** An image XObject holding [bytes] as they are. */
+    private fun imageOf(
+        doc: PDDocument,
+        bytes: ByteArray,
+    ) = PDImageXObject(PDStream(doc, bytes.inputStream()), null)
 
     @Test
     fun openThrowsOnInvalidPdf() =

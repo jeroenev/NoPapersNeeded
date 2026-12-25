@@ -25,8 +25,7 @@ internal fun loadPdf(
     file: OpenFile,
 ): PDDocument {
     PdfBoxAndroidInit.ensure(context)
-    val memory = MemoryUsageSetting.setupMixed(PARSED_IN_MEMORY_BYTES).setTempDir(context.cacheDir)
-    val scratch = ScratchFile(memory)
+    val scratch = ScratchFile(pdfMemory(context))
     var parsed = false
     try {
         val parser = PDFParser(PdfBoxAndroidFile(file), scratch)
@@ -37,6 +36,10 @@ internal fun loadPdf(
         if (!parsed) scratch.close()
     }
 }
+
+/** Where a document keeps its streams: in memory up to [PARSED_IN_MEMORY_BYTES], then in a scratch file. */
+internal fun pdfMemory(context: Context): MemoryUsageSetting =
+    MemoryUsageSetting.setupMixed(PARSED_IN_MEMORY_BYTES).setTempDir(context.cacheDir)
 
 /** An [OpenFile] as pdfbox-android's (PDFBox 2's) random access. */
 private class PdfBoxAndroidFile(

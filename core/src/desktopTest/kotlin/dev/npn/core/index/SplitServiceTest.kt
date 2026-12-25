@@ -4,6 +4,7 @@ import dev.npn.core.db.DocumentEntity
 import dev.npn.core.db.documentEntity
 import dev.npn.core.db.isLive
 import dev.npn.core.fs.LibraryFileSystem
+import dev.npn.core.fs.NpnPaths
 import dev.npn.core.fs.OpenFile
 import dev.npn.core.fs.libraryPdfs
 import dev.npn.core.fs.withNameToken
@@ -21,6 +22,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
+import java.io.ByteArrayOutputStream
+import java.io.IOException
 import java.nio.file.Files
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -45,10 +48,11 @@ class SplitServiceTest {
         override suspend fun extractPages(
             file: OpenFile,
             pageIndices: List<Int>,
-        ): ByteArray {
+            sink: (ByteArray, Int) -> Unit,
+        ) {
             made++
             if (made == failingPart) throw failure
-            return real.extractPages(file, pageIndices)
+            real.extractPages(file, pageIndices, sink)
         }
     }
 
@@ -95,6 +99,77 @@ class SplitServiceTest {
                 .shouldBeEmpty()
         }
 
+    /** PDFBox, except that it runs [midPart] halfway through writing the part numbered [part] (1-based). */
+    private class HalfWrittenPart(
+        private val part: Int,
+        private val real: PdfEngine = PdfBoxEngine(),
+        private val midPart: suspend () -> Unit,
+    ) : PdfEngine by real {
+        private var made = 0
+
+        override suspend fun extractPages(
+            file: OpenFile,
+            pageIndices: List<Int>,
+            sink: (ByteArray, Int) -> Unit,
+        ) {
+            if (++made != part) return real.extractPages(file, pageIndices, sink)
+            val whole = ByteArrayOutputStream()
+            real.extractPages(file, pageIndices) { bytes, length -> whole.write(bytes, 0, length) }
+            val bytes = whole.toByteArray()
+            sink(bytes, bytes.size / 2)
+            midPart()
+            val rest = bytes.copyOfRange(bytes.size / 2, bytes.size)
+            sink(rest, rest.size)
+        }
+    }
+
+    /**
+     * Parts reach the disk as they are made, so a split can end with half of one there: the disk
+     * fills up, or the split is cancelled. Nothing of it stays, in the library or in its temp folder.
+     */
+    @Test
+    fun aPartWrittenHalfwayLeavesNothing() =
+        runTest {
+            val original = stageOriginal()
+            val pages = listOf(0..0, 1..1)
+            for (part in 1..2) {
+                val full = HalfWrittenPart(part) { throw IOException("disk full") }
+                SplitService(rig.fs, full, rig.importService, dao)
+                    .split(original.docId, pages)
+                    .shouldBeInstanceOf<SplitService.Result.Failed>()
+                    .reason shouldBe SplitFailure.NOT_COMPLETED
+                shouldHoldOnlyTheOriginal(original)
+
+                val cancelled = HalfWrittenPart(part) { throw CancellationException("closing") }
+                assertFailsWith<CancellationException> {
+                    SplitService(rig.fs, cancelled, rig.importService, dao).split(original.docId, pages)
+                }
+                shouldHoldOnlyTheOriginal(original)
+            }
+        }
+
+    /** The part is complete and a PDF, but its pages can be another file's: it is dropped where it was staged. */
+    @Test
+    fun aFileWrittenOverWhileAPartIsWrittenIsNotSplit() =
+        runTest {
+            val original = stageOriginal()
+            val overwritten = PdfFixtures.embeddedTextPdf("another file")
+            val engine = HalfWrittenPart(2) { Files.write(rig.libRoot.resolve("contract.pdf"), overwritten) }
+
+            val result = SplitService(rig.fs, engine, rig.importService, dao).split(original.docId, listOf(0..0, 1..1))
+
+            result.shouldBeInstanceOf<SplitService.Result.Failed>().reason shouldBe SplitFailure.DOCUMENT_UNAVAILABLE
+            shouldHoldOnlyTheOriginal(original)
+            rig.fs.readBytes("contract.pdf") shouldBe overwritten
+        }
+
+    /** The library lists [original] alone, and no part is left staged. */
+    private suspend fun shouldHoldOnlyTheOriginal(original: DocumentEntity) {
+        rig.fs.libraryPdfs() shouldBe listOf(original.relPath)
+        dao.getAllLive().map { it.docId } shouldBe listOf(original.docId)
+        rig.fs.listAllUnder(NpnPaths.TMP_DIR).shouldBeEmpty()
+    }
+
     /** The later parts would be another file's pages, under this document's name and metadata. */
     @Test
     fun aFileWrittenOverBetweenTwoPartsTakesBackTheFirst() =
@@ -109,9 +184,10 @@ class SplitServiceTest {
                     override suspend fun extractPages(
                         file: OpenFile,
                         pageIndices: List<Int>,
-                    ): ByteArray {
+                        sink: (ByteArray, Int) -> Unit,
+                    ) {
                         if (++made == 2) Files.write(rig.libRoot.resolve("contract.pdf"), overwritten)
-                        return real.extractPages(file, pageIndices)
+                        real.extractPages(file, pageIndices, sink)
                     }
                 }
 

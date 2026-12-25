@@ -147,8 +147,9 @@ class OpenFilePdfDeviceTest {
         onLibraryFile(pdf("the first page", "the second page", xml = "<invoice/>")) { file ->
             val xmpIO = PdfBoxAndroidXmpIO(context)
 
-            val part = engine.extractPages(file, listOf(1))
-            engine.open(BytesFile(part)).use { handle ->
+            val part = ByteArrayOutputStream()
+            engine.extractPages(file, listOf(1)) { bytes, length -> part.write(bytes, 0, length) }
+            engine.open(BytesFile(part.toByteArray())).use { handle ->
                 assertEquals(1, handle.pageCount)
                 assertEquals("the second page", handle.extractText(0))
             }

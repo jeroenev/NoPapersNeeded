@@ -304,9 +304,11 @@ private class SplitHook {
             override suspend fun extractPages(
                 file: OpenFile,
                 pageIndices: List<Int>,
-            ): ByteArray {
+                sink: (ByteArray, Int) -> Unit,
+            ) {
                 beforePart?.also { beforePart = null }?.invoke()
-                return firstPart?.takeIf { pageIndices == listOf(0) } ?: engine.extractPages(file, pageIndices)
+                val made = firstPart?.takeIf { pageIndices == listOf(0) }
+                if (made != null) sink(made, made.size) else engine.extractPages(file, pageIndices, sink)
             }
         }
 }

@@ -130,7 +130,7 @@ internal class ImportService(
         source: ExternalSource,
         suggestedName: String,
         toDir: String = NpnPaths.DEFAULT_INBOX,
-    ): ImportResult = staged(suggestedName, toDir) { tmpPath -> fs.importExternal(source, tmpPath) }
+    ): ImportResult = staged({ suggestedName }, toDir) { tmpPath -> fs.importExternal(source, tmpPath) }
 
     /**
      * Import [bytes]. With [reviveRemoved] false, bytes of a document the user trashed or deleted are
@@ -142,7 +142,18 @@ internal class ImportService(
         suggestedName: String,
         toDir: String = NpnPaths.DEFAULT_INBOX,
         reviveRemoved: Boolean = true,
-    ): ImportResult = staged(suggestedName, toDir, reviveRemoved) { tmpPath -> fs.writeBytesOnce(tmpPath, bytes) }
+    ): ImportResult = staged({ suggestedName }, toDir, reviveRemoved) { tmpPath -> fs.writeBytesOnce(tmpPath, bytes) }
+
+    /**
+     * Import the PDF [write] makes at the staging path it is handed, for one too large to hold in
+     * memory, under the name [nameFor] gives it by the SHA-256 of its bytes. False from [write] says
+     * what it wrote must not become a document: null then, with nothing imported.
+     */
+    suspend fun importWritten(
+        toDir: String,
+        nameFor: (hash: String) -> String,
+        write: suspend (tmpPath: String) -> Boolean,
+    ): ImportResult? = staged(nameFor, toDir) { tmpPath -> if (!write(tmpPath)) return null }
 
     /**
      * Import what [stage] writes to a fresh staging path. The staging file is deleted after, best
@@ -152,7 +163,7 @@ internal class ImportService(
      * take the part back) before it sees the cancellation.
      */
     private suspend inline fun staged(
-        suggestedName: String,
+        noinline nameFor: (hash: String) -> String,
         toDir: String,
         reviveRemoved: Boolean = true,
         stage: (tmpPath: String) -> Unit,
@@ -160,7 +171,7 @@ internal class ImportService(
         val tmpPath = NpnPaths.Temp.importPath(ids.next())
         try {
             stage(tmpPath)
-            return finishImport(tmpPath, suggestedName, toDir, reviveRemoved)
+            return finishImport(tmpPath, nameFor, toDir, reviveRemoved)
         } finally {
             withContext(NonCancellable) {
                 runCatchingCancellable { if (fs.exists(tmpPath)) fs.delete(tmpPath) }
@@ -170,7 +181,7 @@ internal class ImportService(
 
     private suspend fun finishImport(
         tmpPath: String,
-        suggestedName: String,
+        nameFor: (hash: String) -> String,
         toDir: String,
         reviveRemoved: Boolean,
     ): ImportResult {
@@ -192,7 +203,7 @@ internal class ImportService(
                 if (!reviveRemoved && (journal.isTrashed(hash) || journal.isDeleted(hash))) {
                     throw RemovedImportException()
                 }
-                outcome = recordReturn(place(tmpPath, hash, staged, suggestedName, toDir, journal), journal, tmpPath)
+                outcome = recordReturn(place(tmpPath, hash, staged, nameFor(hash), toDir, journal), journal, tmpPath)
             }
             checkNotNull(outcome)
         }

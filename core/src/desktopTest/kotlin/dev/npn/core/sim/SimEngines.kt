@@ -141,14 +141,16 @@ class SimPdfEngine(
     override suspend fun extractPages(
         file: OpenFile,
         pageIndices: List<Int>,
-    ): ByteArray {
+        sink: (ByteArray, Int) -> Unit,
+    ) {
         val bytes = file.readAll()
         val pages = SimPdf.pagesOf(bytes)
         require(
             pageIndices.isNotEmpty() && pageIndices.all { it in 0 until pages },
         ) { "Pages out of range: $pageIndices" }
         val label = "pages-${sha256Bytes(bytes).take(HASH_LABEL)}-${pageIndices.joinToString("_")}-$maker-${made++}"
-        return SimPdf.bytes(label, SimPdf.textOf(bytes), sizes.sizeOf(label), pages = pageIndices.size)
+        val part = SimPdf.bytes(label, SimPdf.textOf(bytes), sizes.sizeOf(label), pages = pageIndices.size)
+        sink(part, part.size)
     }
 
     private companion object {

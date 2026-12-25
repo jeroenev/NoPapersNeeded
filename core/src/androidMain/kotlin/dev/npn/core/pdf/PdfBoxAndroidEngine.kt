@@ -25,6 +25,7 @@ import com.tom_roush.pdfbox.text.PDFTextStripper
 import dev.npn.core.fs.DescriptorFile
 import dev.npn.core.fs.OpenFile
 import dev.npn.core.fs.STREAM_BUFFER_SIZE
+import dev.npn.core.fs.asOutputStream
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -157,18 +158,18 @@ internal class PdfBoxAndroidEngine(
     override suspend fun extractPages(
         file: OpenFile,
         pageIndices: List<Int>,
-    ): ByteArray =
+        sink: (ByteArray, Int) -> Unit,
+    ): Unit =
         withContext(io) {
             require(pageIndices.isNotEmpty()) { "pageIndices must not be empty" }
             loadOrThrow(file).use { source ->
                 require(pageIndices.all { it in 0 until source.numberOfPages }) {
                     "page index out of range (pages: ${source.numberOfPages})"
                 }
-                PDDocument().use { dst ->
+                // Importing a page copies its content stream into the new document.
+                PDDocument(pdfMemory(context)).use { dst ->
                     for (index in pageIndices) dst.importPage(source.getPage(index))
-                    val out = ByteArrayOutputStream()
-                    dst.save(out)
-                    out.toByteArray()
+                    sink.asOutputStream().use { dst.save(it) }
                 }
             }
         }
