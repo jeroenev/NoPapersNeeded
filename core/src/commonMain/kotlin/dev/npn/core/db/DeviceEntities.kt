@@ -274,7 +274,7 @@ data class AiUsageEntity(
 )
 data class SyncRemoteEntryEntity(
     @PrimaryKey val remotePath: String,
-    /** `document` | `trash`; see `dev.npn.core.sync.ManifestKind`. */
+    /** `document` | `trash` | `upload`; see `dev.npn.core.sync.ManifestKind`. */
     val kind: String,
     val size: Long,
     val mtime: Long,

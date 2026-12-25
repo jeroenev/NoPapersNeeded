@@ -375,15 +375,15 @@ class InMemoryLibraryFileSystem(
         val bytes = externalSources?.invoke(source.path) ?: Files.readAllBytes(source.path)
         io(FsMethod.IMPORT_EXTERNAL, norm) {
             create(norm, bytes)
-            if (isDelivery(source.path)) delivered += norm
+            if (onImport(source.path)) delivered += norm
         }
     }
 
     /**
-     * Whether an import from this source carries another device's file into the folder (the cloud
-     * sync's transfers): what it installs is that device's, not one the app here published.
+     * Told of each file imported from outside, by its source, once it is in the folder. Returns whether
+     * it carries another device's file (the cloud sync's transfers), not one the app here published.
      */
-    var isDelivery: (java.nio.file.Path) -> Boolean = { false }
+    var onImport: (java.nio.file.Path) -> Boolean = { false }
 
     private val delivered = HashSet<String>()
 

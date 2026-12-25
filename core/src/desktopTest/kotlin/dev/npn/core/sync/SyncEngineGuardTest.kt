@@ -7,6 +7,7 @@ import dev.npn.core.fs.BeforeRemovalAt
 import dev.npn.core.fs.LibraryFileSystem
 import dev.npn.core.fs.NpnPaths
 import dev.npn.core.fs.replaceByRename
+import dev.npn.core.fs.sha256Bytes
 import dev.npn.core.fs.trashEntries
 import dev.npn.core.fs.withNameToken
 import dev.npn.core.journal.JournalPaths
@@ -204,7 +205,7 @@ internal class SyncEngineGuardTest : SyncEngineTestBase() {
             pair.a.deviceDb
                 .syncRemoteDao()
                 .all()
-                .none { it.remotePath == "inbox/x.pdf" }
+                .none { it.remotePath == "inbox/x.pdf" && it.kind == "document" }
                 .shouldBeTrue()
         }
 
@@ -450,8 +451,9 @@ internal class SyncEngineGuardTest : SyncEngineTestBase() {
             pair.a.session.syncCompleted()
             val entry = pair.remote.paths().single { it.startsWith("${NpnPaths.TRASH_DIR}/") }
             // A stray entry no document accounts for, with an old mtime: nothing says whose it is.
-            val stray = "${NpnPaths.TRASH_DIR}/stray__0badf00d.pdf"
-            pair.remote.put(stray, pdf("stray trash"))
+            val strayBytes = pdf("stray trash")
+            val stray = NpnPaths.trashPath("stray.pdf", sha256Bytes(strayBytes), now - 400 * day)
+            pair.remote.put(stray, strayBytes)
             pair.remote.setMtime(stray, now - 400 * day)
 
             pair.a.clock.now = now

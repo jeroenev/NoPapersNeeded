@@ -1,6 +1,7 @@
 package dev.npn.core.sync
 
 import dev.npn.core.db.DocumentEntity
+import dev.npn.core.fs.KeepStore
 import dev.npn.core.fs.LibraryFileSystem
 import dev.npn.core.fs.NpnPaths
 import dev.npn.core.util.runCatchingCancellable
@@ -19,17 +20,39 @@ import kotlinx.coroutines.withContext
  * transferred once; one the library already holds is dropped at once, so identifying a remote full
  * of known documents (a second device's first pass) never fills the disk with copies of them.
  *
- * Trash entries are identified without downloading: by manifest, by backend hash, or by the hash
- * prefix in their name ([NpnPaths.trashHashPrefix]) when exactly one local row of that size has it.
+ * Trash entries are identified without downloading (but for the case below): by manifest, by backend
+ * hash, or by the hash prefix in their name ([NpnPaths.trashHashPrefix]) when exactly one local row
+ * of that size has it.
+ *
+ * A file at a path this device set out to upload to and never saw arrive ([ManifestKind.UPLOAD]) may
+ * be the part of the document an upload cut short left there. Unless it holds a document the library
+ * knows, it is recorded as nothing until [cutShortUploads] has compared it with that document, so a
+ * pass killed in between leaves the next one to do the same.
  */
 class DocumentResolver(
     private val fs: LibraryFileSystem,
     private val store: RemoteStore,
     private val staging: LocalStaging,
     private val manifest: SyncManifest,
+    installationId: String,
 ) {
+    private val keep = KeepStore(fs, installationId)
+
     /** Downloaded-but-not-yet-published PDFs, by remote path, for reuse when the plan publishes them. */
     val downloads = LinkedHashMap<String, String>()
+
+    /** A file at a path this device set out to upload [uploaded] to, which holds [docId], no document it knows. */
+    private class Undecided(
+        val entry: RemoteEntry,
+        val kind: ManifestKind,
+        val docId: String,
+        val uploaded: String,
+    )
+
+    private val undecided = ArrayList<Undecided>()
+
+    /** What the files [cutShortUploads] is still to decide on would be, as documents. */
+    val undecidedDocIds: List<String> get() = undecided.map { it.docId }
 
     suspend fun resolve(
         remote: RemoteIndex,
@@ -52,7 +75,7 @@ class DocumentResolver(
                 toDownload += entry
                 continue
             }
-            record(entry, docId, nowMillis)
+            identified(entry, ManifestKind.DOCUMENT, docId, known, nowMillis)
             onProgress(++done, documents.size)
         }
         transferEach(toDownload, store.limits.documents, ::downloadAndHash) { entry, outcome ->
@@ -63,24 +86,100 @@ class DocumentResolver(
                 } else {
                     downloads[entry.path] = scratch
                 }
-                record(entry, hash, nowMillis)
+                identified(entry, ManifestKind.DOCUMENT, hash, known, nowMillis)
             }
             onProgress(++done, documents.size)
         }
         for (entry in remote.trash.values) {
-            val known = manifest[entry.path]
-            if (known.identifies(entry, ManifestKind.TRASH)) continue
-            // A row whose size or mtime moved says nothing about the bytes there now: the old
-            // identity is dropped, never inherited. One recorded without an identity is tried again,
-            // as the library may hold the document by now: an entry no pass identifies is one the
-            // live cleanup never drops (#39).
-            val docId = entry.sha256 ?: trashIdentity(entry, localRows)
-            if (docId != null || !known.describes(entry, ManifestKind.TRASH)) {
-                manifest.record(
-                    ManifestEntry(entry.path, ManifestKind.TRASH, entry.size, entry.mtimeMillis, docId),
-                    nowMillis,
-                )
+            if (manifest[entry.path].identifies(entry, ManifestKind.TRASH)) continue
+            report.attempt(entry.path) { identifyTrash(entry, localRows, known, nowMillis) }
+        }
+    }
+
+    /**
+     * Name the document of a trash entry the manifest does not. A row whose size or mtime moved says
+     * nothing about the bytes there now: the old identity is dropped, never inherited. One recorded
+     * without an identity is tried again, as the library may hold the document by now: an entry no
+     * pass identifies is one the live cleanup never drops (#39).
+     */
+    private suspend fun identifyTrash(
+        entry: RemoteEntry,
+        localRows: List<DocumentEntity>,
+        known: Set<String>,
+        nowMillis: Long,
+    ) {
+        val recorded = manifest[entry.path]
+        val docId =
+            entry.sha256
+                ?: trashIdentity(entry, localRows)
+                // Of no size the document has: only its bytes tell whether it is the start of it.
+                ?: if (recorded?.kind == ManifestKind.UPLOAD) hashOf(entry) else null
+        if (docId != null) {
+            identified(entry, ManifestKind.TRASH, docId, known, nowMillis)
+        } else if (!recorded.describes(entry, ManifestKind.TRASH)) {
+            record(entry, ManifestKind.TRASH, docId = null, nowMillis)
+        }
+    }
+
+    /**
+     * The files this device's own uploads left cut short, by remote path, each with where the library
+     * has the whole document: to be deleted, so that the document goes up whole. That takes three
+     * things: this device set out to upload the document to that very path, the document's file is
+     * here (in the library, its trash or its keep store), and the remote file is its start
+     * ([startsWithPart]). Every other file is recorded as what it holds, a document like any other the
+     * library lacks; one whose comparison failed, or whose document's file moved meanwhile, waits
+     * for the next pass.
+     */
+    suspend fun cutShortUploads(
+        documents: List<LocalDocument>,
+        nowMillis: Long,
+        report: SyncReportBuilder,
+    ): Map<String, SyncAction.Replacement.Here> {
+        val cutShort = LinkedHashMap<String, SyncAction.Replacement.Here>()
+        for (file in undecided) {
+            report.attempt(file.entry.path) {
+                // Under the remote's name too: an upload to a new name gives the library file that name
+                // first, which its row follows only at the next rescan. The keep store last: a bake or
+                // a trash copies a document there before its file goes.
+                val row = documents.firstOrNull { it.docId == file.uploaded }
+                val here =
+                    listOfNotNull(row?.relPath?.takeIf { row.fileAtRelPath }, file.entry.path, row?.trashEntry)
+                        .distinct()
+                        .firstOrNull { fs.exists(it) && fs.startsWithPart(it, file.uploaded, file.entry, file.docId) }
+                        ?: keep
+                            .entry(file.uploaded)
+                            ?.path
+                            ?.takeIf { fs.startsWithPart(it, file.uploaded, file.entry, file.docId) }
+                when {
+                    here != null -> {
+                        cutShort[file.entry.path] = SyncAction.Replacement.Here(file.uploaded, here)
+                    }
+
+                    // Moved since [documents] was read (a rename, a trash): the next pass reads where to.
+                    row?.fileAtRelPath == true && !fs.exists(row.relPath) -> {}
+
+                    else -> {
+                        record(file.entry, file.kind, file.docId, nowMillis)
+                    }
+                }
             }
+        }
+        return cutShort
+    }
+
+    /** [entry] holds [docId]: recorded, unless it may be what an upload of this device's left ([undecided]). */
+    private suspend fun identified(
+        entry: RemoteEntry,
+        kind: ManifestKind,
+        docId: String,
+        known: Set<String>,
+        nowMillis: Long,
+    ) {
+        val upload = manifest[entry.path]?.takeIf { it.kind == ManifestKind.UPLOAD }?.docId
+        if (upload == null || docId in known) {
+            record(entry, kind, docId, nowMillis)
+        } else {
+            undecided += Undecided(entry, kind, docId, upload)
         }
     }
 
@@ -106,12 +205,10 @@ class DocumentResolver(
 
     private suspend fun record(
         entry: RemoteEntry,
-        docId: String,
+        kind: ManifestKind,
+        docId: String?,
         nowMillis: Long,
-    ) = manifest.record(
-        ManifestEntry(entry.path, ManifestKind.DOCUMENT, entry.size, entry.mtimeMillis, docId),
-        nowMillis,
-    )
+    ) = manifest.record(ManifestEntry(entry.path, kind, entry.size, entry.mtimeMillis, docId), nowMillis)
 
     /**
      * The SHA-256 of the library file among [candidates] (rows of the remote file's size) whose
@@ -149,6 +246,13 @@ class DocumentResolver(
         } finally {
             if (!fetched) withContext(NonCancellable) { staging.delete(scratch) }
         }
+    }
+
+    /** The SHA-256 of [entry]'s bytes, downloaded for that alone. */
+    private suspend fun hashOf(entry: RemoteEntry): String {
+        val (scratch, hash) = downloadAndHash(entry)
+        withContext(NonCancellable) { staging.delete(scratch) }
+        return hash
     }
 
     private fun trashIdentity(

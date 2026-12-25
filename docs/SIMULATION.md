@@ -173,7 +173,11 @@ only there, not in the log. ci.yml keeps running only the CI-sized test above, i
   seeds in ten): one in-memory remote (`SimRemote`) behind each session's own cloud sync, the
   app's real `SyncEngine` and `SyncService`, as rclone is in production, and no sync tool. The seed
   decides whether the remote folds case and reports SHA-256 or Dropbox's content hash, and whether
-  some of its calls fail. A pass makes several of its calls at once.
+  some of its calls fail. Half of those that report no SHA-256 write a PDF in place
+  (`CloudOptions.writesInPlace`): its first part, at most half, shows at the final name while the
+  upload runs, and stays when the app dies then. Where calls fail, one such upload in ten is cut
+  short by a lost connection, with the remote then gone for up to two seconds, for the uploader's
+  cleanup too. A pass makes several of its calls at once.
   Each call waits a seeded stretch of virtual time. A replica connects as a user sets one up, with
   a first pass before anything is added on it; a step is then a replica's pass run to its end, or
   one started beside whatever comes next (other passes, its own session's work, a crash), or time
@@ -349,6 +353,10 @@ Across replicas, after every step:
 - Nor does one delete there the last copy anywhere of a document linked to another (a relink) whose
   own bytes are in no folder and not in the cloud, unless a journal has either trashed or deleted
   (`SimRemote.violations`): the relink lets the old copy go for the new document's sake only.
+- Nor does one install as a document the part its own upload left there, cut short, of a document its
+  folder has whole (`SimRemote.judgeInstall`, #38). A part another device's upload left is not
+  judged, nor one another device has installed: a device without the whole document cannot tell it
+  from a damaged PDF (docs/SYNC_QUALIFICATION.md, S7).
 - No replica blocks writes as `JOURNAL_DAMAGED`: objects are write-once and named by their hash, the
   tool delivers each whole by a rename and shows a file in transfer under its temporary name, and
   nothing deletes one, so a journal a library finds damaged is a bug.

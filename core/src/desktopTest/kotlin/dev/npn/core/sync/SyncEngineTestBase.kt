@@ -62,4 +62,11 @@ internal open class SyncEngineTestBase {
         val outcome = session.importPdfBytes(pdf(seed), name)
         return (outcome as ImportOutcome.Imported).docId
     }
+
+    /** The PDFs in the library folder, the trash not counted. */
+    protected suspend fun AppSessionRig.accountPdfs(): List<String> =
+        fs
+            .listAllIndexable()
+            .filter { !it.isDirectory }
+            .map { it.relPath }
 }

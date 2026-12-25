@@ -8,6 +8,13 @@ import dev.npn.core.journal.JournalDocView
 enum class ManifestKind {
     DOCUMENT,
     TRASH,
+
+    /**
+     * No file identified yet: this device set out to upload [ManifestEntry.docId] to this path, and
+     * has not seen it arrive. What is there now may be the part of it an upload cut short left
+     * ([DocumentResolver.cutShortUploads]).
+     */
+    UPLOAD,
 }
 
 /**
@@ -241,6 +248,8 @@ data class SyncPlan(
  *   their successor's file is here or there: with it nowhere, they may be all that is left.
  * - The remote trash is purged by the local trash's rule: by the journal's trash times, never by
  *   mtime, and never an entry no document accounts for.
+ * - What an upload of this device's cut short left on the remote goes first, so the document goes up
+ *   again under its own name.
  * - Paths collide case-insensitively, as on the consumer clouds that fold case.
  * - Nothing is ever deleted or replaced to resolve a conflict. An occupied target is reported and
  *   the bytes go to a uniquified name instead.
@@ -249,6 +258,8 @@ class SyncPlanner(
     private val local: LocalSnapshot,
     private val remote: RemoteIndex,
     manifest: Collection<ManifestEntry>,
+    /** The files this device's own uploads left cut short, by path, each with the whole document's file here. */
+    private val cutShort: Map<String, SyncAction.Replacement.Here> = emptyMap(),
 ) {
     private val localById = local.documents.associateBy { it.docId }
 
@@ -280,7 +291,7 @@ class SyncPlanner(
      * Remote PDFs whose document could not be named this pass (a failed identification). Nothing
      * may be uploaded over them and nothing is installed from them; the next pass tries again.
      */
-    private val unidentifiedRemote: Set<String> = remote.documents.keys - remoteDocIdAt.keys
+    private val unidentifiedRemote: Set<String> = remote.documents.keys - remoteDocIdAt.keys - cutShort.keys
 
     private val conflicts = ArrayList<SyncConflict>()
     private val localActions = ArrayList<SyncAction.Local>()
@@ -305,6 +316,7 @@ class SyncPlanner(
         local.documents.filter { it.fileAtRelPath }.mapTo(HashSet()) { it.relPath.lowercase() }
 
     fun plan(): SyncPlan {
+        for ((path, whole) in cutShort) deleteRemote(whole.docId, path, remote.getValue(path), whole)
         planSupersededRemoteDocuments()
         for (doc in local.documents) {
             when {
@@ -682,7 +694,9 @@ class SyncPlanner(
      * A remote document this replica has no row for is installed, unless the journal hides it: a
      * deleted or trashed document's file at a library path would read as the document back, and
      * bytes a relink superseded are never brought back. A copy the remote still holds of such a
-     * document is the deleting device's to remove.
+     * document is the deleting device's to remove. An empty file is no document either: no rescan
+     * takes it for one ([dev.npn.core.index.WriteSettle]), and it is what an upload cut short at once
+     * leaves.
      */
     private fun planUnknownRemoteDocuments() {
         val published = HashSet<String>()
@@ -697,7 +711,7 @@ class SyncPlanner(
         path: String,
         docId: String,
     ): Boolean {
-        if (docId in localById || path in deletingRemote) return false
+        if (docId in localById || path in deletingRemote || remote.getValue(path).size == 0L) return false
         val journal = local.journal[docId] ?: return true
         return !journal.deleted && !journal.trashed && journal.supersededBy == null
     }

@@ -360,6 +360,12 @@ truth; the user just never picks it.
   Weaker provider hashes (MD5, SHA-1, OneDrive's quickxor) never name a document. The manifest lives
   beside the device's own state because rebuilding the index must not mean downloading the whole
   remote again. Uploads stream through staging; no PDF is read into memory whole.
+- The manifest also holds each upload this device set out to make (`ManifestKind.UPLOAD`), recorded
+  before the first byte goes. A backend that writes in place can leave part of one at the final name,
+  with the app killed or the remote gone before `RemotePusher` could remove it. The next pass deletes
+  a file there only when its bytes are proven to be the start of that very document, whose whole
+  file is here (`DocumentResolver.cutShortUploads`); any other stays, as a document of its own. The
+  exact conditions and what they leave uncovered: S7 in docs/SYNC_QUALIFICATION.md.
 - Transfers run several at once (`transferEach`), as many as the remote's `TransferLimits` allow:
   Dropbox's were measured (metadata 16 down and 32 up, PDFs 8; past that Dropbox throttles), every
   other provider keeps metadata 8 and PDFs 4 until measured. rclone runs with `--transfers` 32,

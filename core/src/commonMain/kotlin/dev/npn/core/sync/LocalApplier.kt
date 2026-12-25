@@ -256,6 +256,11 @@ class LocalApplier(
      */
     private fun asideOf(relPath: String): String = NpnPaths.Temp.recoveryPath(beside = relPath, nonce = ids.next())
 
+    /**
+     * Bring a trash entry here, unless it holds other bytes than the document its name stands for:
+     * the part of it another device's upload has sent so far, or was cut short at. Taken in, it would
+     * pass for that document's file in this trash, and the whole one, once up, would find its name taken.
+     */
     private suspend fun downloadTrash(action: SyncAction.DownloadTrash): Boolean {
         val path = action.entry.path
         if (fs.exists(path)) return false
@@ -265,6 +270,10 @@ class LocalApplier(
             val size = staging.size(scratch)
             if (size != action.entry.size) {
                 throw RemoteRaceException("Downloaded ${size ?: "unknown"} bytes, listing said ${action.entry.size}")
+            }
+            val marker = NpnPaths.trashHashPrefix(NpnPaths.fileName(path))
+            if (marker != null && !staging.sha256(scratch).startsWith(marker)) {
+                throw RemoteRaceException("Downloaded trash entry does not hold the document its name has: $path")
             }
             if (fs.exists(path)) return false
             fs.importExternal(staging.externalSource(scratch), path)

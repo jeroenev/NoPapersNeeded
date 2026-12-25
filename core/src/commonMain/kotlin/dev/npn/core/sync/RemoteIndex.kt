@@ -150,4 +150,6 @@ class RemoteIndex(
     fun has(path: String): Boolean = path in all
 
     operator fun get(path: String): RemoteEntry? = all[path]
+
+    fun getValue(path: String): RemoteEntry = all.getValue(path)
 }

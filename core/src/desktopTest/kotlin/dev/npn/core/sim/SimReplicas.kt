@@ -108,6 +108,8 @@ data class SyncConfig(
                 }
             // Drawn last, so every draw above stays what it was for a seed.
             val olderBuild = random.chance(OLDER_BUILD_PERCENT)
+            // Drawn after that, for the same reason. No provider both writes in place and lists SHA-256.
+            val writesInPlace = random.nextBoolean() && cloud?.reportsHashes == false
             return SyncConfig(
                 replicas = count,
                 profiles = profiles,
@@ -115,7 +117,7 @@ data class SyncConfig(
                 deleteAfterImport = deleteAfterImport,
                 options = options,
                 joinsAt = joinsAt,
-                cloud = cloud,
+                cloud = cloud?.copy(writesInPlace = writesInPlace),
                 bisync = bisync,
                 olderBuild = olderBuild,
             )
@@ -277,7 +279,7 @@ internal class SyncSimulation(
         init {
             watched?.let { folder -> fs.externalSources = folder::bytesFor }
             replica.cloud = remote
-            if (remote != null) fs.isDelivery = { it.startsWith(replica.cloudStaging) }
+            remote?.connect(replica.cloudStaging, fs)
             // A copy in another replica's folder, or on the cloud remote, keeps the library's: the
             // last copy is the library's last.
             fs.heldElsewhere = { hash, path ->
@@ -294,7 +296,7 @@ internal class SyncSimulation(
         private fun salted(n: Int) = config.seed * SALT + index * REPLICA_SALT + n
     }
 
-    val members = List(sync.replicas) { Member(it) }.also { all -> remote?.folders = all.map { it.fs } }
+    val members = List(sync.replicas) { Member(it) }
 
     /** The replicas that have joined: the ones that take steps and are checked. */
     private val present: List<Member> get() = members.filter { it.joined }
@@ -609,7 +611,7 @@ internal class SyncSimulation(
             }
         }
         remote?.let { cloud ->
-            cloud.violations.firstOrNull()?.let { fail(members[0], "cloud sync deleted $it") }
+            cloud.violations.firstOrNull()?.let { fail(members[0], it) }
             members.forEach { checkManifest(it, cloud) }
         }
     }

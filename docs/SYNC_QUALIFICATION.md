@@ -53,6 +53,12 @@ expects conflicts).
 | `aDeleteForGoodRemovesEveryCopyAndSurvivesAReplicaThatWasOffline` | S6 delete for good |
 | `aPassKilledAfterAnUploadLandsAdoptsTheRemoteCopyWithoutADuplicate` | S7 process death after an upload |
 | `aTruncatedUploadIsRemovedAndTheDocumentGoesUpWhole` | S7 upload cut short |
+| `SyncCutShortUploadTest.aPassKilledDuringAnUploadLeavesNoStrayCopy` | S7 process death during an upload |
+| `SyncCutShortUploadTest.anUploadCutShortByARemoteThatStaysUnreachableLeavesNoStrayCopy` | S7 upload cut short, the remote gone for the cleanup too |
+| `SyncCutShortUploadTest.aDocumentRenamedAfterTheKill…`, `…TrashedAfterTheKill…`, `…InTheKeepStoreAfterTheKill…` | S7 the document moved before the next pass |
+| `SyncCutShortUploadTest.aTrashEntryCutShortGoesUpWhole`, `aTrashEntryCutShortIsNotTakenInByAnotherDevice` | S7 upload of a trash entry cut short |
+| `SyncCutShortUploadTest.aSmallerFileThatIsNotTheDocumentsStartIsKept`, `anUnfinishedFileOfAnotherDocumentIsKept`, `anEarlierVersionTheDocumentStartsWithIsKept`, `aPartOfADocumentThisDeviceNoLongerHoldsIsKept`, `aFileThatReplacesThePartBeforeItsDeleteIsKept` | S7 files at the name that must stay |
+| `SyncCutShortUploadTest.aPartAnotherDeviceInstalledFirstStaysACopy` | S7 another device sees the part first (known limit) |
 | `SyncEngineTest.anInterruptedDownloadLeavesNothingInTheLibraryAndIsRetried` | S7 download cut short (the engine suite) |
 | `aMultiMegabyteDocumentTravelsIntact` | S8 large files (3 MiB) |
 | `aThirdReplicaJoiningGetsEverythingWithoutPushingAnythingBack` | S9 third device joining |
@@ -250,19 +256,42 @@ deviation is a failure unless the cell says otherwise.
   pass finished. Reopen the app and sync. Repeat with a download interrupted by killing the app or
   cutting the network, and with a metadata (journal) upload interrupted.
 - **Expected**: no half-written document at a live document's path; the next pass either adopts the
-  completed remote copy (by identifying it) or uploads it again; a partial PDF may be kept as a
-  separate copy document (the known limit below); the library's own document is never lost or
-  overwritten, and exactly one live copy of each real document converges.
+  completed remote copy (by identifying it) or removes what an upload cut short left and uploads the
+  document again (the known limit below has the exceptions); the library's own document is never
+  lost or overwritten, and exactly one live copy of each real document converges.
 - **A failure means**: a corrupt document, a duplicate live copy of one document, or a pass that
   blocks on the partial object forever.
-- **Known limit**: a backend that writes in place can leave a truncated PDF at the final remote name.
-  An upload that fails removes a file there smaller than its copy
-  (`aTruncatedUploadIsRemovedAndTheDocumentGoesUpWhole`). After a process death mid-upload, or when
-  the remote is still unreachable for that check, nothing removes it, and the next pass cannot tell
-  those bytes from another tool's file: it keeps them as a copy document and uploads the real one
-  beside it. The library's document is never lost, but the user must delete the stray copy.
+- **A backend that writes in place** (a WebDAV server that does, among the providers above) can leave
+  the start of a PDF at its final remote name. An upload that fails removes a file there smaller
+  than its copy (`aTruncatedUploadIsRemovedAndTheDocumentGoesUpWhole`). Where that cannot be, as the
+  app was killed or the remote stays unreachable, the device's next pass does it. Before an upload
+  starts, the device records in its `device.db` which document it is sending to which path. A file
+  at such a path that holds no document the library knows is deleted only when all of these hold:
+  - this device recorded the upload of that document to that very path;
+  - the document's whole file is here, in the library, the trash or the keep store, its SHA-256
+    checked in the same read;
+  - the remote file is shorter, and its SHA-256 is that of the document's first bytes, so each of
+    its bytes is in the file here;
+  - it does not end as a whole PDF does (`%%EOF`): a signature or a filled-in form appends to a PDF,
+    so a complete earlier version can be the exact start of a later one;
+  - right before the delete, the remote file has the size and time it was listed with, and the file
+    here still has its SHA-256.
+
+  Anything else stays, and is a document like any other. The same goes for a trash entry's upload.
+- **Known limit**: these partial files still become an extra document, for the user to delete. The
+  library's own document is never lost or overwritten.
+  - One that **another device** syncs before the device that left it comes back. That device cannot
+    tell it from a damaged PDF of another tool, nor from an upload still under way, so it installs
+    it, and it is a document of the library from then on
+    (`aPartAnotherDeviceInstalledFirstStaysACopy`). A trash entry's part is not taken in: the name
+    has its document's hash, which the bytes do not match, and that device's pass reports an error
+    until the entry is whole.
+  - One whose device no longer has the whole document (deleted for good, or its file changed), or
+    was reinstalled and lost its `device.db`.
+  - One that ends within 1 KiB after an earlier `%%EOF` of the same file.
+
   Staged-upload providers (Dropbox upload sessions, Drive resumable uploads, S3 multipart, B2 large
-  files) do not leave one. Tracked as issue #38.
+  files) leave no partial file.
 - **Evidence**: the library listing after restart, the remote listing before and after the retry,
   the document's SHA-256, and the retry's sync report (plus the first report if the pass returned one).
 
@@ -447,10 +476,9 @@ answer or an issue to track.
   and their swapped library names, while every pass reports `TARGET_OCCUPIED` for the moves it
   cannot make; the remote keeps the old names. `aRenameSwapKeepsBothDocumentsButTheirPathsStayApart`
   pins this. Resolution for the user today: rename one document aside and back.
-- **A truncated upload on a backend that writes in place is adopted as a copy document** (S7). The
-  engine sees a file at the remote name whose bytes are no document it knows, identifies it by
-  download, and installs it as a new document; the library's real document then goes up as
-  `name (7f3a).pdf`, named for its bytes. Nothing is lost, but the stray copy is the user's to delete. `--inplace`-style
+- **A truncated upload on a backend that writes in place can be adopted as a copy document** (S7):
+  when another device syncs before the one whose upload it was, or when that one can no longer prove
+  whose bytes they are. Nothing is lost, but the stray copy is the user's to delete. `--inplace`-style
   backends, or a provider whose interrupted upload leaves a visible partial object, are the only
   way to reach this; staged uploads do not.
 - **A deleted document has no row on a device that never held it.** The tombstone is in the journal

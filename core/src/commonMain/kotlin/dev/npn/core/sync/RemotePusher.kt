@@ -33,6 +33,7 @@ class RemotePusher(
         // [TransferLimits.documents] at a time; moves and deletes keep the plan's order around them.
         for (run in runs(actions)) {
             if (run.first().isUpload) {
+                manifest.recordUploads(uploadsOf(run), nowMillis)
                 transferEach(run, store.limits.documents, ::upload) { action, outcome ->
                     report.attempt(pathOf(action)) { settle(action, outcome.getOrThrow(), report) }
                     onProgress(++done, actions.size)
@@ -47,6 +48,15 @@ class RemotePusher(
 
     private val SyncAction.Remote.isUpload: Boolean
         get() = this is SyncAction.UploadDocument || this is SyncAction.UploadTrash
+
+    /** The documents [run] uploads, by the remote path each goes to. */
+    private fun uploadsOf(run: List<SyncAction.Remote>): Map<String, String> =
+        buildMap {
+            for (action in run) {
+                if (action is SyncAction.UploadDocument) put(action.remotePath, action.docId)
+                if (action is SyncAction.UploadTrash && action.docId != null) put(action.relPath, action.docId)
+            }
+        }
 
     /** [actions] in order, each run of consecutive uploads together and every other action alone. */
     private fun runs(actions: List<SyncAction.Remote>): List<List<SyncAction.Remote>> {
@@ -233,7 +243,9 @@ class RemotePusher(
      * have left part of the copy there, which the next pass would otherwise identify as a new
      * document: a file there smaller than the copy's [size] is taken for it and removed, as
      * [uploadVerified] removes one after an upload that returned; nothing else is touched. The
-     * upload's failure is rethrown, carrying what failed in that cleanup, if anything did.
+     * upload's failure is rethrown, carrying what failed in that cleanup, if anything did. Where the
+     * cleanup fails too, or the app is killed first, the next pass removes the part
+     * ([DocumentResolver.cutShortUploads]).
      */
     private suspend fun uploadRemovingCutShort(
         scratch: String,

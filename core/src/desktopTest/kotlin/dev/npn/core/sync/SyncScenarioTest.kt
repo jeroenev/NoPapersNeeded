@@ -593,10 +593,4 @@ internal class SyncScenarioTest : SyncEngineTestBase() {
             .listAllUnder(NpnPaths.TRASH_DIR)
             .filter { !it.isDirectory }
             .map { fs.sha256(it.relPath) }
-
-    private suspend fun AppSessionRig.accountPdfs(): List<String> =
-        fs
-            .listAllIndexable()
-            .filter { !it.isDirectory }
-            .map { it.relPath }
 }

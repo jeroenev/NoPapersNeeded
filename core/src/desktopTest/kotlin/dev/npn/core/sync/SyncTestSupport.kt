@@ -31,7 +31,9 @@ import kotlin.io.path.relativeTo
  * right before the next `stat` of one path, to change the remote between planning and acting.
  * [failUploads] leaves half an object at the target and throws (a connection cut mid-upload);
  * [landThenBlockUploads] lands the whole object and blocks, so the test can cancel the pass between the
- * upload and the manifest write does.
+ * upload and the manifest write does. [cutThenBlockUploads] leaves half an object and blocks, for a
+ * pass killed mid-upload; [dropDuringUploads] leaves half an object and makes the remote
+ * [unreachable], so nothing can look at it or remove it.
  */
 class DirectoryRemoteStore(
     val root: Path,
@@ -43,8 +45,16 @@ class DirectoryRemoteStore(
     val tamperDownloads = HashSet<String>()
     val failUploads = HashSet<String>()
     val landThenBlockUploads = HashSet<String>()
+    val cutThenBlockUploads = HashSet<String>()
+    val dropDuringUploads = HashSet<String>()
+
+    /** An upload of [landThenBlockUploads] or [cutThenBlockUploads] got to where it blocks. */
     val uploadLanded = CompletableDeferred<Unit>()
     var failList = false
+
+    /** Every call fails, as with the network gone. */
+    @Volatile
+    var unreachable = false
 
     // A pass transfers several files at once, on more than one thread.
     private val downloadCount = AtomicInteger()
@@ -79,7 +89,7 @@ class DirectoryRemoteStore(
     ) = onceBeforeStat(path) { onceBeforeStat(path) { put(path, bytes) } }
 
     override suspend fun list(): List<RemoteEntry> {
-        if (failList) throw IOException("listing failed: remote unreachable")
+        if (failList || unreachable) throw IOException("listing failed: remote unreachable")
         val out = ArrayList<RemoteEntry>()
         Files.walk(root).use { stream ->
             stream.filter { it.isRegularFile() }.forEach { out += entry(it) }
@@ -88,6 +98,7 @@ class DirectoryRemoteStore(
     }
 
     override suspend fun stat(path: String): RemoteEntry? {
+        reach(path)
         statHooks.remove(path)?.invoke()
         val file = root.resolve(path)
         return if (Files.isRegularFile(file)) entry(file) else null
@@ -97,6 +108,7 @@ class DirectoryRemoteStore(
         path: String,
         toLocalPath: String,
     ) {
+        reach(path)
         downloadCount.incrementAndGet()
         downloadedPaths += path
         val source = root.resolve(path)
@@ -123,13 +135,19 @@ class DirectoryRemoteStore(
         fromLocalPath: String,
         path: String,
     ) {
+        reach(path)
         uploadCount.incrementAndGet()
         val target = root.resolve(path)
         Files.createDirectories(target.parent)
-        if (path in failUploads) {
+        if (path in failUploads || path in cutThenBlockUploads || path in dropDuringUploads) {
             // Half a file, then the process dies or the wire drops.
             val bytes = Files.readAllBytes(Path.of(fromLocalPath))
             Files.write(target, bytes.copyOf(bytes.size / 2))
+            if (path in cutThenBlockUploads) {
+                uploadLanded.complete(Unit)
+                awaitCancellation()
+            }
+            if (path in dropDuringUploads) unreachable = true
             throw IOException("connection reset while uploading $path")
         }
         Files.copy(
@@ -149,6 +167,7 @@ class DirectoryRemoteStore(
         from: String,
         to: String,
     ) {
+        reach(from)
         val target = root.resolve(to)
         Files.createDirectories(target.parent)
         // rclone's move overwrites the destination, so the fake must too: a removed destination
@@ -157,7 +176,12 @@ class DirectoryRemoteStore(
     }
 
     override suspend fun delete(path: String) {
+        reach(path)
         if (!Files.deleteIfExists(root.resolve(path))) throw IOException("object not found: $path")
+    }
+
+    private fun reach(path: String) {
+        if (unreachable) throw IOException("remote unreachable: $path")
     }
 
     /** Drop a file straight into the remote, as a foreign tool would. */

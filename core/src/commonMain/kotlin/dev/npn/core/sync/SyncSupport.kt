@@ -120,6 +120,20 @@ class SyncManifest(
         dao.upsertAll(listOf(entry.toEntity(nowMillis)))
     }
 
+    /**
+     * Remember, before any of them starts, that this device is about to upload each of [uploads], a
+     * document by the remote path it goes to ([ManifestKind.UPLOAD]). An upload that ends well
+     * records what landed over it; one that lands nothing is forgotten by the next pass's [prune].
+     */
+    suspend fun recordUploads(
+        uploads: Map<String, String>,
+        nowMillis: Long,
+    ) {
+        val entries = uploads.map { (path, docId) -> ManifestEntry(path, ManifestKind.UPLOAD, 0, 0, docId) }
+        entries.associateByTo(cache) { it.remotePath }
+        dao.upsertAll(entries.map { it.toEntity(nowMillis) })
+    }
+
     /** Remember that the copy at [remotePath] now mirrors the library file at [localPath]. */
     suspend fun recordLocalPath(
         remotePath: String,
@@ -137,7 +151,12 @@ class SyncManifest(
     private fun SyncRemoteEntryEntity.toEntry(): ManifestEntry =
         ManifestEntry(
             remotePath = remotePath,
-            kind = if (kind == KIND_TRASH) ManifestKind.TRASH else ManifestKind.DOCUMENT,
+            kind =
+                when (kind) {
+                    KIND_TRASH -> ManifestKind.TRASH
+                    KIND_UPLOAD -> ManifestKind.UPLOAD
+                    else -> ManifestKind.DOCUMENT
+                },
             size = size,
             mtimeMillis = mtime,
             docId = docId,
@@ -147,7 +166,12 @@ class SyncManifest(
     private fun ManifestEntry.toEntity(nowMillis: Long): SyncRemoteEntryEntity =
         SyncRemoteEntryEntity(
             remotePath = remotePath,
-            kind = if (kind == ManifestKind.TRASH) KIND_TRASH else KIND_DOCUMENT,
+            kind =
+                when (kind) {
+                    ManifestKind.DOCUMENT -> KIND_DOCUMENT
+                    ManifestKind.TRASH -> KIND_TRASH
+                    ManifestKind.UPLOAD -> KIND_UPLOAD
+                },
             size = size,
             mtime = mtimeMillis,
             docId = docId,
@@ -163,6 +187,7 @@ class SyncManifest(
         const val KEY_BOUND = "sync.bound"
         private const val KIND_DOCUMENT = "document"
         private const val KIND_TRASH = "trash"
+        private const val KIND_UPLOAD = "upload"
     }
 }
 

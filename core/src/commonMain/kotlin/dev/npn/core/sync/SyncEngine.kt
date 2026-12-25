@@ -21,7 +21,8 @@ import kotlinx.coroutines.withContext
  * 2. pull metadata the fold lacks and fold it, so the lifecycle mirrored below is the journal's; a
  *    journal that does not take writes ends the pass here, and one whose pull or fold failed in part
  *    moves no document this pass;
- * 3. identify every remote PDF ([DocumentResolver]);
+ * 3. identify every remote PDF ([DocumentResolver]), what this device's own uploads left cut short
+ *    included;
  * 4. plan ([SyncPlanner]) and apply the local half — install new documents, mirror trash/delete;
  * 5. push documents — uploads, moves toward journaled intents, trash/delete mirrors;
  * 6. push metadata last, so a replica that sees this device's journal event always finds the
@@ -84,7 +85,7 @@ class SyncEngine(
         // at its path, and take it for the document come back.
         val documentsSafe = report.errors.size == errorsBefore
 
-        val resolver = DocumentResolver(fs, staging = staging, store = store, manifest = manifest)
+        val resolver = DocumentResolver(fs, store, staging, manifest, installationId)
         // The last plan made, for the report's pending counts; null when the pass never planned.
         var planned: SyncPlan? = null
         var planCheckedAt: Long? = null
@@ -94,8 +95,10 @@ class SyncEngine(
                 onProgress(SyncProgress(SyncPhase.RESOLVE_DOCUMENTS, done, total))
             }
 
-            val remoteDocIds = manifest.entries.mapNotNull { it.docId }
-            val plan = SyncPlanner(reader.read(startedAt, remoteDocIds), remote, manifest.entries).plan()
+            val remoteDocIds = manifest.entries.mapNotNull { it.docId } + resolver.undecidedDocIds
+            val snapshot = reader.read(startedAt, remoteDocIds)
+            val cutShort = resolver.cutShortUploads(snapshot.documents, startedAt, report)
+            val plan = SyncPlanner(snapshot, remote, manifest.entries, cutShort).plan()
             planned = plan
             planCheckedAt = clock.nowMillis()
 
