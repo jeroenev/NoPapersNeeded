@@ -31,6 +31,14 @@ class FakeSettingsRepository(
     var failEdit: (() -> Nothing)? = null
     var editGate: CompletableDeferred<Unit>? = null
 
+    /** If set, [withApiKey] waits for it, as for a keyring the user has yet to unlock. */
+    var keyGate: CompletableDeferred<Unit>? = null
+
+    override suspend fun withApiKey(): SettingsSnapshot {
+        keyGate?.await()
+        return settingsFlow.value
+    }
+
     override suspend fun edit(transform: (SettingsSnapshot) -> SettingsSnapshot) {
         editGate?.await()
         failEdit?.invoke()

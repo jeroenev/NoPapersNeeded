@@ -9,6 +9,7 @@ import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.string.shouldNotContain
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
@@ -80,6 +81,20 @@ class AboutSettingsTest : FakeSessionTest() {
 
             model.problemReporter.reportProblem()
             advanceUntilIdle()
+            (model.problemReporter.state.value is ProblemReportState.Ready) shouldBe true
+        }
+
+    /** The keyring's prompt is unanswered, or hidden: a report does not wait for it. */
+    @Test
+    fun aReportDoesNotWaitForALockedKeyring() =
+        runTest(dispatcher) {
+            settings.keyGate = CompletableDeferred()
+            val model = aboutSettingsVm(settings, session, settingsVm(), dispatcher)
+            collecting(model.problemReporter.state)
+
+            model.problemReporter.reportProblem()
+            advanceUntilIdle()
+
             (model.problemReporter.state.value is ProblemReportState.Ready) shouldBe true
         }
 

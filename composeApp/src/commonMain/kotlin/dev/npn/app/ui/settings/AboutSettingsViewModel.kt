@@ -34,7 +34,9 @@ internal class AboutSettingsViewModel(
     /** The bundle a "Report a problem" tap built, from building to handed-off. */
     val problemReporter =
         ProblemReporter(viewModelScope, compute, ::message) {
-            buildProblemReport(drafts.current(), session, readLog, session.log)
+            // Not [AiEndpointDrafts.current]: that waits for a keyring the user may not have unlocked, and
+            // a key this run has not read is in no line of its log.
+            buildProblemReport(drafts.over(settings.settings.value), session, readLog, session.log)
         }
 
     fun setUpdateCheck(on: Boolean) =
