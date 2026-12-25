@@ -123,7 +123,8 @@ class KeyringSettings(
     ) {
         val hasKey = next.aiApiKey.isNotBlank()
         if (hasKey) save(next.account, next.aiApiKey)?.let { throw SecretStoreException(it) }
-        stored.edit { next.copy(aiApiKey = "", aiApiKeyInKeyring = hasKey) }
+        // What is stored from here on is this key, or none: nothing is left that could not be read.
+        stored.edit { next.copy(aiApiKey = "", aiApiKeyInKeyring = hasKey, aiApiKeyUnreadable = false) }
         state.value = stored.settings.value.copy(aiApiKey = next.aiApiKey)
         // What was just saved is the key: a first read that has not run yet has nothing to add.
         keyRead = true

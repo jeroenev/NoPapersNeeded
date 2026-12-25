@@ -127,6 +127,35 @@ class KeyringSettingsTest {
             started().withApiKey().aiApiKey shouldBe "sk-1"
         }
 
+    /** The user did as the warning says, so it goes. */
+    @Test
+    fun aKeyEnteredAgainIsNoLongerUnreadable() =
+        runTest {
+            started().edit { it.copy(aiApiKey = "sk-1") }
+            keyring.failure = SecretFailure.UNAVAILABLE
+            val settings = started()
+            settings.withApiKey().aiApiKeyUnreadable shouldBe true
+
+            keyring.failure = null
+            settings.edit { it.copy(aiApiKey = "sk-2") }
+
+            settings.settings.value.aiApiKey shouldBe "sk-2"
+            settings.settings.value.aiApiKeyUnreadable shouldBe false
+        }
+
+    @Test
+    fun anotherProviderHasNoUnreadableKey() =
+        runTest {
+            started().edit { it.copy(aiApiKey = "sk-openai") }
+            keyring.failure = SecretFailure.UNAVAILABLE
+            val settings = started()
+            settings.withApiKey()
+
+            settings.edit { it.copy(aiProvider = AiProvider.MISTRAL, aiApiKey = "") }
+
+            settings.settings.value.aiApiKeyUnreadable shouldBe false
+        }
+
     @Test
     fun anotherProviderNeverGetsThePreviousOnesKey() =
         runTest {
@@ -216,7 +245,10 @@ class KeyringSettingsTest {
             policy(held = false).mayEnrichNow() shouldBe true
         }
 
-    /** A settings file: what [edit] persisted, over a restart, through the real codec. */
+    /**
+     * A settings file: what [edit] persisted, over a restart, through the real codec. As the real
+     * repositories do, it publishes the edited settings with what is never persisted.
+     */
     private class StoredSettings : SettingsRepository {
         val state = MutableStateFlow(SettingsSnapshot(installationId = "inst"))
         var failing = false
@@ -226,8 +258,12 @@ class KeyringSettingsTest {
         override suspend fun edit(transform: (SettingsSnapshot) -> SettingsSnapshot) {
             check(!failing) { "No space left on device" }
             val written = mutableMapOf<String, String>()
-            SettingsCodec.store(MapWriter(written), transform(state.value))
-            state.value = SettingsCodec.load(MapReader(written), state.value.installationId)
+            val next = transform(state.value)
+            SettingsCodec.store(MapWriter(written), next)
+            state.value =
+                SettingsCodec
+                    .load(MapReader(written), state.value.installationId)
+                    .copy(aiApiKeyUnreadable = next.aiApiKeyUnreadable)
         }
     }
 
