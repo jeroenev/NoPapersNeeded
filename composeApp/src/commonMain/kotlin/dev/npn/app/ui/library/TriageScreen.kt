@@ -39,7 +39,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
@@ -52,7 +51,6 @@ import dev.npn.app.ui.common.SectionHeading
 import dev.npn.app.ui.common.SnackbarMessages
 import dev.npn.app.ui.common.TagEditor
 import dev.npn.app.ui.detail.DocDetailViewModel
-import dev.npn.app.ui.detail.DocLoadState
 import dev.npn.app.ui.detail.DocumentUnavailable
 import dev.npn.app.ui.detail.DraftEditing
 import dev.npn.app.ui.detail.EditorStatusBar
@@ -60,6 +58,7 @@ import dev.npn.app.ui.detail.FieldRow
 import dev.npn.app.ui.detail.LocalDocumentDrafts
 import dev.npn.app.ui.detail.MetadataUiState
 import dev.npn.app.ui.detail.PageViewer
+import dev.npn.app.ui.detail.followedDocument
 import dev.npn.app.ui.detail.rememberDraftEditing
 import dev.npn.core.app.LibrarySession
 import dev.npn.core.model.FieldKeys
@@ -107,13 +106,15 @@ internal fun TriageScreen(
     // An Undo of "Mark reviewed & next" puts its document back among those left to review.
     LaunchedEffect(drafts, library) { drafts.reviewUndone.collect(library::triageReviewUndone) }
 
-    @Suppress("ViewModelInjection") // Built here so it starts from the row the library already has.
+    // Built here so it starts from the row the library already has.
     val vm =
-        viewModel(viewModelStoreOwner = viewModels) {
-            DocDetailViewModel(item.doc.docId, session, settings, initialItem = item, notices = drafts.notices)
+        followedDocument(state.currentId, viewModels) { id, page ->
+            val seed = item.takeIf { it.doc.docId == id }
+            DocDetailViewModel(id, session, settings, initialItem = seed, initialPage = page, notices = drafts.notices)
         }
     SnackbarMessages(vm.messages, snackbar)
-    val metadata by vm.metadata.collectAsStateWithLifecycle()
+    // Keyed, so the document on screen is always the one [state] is on.
+    val metadata by key(vm) { vm.metadata.collectAsStateWithLifecycle() }
     val ui by vm.ui.collectAsStateWithLifecycle()
     val modeFocus = remember { FocusRequester() }
     // The status bar's action and Ctrl+Enter, once the document's editor exists to save its draft.
@@ -167,7 +168,7 @@ internal fun TriageScreen(
                 // Nothing to review until the document is there; never the one before it.
                 SideEffect { review = null }
                 Box(Modifier.fillMaxWidth().weight(1f)) {
-                    if (metadata.document.loadState is DocLoadState.Loading) {
+                    if (metadata.document.resolving) {
                         LoadingIndicator()
                     } else {
                         DocumentUnavailable(Modifier.fillMaxSize())
@@ -197,7 +198,8 @@ internal fun TriageScreen(
                 preview = preview,
                 modifier = Modifier.fillMaxWidth().weight(1f),
             )
-            val docId = document.doc.docId
+            // By the id the mode knows it by: its file may have been rewritten since.
+            val docId = state.currentId
             val onReview: (() -> Unit)? =
                 if (metadata.document.reviewMode.reviewMarkerIsAuthoritative) {
                     {

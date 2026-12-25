@@ -103,7 +103,15 @@ class FakeDocumentRepository : DocumentRepository {
         return documents.map { list -> list.filter { it.doc.docId in filter.docIds } }
     }
 
-    override fun observeDoc(docId: String): Flow<DocListItem?> = singleDoc
+    /** Rows by id, for a test with more than one document on screen; the others read [singleDoc]. */
+    val docs = HashMap<String, MutableStateFlow<DocListItem?>>()
+
+    override fun observeDoc(docId: String): Flow<DocListItem?> = docs[docId] ?: singleDoc
+
+    /** What [successorOf] says a rewrite made of a document, by its old id. */
+    val successors = HashMap<String, String>()
+
+    override suspend fun successorOf(docId: String): String? = successors[docId]
 
     /** [documents], as [observeDocuments] narrows them by id; the sort and any query are left alone. */
     override suspend fun sortedDocuments(

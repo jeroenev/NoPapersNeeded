@@ -376,6 +376,30 @@ internal class DocumentDrafts(
         edit(docId) { it.copy(fields = it.fields - key, types = it.types - key, refused = it.refused - key) }
     }
 
+    /**
+     * [docId]'s file was rewritten, and its editor goes on with [successor], the document it became:
+     * what is still unsaved (an entry its field refuses, a save that failed) goes along, under what is
+     * typed there already. A save still running stays and lands on [docId], whose metadata the
+     * successor shows; if it fails, opening the draft again brings it here.
+     */
+    fun follow(
+        docId: String,
+        successor: String,
+    ) {
+        val draft = state[docId]?.takeIf { it.dirty && !it.saving } ?: return
+        val there = state[successor] ?: DocumentDraft()
+        if (there.saving) return
+        pending.remove(docId)
+        mutate { it - docId }
+        edit(successor) {
+            it.copy(
+                fields = draft.fields + it.fields,
+                types = draft.types + it.types,
+                refused = (draft.refused - it.fields.keys) + it.refused,
+            )
+        }
+    }
+
     fun discard(docId: String) {
         if (drafts.value[docId]?.saving != true) {
             pending.remove(docId)

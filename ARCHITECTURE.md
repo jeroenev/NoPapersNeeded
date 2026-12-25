@@ -1158,6 +1158,11 @@ unsaved drafts.
   `WriteBlockActions` and `CommandPaletteActions`.
 - `DocumentView` is the one wiring of a document to its `DocDetailViewModel`; the detail screen and
   the library's side panel frame it with their own chrome and share it.
+- A view stays with its document when the file is rewritten (a bake here, or another device's arriving
+  by sync), which gives it a new id: `observeLoadState` asks `DocumentRepository.successorOf` once
+  the row it shows is gone, reads as loading until the successor has a row, and `followedDocument`
+  then moves the view and its unsaved draft to it. What names the document around the view (the
+  route, the browse order, the panel's selection) keeps the id it was opened as.
 - Wide-or-compact comes from `LocalWindowWidthClass`, never a screen's own check.
 - Shared pieces live in `ui/common`, one per UI concept: the form blocks (`SettingsSection`,
   `SwitchRow`, `HelpText`, `Dropdown`, `ExpanderRow`), `SuggestField` (the one autocomplete),

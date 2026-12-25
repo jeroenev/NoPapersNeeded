@@ -208,20 +208,20 @@ private fun DocPage(
         searchQuery = browse.searchQuery,
         peekSheet = peekSheet,
         swipePreviewPages = swipePreviewPages,
-    ) { loadState, topBarActions, editor ->
+    ) { shownDocId, loadState, topBarActions, editor ->
         // Loading and missing are distinct: a null item before the first observeDoc emission is
         // still loading, and must not flash the "unavailable" surface. Only a confirmed absence does.
         when (loadState) {
-            is DocLoadState.Loading -> {
+            is DocLoadState.Loading, is DocLoadState.Replaced -> {
                 DocPlaceholderScaffold(leave) { padding -> LoadingIndicator(Modifier.padding(padding)) }
             }
 
-            is DocLoadState.Missing -> {
+            is DocLoadState.Missing, is DocLoadState.Awaited -> {
                 val drafts = LocalDocumentDrafts.current
-                val draft = drafts.state[docId]
+                val draft = drafts.state[shownDocId]
                 // The resume banner and the library switch bring the user here for a draft whose
                 // document went; this is the one place it can still be dropped.
-                val discard = { drafts.discard(docId) }.takeIf { draft != null && draft.dirty && !draft.saving }
+                val discard = { drafts.discard(shownDocId) }.takeIf { draft != null && draft.dirty && !draft.saving }
                 DocPlaceholderScaffold(leave) { padding ->
                     DocumentUnavailable(Modifier.padding(padding), onDiscardDraft = discard)
                 }

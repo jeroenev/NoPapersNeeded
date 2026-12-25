@@ -91,6 +91,8 @@ internal class DocumentRepositoryImpl(
     private val origins: suspend (List<Pair<String, Hlc>>) -> List<HistoryOrigin> = { rows ->
         rows.map { HistoryOrigin.UNKNOWN }
     },
+    /** What the journal has a superseded document as now ([DocumentRepository.successorOf]). */
+    private val successor: suspend (String) -> String? = { null },
 ) : DocumentRepository {
     private val documentDao get() = db.documentDao()
     private val tagDao get() = db.tagDao()
@@ -172,6 +174,8 @@ internal class DocumentRepositoryImpl(
                 DocListItem(doc.toDoc(fields.associate { it.fieldKey to it.fieldValue }), tags)
             }
         }
+
+    override suspend fun successorOf(docId: String): String? = successor(docId)
 
     override suspend fun searchSuggestions(
         query: String,

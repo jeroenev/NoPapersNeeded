@@ -138,6 +138,7 @@ internal fun LibraryScreen(
     val docs = state.results?.items
     val wide = LocalWindowWidthClass.current.isWide
     val previewDocId by vm.preview.collectAsStateWithLifecycle()
+    val previewedDoc by vm.previewed.collectAsStateWithLifecycle()
     val snackbar = rememberSnackbarMessages(vm.messages)
     // A document's viewmodel is held only while a host on screen shows it: the side panel while it
     // previews the document, the triage mode while it is on that document.
@@ -213,9 +214,14 @@ internal fun LibraryScreen(
             }
             // Wide layouts give the side panel to the filter editor when it is open, else to the
             // tapped document's preview, which vanishes when its document leaves the current result
-            // set (trashed, filtered out, library rescan). Compact layouts edit the filter in a sheet.
+            // set (trashed, filtered out, library rescan), and goes on with the document its
+            // rewritten file became. Compact layouts edit the filter in a sheet.
             val items = docs.orEmpty()
-            val previewItem = items.firstOrNull { it.doc.docId == previewDocId }.takeIf { wide }
+            val shown =
+                (
+                    items.firstOrNull { it.doc.docId == previewDocId }?.let { PreviewedDocument(it.doc.docId, it) }
+                        ?: previewedDoc?.takeIf { it.openedAs == previewDocId }
+                ).takeIf { wide }
             when {
                 dialog == LibraryDialog.Filter -> {
                     val editor = rememberFilterEditorState(ui.filter)
@@ -246,19 +252,30 @@ internal fun LibraryScreen(
                     }
                 }
 
-                previewItem != null -> {
+                shown != null -> {
                     // By id, not by value: indexOf would run a full structural comparison per
                     // row on every recomposition of this branch.
-                    val nextId = items.getOrNull(items.indexOfFirst { it.doc.docId == previewDocId } + 1)?.doc?.docId
+                    val position = items.indexOfFirst { it.doc.docId == shown.item.doc.docId }
+                    val nextId =
+                        items
+                            .getOrNull(position + 1)
+                            ?.takeIf { position >= 0 }
+                            ?.doc
+                            ?.docId
                     DocPreviewPanel(
-                        item = previewItem,
-                        viewModels = previewed.of(previewItem.doc.docId),
+                        previewed = shown,
+                        viewModels = previewed.of(shown.openedAs),
                         session = session,
                         settings = settings,
                         snackbar = snackbar,
                         onClose = { vm.preview(null) },
-                        onExpand = { openDoc(previewItem.doc.docId) },
-                        onReviewNext = { if (vm.preview.value == previewItem.doc.docId) vm.preview(nextId) },
+                        // As it was opened, whose store holds its view: the page shown carries over.
+                        onExpand = {
+                            val now = shown.item.doc.docId
+                            val order = items.map { if (it.doc.docId == now) shown.openedAs else it.doc.docId }
+                            onOpenDoc(shown.openedAs, order, ui.filter.query)
+                        },
+                        onReviewNext = { if (vm.preview.value == shown.openedAs) vm.preview(nextId) },
                         hasNext = nextId != null,
                         searchQuery = ui.filter.query,
                         modifier = panel,

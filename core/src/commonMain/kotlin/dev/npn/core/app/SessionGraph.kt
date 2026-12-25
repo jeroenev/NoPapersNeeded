@@ -34,6 +34,7 @@ import dev.npn.core.sync.SyncEngine
 import dev.npn.core.sync.SyncHooks
 import dev.npn.core.sync.SyncJournal
 import dev.npn.core.sync.SyncService
+import dev.npn.core.util.runLogged
 import dev.npn.core.work.EndpointHealth
 import dev.npn.core.work.QueueDrainer
 import dev.npn.core.work.drainedQueue
@@ -137,7 +138,18 @@ internal class SessionGraph(
     private val endpointHealth = EndpointHealth()
 
     val documents: DocumentRepository =
-        DocumentRepositoryImpl(db, mapping = deps.computation, origins = localActors::origins)
+        DocumentRepositoryImpl(
+            db,
+            mapping = deps.computation,
+            origins = localActors::origins,
+            successor = { docId ->
+                log.runLogged("Following the relinks of $docId") {
+                    coordinator.serialized { journal ->
+                        journal.successorOf(docId).takeIf { it != docId && journal.isCurrent(it) }
+                    }
+                }
+            },
+        )
     val tags: TagRepository = TagRepositoryImpl(db.tagDao())
     val savedViews = SavedViewRepositoryImpl(coordinator, lifetime)
     val fieldRegistry = FieldRegistryImpl(db, coordinator, lifetime)

@@ -22,6 +22,8 @@ import dev.npn.app.ui.common.text
 import dev.npn.app.ui.common.uiState
 import dev.npn.app.ui.common.uiText
 import dev.npn.app.ui.common.undoAction
+import dev.npn.app.ui.detail.DocLoadState
+import dev.npn.app.ui.detail.observeLoadState
 import dev.npn.core.app.DocListItem
 import dev.npn.core.app.LibraryFilter
 import dev.npn.core.app.LibrarySession
@@ -50,13 +52,16 @@ import dev.npn.core.util.runLogged
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
@@ -64,6 +69,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
@@ -71,6 +77,7 @@ import kotlinx.serialization.builtins.SetSerializer
 import kotlinx.serialization.builtins.serializer
 import no_papers_needed.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.StringResource
+import kotlin.time.Duration.Companion.seconds
 import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.Uuid
 
@@ -91,6 +98,15 @@ data class LibraryQuery(
 data class DocumentResults(
     val query: LibraryQuery,
     val items: List<DocListItem>,
+)
+
+/**
+ * What the side panel shows: the document [openedAs] there, by its row in the results. The two part
+ * once a rewrite of the document's file gave it a new id, which is then [item]'s.
+ */
+data class PreviewedDocument(
+    val openedAs: String,
+    val item: DocListItem,
 )
 
 data class LibraryUiState(
@@ -279,7 +295,14 @@ class LibraryViewModel(
         val mode = reviewMode.value
         if (items.isEmpty() || !mode.reviewMarkerIsAuthoritative) return
         val ids = items.map { it.doc.docId }
-        val current = _preview.value?.takeIf { it in ids } ?: ids.first()
+        val current =
+            listOfNotNull(
+                _preview.value,
+                previewed.value
+                    ?.item
+                    ?.doc
+                    ?.docId,
+            ).firstOrNull { it in ids } ?: ids.first()
         // A dialog open over the list belongs to the list; triage takes the screen.
         _dialog.set(null)
         _triage.value =
@@ -373,6 +396,40 @@ class LibraryViewModel(
                 documentRepository
                     .observeDocuments(query.filter, query.sort)
                     .map { DocumentResults(query, it) }
+            }.stateIn(viewModelScope, WhileSubscribedTimeout, null)
+
+    /**
+     * The [preview]ed document while the results hold it, or hold the one a rewrite of its file made
+     * of it (a bake in place, or another device's): the panel stays open on that one, and for as long
+     * as it has no row yet. Null when nothing is previewed, or when it left the results
+     * otherwise (trashed, filtered out), which closes the panel.
+     */
+    val previewed: StateFlow<PreviewedDocument?> =
+        combine(documents.filterNotNull(), _preview.flow) { results, docId -> results.items to docId }
+            .transformLatest { (items, docId) ->
+                fun listed(id: String) = items.firstOrNull { it.doc.docId == id }?.let { PreviewedDocument(id, it) }
+                val own = docId?.let(::listed)
+                if (docId == null || own != null) {
+                    emit(own)
+                    return@transformLatest
+                }
+                documentRepository.observeLoadState(docId).collectLatest { state ->
+                    when (state) {
+                        // The panel stays open until this resolves, and its view says what it waits for.
+                        is DocLoadState.Loading, is DocLoadState.Awaited -> {}
+
+                        is DocLoadState.Replaced -> {
+                            val successor = listed(state.by)
+                            // Its row is in; results that hold it can be a moment behind.
+                            if (successor == null) delay(RESULTS_CATCH_UP)
+                            emit(successor?.copy(openedAs = docId))
+                        }
+
+                        is DocLoadState.Present, is DocLoadState.Missing -> {
+                            emit(null)
+                        }
+                    }
+                }
             }.stateIn(viewModelScope, WhileSubscribedTimeout, null)
 
     /**
@@ -861,6 +918,9 @@ class LibraryViewModel(
         const val SELECTION_KEY = "library.selection"
         const val QUERY_KEY = "library.query"
         const val PREVIEW_KEY = "library.preview"
+
+        /** How long the results may take to list a rewritten document whose row is in. */
+        val RESULTS_CATCH_UP = 1.seconds
         const val DIALOG_KEY = "library.dialog"
         val SelectionSerializer = SetSerializer(String.serializer())
     }

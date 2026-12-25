@@ -48,6 +48,9 @@ data class DocumentSection(
      */
     val item: DocListItem? get() = loadState.item
 
+    /** Whether the row is still on its way: not read yet, or its document going on under a new id. */
+    val resolving: Boolean get() = loadState is DocLoadState.Loading || loadState is DocLoadState.Replaced
+
     /** Whether the document counts as reviewed under [reviewMode]; false while there is no row. */
     val reviewed: Boolean get() = item?.effectiveReviewed(reviewMode) == true
 }

@@ -104,6 +104,15 @@ interface DocumentRepository {
     fun observeDoc(docId: String): Flow<DocListItem?>
 
     /**
+     * The document the library shows in [docId]'s place since its file was rewritten: a bake in place
+     * here, or one a sync carried in, gives a document new bytes and so a new id. Null when no rewrite
+     * superseded [docId], and when what it became was trashed or deleted. The successor can have no
+     * row yet: its file is indexed once it is there and settled, and a sync can bring the word of a
+     * rewrite before the file.
+     */
+    suspend fun successorOf(docId: String): String?
+
+    /**
      * The documents [filter] selects, read once and in [sort]'s order even where it has a query:
      * the query narrows the list as [observeDocuments] narrows it, and ranks nothing (no snippets).
      */

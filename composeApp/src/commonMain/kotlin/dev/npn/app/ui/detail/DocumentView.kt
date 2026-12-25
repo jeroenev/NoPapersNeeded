@@ -6,15 +6,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.npn.app.ui.common.SnackbarMessages
 import dev.npn.core.app.DocListItem
 import dev.npn.core.app.LibrarySession
@@ -23,7 +19,8 @@ import dev.npn.core.settings.SettingsRepository
 /**
  * One document as both the detail screen and the library's side panel show it, wired to its
  * [DocDetailViewModel]: the viewmodel's messages go to [snackbar], and [frame] lays out the rest
- * with the host's own chrome. It gets the document's [DocLoadState], the document actions for a top
+ * with the host's own chrome. It gets the id the document has now, which is another than [docId] once
+ * its file was rewritten ([followedDocument]), its [DocLoadState], the document actions for a top
  * bar or header (given whether the bar is compact), and the editor: the page viewer, with
  * [viewerModifier], and the metadata tabs under one save model.
  *
@@ -66,35 +63,30 @@ internal fun DocumentView(
      */
     swipePreviewPages: Boolean = true,
     frame: @Composable (
+        shownDocId: String,
         loadState: DocLoadState,
         actions: @Composable (compact: Boolean) -> Unit,
         editor: @Composable (Modifier) -> Unit,
     ) -> Unit,
 ) {
-    var shownPage by rememberSaveable(docId) { mutableIntStateOf(0) }
     // What outlives this view (a trash and its Undo) is shown by the library shell, not [snackbar].
     val drafts = LocalDocumentDrafts.current
     val notices = drafts.notices
 
-    @Suppress("ViewModelInjection") // Not a parameter's default: a viewmodel built here starts at shownPage.
     val vm =
-        viewModel(viewModelStoreOwner = viewModels) {
+        followedDocument(docId, viewModels) { id, page ->
             DocDetailViewModel(
-                docId,
+                id,
                 session,
                 settings,
                 searchQuery,
-                initialItem,
-                initialPage = shownPage,
+                initialItem?.takeIf { it.doc.docId == id },
+                initialPage = page,
                 notices = notices,
             )
         }
     SnackbarMessages(vm.messages, snackbar)
     val ui by vm.ui.collectAsStateWithLifecycle()
-    DisposableEffect(ui.pageIndex) {
-        shownPage = ui.pageIndex
-        onDispose {}
-    }
     val metadata by vm.metadata.collectAsStateWithLifecycle()
     val currentOnClose by rememberUpdatedState(onClose)
     DisposableEffect(ui.left) {
@@ -107,15 +99,16 @@ internal fun DocumentView(
 
     Box(modifier) {
         frame(
+            vm.docId,
             metadata.document.loadState,
             { compact ->
                 metadata.document.item?.let { item ->
                     // The document as its draft shows it: an action that reads its metadata (and the
                     // name a shared copy gets) sees what the panel shows, saved first.
-                    val edited = (drafts.state[docId] ?: DocumentDraft()).overlay(item)
+                    val edited = (drafts.state[vm.docId] ?: DocumentDraft()).overlay(item)
                     val persisted = rememberUpdatedState(item.doc.fields)
                     val title = rememberUpdatedState(edited.doc.displayTitle)
-                    val actions = remember(vm, drafts, docId) { SavedFirstActions(vm, drafts, docId, persisted, title) }
+                    val actions = remember(vm, drafts) { SavedFirstActions(vm, drafts, vm.docId, persisted, title) }
                     DocActions(item = edited, state = ui, actions = actions, compact = compact)
                 }
             },
@@ -129,7 +122,7 @@ internal fun DocumentView(
                         // Keyed on the document: the viewer's remembered state (page-bitmap cache,
                         // pager position, zoom) must not survive a document switch, or it would
                         // briefly show the previous document's rendered pages.
-                        key(docId) {
+                        key(vm.docId) {
                             PageViewer(
                                 initialPage = ui.pageIndex,
                                 pageCount = ui.pageCount,

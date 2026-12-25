@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import dev.npn.app.ui.common.ConfirmDialog
+import dev.npn.app.ui.common.LoadingIndicator
 import dev.npn.app.ui.common.TechnicalDetails
 import dev.npn.core.app.DocListItem
 import dev.npn.core.model.FieldDef
@@ -68,6 +69,10 @@ internal fun DocumentEditor(
 ) {
     val item = state.document.item
     if (item == null) {
+        if (state.document.resolving) {
+            LoadingIndicator(modifier)
+            return
+        }
         // Trashed here, or deleted on another replica while the panel was open: say so rather
         // than leaving the surface empty.
         DocumentUnavailable(modifier)

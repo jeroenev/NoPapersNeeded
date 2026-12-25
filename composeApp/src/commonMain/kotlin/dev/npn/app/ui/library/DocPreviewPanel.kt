@@ -19,7 +19,6 @@ import dev.npn.app.ui.common.WindowWidthClass
 import dev.npn.app.ui.detail.DocumentView
 import dev.npn.app.ui.icons.Icons
 import dev.npn.app.ui.icons.filled.OpenInFull
-import dev.npn.core.app.DocListItem
 import dev.npn.core.app.LibrarySession
 import dev.npn.core.settings.SettingsRepository
 import no_papers_needed.composeapp.generated.resources.*
@@ -40,7 +39,7 @@ import org.jetbrains.compose.resources.stringResource
  */
 @Composable
 internal fun DocPreviewPanel(
-    item: DocListItem,
+    previewed: PreviewedDocument,
     viewModels: ViewModelStoreOwner,
     session: LibrarySession,
     settings: SettingsRepository,
@@ -57,7 +56,7 @@ internal fun DocPreviewPanel(
         // the document view inside lays out as it would on a compact window, one tab at a time.
         CompositionLocalProvider(LocalWindowWidthClass provides WindowWidthClass.COMPACT) {
             DocumentView(
-                docId = item.doc.docId,
+                docId = previewed.openedAs,
                 session = session,
                 settings = settings,
                 viewModels = viewModels,
@@ -70,15 +69,15 @@ internal fun DocPreviewPanel(
                 // Seeded with the row the library list already loaded: the viewmodel is built
                 // for every document the user selects, so without the seed the panel would
                 // blank for one index query on every switch.
-                initialItem = item,
-            ) { _, actions, editor ->
+                initialItem = previewed.item,
+            ) { _, _, actions, editor ->
                 // This panel is a sibling of the library's Scaffold, so nothing applies the
                 // bottom system-bar inset for it: without this the pinned save/discard/review
                 // row would draw under the Android navigation bar on wide edge-to-edge layouts.
                 // The inset is zero on desktop.
                 Column(Modifier.fillMaxSize().navigationBarsPadding()) {
                     PanelHeader(
-                        title = item.doc.displayTitle,
+                        title = previewed.item.doc.displayTitle,
                         closeLabel = stringResource(Res.string.library_preview_close),
                         onClose = onClose,
                     ) {

@@ -50,6 +50,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
+import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -201,17 +202,15 @@ class DocDetailViewModel private constructor(
     private val highlightTerms: List<String> = searchQuery?.let { queryTerms(it) }.orEmpty()
 
     /**
-     * The document's load lifecycle. Every [observeDoc] emission is an answer, a row
-     * ([DocLoadState.Present]) or none ([DocLoadState.Missing]), so only the value before the first
-     * one is [DocLoadState.Loading], and the screen never flashes "unavailable" while the query is
-     * still in flight. A caller that handed us an [initialItem] starts resolved.
+     * The document's load lifecycle ([observeLoadState]): [DocLoadState.Loading] until the first
+     * query answers, so the screen never flashes "unavailable" while it is still in flight. A caller
+     * that handed us an [initialItem] starts resolved.
      */
     private val initialLoadState: DocLoadState = initialItem?.loadState() ?: DocLoadState.Loading
 
     private val loadState: StateFlow<DocLoadState> =
         documents
-            .observeDoc(docId)
-            .map { it.loadState() }
+            .observeLoadState(docId)
             .stateIn(viewModelScope, WhileSubscribedTimeout, initialLoadState)
 
     private val doc: Flow<DocListItem?> = loadState.map { it.item }.distinctUntilChanged()
@@ -244,11 +243,12 @@ class DocDetailViewModel private constructor(
     /**
      * What decides the indexed OCR text: the OCR state, and which stored version is indexed. Picking
      * another version keeps the state (a DONE document stays DONE) and changes only the engine, or
-     * only the source when both versions come from one engine.
+     * only the source when both versions come from one engine. Nothing is read without a row: before
+     * the first one, or while a rewritten document's is awaited.
      */
-    private val indexedOcr: Flow<IndexedOcr?> =
+    private val indexedOcr: Flow<IndexedOcr> =
         doc
-            .map { item -> item?.doc?.let { IndexedOcr(it.ocrState, it.ocrEngine, it.ocrSource) } }
+            .mapNotNull { item -> item?.doc?.let { IndexedOcr(it.ocrState, it.ocrEngine, it.ocrSource) } }
             .distinctUntilChanged()
 
     /**
@@ -547,16 +547,17 @@ class DocDetailViewModel private constructor(
             }
         }
 
-    /** Rewrite the library file with this document's metadata, and say how that went. */
+    /**
+     * Rewrite the library file with this document's metadata, and say how that went. The rewritten
+     * file is a document with an id of its own, which the view goes on with ([followedDocument]), so
+     * success is said through [notices]: it would leave with this viewmodel's messages.
+     */
     override fun bakeInPlace() =
         launchReporting(Res.string.detail_bake_failed) {
-            val outcome = busy({ copy(baking = it) }) { content.bakeInPlace(docId) }
-            message(
-                when (outcome) {
-                    BakeOutcome.Baked -> uiText(Res.string.detail_baked_in_place)
-                    is BakeOutcome.Failed -> outcome.reason.text()
-                },
-            )
+            when (val outcome = busy({ copy(baking = it) }) { content.bakeInPlace(docId) }) {
+                BakeOutcome.Baked -> notices.message(uiText(Res.string.detail_baked_in_place))
+                is BakeOutcome.Failed -> message(outcome.reason.text())
+            }
         }
 
     /** Write a copy carrying this document's metadata through [write] (a file the user picked). */
@@ -632,10 +633,6 @@ class DocDetailViewModel private constructor(
         maxDim: Int,
     ): ByteArray? = content.renderPage(docId, pageIndex, maxDim)
 }
-
-/** Missing files and bake predecessors still carry editable metadata; lifecycle tombstones do not. */
-private fun DocListItem?.loadState(): DocLoadState =
-    this?.takeUnless { it.doc.trashed || it.doc.deleted }?.let(DocLoadState::Present) ?: DocLoadState.Missing
 
 private fun BakeFailure.text(): UiText =
     when (this) {
