@@ -1,5 +1,6 @@
 package dev.npn.core.ai
 
+import dev.npn.core.secrets.SecretFailure
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
@@ -51,6 +52,18 @@ class AiSelfTestTest {
 
             statuses(report) shouldContainExactly List(3) { AiCheckStatus.PASSED }
             probes.called shouldContainExactly listOf(AiCheck.API, AiCheck.MESSAGES, AiCheck.VISION)
+            report.outcomes.mapNotNull { it.detail } shouldContainExactly emptyList()
+        }
+
+    /** No endpoint was asked, so there are no words of one to quote: the screen says why in the user's language. */
+    @Test
+    fun aKeyThatCouldNotBeReadIsReportedAsThatAndNotInEnglish() =
+        runTest {
+            val report = AiSelfTest.run(AiConfig(enabled = true, model = "m", apiKeyUnread = true))
+
+            statuses(report) shouldContainExactly
+                listOf(AiCheckStatus.FAILED, AiCheckStatus.SKIPPED, AiCheckStatus.SKIPPED)
+            report.outcomes.first().keyFailure shouldBe SecretFailure.UNAVAILABLE
             report.outcomes.mapNotNull { it.detail } shouldContainExactly emptyList()
         }
 

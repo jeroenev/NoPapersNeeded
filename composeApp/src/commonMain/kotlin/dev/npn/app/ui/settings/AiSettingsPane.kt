@@ -14,6 +14,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -37,6 +38,7 @@ import dev.npn.app.ui.common.SwitchRow
 import dev.npn.app.ui.common.TypedTextField
 import dev.npn.app.ui.common.formatUsd
 import dev.npn.app.ui.common.resolve
+import dev.npn.app.ui.common.textRes
 import dev.npn.app.ui.icons.Icons
 import dev.npn.app.ui.icons.filled.ArrowDropDown
 import dev.npn.app.ui.icons.outlined.CheckCircle
@@ -54,6 +56,7 @@ import dev.npn.core.ai.AiTagging
 import dev.npn.core.ai.AiUsageTotals
 import dev.npn.core.ai.spendTotal
 import dev.npn.core.ocr.OcrEngineSelector
+import dev.npn.core.settings.withoutAiKey
 import no_papers_needed.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
@@ -143,6 +146,7 @@ private fun AiEndpointSettings(
             unreadable = state.snapshot.aiApiKeyUnreadable,
             onSetApiKey = { key -> actions.type(TextSetting.AI_API_KEY, key) },
             onDone = { actions.doneTyping(TextSetting.AI_API_KEY) },
+            onForget = { actions.edit { it.withoutAiKey() } },
         )
     }
     AiModelField(
@@ -301,7 +305,8 @@ private fun AiSelfTestSection(
 
 /**
  * One check's verdict. [AiCheckOutcome.detail] is quoted from the endpoint (an error message, or
- * the answer that was wrong), so it is shown verbatim and untranslated — it is evidence, not copy.
+ * the answer that was wrong), so it is shown verbatim and untranslated — it is evidence, not copy. A
+ * key the system's keyring did not give out is the app's own failure, and said in the user's language.
  */
 @Composable
 private fun AiCheckRow(outcome: AiCheckOutcome) {
@@ -320,8 +325,9 @@ private fun AiCheckRow(outcome: AiCheckOutcome) {
         )
         Column(Modifier.weight(1f)) {
             Text(text = stringResource(checkLabel(outcome.check)), style = MaterialTheme.typography.bodyMedium)
+            val detail = outcome.keyFailure?.let { stringResource(it.textRes()) } ?: outcome.detail
             HelpText(
-                outcome.detail?.let { stringResource(checkStatusDetail(outcome.status), it) }
+                detail?.let { stringResource(checkStatusDetail(outcome.status), it) }
                     ?: stringResource(checkStatusLabel(outcome.status)),
             )
         }
@@ -390,6 +396,7 @@ private fun AiApiKeyField(
     unreadable: Boolean,
     onSetApiKey: (String) -> Unit,
     onDone: () -> Unit,
+    onForget: () -> Unit,
 ) {
     @Suppress("DEPRECATION") // Deprecated in Compose 1.13; moving to SecureTextField is #146.
     TypedTextField(
@@ -409,6 +416,10 @@ private fun AiApiKeyField(
             )
         },
     )
+    // The field is empty already, so clearing it cannot say this.
+    if (unreadable) {
+        TextButton(onClick = onForget) { Text(stringResource(Res.string.common_settings_api_key_forget)) }
+    }
 }
 
 /**

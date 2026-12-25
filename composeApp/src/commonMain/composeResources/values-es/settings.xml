@@ -105,6 +105,7 @@
     <string name="common_settings_api_key_help">Se guarda solo en este dispositivo; déjala vacía para servidores locales</string>
     <string name="common_settings_api_key_help_provider">Se guarda solo en este dispositivo; se envía solo al proveedor seleccionado.</string>
     <string name="common_settings_api_key_unreadable">El llavero del sistema no entregó la clave guardada. Desbloquéalo y reinicia la aplicación, o vuelve a introducir la clave.</string>
+    <string name="common_settings_api_key_forget">Eliminar la clave guardada</string>
     <string name="common_settings_model">Modelo</string>
     <string name="common_settings_model_help">ID exacto del modelo tal como lo lista el servidor (%1$s), p. ej. %2$s o %3$s.</string>
     <string name="common_settings_model_pick_help">Carga los modelos del proveedor con la flecha o escribe un ID de modelo.</string>

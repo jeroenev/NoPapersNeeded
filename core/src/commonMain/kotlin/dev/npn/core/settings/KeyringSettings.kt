@@ -105,7 +105,10 @@ class KeyringSettings(
     private fun changesKey(
         current: SettingsSnapshot,
         next: SettingsSnapshot,
-    ): Boolean = next.aiApiKey != current.aiApiKey || (next.aiProvider != current.aiProvider && current.hasKey)
+    ): Boolean =
+        next.aiApiKey != current.aiApiKey ||
+            next.aiApiKeyInKeyring != current.aiApiKeyInKeyring ||
+            (next.aiProvider != current.aiProvider && current.hasKey)
 
     /** Save [next], whose key is the current one, wherever that is kept. */
     private suspend fun saveWithoutKey(next: SettingsSnapshot) {

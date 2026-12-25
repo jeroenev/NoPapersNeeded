@@ -13,16 +13,27 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.text.AnnotatedString
 import dev.npn.app.EnglishLocaleTest
+import dev.npn.app.ui.click
 import dev.npn.app.ui.closing
 import dev.npn.app.ui.editableText
+import dev.npn.app.ui.has
 import dev.npn.app.ui.isEditable
 import dev.npn.app.ui.nodes
 import dev.npn.app.ui.onUiThread
+import dev.npn.app.ui.texts
 import dev.npn.app.ui.theme.NpnTheme
+import dev.npn.core.ai.AiCheck
+import dev.npn.core.ai.AiCheckOutcome
+import dev.npn.core.ai.AiCheckStatus
 import dev.npn.core.ai.AiProvider
+import dev.npn.core.ai.AiSelfTestReport
+import dev.npn.core.secrets.SecretFailure
 import dev.npn.core.settings.SettingsSnapshot
 import io.kotest.assertions.withClue
 import io.kotest.matchers.shouldBe
+import kotlinx.coroutines.runBlocking
+import no_papers_needed.composeapp.generated.resources.*
+import org.jetbrains.compose.resources.getString
 import kotlin.test.Test
 
 /**
@@ -79,6 +90,40 @@ class AiEndpointFieldsTest : EnglishLocaleTest() {
             }
         }
 
+    /**
+     * The field of a key the keyring withholds is empty already, so clearing it cannot give the key up:
+     * a button does, and goes with the key.
+     */
+    @Test
+    fun aKeyThatCannotBeReadCanBeRemoved() =
+        onUiThread {
+            pane {
+                scene.has { FORGET in it.texts() } shouldBe false
+                persisted = persisted.copy(aiApiKey = "", aiApiKeyInKeyring = true, aiApiKeyUnreadable = true)
+                scene.render()
+
+                scene.click { FORGET in it.texts() }
+                scene.render()
+
+                persisted.aiApiKeyInKeyring shouldBe false
+                scene.has { FORGET in it.texts() } shouldBe false
+            }
+        }
+
+    /** A self-test that got no key from the keyring says so in the app's language, not the exception's words. */
+    @Test
+    fun aSelfTestWithoutTheSavedKeySaysWhy() =
+        onUiThread {
+            pane {
+                val failed = AiCheckOutcome(AiCheck.API, AiCheckStatus.FAILED, keyFailure = SecretFailure.UNAVAILABLE)
+                selfTest = AiSelfTestState(report = AiSelfTestReport(listOf(failed)))
+                scene.render()
+                val reason = runBlocking { getString(Res.string.common_keyring_unavailable) }
+
+                scene.has { node -> node.texts().any { reason in it } } shouldBe true
+            }
+        }
+
     /** The three fields, by label, with what the saved settings hold in each. */
     private enum class Field(
         val label: String,
@@ -102,12 +147,19 @@ class AiEndpointFieldsTest : EnglishLocaleTest() {
                 aiModel = Field.MODEL.start,
             ),
         )
+        var selfTest by mutableStateOf(AiSelfTestState())
         private val values = mutableListOf<Pair<TextSetting, String>>()
         val done = mutableListOf<TextSetting>()
         val scene =
             ImageComposeScene(WIDTH, HEIGHT) {
                 NpnTheme(darkTheme = false) {
-                    Column { AiSettingsContent(AiSettingsState(persisted), this@Pane, onOpenSpendKind = {}) }
+                    Column {
+                        AiSettingsContent(
+                            AiSettingsState(persisted, selfTest = selfTest),
+                            this@Pane,
+                            onOpenSpendKind = {},
+                        )
+                    }
                 }
             }
 
@@ -150,7 +202,9 @@ class AiEndpointFieldsTest : EnglishLocaleTest() {
             done += setting
         }
 
-        override fun edit(transform: (SettingsSnapshot) -> SettingsSnapshot) = Unit
+        override fun edit(transform: (SettingsSnapshot) -> SettingsSnapshot) {
+            persisted = transform(persisted)
+        }
 
         override fun setAiProvider(provider: AiProvider) = Unit
 
@@ -172,5 +226,6 @@ class AiEndpointFieldsTest : EnglishLocaleTest() {
     private companion object {
         const val WIDTH = 900
         const val HEIGHT = 3_000
+        const val FORGET = "Remove the saved key"
     }
 }

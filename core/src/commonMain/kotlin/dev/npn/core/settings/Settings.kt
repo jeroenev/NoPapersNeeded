@@ -56,7 +56,10 @@ data class SettingsSnapshot(
      * the settings only by builds up to 0.2.1, and where that storage has not taken it over yet.
      */
     val aiApiKey: String = "",
-    /** The key is in the system's secret storage; [aiApiKey] stays blank until it was read there. */
+    /**
+     * The key is in the system's secret storage; [aiApiKey] stays blank until it was read there.
+     * [withoutAiKey] gives up one that cannot be read.
+     */
     val aiApiKeyInKeyring: Boolean = false,
     /** Reading the stored key was tried in this run and failed. Never persisted. */
     val aiApiKeyUnreadable: Boolean = false,
@@ -136,6 +139,10 @@ enum class CliAccess {
             }
 }
 
+/** These settings with no AI key, saved or not: the way to give up a saved one that cannot be read. */
+fun SettingsSnapshot.withoutAiKey(): SettingsSnapshot =
+    copy(aiApiKey = "", aiApiKeyInKeyring = false, aiApiKeyUnreadable = false)
+
 /**
  * Project the AI-related settings into the domain [AiConfig] the facade consumes.
  *
@@ -151,7 +158,8 @@ fun SettingsSnapshot.toAiConfig(systemLanguage: String? = null): AiConfig =
         provider = aiProvider,
         baseUrl = aiBaseUrl,
         apiKey = aiApiKey,
-        apiKeyUnread = aiApiKeyInKeyring && aiApiKey.isBlank(),
+        // 0.2.1 knows of no keyring: a switch it made to a provider without a key left the flag set.
+        apiKeyUnread = aiProvider.acceptsApiKey && aiApiKeyInKeyring && aiApiKey.isBlank(),
         model = aiModel,
         reasoningAssistant = aiReasoningAssistant,
         reasoningEdit = aiReasoningEdit,

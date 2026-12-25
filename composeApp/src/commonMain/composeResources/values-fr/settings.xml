@@ -105,6 +105,7 @@
     <string name="common_settings_api_key_help">Stockée uniquement sur cet appareil ; laissez vide pour les serveurs locaux</string>
     <string name="common_settings_api_key_help_provider">Stockée uniquement sur cet appareil ; envoyée uniquement au fournisseur sélectionné.</string>
     <string name="common_settings_api_key_unreadable">Le trousseau du système n’a pas fourni la clé enregistrée. Déverrouillez-le et redémarrez l’application, ou saisissez à nouveau la clé.</string>
+    <string name="common_settings_api_key_forget">Supprimer la clé enregistrée</string>
     <string name="common_settings_model">Modèle</string>
     <string name="common_settings_model_help">Identifiant exact du modèle tel que listé par le serveur (%1$s), p. ex. %2$s ou %3$s.</string>
     <string name="common_settings_model_pick_help">Chargez les modèles du fournisseur avec la flèche, ou saisissez un identifiant de modèle.</string>

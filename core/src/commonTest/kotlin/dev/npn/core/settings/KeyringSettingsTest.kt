@@ -183,6 +183,40 @@ class KeyringSettingsTest {
             file.state.value.aiApiKeyInKeyring shouldBe false
         }
 
+    /** A server that needs no key is usable again without the keyring ever coming back. */
+    @Test
+    fun aKeyThatCannotBeReadCanBeGivenUp() =
+        runTest {
+            started().edit {
+                it.copy(
+                    aiEnabled = true,
+                    aiProvider = AiProvider.CUSTOM,
+                    aiBaseUrl = "http://localhost:1",
+                    aiApiKey = "sk-1",
+                    aiModel = "m",
+                )
+            }
+            keyring.failure = SecretFailure.UNAVAILABLE
+            val settings = started()
+            settings.withApiKey().toAiConfig().usable shouldBe false
+
+            settings.edit { it.withoutAiKey() }
+
+            settings.settings.value
+                .toAiConfig()
+                .usable shouldBe true
+            settings.settings.value.aiApiKeyUnreadable shouldBe false
+            file.state.value.aiApiKeyInKeyring shouldBe false
+        }
+
+    /** 0.2.1 can switch to a provider without a key and leaves the keyring's flag as it was. */
+    @Test
+    fun aProviderWithoutAKeyWaitsForNone() {
+        SettingsSnapshot(installationId = "inst", aiProvider = AiProvider.OLLAMA, aiApiKeyInKeyring = true)
+            .toAiConfig()
+            .apiKeyUnread shouldBe false
+    }
+
     @Test
     fun aDeviceWithoutAKeyNeverAsksTheKeyring() =
         runTest {

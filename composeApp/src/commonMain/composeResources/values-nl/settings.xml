@@ -105,6 +105,7 @@
     <string name="common_settings_api_key_help">Wordt alleen op dit apparaat opgeslagen; laat leeg voor lokale servers</string>
     <string name="common_settings_api_key_help_provider">Wordt alleen op dit apparaat opgeslagen; alleen verzonden naar de gekozen provider.</string>
     <string name="common_settings_api_key_unreadable">De sleutelhanger van het systeem gaf de opgeslagen sleutel niet vrij. Ontgrendel hem en herstart de app, of voer de sleutel opnieuw in.</string>
+    <string name="common_settings_api_key_forget">Opgeslagen sleutel verwijderen</string>
     <string name="common_settings_model">Model</string>
     <string name="common_settings_model_help">Exacte model-ID zoals vermeld door de server (%1$s), bijv. %2$s of %3$s.</string>
     <string name="common_settings_model_pick_help">Laad de modellen van de provider met het pijltje, of typ zelf een model-ID.</string>

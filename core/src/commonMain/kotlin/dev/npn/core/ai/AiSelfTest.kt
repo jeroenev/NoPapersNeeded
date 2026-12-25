@@ -1,5 +1,7 @@
 package dev.npn.core.ai
 
+import dev.npn.core.secrets.SecretFailure
+import dev.npn.core.secrets.SecretStoreException
 import dev.npn.core.util.reason
 import dev.npn.core.util.runCatchingCancellable
 import kotlinx.coroutines.CancellationException
@@ -28,12 +30,14 @@ enum class AiCheckStatus { PASSED, FAILED, SKIPPED }
 /**
  * One check's outcome. [detail] is populated only for [AiCheckStatus.FAILED] and holds the reason
  * in the endpoint's own words (an error message, or the answer that was wrong) — it is diagnostic
- * text, deliberately not localized, because it is quoted from the server.
+ * text, deliberately not localized, because it is quoted from the server. [keyFailure] is set instead
+ * when the saved key could not be read, so no endpoint was asked.
  */
 data class AiCheckOutcome(
     val check: AiCheck,
     val status: AiCheckStatus,
     val detail: String? = null,
+    val keyFailure: SecretFailure? = null,
 )
 
 /** Result of one [AiSelfTest] run: exactly one outcome per [AiCheck], in [AiCheck] order. */
@@ -78,11 +82,16 @@ object AiSelfTest {
         runCatchingCancellable {
             AiRuntime.build(config).use { run(EndpointProbes(it, config)) }
         }.getOrElse { e ->
-            // The runtime could not even be built (an unusable base URL, an unmappable model):
-            // nothing was attempted, so every check reports as the same single failure.
+            // The runtime could not even be built (an unusable base URL, an unmappable model, a key
+            // the keyring withholds): nothing was attempted, so every check reports as the same
+            // single failure.
             AiSelfTestReport(
                 listOf(
-                    AiCheckOutcome(AiCheck.API, AiCheckStatus.FAILED, e.detail()),
+                    if (e is SecretStoreException) {
+                        AiCheckOutcome(AiCheck.API, AiCheckStatus.FAILED, keyFailure = e.reason)
+                    } else {
+                        AiCheckOutcome(AiCheck.API, AiCheckStatus.FAILED, e.detail())
+                    },
                     AiCheckOutcome(AiCheck.MESSAGES, AiCheckStatus.SKIPPED),
                     AiCheckOutcome(AiCheck.VISION, AiCheckStatus.SKIPPED),
                 ),
