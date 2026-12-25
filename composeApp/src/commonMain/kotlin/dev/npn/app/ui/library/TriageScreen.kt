@@ -200,15 +200,18 @@ internal fun TriageScreen(
             )
             // By the id the mode knows it by: its file may have been rewritten since.
             val docId = state.currentId
+            val writtenAs = document.doc.docId
             val onReview: (() -> Unit)? =
                 if (metadata.document.reviewMode.reviewMarkerIsAuthoritative) {
                     {
                         if (metadata.document.reviewed) {
                             // Already reviewed: a redundant marker write is a journal event for no
                             // change, so this only moves on (or finishes when nothing is left).
-                            library.triageReviewedAndAdvance(state.sessionId, docId)
+                            library.triageReviewedAndAdvance(state.sessionId, docId, writtenAs)
                         } else {
-                            editing.markReviewed { library.triageReviewedAndAdvance(state.sessionId, docId) }
+                            editing.markReviewed {
+                                library.triageReviewedAndAdvance(state.sessionId, docId, writtenAs)
+                            }
                         }
                     }
                 } else {

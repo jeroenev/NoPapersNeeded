@@ -23,6 +23,11 @@ data class TriageState(
     val unreviewed: Set<String>,
     /** The documents marked reviewed in this mode, subtracted from [unreviewed] for the progress line. */
     val reviewed: Set<String> = emptySet(),
+    /**
+     * The id this mode knows a document by, for one marked reviewed under another: its file was
+     * rewritten since the mode opened, and an Undo names the document it became.
+     */
+    val knownAs: Map<String, String> = emptyMap(),
 ) {
     /** 1-based position of [currentId], or 0 when it is no longer in the order. */
     val position: Int get() = order.indexOf(currentId) + 1

@@ -336,13 +336,17 @@ class LibraryViewModel(
      * unreviewed document ([TriageState.nextUnreviewed]), wrapping around to ones skipped earlier,
      * or leave the mode when none is left. A save from an earlier session is ignored. A save that
      * lands after a move counts its document but cannot advance the document now on screen.
+     * [writtenAs] is the document the marker was written to, another than [docId] once its file was
+     * rewritten.
      */
     fun triageReviewedAndAdvance(
         sessionId: Any,
         docId: String,
+        writtenAs: String = docId,
     ) {
-        val state = _triage.value ?: return
-        if (state.sessionId !== sessionId) return
+        val open = _triage.value ?: return
+        if (open.sessionId !== sessionId) return
+        val state = if (writtenAs == docId) open else open.copy(knownAs = open.knownAs + (writtenAs to docId))
         val reviewed = state.reviewed + docId
         // A save that lands after the user moved on still counts the document it wrote, but it
         // never advances or counts the document now on screen.
@@ -361,8 +365,9 @@ class LibraryViewModel(
      */
     fun triageReviewUndone(docId: String) {
         val state = _triage.value ?: return
-        if (docId !in state.order) return
-        _triage.value = state.copy(unreviewed = state.unreviewed + docId, reviewed = state.reviewed - docId)
+        val known = state.knownAs[docId] ?: docId
+        if (known !in state.order) return
+        _triage.value = state.copy(unreviewed = state.unreviewed + known, reviewed = state.reviewed - known)
     }
 
     init {

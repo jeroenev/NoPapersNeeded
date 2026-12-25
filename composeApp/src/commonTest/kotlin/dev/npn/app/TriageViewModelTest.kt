@@ -141,6 +141,20 @@ class TriageViewModelTest : FakeSessionTest() {
             model.triage.value?.nextUnreviewed shouldBe "d2"
         }
 
+    /** The file was rewritten while the mode was open: the marker, and so its Undo, name what it became. */
+    @Test
+    fun undoingAReviewOfARewrittenDocumentCountsItUnreviewedAgain() =
+        runTest(dispatcher) {
+            val model = triaging()
+            model.triageReviewedAndAdvance(model.triage.value!!.sessionId, "d1", writtenAs = "d1-baked")
+            model.triage.value?.unreviewedRemaining shouldBe 2
+
+            model.triageReviewUndone("d1-baked")
+
+            model.triage.value?.unreviewedRemaining shouldBe 3
+            model.triage.value?.reviewed shouldBe emptySet()
+        }
+
     /** An Undo for a document outside the session's result set leaves the session alone. */
     @Test
     fun undoingAReviewOutsideTheResultSetChangesNothing() =
