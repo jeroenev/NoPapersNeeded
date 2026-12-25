@@ -1,10 +1,15 @@
 package dev.npn.core.app
 
 import dev.npn.core.model.FieldKeys
+import dev.npn.core.util.NpnLog
+import dev.npn.core.util.RecordingLog
 import io.kotest.matchers.collections.shouldContain
+import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
+import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
+import kotlin.test.assertFailsWith
 
 /** [DocumentRepository.successorOf]: what an open document's page goes on with once its file is rewritten. */
 class SuccessorTest {
@@ -71,5 +76,30 @@ class SuccessorTest {
             second.meta.applyEdits(listOf(before), addTags = listOf("late"), fields = mapOf(FieldKeys.TITLE to "Late"))
             db.documentFieldDao().valuesOf(after)[FieldKeys.TITLE] shouldBe "Late"
             db.tagDao().tagsForDocument(after) shouldContain "late"
+        }
+
+    /**
+     * The open page asks this in a flow nothing catches for, so a throw would end the app. Here a
+     * failed rescan dropped the journal's state, and the index it is read from again is closed, as when
+     * the library closes under the page.
+     */
+    @Test
+    fun aJournalThatCannotBeReadIsLoggedAndLeadsNowhere() =
+        runTest {
+            val log = RecordingLog()
+            AppSessionRig.create(backgroundScope, log = log).use { rig ->
+                val before = rig.addPdf("a.pdf", "alpha")
+                val after = rig.baked(before)
+                rig.blockMetadataWrites()
+                rig.session.documents.successorOf(before) shouldBe after
+
+                assertFailsWith<IllegalStateException> { rig.session.rescan() }
+                rig.db.close()
+
+                rig.session.documents.successorOf(before) shouldBe null
+                val logged = log.entries.single { it.message == "Following the relinks of $before failed" }
+                logged.level shouldBe NpnLog.Level.WARN
+                logged.error.shouldNotBeNull()
+            }
         }
 }

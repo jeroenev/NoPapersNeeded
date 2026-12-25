@@ -12,10 +12,12 @@ import dev.npn.core.pdf.PdfBoxEngine
 import dev.npn.core.pdf.PdfDocumentHandle
 import dev.npn.core.pdf.PdfEngine
 import dev.npn.core.pdf.PdfFixtures
+import dev.npn.core.util.RecordingLog
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.string.shouldStartWith
 import io.kotest.matchers.types.shouldBeInstanceOf
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -84,12 +86,17 @@ class SplitServiceTest {
     fun aFailedLaterPartTakesBackTheOnesAlreadyImported() =
         runTest {
             val original = stageOriginal()
-            val engine = FailingPart(2, IllegalStateException("bad page"))
-            val split = SplitService(rig.fs, engine, rig.importService, dao)
+            val badPage = IllegalStateException("bad page")
+            val log = RecordingLog()
+            val split = SplitService(rig.fs, FailingPart(2, badPage), rig.importService, dao, log)
 
             val result = split.split(original.docId, listOf(0..0, 1..1))
 
             result.shouldBeInstanceOf<SplitService.Result.Failed>().reason shouldBe SplitFailure.NOT_COMPLETED
+            // The user is told only that the split did not complete; the log says which part broke, and how.
+            val logged = log.entries.single()
+            logged.message shouldStartWith "Making part 2 of "
+            logged.error shouldBe badPage
             rig.fs.libraryPdfs() shouldBe listOf("contract.pdf")
             dao.getAllLive().map { it.docId } shouldBe listOf(original.docId)
             rig.deviceDb
