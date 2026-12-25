@@ -5,6 +5,8 @@ import dev.npn.core.app.ImportOutcome
 import dev.npn.core.app.ImportTally
 import dev.npn.core.app.IngestFacade
 import dev.npn.core.app.LibraryFilter
+import dev.npn.core.app.LibrarySessionImpl
+import dev.npn.core.app.PermanentDeleteOutcome
 import dev.npn.core.app.appSessionTest
 import dev.npn.core.fs.ExternalSource
 import dev.npn.core.fs.TempDirTest
@@ -294,10 +296,10 @@ class WatchedFolderImporterTest : TempDirTest("npn-watched") {
             var imports = 0
             val counting =
                 object : IngestFacade by rig.session {
-                    override suspend fun importPdf(
+                    override suspend fun importPdfUnlessRemoved(
                         source: ExternalSource,
                         suggestedName: String,
-                    ): ImportOutcome = rig.session.importPdf(source, suggestedName).also { imports++ }
+                    ): ImportOutcome? = rig.session.importPdfUnlessRemoved(source, suggestedName).also { imports++ }
                 }
             val importer = WatchedFolderImporter(counting, NoMtime(JvmWatchedFolder(watchDir)), { false })
 
@@ -378,6 +380,72 @@ class WatchedFolderImporterTest : TempDirTest("npn-watched") {
             importer.scanOnce().imported shouldBe 1
             Files.exists(scan) shouldBe false
         }
+
+    /**
+     * A source kept because it never got its end is read again by the next importer (a restart), and
+     * the user trashed what it became: it stays in the trash.
+     */
+    @Test
+    fun aKeptUnendedSourceDoesNotBringBackATrashedDocument() =
+        removedStaysRemoved(deleteAfterImport = true, ended = false) { docLifecycle.trashDoc(it) }
+
+    /** The same for a finished source that stays because delete-after-import is off. */
+    @Test
+    fun aKeptSourceDoesNotBringBackATrashedDocument() =
+        removedStaysRemoved(deleteAfterImport = false, ended = true) { docLifecycle.trashDoc(it) }
+
+    @Test
+    fun aKeptSourceDoesNotBringBackADocumentDeletedForGood() =
+        removedStaysRemoved(deleteAfterImport = false, ended = true) {
+            docLifecycle.trashDoc(it)
+            docLifecycle.deleteDocPermanently(it) shouldBe PermanentDeleteOutcome.DELETED
+        }
+
+    private fun removedStaysRemoved(
+        deleteAfterImport: Boolean,
+        ended: Boolean,
+        remove: suspend LibrarySessionImpl.(docId: String) -> Unit,
+    ) = appSessionTest { rig ->
+        val whole = PdfFixtures.embeddedTextPdf("not wanted")
+        val scan = watchDir.resolve("scan.pdf")
+        Files.write(scan, if (ended) whole else whole.copyOf(whole.size / 2))
+        age(scan, minutes = 11)
+
+        fun importer() = WatchedFolderImporter(rig.session, JvmWatchedFolder(watchDir), { deleteAfterImport })
+        importer().scanOnce().imported shouldBe 1
+        rig.session.remove(rig.shownIds().single())
+
+        val restarted = importer()
+        restarted.scanOnce() shouldBe ImportTally()
+        // Handled: not staged and hashed again at every poll.
+        restarted.scanOnce() shouldBe ImportTally()
+
+        rig.shownIds() shouldBe emptyList()
+        Files.exists(scan) shouldBe true
+    }
+
+    /** With delete-after-import on, a finished file was put there since: it brings its document back. */
+    @Test
+    fun aSourceThatGoesOnceImportedBringsATrashedDocumentBack() =
+        appSessionTest { rig ->
+            val bytes = PdfFixtures.embeddedTextPdf("wanted after all")
+            val importer = WatchedFolderImporter(rig.session, JvmWatchedFolder(watchDir), { true })
+            stagePdf("scan.pdf", bytes)
+            importer.scanOnce().imported shouldBe 1
+            val id = rig.shownIds().single()
+            rig.session.docLifecycle.trashDoc(id)
+
+            stagePdf("again.pdf", bytes)
+            importer.scanOnce().imported shouldBe 1
+
+            rig.shownIds() shouldBe listOf(id)
+        }
+
+    private suspend fun AppSessionRig.shownIds(): List<String> =
+        session.documents
+            .observeDocuments(LibraryFilter(), LibrarySort())
+            .first()
+            .map { it.doc.docId }
 
     /**
      * With no mtime to show the swap: a finished PDF was listed, and the import reads the start of

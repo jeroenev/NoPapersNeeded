@@ -972,6 +972,9 @@ Kept by `FoldedState`, `MetadataAccumulator`, `FoldProjection`, `Indexer`:
 - A watched file without a PDF's end marker (`PdfEnd`, as for a rescan's `WriteSettle`) may be a scan
   whose writer paused between pages with the file open. It is imported only once left alone for ten
   minutes, and its source is never deleted, as what the writer still writes would be lost with it.
+- A watched source that stays in the folder (no end marker, or delete-after-import off) is read again
+  by every new importer, so it never brings back a document the user trashed or deleted
+  (`importPdfUnlessRemoved`). One that goes once imported does: somebody put it there since.
 
 ### 6.10 OCR sidecars, versions and engine selection
 

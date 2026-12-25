@@ -95,31 +95,61 @@ class WatchedFolderImporter(
             if (skip || waits) continue
 
             // Only a closed session throws; that counts as a failed attempt like any other.
-            val outcome =
-                runCatchingCancellable { ingest.importPdf(file.source, file.name) }
+            val attempt =
+                runCatchingCancellable { import(file, stays = !ended || !deleteAfterImport()) }
                     .onFailure { log.warn("Watched folder import of ${sensitive(file.name, DOCUMENT)} failed", it) }
-                    .getOrNull()
-            tally += outcome
-            when (outcome) {
-                is ImportOutcome.Imported -> {
-                    consume(file, key, outcome.docId, ended)
-                }
-
-                is ImportOutcome.Duplicate -> {
-                    consume(file, key, outcome.existingDocId, ended)
-                }
-
-                is ImportOutcome.Failed, null -> {
-                    attempts[key] = (attempts[key] ?: 0) + 1
-                    if (outcome != null) {
-                        val document = sensitive(file.name, DOCUMENT)
-                        log.warn("Watched folder import of $document failed: ${outcome.reason}")
-                    }
-                }
+            val outcome = attempt.getOrNull()
+            if (attempt.isSuccess && outcome == null) {
+                // The user removed its document: handled, and nothing to count.
+                completed.add(key)
+            } else {
+                tally += outcome
+                settle(file, key, outcome, ended)
             }
         }
         return tally
     }
+
+    /** What follows an import of [file] that came to [outcome], null for one that threw. */
+    private suspend fun settle(
+        file: WatchedFolderFile,
+        key: String,
+        outcome: ImportOutcome?,
+        ended: Boolean,
+    ) {
+        when (outcome) {
+            is ImportOutcome.Imported -> {
+                consume(file, key, outcome.docId, ended)
+            }
+
+            is ImportOutcome.Duplicate -> {
+                consume(file, key, outcome.existingDocId, ended)
+            }
+
+            is ImportOutcome.Failed, null -> {
+                attempts[key] = (attempts[key] ?: 0) + 1
+                if (outcome != null) {
+                    val document = sensitive(file.name, DOCUMENT)
+                    log.warn("Watched folder import of $document failed: ${outcome.reason}")
+                }
+            }
+        }
+    }
+
+    /**
+     * Import [file]; null when it [stays] in the folder and the user removed its document. Every new
+     * importer (a restart, a background run) reads a file that stays again, which must not undo a trash
+     * or a delete; a file that goes once imported is there because somebody put it there since.
+     */
+    private suspend fun import(
+        file: WatchedFolderFile,
+        stays: Boolean,
+    ): ImportOutcome? =
+        if (stays) {
+            ingest.importPdfUnlessRemoved(file.source, file.name)
+        } else {
+            ingest.importPdf(file.source, file.name)
+        }
 
     /** Already handled, retried out, or possibly still being written (empty / freshly modified). */
     private fun shouldSkip(

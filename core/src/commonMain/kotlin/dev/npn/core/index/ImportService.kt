@@ -66,8 +66,8 @@ internal class SupersededImportException :
 
 /**
  * The file holds the bytes of a document the user trashed or deleted, and the import asked not to
- * bring such a document back (`reviveRemoved = false`): a source that reads the same mail again on
- * its own, not a person choosing the file. Nothing is moved.
+ * bring such a document back (`reviveRemoved = false`): a source that reads the same mail or
+ * file again on its own, not a person choosing the file. Nothing is moved.
  */
 internal class RemovedImportException :
     IllegalArgumentException("The file is a document that was removed from the library")
@@ -126,16 +126,18 @@ internal class ImportService(
     private val documentDao get() = db.documentDao()
     private val trash = TrashOps(fs)
 
+    /** Import the PDF at [source]; [reviveRemoved] as for [importBytes]. */
     suspend fun importPdf(
         source: ExternalSource,
         suggestedName: String,
         toDir: String = NpnPaths.DEFAULT_INBOX,
-    ): ImportResult = staged({ suggestedName }, toDir) { tmpPath -> fs.importExternal(source, tmpPath) }
+        reviveRemoved: Boolean = true,
+    ): ImportResult = staged({ suggestedName }, toDir, reviveRemoved) { tmpPath -> fs.importExternal(source, tmpPath) }
 
     /**
      * Import [bytes]. With [reviveRemoved] false, bytes of a document the user trashed or deleted are
      * refused ([RemovedImportException]) instead of bringing it back: for a source that reads the
-     * same bytes again on its own (email), where the user's removal must win.
+     * same bytes again on its own (email, a file kept in the watched folder), where the user's removal must win.
      */
     suspend fun importBytes(
         bytes: ByteArray,

@@ -153,6 +153,11 @@ class FakeIngestFacade : IngestFacade {
         suggestedName: String,
     ): ImportOutcome = nextOutcome()
 
+    override suspend fun importPdfUnlessRemoved(
+        source: ExternalSource,
+        suggestedName: String,
+    ): ImportOutcome? = nextOutcome()
+
     override suspend fun importPdfBytes(
         bytes: ByteArray,
         suggestedName: String,

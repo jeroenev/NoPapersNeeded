@@ -87,6 +87,11 @@ class WatchedFolderSweepTest {
             return import(suggestedName)
         }
 
+        override suspend fun importPdfUnlessRemoved(
+            source: ExternalSource,
+            suggestedName: String,
+        ): ImportOutcome? = importPdf(source, suggestedName)
+
         override suspend fun importPdfBytes(
             bytes: ByteArray,
             suggestedName: String,

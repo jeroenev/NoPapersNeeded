@@ -308,6 +308,17 @@ internal class LibrarySessionImpl(
                 .let { fillEInvoiceFields(it) }
         }
 
+    override suspend fun importPdfUnlessRemoved(
+        source: ExternalSource,
+        suggestedName: String,
+    ): ImportOutcome? =
+        owned {
+            val result =
+                runCatchingCancellable { importService.importPdf(source, suggestedName, reviveRemoved = false) }
+            if (result.exceptionOrNull() is RemovedImportException) return@owned null
+            fillEInvoiceFields(importing { result.getOrThrow() })
+        }
+
     override suspend fun holdsDocument(docId: String): Boolean =
         owned {
             val row = deps.db.documentDao().getByDocId(docId)

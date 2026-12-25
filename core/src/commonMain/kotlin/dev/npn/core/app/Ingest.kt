@@ -24,6 +24,16 @@ interface IngestFacade {
     ): ImportOutcome
 
     /**
+     * [importPdf] for a source that stays where it is and is read again on its own (a file kept in the
+     * watched folder), not one a person chose just now: null, with nothing imported, when its bytes are
+     * a document the user trashed or deleted, whose removal wins.
+     */
+    suspend fun importPdfUnlessRemoved(
+        source: ExternalSource,
+        suggestedName: String,
+    ): ImportOutcome?
+
+    /**
      * Import PDF bytes already in memory, through the same staging, hashing, duplicate and journal
      * path as [importPdf]; no file is written into the library outside the importer. A hidden
      * document's bytes bring it back, as for any import. Email does not come this way: its own path
