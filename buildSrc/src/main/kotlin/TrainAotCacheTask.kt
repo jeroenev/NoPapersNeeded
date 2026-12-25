@@ -50,6 +50,7 @@ abstract class TrainAotCacheTask : DefaultTask() {
         val name = appName.get()
         val out = outDir.get().asFile
         out.deleteRecursively()
+        AotCache.checkRuntime(appImages.get().asFile.resolve(name))
         val image = out.resolve(name)
         TreeCopy.keepingModes(appImages.get().asFile.resolve(name), image)
 

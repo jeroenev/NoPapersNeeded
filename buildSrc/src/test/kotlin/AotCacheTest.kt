@@ -1,3 +1,4 @@
+import org.gradle.api.GradleException
 import java.io.File
 import kotlin.io.path.createTempDirectory
 import kotlin.test.AfterTest
@@ -40,6 +41,23 @@ class AotCacheTest {
 
         assertEquals(0, jar.lastModified())
         assertEquals(true, cfg.lastModified() > 0)
+    }
+
+    @Test
+    fun aRuntimeWhoseCacheCanCrashOnAnotherProcessorIsRefused() {
+        val release = root.resolve("lib/runtime/release").apply { parentFile.mkdirs() }
+
+        fun runtime(version: String) = release.writeText("JAVA_VERSION=\"$version\"\nMODULES=\"java.base\"\n")
+        listOf("25", "25.0.4", "25.0.4.1").forEach {
+            runtime(it)
+            assertFailsWith<GradleException>(it) { AotCache.checkRuntime(root) }
+        }
+        listOf("25.0.5", "25.0.5.1", "25.0.10", "26").forEach {
+            runtime(it)
+            AotCache.checkRuntime(root)
+        }
+        release.delete()
+        assertFailsWith<GradleException> { AotCache.checkRuntime(root) }
     }
 
     @Test

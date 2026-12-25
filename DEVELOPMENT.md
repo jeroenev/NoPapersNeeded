@@ -506,7 +506,9 @@ cache to the copy, which every package is built from. It starts the packaged app
 demo library; `AotTraining` closes it once the library's screen has settled. The run gets a home,
 settings and app data of its own, an empty environment and an Xvfb display, so it needs no desktop
 and never sees the user's library; packaging therefore needs `Xvfb` (the `xvfb`
-package). It adds about 20 seconds. `-Pnpn.aot.skip=true` packages without a cache.
+package). It adds about 20 seconds. `-Pnpn.aot.skip=true` packages without a cache. The task refuses a
+Java runtime older than 25.0.5, whose caches can crash the app at start on another processor
+(JDK-8388703).
 
 The JVM uses the cache only when nothing it recorded has changed: the JVM itself, the class path, and
 each jar's size **and modification time**. Otherwise it starts as if there were none, only slower, and

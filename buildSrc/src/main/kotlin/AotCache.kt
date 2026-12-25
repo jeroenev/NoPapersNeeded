@@ -1,3 +1,4 @@
+import org.gradle.api.GradleException
 import java.io.File
 import java.nio.file.Files
 import java.nio.file.attribute.FileTime
@@ -13,6 +14,7 @@ import java.time.Instant
  */
 object AotCache {
     const val FILE_NAME = "app.aot"
+    private const val MIN_RUNTIME = "25.0.5"
 
     /**
      * The one time a Flatpak can have: OSTree stores no times and checks every file out with this one.
@@ -26,6 +28,28 @@ object AotCache {
         image: File,
         appName: String,
     ): File = image.resolve("bin/$appName")
+
+    /**
+     * Refuses the runtime of [image] when it is older than [MIN_RUNTIME]: such a JVM keeps compiled
+     * code in the cache without checking that the processor it starts on can run it (JDK-8388703), so
+     * a package made on one machine can crash at start on another.
+     */
+    fun checkRuntime(image: File) {
+        val release = image.resolve("lib/runtime/release")
+        val version =
+            release
+                .takeIf { it.isFile }
+                ?.readLines()
+                ?.firstNotNullOfOrNull { Regex("JAVA_VERSION=\"(.+)\"").matchEntire(it)?.groupValues?.get(1) }
+                ?: throw GradleException("No Java version in $release")
+        if (Runtime.Version.parse(version) < Runtime.Version.parse(MIN_RUNTIME)) {
+            throw GradleException(
+                "The packaged Java runtime is $version. An AOT cache made by one older than $MIN_RUNTIME can crash " +
+                    "the app at start on another processor: install a newer JDK, or build without the cache with " +
+                    "-Pnpn.aot.skip=true",
+            )
+        }
+    }
 
     fun stampJars(appDir: File) {
         val jars = appDir.listFiles { file -> file.extension == "jar" }.orEmpty()
