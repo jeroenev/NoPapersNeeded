@@ -155,6 +155,9 @@ class InMemoryLibraryFileSystem(
 
     // ---- the app's view -------------------------------------------------------------------------
 
+    /** Told of each call the app makes here, in the coroutine that makes it, before it waits or takes effect. */
+    val onAsked = ArrayList<suspend (FsMethod, String) -> Unit>()
+
     /**
      * One call at [path]; [removing] is the file the call takes away from its path (a delete's, a
      * claim's source), where an armed [SimFaults.Landing] may land first ([deliverBefore]).
@@ -166,6 +169,7 @@ class InMemoryLibraryFileSystem(
         effect: () -> T,
     ): T {
         deleteAuthority.asked(method, path)
+        onAsked.forEach { it(method, path) }
         latency.pause()
         faults.stallOf(method, path).takeIf { it > 0 }?.let { delay(it) }
         faults.check(method, path, SimFaults.Point.BEFORE)
@@ -856,12 +860,6 @@ class InMemoryLibraryFileSystem(
 
     fun historyOf(relPath: String): List<String> = history[relPath].orEmpty().toList()
 
-    /**
-     * Whether another process made the last change at [relPath] here, neither the app nor the sync
-     * tool (a user saving over a document, or deleting it): no journal object tells another device of it.
-     */
-    fun lastChangedOutside(relPath: String): Boolean = history[relPath]?.lastOrNull()?.contains(" external -> ") == true
-
     private companion object {
         const val HISTORY_LENGTH = 12
         const val HISTORY_ID = 8
@@ -869,6 +867,13 @@ class InMemoryLibraryFileSystem(
         const val NPN_PREFIX = "${NpnPaths.NPN_DIR}/"
     }
 }
+
+/**
+ * Whether another process made the last change at [relPath] here, neither the app nor the sync
+ * tool (a user saving over a document, or deleting it): no journal object tells another device of it.
+ */
+internal fun InMemoryLibraryFileSystem.lastChangedOutside(relPath: String): Boolean =
+    historyOf(relPath).lastOrNull()?.contains(" external -> ") == true
 
 /** What a sync tool is carrying to one folder, as far as the copies of a document's bytes there go. */
 interface SyncPending {

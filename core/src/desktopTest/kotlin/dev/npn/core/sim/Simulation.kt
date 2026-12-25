@@ -202,9 +202,9 @@ internal class Simulation(
         }
 
     /**
-     * The originals that a bake relinked and the app deleted, with the keep gate open and no fault
-     * thrown, whose bytes are not in the keep store after it ([SimGenerator]'s bake); [checkCheap]
-     * reports the first.
+     * The originals that a bake relinked and the app deleted, with no fault thrown and the keep gate
+     * not shut as it decided ([KeepGateAtBake]), whose bytes are not in the keep store after it
+     * ([SimGenerator]'s bake); [checkCheap] reports the first.
      */
     val unkeptOriginals = ArrayList<String>()
 
@@ -391,7 +391,7 @@ internal class Simulation(
     /** Every bake's original that [unkeptOriginals] lists is a finding: it never reached the keep store. */
     private fun checkKeptOriginals() {
         unkeptOriginals.firstOrNull()?.let {
-            fail("a bake relinked ${it.take(ID)} with the keep gate open, and its original is not in the keep store")
+            fail("a bake relinked ${it.take(ID)}, the keep gate not shut, and its original is not in the keep store")
         }
     }
 

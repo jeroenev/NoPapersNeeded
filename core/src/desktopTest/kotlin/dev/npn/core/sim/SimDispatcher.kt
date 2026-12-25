@@ -2,8 +2,10 @@ package dev.npn.core.sim
 
 import dev.npn.core.util.IdSource
 import kotlinx.coroutines.CancellableContinuation
+import kotlinx.coroutines.CopyableThreadContextElement
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Delay
+import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.DisposableHandle
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.InternalCoroutinesApi
@@ -60,6 +62,28 @@ internal class SimLife(
     }
 
     companion object Key : CoroutineContext.Key<SimLife>
+}
+
+/**
+ * Names the coroutine it is in: every coroutine a session's scope starts gets one of its own, which
+ * stays through `withContext`, so two calls carry the same one only when the one ran after the other.
+ */
+@OptIn(ExperimentalCoroutinesApi::class, DelicateCoroutinesApi::class)
+internal class SimStrand :
+    AbstractCoroutineContextElement(SimStrand),
+    CopyableThreadContextElement<Unit> {
+    override fun copyForChild() = SimStrand()
+
+    override fun mergeForChild(overwritingElement: CoroutineContext.Element): CoroutineContext = overwritingElement
+
+    override fun updateThreadContext(context: CoroutineContext) = Unit
+
+    override fun restoreThreadContext(
+        context: CoroutineContext,
+        oldState: Unit,
+    ) = Unit
+
+    companion object Key : CoroutineContext.Key<SimStrand>
 }
 
 /**

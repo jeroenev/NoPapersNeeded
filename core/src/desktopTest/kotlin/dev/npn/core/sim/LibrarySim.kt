@@ -89,7 +89,8 @@ internal class SimReplica(
         check(session == null) { "A session is already open" }
         val job = SupervisorJob()
         val process = SimLife(installationId)
-        val scope = CoroutineScope(world.dispatcher + job + world.uncaughtHandler(installationId) + process)
+        val scope =
+            CoroutineScope(world.dispatcher + job + world.uncaughtHandler(installationId) + process + SimStrand())
         val deps =
             SessionDeps(
                 fs = fs,
@@ -302,7 +303,7 @@ internal class SimWorld(
         }
 
     /** Where operations run: apart from any session, so a crash leaves them to fail as callers do. */
-    val operations = CoroutineScope(dispatcher + SupervisorJob() + uncaughtHandler("operation"))
+    val operations = CoroutineScope(dispatcher + SupervisorJob() + uncaughtHandler("operation") + SimStrand())
 
     fun newIndexDb(): NpnDatabase =
         NpnDatabase.configure(Room.inMemoryDatabaseBuilder<NpnDatabase>(), dispatcher).build()

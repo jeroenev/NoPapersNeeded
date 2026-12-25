@@ -904,7 +904,7 @@ private const val CHUNK_INTERVAL_MILLIS = 2_500L
 /** A scanner writing page by page pauses for the next page, often past the importer's quiet window. */
 private const val SCAN_PAUSE_MILLIS = 20_000L
 private const val FAULT_TIMES = 4
-private const val BAKED = "baked"
+internal const val BAKED = "baked"
 
 /** How much longer than a rescan's settle window a stalled bake's move may take. */
 private const val STALL_MAX_EXTRA_MILLIS = 5_000L
@@ -1037,12 +1037,13 @@ private val EMPTY_TAGS = List(3) { "empty-$it" }
 
 /**
  * [bake] of [doc], after which its original is in the keep store when the bake relinked it and the
- * app deleted the original from its recovery name, while the keep gate stood open and no fault was
- * thrown in the folder: the bake keeps its original there before it deletes it. An original another
- * hand took (a folder deleted meanwhile, the sync tool carrying such a delete) is no finding. One
- * missing goes to [Simulation.unkeptOriginals], which the step's checks report.
+ * app deleted the original from its recovery name, unless the keep gate was shut as the bake decided
+ * on it ([KeepGateAtBake]) and no fault was thrown in the folder: the bake keeps its original there
+ * before it deletes it. An original another hand took (a folder deleted meanwhile, the sync tool
+ * carrying such a delete) is no finding. One missing goes to [Simulation.unkeptOriginals], which the
+ * step's checks report.
  */
-private fun bakeKeepingOriginal(
+internal fun bakeKeepingOriginal(
     sim: Simulation,
     doc: SimDoc,
     bake: Planned.Act,
@@ -1051,13 +1052,19 @@ private fun bakeKeepingOriginal(
         val fs = sim.fs
         val fired = fs.faults.fired
         val taken = fs.losses.recordsOf(doc.docId).size
-        val gateOpen = session.keepGate.open
-        val outcome = bake.body(session)
-        val undisturbed = gateOpen && session.keepGate.open && fs.faults.fired == fired
-        if (outcome == BAKED && undisturbed) {
+        val gate = KeepGateAtBake(doc.docId) { session.keepGate.open }
+        val asked: suspend (FsMethod, String) -> Unit = gate::asked
+        fs.onAsked += asked
+        val outcome =
+            try {
+                bake.body(session)
+            } finally {
+                fs.onAsked -= asked
+            }
+        if (outcome == BAKED && fs.faults.fired == fired) {
             val reaped =
                 fs.losses.recordsOf(doc.docId).drop(taken).any {
-                    it.loss == Loss.APP && NpnPaths.Temp.isRecovery(it.path)
+                    it.loss == Loss.APP && NpnPaths.Temp.isRecovery(it.path) && !gate.shutFor(it.path)
                 }
             val state = sim.replica.indexDb.fold()
             val relinked = state.resolveDocId(doc.docId) != doc.docId

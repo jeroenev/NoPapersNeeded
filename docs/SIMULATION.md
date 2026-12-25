@@ -420,13 +420,20 @@ cloud, eight) do not converge, which fails the run. Then:
   its relink stands, and the rescan one a crash (the simulation's hard crash stops a bake at any
   suspension point) or a failed delete left behind.
 - A bake keeps its original in the keep store: after a bake that relinked the document, and whose
-  original the app deleted from its recovery name, with the keep gate open before and after and no
-  fault thrown in the folder meanwhile, the keep store holds an entry of the original's bytes
-  (checked with the step's cheap invariants). An original another hand took (a folder deleted during
-  the bake) is no finding. The bake's own relink rescans, and that rescan leaves the original under
-  its recovery name to the bake (`BakeAsides`), which keeps it before it deletes it. A bake whose
-  rescan comes within the settle window of its write finds the baked file too young to hash and
-  leaves the original anyway; only the stalled bake shows a rescan that would take it.
+  original the app deleted from its recovery name, with no fault thrown in the folder meanwhile, the
+  keep store holds an entry of the original's bytes (checked with the step's cheap invariants),
+  unless the keep gate was shut as the bake decided: a device's marker that arrives before its first
+  record shuts the gate until the record is here (seed 77000011). The gate counts as shut only when
+  it was at every call made in the folder from the bake's own last one before it looked at the
+  original to delete it, which is when it decides (`KeepGateAtBake`; `SimStrand` tells the bake's
+  calls from other work's), and the bake made none in the keep store for its original, which it does
+  only when it found the gate open. A gate that changed in that moment excuses nothing, so a finding
+  there may be a bake that was right: look at when the gate changed. An original another hand took (a
+  folder deleted during the bake) is no finding. The bake's own relink rescans, and that rescan
+  leaves the original under its recovery name to the bake (`BakeAsides`), which keeps it before it
+  deletes it. A bake whose rescan comes within the settle window of its write finds the baked file
+  too young to hash and leaves the original anyway; only the stalled bake shows a rescan that would
+  take it.
 - **Rebuild oracle**, on each replica: a fresh replica opens over a copy of its files with empty
   databases, rescans to rest, and must show the same library (`LibraryView`, `diff`). That covers
   live documents with their path, tags, field values and reviewed flag, the documents in the trash
