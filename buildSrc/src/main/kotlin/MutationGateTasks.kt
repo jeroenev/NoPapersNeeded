@@ -22,15 +22,7 @@ abstract class MergeMutationReportsTask : DefaultTask() {
 
     @TaskAction
     fun merge() {
-        val dirs =
-            shards
-                .get()
-                .asFile
-                .listFiles()
-                .orEmpty()
-                .filter { it.isDirectory }
-                .sorted()
-        merged.get().asFile.writeText(ShardMerge.merge(dirs))
+        merged.get().asFile.writeText(ShardMerge.merge(ShardMerge.shardsIn(shards.get().asFile)))
     }
 }
 

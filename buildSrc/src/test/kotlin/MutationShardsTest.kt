@@ -58,6 +58,24 @@ class MutationShardsTest {
         assertEquals(2 * costs.size, report.mutants.size)
     }
 
+    /** A run over a few classes has one shard, which the workflow's download puts in the directory itself. */
+    @Test
+    fun aSingleShardIsFoundWithoutADirectoryOfItsOwn() {
+        val only = shard(1, count = 1)
+        File(only, "p").mkdirs() // PIT's HTML report of a package
+
+        assertEquals(listOf(only), ShardMerge.shardsIn(only))
+        val merged = temp.newFile().apply { writeText(ShardMerge.merge(ShardMerge.shardsIn(only))) }
+        assertEquals(2 * costs.size, MutationReport.read(merged).mutants.size)
+    }
+
+    @Test
+    fun severalShardsAreFoundInDirectoriesOfTheirOwn() {
+        val dirs = (1..3).map { shard(it) }
+
+        assertEquals(dirs, ShardMerge.shardsIn(temp.root))
+    }
+
     @Test
     fun aShardWithoutMutantsIsStillAShard() {
         val merged = temp.newFile().apply { writeText(ShardMerge.merge((1..6).map { shard(it, 6) })) }

@@ -181,6 +181,22 @@ object ShardMerge {
     const val REPORT = "mutations.xml"
     const val EMPTY_REPORT = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<mutations partial=\"true\">\n</mutations>\n"
 
+    /**
+     * The shards' directories in [root], or [root] itself where it holds a shard's files: the workflow
+     * downloads several artifacts each into a directory of its own, but a single one straight into the
+     * directory asked for, among PIT's own directories.
+     */
+    fun shardsIn(root: File): List<File> =
+        if (File(root, ShardManifest.FILE).isFile) {
+            listOf(root)
+        } else {
+            root
+                .listFiles()
+                .orEmpty()
+                .filter { it.isDirectory }
+                .sorted()
+        }
+
     /** The merged `mutations.xml` of the shards in [dirs], each holding a report and its manifest. */
     fun merge(dirs: List<File>): String {
         checkReport(dirs.isNotEmpty()) { "No shard reports to merge" }
