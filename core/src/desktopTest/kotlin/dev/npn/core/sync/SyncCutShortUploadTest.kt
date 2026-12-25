@@ -41,6 +41,19 @@ internal class SyncCutShortUploadTest : SyncEngineTestBase() {
             cluster.holdsOnly(doc, "inbox/cut.pdf")
         }
 
+    /** As above, for a part longer than one read of the library's file. */
+    @Test
+    fun aLargeDocumentCutShortLeavesNoStrayCopy() =
+        withCluster { cluster ->
+            val doc = cluster.a.importPdf("cut.pdf", "scan ".repeat(LARGE_REPEATS))
+            cluster.killDuringUpload("inbox/cut.pdf")
+            cluster.restart("install-a")
+
+            cluster.converge()
+
+            cluster.holdsOnly(doc, "inbox/cut.pdf")
+        }
+
     @Test
     fun anUploadCutShortByARemoteThatStaysUnreachableLeavesNoStrayCopy() =
         withCluster { cluster ->
@@ -458,6 +471,9 @@ internal class SyncCutShortUploadTest : SyncEngineTestBase() {
     private companion object {
         /** Bytes of another PDF: past its header, before its end marker. */
         const val PART_OF_ANOTHER = 14
+
+        /** Five bytes each: 2 MB, so half of it still takes several reads. */
+        const val LARGE_REPEATS = 400_000
         const val NOW = 1_700_000_000_000L
     }
 }
