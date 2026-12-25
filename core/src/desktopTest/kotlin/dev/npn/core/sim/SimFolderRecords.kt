@@ -49,6 +49,9 @@ class Losses {
     /** Each time the bytes hashing to [hash] were taken, oldest first. */
     fun recordsOf(hash: String): List<LossAt> = byHash[hash].orEmpty().toList()
 
+    /** [recordsOf] over every replica's folder; this folder's own until the [SyncSimulation] holding it sets it. */
+    var inLibrary: (hash: String) -> List<LossAt> = ::recordsOf
+
     /** Each path the bytes hashing to [hash] were taken from, first loss first. */
     fun pathsOf(hash: String): List<String> = byHash[hash].orEmpty().map { it.path }.distinct()
 

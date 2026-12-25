@@ -57,7 +57,8 @@ class SimDeleteAuthorityTest {
             withClue(row.name) {
                 val objects = row.events.associate { "object-${it.dev}" to encoded(it) }
                 val own = row.own.map { encoded(it).toList() }
-                SimDeleteAuthority { objects }.undeletedElsewhere(doc) { it.toList() in own } shouldBe row.elsewhere
+                val returned = SimDeleteAuthority { objects }.undeletedElsewhere(doc) { it.toList() in own }
+                returned shouldBe undelete.hlc.takeIf { row.elsewhere }
             }
         }
     }
@@ -79,6 +80,44 @@ class SimDeleteAuthorityTest {
             fs.tookOnlyCopy(docId) shouldBe null
             fs.heldElsewhere = { _, _ -> false }
             fs.tookOnlyCopy(docId)?.path shouldBe "doc.pdf"
+        }
+
+    /**
+     * Seed 80000008: with the bytes held nowhere, the app's delete from before the return is the reason
+     * only when nothing else accounts for the file the return brought: another process that took it is
+     * the reason itself, and the app taking the library's last copy, on whichever device, is a finding,
+     * also when another process took a copy as well.
+     */
+    @Test
+    fun whatTookTheReturnedFileIsJudgedRatherThanTheDeleteBeforeTheReturn() =
+        runTest {
+            val bytes = "the document".encodeToByteArray()
+            val docId = sha256Bytes(bytes)
+
+            fun loss(
+                loss: Loss,
+                at: Long = 3,
+                lastAnywhere: Boolean = true,
+            ) = LossAt(at, loss, "returned.pdf", lastHere = true, lastAnywhere = lastAnywhere)
+
+            suspend fun blamed(vararg elsewhere: LossAt): String? {
+                val fs = InMemoryLibraryFileSystem({ 0 })
+                fs.externalWriteAtomic("doc.pdf", bytes)
+                listOf(delete, undelete).map { encoded(it.copy(doc = docId)) }.forEach {
+                    fs.externalWriteAtomic(JournalPaths.objectPath(sha256Bytes(it)), it)
+                }
+                fs.delete("doc.pdf")
+                fs.losses.inLibrary = { hash -> fs.losses.recordsOf(hash) + elsewhere }
+                return fs.tookOnlyCopy(docId)?.path
+            }
+
+            blamed(loss(Loss.OUTSIDE)) shouldBe null
+            blamed(loss(Loss.APP)) shouldBe "returned.pdf"
+            blamed(loss(Loss.APP), loss(Loss.OUTSIDE, at = 4)) shouldBe "returned.pdf"
+            blamed() shouldBe "doc.pdf"
+            blamed(loss(Loss.SYNC)) shouldBe "doc.pdf"
+            blamed(loss(Loss.OUTSIDE, at = 1)) shouldBe "doc.pdf"
+            blamed(loss(Loss.OUTSIDE, lastAnywhere = false)) shouldBe "doc.pdf"
         }
 
     /**

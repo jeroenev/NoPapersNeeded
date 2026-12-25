@@ -284,6 +284,7 @@ internal class SyncSimulation(
                 members.any { it !== this && it.fs.holdsCopy(hash, except = path) } || remote?.holds(hash) == true ||
                     tool.holds(hash)
             }
+            fs.losses.inLibrary = { hash -> members.flatMap { it.fs.losses.recordsOf(hash) } }
             // A copy the sync tool is taking away keeps nothing, and one it is bringing keeps the bytes:
             // a file another device moved into its trash is here until the tool carries the move, a
             // copy that keeps no document from then on.

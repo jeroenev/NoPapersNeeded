@@ -2,24 +2,31 @@ package dev.npn.core.sim
 
 import dev.npn.core.fs.NpnPaths
 import dev.npn.core.fs.sha256Bytes
+import dev.npn.core.journal.Hlc
 import dev.npn.core.journal.JournalEvent
 import dev.npn.core.journal.JournalOp
 
 /**
- * The app's removal of [docId]'s last copy in this folder, when that was its latest loss here; null
- * otherwise, and for a document another device brought back since (an import of a deleted document's
- * bytes) whose event came here before its file: this device took its copy while the journal had the
- * document deleted, and the file is on its way (seed 12230281). That excuses the removal only while
- * the bytes are held elsewhere: with no copy left to come, the app took the last one.
+ * The app's removal that left [docId] with no file, when the app's was the latest removal of its last
+ * copy in this folder; null otherwise. A document another device brought back since (an import of a
+ * deleted document's bytes), whose event came here and whose file did not, had a file again after
+ * the journal had it deleted, so what counts is what became of that file:
+ * - the bytes are held elsewhere: it is on its way, and nothing is lost (seed 12230281);
+ * - the app, on any device, took the library's last copy since the return: that removal, which its
+ *   own device reports as a document it knows is missing, is the one returned;
+ * - another process took it, and the app did not: the user deleted what they had brought back, and
+ *   the app's removal from before is no part of it (seed 80000008);
+ * - nothing on record took it: the removal here still stands as the reason.
  */
-internal fun InMemoryLibraryFileSystem.tookOnlyCopy(docId: String): LossAt? =
-    losses
-        .recordsOf(docId)
-        .lastOrNull { it.lastHere }
-        ?.takeIf { it.loss == Loss.APP }
-        ?.takeUnless {
-            deleteAuthority.undeletedElsewhere(docId, publications::isOwnObject) && heldElsewhere(docId, NO_PATH)
-        }
+internal fun InMemoryLibraryFileSystem.tookOnlyCopy(docId: String): LossAt? {
+    val taken = losses.recordsOf(docId).lastOrNull { it.lastHere }?.takeIf { it.loss == Loss.APP } ?: return null
+    val returned = deleteAuthority.undeletedElsewhere(docId, publications::isOwnObject) ?: return taken
+    if (heldElsewhere(docId, NO_PATH)) return null
+    val since = losses.inLibrary(docId).filter { it.lastAnywhere && it.atMillis >= returned.physicalMillis }
+    val byApp = since.firstOrNull { it.loss == Loss.APP }
+    if (byApp != null) return byApp
+    return if (since.any { it.loss == Loss.OUTSIDE }) null else taken
+}
 
 /**
  * Whether [path] is a bake's temporary file that the app may delete as a spare, another replica
@@ -90,23 +97,23 @@ class SimDeleteAuthority(
     }
 
     /**
-     * Whether [hash] is shown again and the last event in this folder's journal that undid its delete
-     * came from another device: its object is none this folder's app published ([ownObject], by the
-     * object's bytes). That device had the document's file then. A restore from the trash is no such
-     * event, as a device can publish one without the file.
+     * When another device brought [hash] back, or null: it is shown again, and the last event in this
+     * folder's journal that undid its delete is in an object none this folder's app published
+     * ([ownObject], by the object's bytes). That device had the document's file then. A restore from
+     * the trash is no such event, as a device can publish one without the file.
      */
-    fun undeletedElsewhere(
+    internal fun undeletedElsewhere(
         hash: String,
         ownObject: (ByteArray) -> Boolean,
-    ): Boolean {
-        if (authority(hash) != null) return false
+    ): Hlc? {
+        if (authority(hash) != null) return null
         val returned =
             journalObjects()
                 .flatMap { (path, bytes) ->
                     decoded.getOrPut(path) { journalEventsIn(bytes) }.map { it to bytes }
                 }.filter { (event, _) -> event.doc == hash && event.op is JournalOp.DocUndelete }
-                .maxByOrNull { (event, _) -> event.hlc } ?: return false
-        return !ownObject(returned.second)
+                .maxByOrNull { (event, _) -> event.hlc } ?: return null
+        return returned.first.hlc.takeUnless { ownObject(returned.second) }
     }
 
     /** The journal files the app read here, in the order it first did: from then on it may know what each says. */
