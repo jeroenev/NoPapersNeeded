@@ -132,6 +132,8 @@ abstract class BuildRcloneAndroidTask
                     "-tags",
                     "android noselfupdate",
                     "-trimpath",
+                    // The module lies in this repository, whose commit and state would go into the binary.
+                    "-buildvcs=false",
                     "-ldflags",
                     "-buildid= -s -w -X github.com/rclone/rclone/fs.Version=${version.get()}",
                     "-o",
