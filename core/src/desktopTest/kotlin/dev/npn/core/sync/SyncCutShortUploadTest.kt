@@ -205,6 +205,21 @@ internal class SyncCutShortUploadTest : SyncEngineTestBase() {
             cluster.trashHoldsOnly(doc)
         }
 
+    /** As above, for an entry this device's index has no document for. */
+    @Test
+    fun aTrashEntryNoRowOwnsCutShortGoesUpWhole() =
+        withCluster { cluster ->
+            val bytes = pdf("trash of a document the index does not have")
+            val entry = NpnPaths.trashPath("unknown.pdf", sha256Bytes(bytes), NOW)
+            cluster.a.writePdf(entry, bytes)
+            cluster.killDuringUpload(entry)
+            cluster.restart("install-a")
+
+            cluster.converge()
+
+            cluster.trashHoldsOnly(sha256Bytes(bytes))
+        }
+
     /** Another tool's smaller file at the name the upload was cut short at: not the document's start. */
     @Test
     fun aSmallerFileThatIsNotTheDocumentsStartIsKept() =
@@ -303,6 +318,26 @@ internal class SyncCutShortUploadTest : SyncEngineTestBase() {
             cluster.remote.bytes("inbox/cut.pdf") shouldBe other
             cluster.converge(allowConflicts = true)
             for (rig in cluster.rigs) rig.accountPdfs() shouldHaveSize 2
+        }
+
+    /** Of the part's size and time, but not its bytes, on a remote that reports their hash. */
+    @Test
+    fun aFileOfThePartsSizeAndTimeWithAnotherHashIsKept() =
+        withCluster { cluster ->
+            cluster.remote.reportsHashes = true
+            cluster.a.importPdf("cut.pdf", "replaced-unseen-by-size-and-time")
+            cluster.killDuringUpload("inbox/cut.pdf")
+            val part = cluster.remote.list().single { it.path == "inbox/cut.pdf" }
+            val other = ByteArray(part.size.toInt()) { 'x'.code.toByte() }
+            val restarted = cluster.restart("install-a")
+            cluster.remote.onceBeforeStat("inbox/cut.pdf") {
+                cluster.remote.put("inbox/cut.pdf", other)
+                cluster.remote.setMtime("inbox/cut.pdf", part.mtimeMillis)
+            }
+
+            restarted.session.syncCompleted().deletedRemote shouldBe 0
+
+            cluster.remote.bytes("inbox/cut.pdf") shouldBe other
         }
 
     /**

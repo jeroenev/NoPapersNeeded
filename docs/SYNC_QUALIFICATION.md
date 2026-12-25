@@ -274,8 +274,8 @@ deviation is a failure unless the cell says otherwise.
     its bytes is in the file here;
   - it does not end as a whole PDF does (`%%EOF`): a signature or a filled-in form appends to a PDF,
     so a complete earlier version can be the exact start of a later one;
-  - right before the delete, the remote file has the size and time it was listed with, and the file
-    here still has its SHA-256.
+  - right before the delete, the remote file has the size and time it was listed with, and its hash
+    where the remote reports one, and the file here still has its SHA-256.
 
   Anything else stays, and is a document like any other. The same goes for a trash entry's upload.
 - **Known limit**: these partial files still become an extra document, for the user to delete. The

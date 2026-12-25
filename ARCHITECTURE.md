@@ -404,8 +404,8 @@ truth; the user just never picks it.
 - A missing remote file is unknown, never a deletion; a remote PDF that could not be identified is
   left alone on both sides until it can be. Nothing is deleted or replaced to settle a conflict:
   occupied targets are reported (`ConflictKind`) and the copy named for its bytes (section 6.1).
-  Every remote move and delete is guarded by a fresh `stat` against the size and mtime the plan
-  was made from, every local move and delete by the file's hash, and a failed guard is a reported
+  Every remote move and delete is guarded by a fresh `stat` against the size and mtime (and hash,
+  where the remote reports one) the plan was made from, every local move and delete by the file's hash, and a failed guard is a reported
   conflict, not an action.
 - Known limit: renames are settled one at a time, each waiting while its name is taken, so two
   documents that swapped names (or a chain of renames) can stay apart: replicas then show the same

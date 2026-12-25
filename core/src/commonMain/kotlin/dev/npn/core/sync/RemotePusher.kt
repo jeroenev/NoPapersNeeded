@@ -49,12 +49,15 @@ class RemotePusher(
     private val SyncAction.Remote.isUpload: Boolean
         get() = this is SyncAction.UploadDocument || this is SyncAction.UploadTrash
 
-    /** The documents [run] uploads, by the remote path each goes to. */
-    private fun uploadsOf(run: List<SyncAction.Remote>): Map<String, String> =
+    /** The documents [run] uploads, by the remote path each goes to; a trash entry no row owns, by its hash. */
+    private suspend fun uploadsOf(run: List<SyncAction.Remote>): Map<String, String> =
         buildMap {
             for (action in run) {
                 if (action is SyncAction.UploadDocument) put(action.remotePath, action.docId)
-                if (action is SyncAction.UploadTrash && action.docId != null) put(action.relPath, action.docId)
+                if (action is SyncAction.UploadTrash) {
+                    val docId = action.docId ?: runCatchingCancellable { fs.sha256(action.relPath) }.getOrNull()
+                    if (docId != null) put(action.relPath, docId)
+                }
             }
         }
 
@@ -353,6 +356,6 @@ class RemotePusher(
         expected: RemoteEntry,
     ): Boolean {
         val current = store.stat(path) ?: return false
-        return current.size == expected.size && current.mtimeMillis == expected.mtimeMillis
+        return current.mtimeMillis == expected.mtimeMillis && current.mayBe(expected, docId = null)
     }
 }
