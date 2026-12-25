@@ -1,5 +1,6 @@
 package dev.npn.core.sync
 
+import dev.npn.core.fs.LibraryFileSystem
 import dev.npn.core.fs.NpnPaths
 import dev.npn.core.fs.sha256Bytes
 import dev.npn.core.fs.trashEntries
@@ -319,6 +320,40 @@ internal class SyncCutShortUploadTest : SyncEngineTestBase() {
             cluster.converge(allowConflicts = true)
             for (rig in cluster.rigs) rig.accountPdfs() shouldHaveSize 2
         }
+
+    /** Hashing the library's copy takes a while, so what lands meanwhile is seen before the delete. */
+    @Test
+    fun aFileThatReplacesThePartWhileTheLibrarysCopyIsHashedIsKept() {
+        val other = pdf("another device's document, landed during the hash")
+        var hashing: () -> Unit = {}
+        withPair(
+            filesOnB = { files ->
+                object : LibraryFileSystem by files {
+                    override suspend fun sha256(relPath: String): String = files.sha256(relPath).also { hashing() }
+                }
+            },
+        ) { pair ->
+            pair.b.importPdf("cut.pdf", "replaced-while-hashed")
+            pair.remote.dropDuringUploads += "inbox/cut.pdf"
+            pair.b.session.sync
+                .syncNow()
+            pair.remote.dropDuringUploads.clear()
+            pair.remote.unreachable = false
+            hashing = {
+                // The first hash after the part was fetched to compare is the one before its delete.
+                if ("inbox/cut.pdf" in pair.remote.downloaded) {
+                    hashing = {}
+                    pair.remote.put("inbox/cut.pdf", other)
+                }
+            }
+
+            pair.b.session
+                .syncCompleted()
+                .deletedRemote shouldBe 0
+
+            pair.remote.bytes("inbox/cut.pdf") shouldBe other
+        }
+    }
 
     /** Of the part's size and time, but not its bytes, on a remote that reports their hash. */
     @Test

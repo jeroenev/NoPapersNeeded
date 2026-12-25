@@ -303,27 +303,26 @@ class RemotePusher(
         report.movedRemote++
     }
 
+    /** The library's copy first: a large scan takes a while to hash, and the remote file is to be looked at last. */
     private suspend fun delete(
         action: SyncAction.DeleteRemote,
         report: SyncReportBuilder,
     ) {
-        if (!stillExpected(action.path, action.expected)) {
-            report.conflicts += SyncConflict(action.docId, action.path, ConflictKind.REMOTE_CHANGED)
-            return
-        }
+        val copy = action.replacedBy
         val lost =
-            when (val copy = action.replacedBy) {
-                null -> {
-                    null
-                }
+            when {
+                copy is Replacement.Here && !fs.holds(copy.relPath, copy.docId) -> ConflictKind.LOCAL_CHANGED
 
-                is Replacement.Here -> {
-                    ConflictKind.LOCAL_CHANGED.takeUnless { fs.holds(copy.relPath, copy.docId) }
-                }
+                !stillExpected(action.path, action.expected) -> ConflictKind.REMOTE_CHANGED
 
-                is Replacement.OnRemote -> {
-                    ConflictKind.REMOTE_CHANGED.takeUnless { stillExpected(copy.entry.path, copy.entry) }
-                }
+                copy is Replacement.OnRemote &&
+                    !stillExpected(
+                        copy.entry.path,
+                        copy.entry,
+                    )
+                -> ConflictKind.REMOTE_CHANGED
+
+                else -> null
             }
         if (lost != null) {
             report.conflicts += SyncConflict(action.docId, action.path, lost)

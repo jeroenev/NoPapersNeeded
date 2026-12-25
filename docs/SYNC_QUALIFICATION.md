@@ -275,7 +275,10 @@ deviation is a failure unless the cell says otherwise.
   - it does not end as a whole PDF does (`%%EOF`): a signature or a filled-in form appends to a PDF,
     so a complete earlier version can be the exact start of a later one;
   - right before the delete, the remote file has the size and time it was listed with, and its hash
-    where the remote reports one, and the file here still has its SHA-256.
+    where the remote reports one, and the file here still has its SHA-256. What is left is the
+    instant between that look and the delete, as for every delete the app makes on a remote: rclone
+    has no delete on a condition. The app itself never writes to a path that is taken, so only
+    another tool could put a file there in that instant.
 
   Anything else stays, and is a document like any other. The same goes for a trash entry's upload.
 - **Known limit**: these partial files still become an extra document, for the user to delete. The
@@ -285,7 +288,7 @@ deviation is a failure unless the cell says otherwise.
     it, and it is a document of the library from then on
     (`aPartAnotherDeviceInstalledFirstStaysACopy`). A trash entry's part is not taken in: the name
     has its document's hash, which the bytes do not match, and that device's pass reports an error
-    until the entry is whole.
+    until the entry is whole. Tracked as issue #172.
   - One whose device no longer has the whole document (deleted for good, or its file changed), or
     was reinstalled and lost its `device.db`.
   - One that ends within 1 KiB after an earlier `%%EOF` of the same file.

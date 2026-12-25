@@ -153,6 +153,7 @@ internal class SimRemote(
         call("upload $path")
         val source = Paths.get(fromLocalPath)
         val bytes = Files.readAllBytes(source)
+        // PDFs alone: a sidecar cut short makes two devices send it again every pass (issue #171).
         if (options.writesInPlace && NpnPaths.fileName(path).endsWith(".pdf")) {
             val target = key(path) ?: path
             // At most half, so never up to the end marker, which makes a file a whole PDF. Nothing, or
