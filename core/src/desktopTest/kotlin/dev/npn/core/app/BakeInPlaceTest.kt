@@ -3,6 +3,7 @@ package dev.npn.core.app
 import dev.npn.core.db.isLive
 import dev.npn.core.db.searchDocIds
 import dev.npn.core.fs.BeforeRemovalAt
+import dev.npn.core.fs.ExternalSource
 import dev.npn.core.fs.LibraryFileSystem
 import dev.npn.core.fs.NpnPaths
 import dev.npn.core.fs.OpenFile
@@ -32,6 +33,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import java.nio.file.Files
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.Test
 import kotlin.test.assertIs
@@ -241,6 +243,9 @@ class BakeInPlaceTest {
             val objects = rig.journalObjectCount()
 
             rig.session.importPdfBytes(original, "a.pdf") shouldBe
+                ImportOutcome.Failed(ImportFailure.SUPERSEDED)
+            val file = Files.createTempDirectory("npn-import").resolve("a.pdf").also { Files.write(it, original) }
+            rig.session.importPdfUnlessRemoved(ExternalSource(file), "a.pdf") shouldBe
                 ImportOutcome.Failed(ImportFailure.SUPERSEDED)
 
             rig.fs.libraryPdfs().shouldBeEmpty()

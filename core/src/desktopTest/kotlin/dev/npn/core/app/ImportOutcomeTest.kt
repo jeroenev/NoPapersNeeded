@@ -74,4 +74,23 @@ class ImportOutcomeTest {
                 rig.close()
             }
         }
+
+    /** A file read again on its own says why it cannot be added, as one a person chose does. */
+    @Test
+    fun aSourceReadAgainThatCannotBeAddedSaysWhy() =
+        runTest {
+            val log = RecordingLog()
+            val dir = Files.createTempDirectory("npn-import")
+            val empty = dir.resolve("empty.pdf").also { Files.write(it, ByteArray(0)) }
+            val gone = dir.resolve("gone.pdf")
+            AppSessionRig.create(backgroundScope, log = log).use { rig ->
+                rig.session.importPdfUnlessRemoved(ExternalSource(empty), "empty.pdf") shouldBe
+                    ImportOutcome.Failed(ImportFailure.EMPTY_FILE)
+                log.entries.shouldBeEmpty()
+
+                rig.session.importPdfUnlessRemoved(ExternalSource(gone), "gone.pdf") shouldBe
+                    ImportOutcome.Failed(ImportFailure.COPY_FAILED)
+                log.entries shouldHaveSize 1
+            }
+        }
 }
