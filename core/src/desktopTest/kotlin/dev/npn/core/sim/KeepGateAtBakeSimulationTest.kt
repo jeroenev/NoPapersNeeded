@@ -2,6 +2,7 @@ package dev.npn.core.sim
 
 import dev.npn.core.app.BakeOutcome
 import dev.npn.core.app.LibrarySessionImpl
+import dev.npn.core.fs.DocumentCustody
 import dev.npn.core.fs.NpnPaths
 import dev.npn.core.fs.sha256Bytes
 import dev.npn.core.index.AckRecord
@@ -16,7 +17,6 @@ import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
-import kotlinx.coroutines.withContext
 import kotlin.test.Test
 
 /**
@@ -49,82 +49,36 @@ class KeepGateAtBakeSimulationTest {
     @Test
     fun anOriginalLeftOutWithTheGateOpenFailsTheRun() = runTest { failsUnkept { session -> appBake(session) } }
 
-    /** The gate shut during this bake as well, but not as it decided. */
+    /** The gate opens once the bake decided, while its delete waits (seeds 6245080 and 6245098). */
     @Test
-    fun aGateThatShutOnlyBeforeTheRelinkExcusesNothing() =
+    fun aGateThatOpensAfterTheBakeDecidedExcusesIt() =
         runTest {
-            failsUnkept { session ->
-                appBake(session, beforeRelink = {
-                    gate(session, open = false)
-                    fs.stat(PATH)
+            baking { session ->
+                gate(session, open = false)
+                appBake(session, afterRelink = {
+                    says(DocumentCustody.unkept(DOC))
                     gate(session, open = true)
                 })
-            }
+            }.run()
         }
 
-    /** The gate shut and opened again during the relink's rescan, before the bake decided. */
+    /** The gate is shut before and after this bake, and open as it decides, whatever the app says. */
     @Test
-    fun aGateOpenAgainBeforeTheBakeDecidesExcusesNothing() =
-        runTest {
-            failsUnkept { session ->
-                appBake(session, afterRelink = {
-                    gate(session, open = false)
-                    fs.stat(PATH)
-                    gate(session, open = true)
-                    fs.stat(PATH)
-                })
-            }
-        }
-
-    /** The gate, shut as the bake makes its last call before it decides, opens while that call runs. */
-    @Test
-    fun aGateThatOpensDuringTheLastCallBeforeTheDecisionExcusesNothing() =
-        runTest {
-            failsUnkept { session ->
-                appBake(session, afterRelink = {
-                    withContext(SimStrand()) { gate(session, open = false) }
-                    fs.stat(PATH)
-                    withContext(SimStrand()) { gate(session, open = true) }
-                })
-            }
-        }
-
-    /** The gate shuts once the bake decided, while its delete waits, and is open again as it ends. */
-    @Test
-    fun aGateThatShutsAfterTheBakeDecidedExcusesNothing() =
-        runTest {
-            failsUnkept { session ->
-                appBake(session, afterRelink = {
-                    fs.stat(PATH)
-                    withContext(SimStrand()) { gate(session, open = false) }
-                })
-                gate(session, open = true)
-            }
-        }
-
-    /** The gate shuts while the bake, which found it open, copies its original, and the copy never lands. */
-    @Test
-    fun aGateThatShutsWhileTheOriginalIsKeptExcusesNothing() =
-        runTest {
-            failsUnkept { session ->
-                appBake(session, afterRelink = {
-                    fs.stat(NpnPaths.Keep.path(DOC, world.clock.nowMillis()))
-                    withContext(SimStrand()) { gate(session, open = false) }
-                    fs.stat(PATH)
-                })
-                gate(session, open = true)
-            }
-        }
-
-    /** The gate is shut before and after this bake, and open as it decides. */
-    @Test
-    fun aGateOpenOnlyAsTheBakeDecidesIsOpen() =
+    fun aGateOpenAsTheBakeDecidesExcusesNothing() =
         runTest {
             failsUnkept(openBefore = false) { session ->
-                appBake(session, beforeRelink = { gate(session, open = true) })
-                gate(session, open = false, device = "another-new-device")
+                appBake(session, afterRelink = {
+                    gate(session, open = true)
+                    says(DocumentCustody.unkept(DOC))
+                    gate(session, open = false, device = "another-new-device")
+                })
             }
         }
+
+    /** The gate is shut all along, and the app deletes the original without deciding on it. */
+    @Test
+    fun anOriginalLeftOutWithoutAWordFailsTheRun() =
+        runTest { failsUnkept(openBefore = false) { session -> appBake(session) } }
 
     private fun TestScope.failsUnkept(
         openBefore: Boolean = true,
@@ -158,7 +112,7 @@ class KeepGateAtBakeSimulationTest {
                 }
                 world.read("${member.name} bakes") {
                     val session = member.replica.session!!
-                    val baking = Baking(world, member.fs)
+                    val baking = Baking(world, member.fs) { message -> member.replica.onLogged.forEach { it(message) } }
                     session.keepGate.refresh() shouldBe true
                     if (!openBefore) baking.gate(session, open = false)
                     val act =
@@ -176,6 +130,8 @@ class KeepGateAtBakeSimulationTest {
     private class Baking(
         val world: SimWorld,
         val fs: InMemoryLibraryFileSystem,
+        /** Log as the replica's session does. */
+        val says: (String) -> Unit,
     ) {
         /** Bring [device]'s marker, which shuts the gate, or then its record, which opens it, and read them. */
         suspend fun gate(
@@ -197,13 +153,11 @@ class KeepGateAtBakeSimulationTest {
         /** A bake as the app would do it, but that deletes the original without a copy in the keep store. */
         suspend fun appBake(
             session: LibrarySessionImpl,
-            beforeRelink: suspend () -> Unit = {},
-            afterRelink: suspend () -> Unit = { fs.stat(PATH) },
+            afterRelink: suspend () -> Unit = {},
         ) {
             val aside = NpnPaths.Temp.recoveryPath(beside = PATH, nonce = "unkept")
             fs.move(PATH, aside)
             fs.writeBytesOnce(PATH, REWRITTEN)
-            beforeRelink()
             ContentAddressedJournalWriter(fs, "harness", HlcWatermarkAllocator(world.clock))
                 .commit(listOf(PendingOp.relink(DOC, sha256Bytes(REWRITTEN))))
             afterRelink()

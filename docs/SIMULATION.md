@@ -431,12 +431,10 @@ cloud, eight) do not converge, which fails the run. Then:
   original the app deleted from its recovery name, with no fault thrown in the folder meanwhile, the
   keep store holds an entry of the original's bytes (checked with the step's cheap invariants),
   unless the keep gate was shut as the bake decided: a device's marker that arrives before its first
-  record shuts the gate until the record is here (seed 77000011). The gate counts as shut only when
-  it was at every call made in the folder from the bake's own last one before it looked at the
-  original to delete it, which is when it decides (`KeepGateAtBake`; `SimStrand` tells the bake's
-  calls from other work's), and the bake made none in the keep store for its original, which it does
-  only when it found the gate open. A gate that changed in that moment excuses nothing, so a finding
-  there may be a bake that was right: look at when the gate changed. An original another hand took (a
+  record shuts the gate until the record is here (seed 77000011), and a session starts with it shut
+  until its first read (seeds 6245080 and 6245098). The app logs the decision as it makes it
+  (`DocumentCustody.unkept`), and the check reads the gate itself at that moment (`KeepGateAtBake`):
+  what it said earlier or later in the bake excuses nothing. An original another hand took (a
   folder deleted during the bake) is no finding. The bake's own relink rescans, and that rescan
   leaves the original under its recovery name to the bake (`BakeAsides`), which keeps it before it
   deletes it. A bake whose rescan comes within the settle window of its write finds the baked file

@@ -155,9 +155,6 @@ class InMemoryLibraryFileSystem(
 
     // ---- the app's view -------------------------------------------------------------------------
 
-    /** Told of each call the app makes here, in the coroutine that makes it, before it waits or takes effect. */
-    val onAsked = ArrayList<suspend (FsMethod, String) -> Unit>()
-
     /**
      * One call at [path]; [removing] is the file the call takes away from its path (a delete's, a
      * claim's source), where an armed [SimFaults.Landing] may land first ([deliverBefore]).
@@ -169,7 +166,6 @@ class InMemoryLibraryFileSystem(
         effect: () -> T,
     ): T {
         deleteAuthority.asked(method, path)
-        onAsked.forEach { it(method, path) }
         latency.pause()
         faults.stallOf(method, path).takeIf { it > 0 }?.let { delay(it) }
         faults.check(method, path, SimFaults.Point.BEFORE)

@@ -1053,23 +1053,23 @@ internal fun bakeKeepingOriginal(
         val fired = fs.faults.fired
         val taken = fs.losses.recordsOf(doc.docId).size
         val gate = KeepGateAtBake(doc.docId) { session.keepGate.open }
-        val asked: suspend (FsMethod, String) -> Unit = gate::asked
-        fs.onAsked += asked
+        val logged: (String) -> Unit = gate::logged
+        sim.replica.onLogged += logged
         val outcome =
             try {
                 bake.body(session)
             } finally {
-                fs.onAsked -= asked
+                sim.replica.onLogged -= logged
             }
         if (outcome == BAKED && fs.faults.fired == fired) {
             val reaped =
                 fs.losses.recordsOf(doc.docId).drop(taken).any {
-                    it.loss == Loss.APP && NpnPaths.Temp.isRecovery(it.path) && !gate.shutFor(it.path)
+                    it.loss == Loss.APP && NpnPaths.Temp.isRecovery(it.path)
                 }
             val state = sim.replica.indexDb.fold()
-            val relinked = state.resolveDocId(doc.docId) != doc.docId
+            val owed = state.resolveDocId(doc.docId) != doc.docId && !gate.wasShut
             val kept = fs.allFiles().keys.any { NpnPaths.Keep.parse(it)?.first == doc.docId }
-            if (reaped && relinked && !kept) sim.unkeptOriginals += doc.docId
+            if (reaped && owed && !kept) sim.unkeptOriginals += doc.docId
         }
         outcome
     }

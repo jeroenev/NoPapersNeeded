@@ -74,7 +74,12 @@ internal class DocumentCustody(
         from: String,
         docId: String,
         episodeMillis: Long,
-    ): Boolean = !keeps || store.put(from, docId, episodeMillis) != null
+    ): Boolean {
+        if (keeps) return store.put(from, docId, episodeMillis) != null
+        // Said where it is decided: the gate may open before the file goes (the simulation checks this).
+        log.info(unkept(docId))
+        return true
+    }
 
     /**
      * Note the trash of the document [docId], whose file at [path] has the stat [held], before its
@@ -264,5 +269,10 @@ internal class DocumentCustody(
             }
         }
         return true
+    }
+
+    companion object {
+        /** Logged as the document [docId]'s bytes go without a copy, the keep store not written ([keeps]). */
+        fun unkept(docId: String) = "Keeping no copy of $docId: not every device is known to read the keep store"
     }
 }

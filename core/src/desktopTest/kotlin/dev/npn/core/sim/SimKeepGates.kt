@@ -1,7 +1,7 @@
 package dev.npn.core.sim
 
+import dev.npn.core.fs.DocumentCustody
 import dev.npn.core.fs.NpnPaths
-import kotlinx.coroutines.currentCoroutineContext
 
 /**
  * After a full sync every replica's keep gate ([dev.npn.core.app.KeepGate]) waits only for a device
@@ -50,50 +50,26 @@ internal fun keepGatesWaitingOnRecords(
 }
 
 /**
- * Whether the keep gate was shut as the app decided on the original of a bake of [docId], seen from the
- * calls it makes in the folder. The bake decides whether to keep the original between two calls of its own: the last
- * one of its relink's rescan, and its look at the file under the recovery name to delete it. Only a
- * gate shut all the way from the one to the other was surely shut as the bake decided, and leaving the
- * original out of the keep store was then right: a new device's marker shuts it until that device's
- * record arrives (seed 77000011). A gate that changed in between proves nothing and excuses nothing,
- * so no loss passes unseen; a bake that decided in such a moment is reported, though it may be right.
- * Nor does one that shut once the bake was at work in the keep store: it goes there for its original
- * only when it found the gate open.
- * No change passes unseen either, as the gate reads the devices' folders each time before it changes.
+ * Whether the keep gate was shut as the app decided on the original of a bake of [docId]: leaving it
+ * out of the keep store was then right. The app says so in its log at the moment it decides
+ * ([DocumentCustody.unkept]), and the gate is read right then, not taken from the app's word. When the
+ * gate was shut before or after proves nothing, as it changes during a bake: a new device's marker
+ * shuts it until that device's record arrives (seed 77000011), and it is shut from a session's open
+ * until its first read (seeds 6245080 and 6245098). An original left out with the gate open, or
+ * without a word, is a finding.
  */
 internal class KeepGateAtBake(
     private val docId: String,
     private val gateOpen: () -> Boolean,
 ) {
-    /** Whether the gate was shut at every call since the last one of each strand, that one included. */
-    private val shutSinceCallOf = HashMap<SimStrand?, Boolean>()
+    /** Whether the app decided to leave the original out, and the gate was shut as it did. */
+    var wasShut = false
+        private set
 
-    /** The strands that called at the keep store's place for the original. */
-    private val keeping = HashSet<SimStrand?>()
-
-    /** Whether it was from the call before a strand's last look at each recovery name until that look. */
-    private val atLook = HashMap<Pair<SimStrand?, String>, Boolean>()
-
-    /** What [atLook] said of each recovery name on the strand that asked for its delete. */
-    private val atDelete = HashMap<String, Boolean>()
-
-    /** The app asks for [method] at [path], on the [SimStrand] this runs in ([InMemoryLibraryFileSystem.onAsked]). */
-    suspend fun asked(
-        method: FsMethod,
-        path: String,
-    ) {
-        val strand = currentCoroutineContext()[SimStrand]
-        val shut = !gateOpen()
-        if (!shut) shutSinceCallOf.replaceAll { _, _ -> false }
-        val sinceLast = shutSinceCallOf.put(strand, shut) ?: false
-        if (path.startsWith("${NpnPaths.Keep.dir(docId)}/")) keeping += strand
-        if (!NpnPaths.Temp.isRecovery(path)) return
-        if (method == FsMethod.STAT) atLook[strand to path] = sinceLast && strand !in keeping
-        if (method == FsMethod.DELETE) atDelete[path] = atLook[strand to path] ?: false
+    /** The app logs [message] ([SimReplica.onLogged]). */
+    fun logged(message: String) {
+        if (message == DocumentCustody.unkept(docId)) wasShut = !gateOpen()
     }
-
-    /** Whether the gate was surely shut as the app decided on the original it deleted from [aside]. */
-    fun shutFor(aside: String): Boolean = atDelete[aside] == true
 }
 
 /**

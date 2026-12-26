@@ -66,6 +66,9 @@ internal class SimReplica(
     var session: LibrarySessionImpl? = null
         private set
 
+    /** Told of each message its sessions log, at the moment they do. */
+    val onLogged = ArrayList<(String) -> Unit>()
+
     /** Every journal device id this replica's sessions had: what it may write under its own name. */
     val deviceIds = LinkedHashSet<String>()
 
@@ -89,8 +92,7 @@ internal class SimReplica(
         check(session == null) { "A session is already open" }
         val job = SupervisorJob()
         val process = SimLife(installationId)
-        val scope =
-            CoroutineScope(world.dispatcher + job + world.uncaughtHandler(installationId) + process + SimStrand())
+        val scope = CoroutineScope(world.dispatcher + job + world.uncaughtHandler(installationId) + process)
         val deps =
             SessionDeps(
                 fs = fs,
@@ -103,7 +105,10 @@ internal class SimReplica(
                 renderParallelism = 2,
                 scope = scope,
                 settings = SessionSettings(ocrLanguage = { "eng" }),
-                log = log,
+                log = { level, message, error ->
+                    log.log(level, message, error)
+                    onLogged.forEach { it(message) }
+                },
                 clock = world.clock,
                 installationId = installationId,
                 computation = world.dispatcher,
@@ -303,7 +308,7 @@ internal class SimWorld(
         }
 
     /** Where operations run: apart from any session, so a crash leaves them to fail as callers do. */
-    val operations = CoroutineScope(dispatcher + SupervisorJob() + uncaughtHandler("operation") + SimStrand())
+    val operations = CoroutineScope(dispatcher + SupervisorJob() + uncaughtHandler("operation"))
 
     fun newIndexDb(): NpnDatabase =
         NpnDatabase.configure(Room.inMemoryDatabaseBuilder<NpnDatabase>(), dispatcher).build()
