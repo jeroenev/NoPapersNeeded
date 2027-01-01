@@ -32,12 +32,12 @@ compose-navigation = "2.10.0"
 # Back handling (system gesture, Esc on desktop); the JetBrains build carries the desktop actual.
 compose-navigationevent = "1.1.0"
 # The Compose ruleset for detekt; each release targets one detekt version (0.6.10: 2.0.0-alpha.7).
-compose-rules = "0.6.10"
+compose-rules = "0.7.0"
 composeMultiplatform = "1.13.0"
 # The command line's argument parser (`cli`); the core artifact, without its terminal renderer.
 clikt = "5.2.1"
 coroutines = "1.11.0"
-detekt = "2.0.0-alpha.7"
+detekt = "2.0.0-alpha.8"
 filekit = "0.17.1"
 jna = "5.19.1"
 kotlin = "2.5.0"
